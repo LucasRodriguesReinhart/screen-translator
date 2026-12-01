@@ -34,6 +34,7 @@ public static class Offline
             ("legenda", "Legenda trocando com textos fixos na mesma faixa", Subtitles),
             ("nome", "Tela de nome com o cursor andando", NameScreen),
             ("paginas", "Troca rapida de paginas", Pages),
+            ("precarga", "Ligar depois da carga feita ao abrir o programa", Preloaded),
         })
         {
             if (only != null && !only.Contains(id)) continue;
@@ -53,12 +54,12 @@ public static class Offline
         private Snapshot _latest = Snapshot.Idle(EngineState.Off, "");
         public volatile PixelBuffer? Frame;
 
-        public Session(PixelBuffer first, FakeProvider? provider = null)
+        public Session(PixelBuffer first, FakeProvider? provider = null, OcrHost? host = null)
         {
             Frame = first;
             var settings = new AppSettings { PauseOnSensitive = false, IntervalMs = 150 };
             var monitor = new MonitorInfo("TESTE", new RectI(0, 0, first.Width, first.Height), true, 1.0);
-            _live = new LiveTranslator(settings, _ocr, provider ?? new FakeProvider(), new(4000), new WpfTextMeasurer("pt-BR"),
+            _live = new LiveTranslator(settings, host ?? _ocr, provider ?? new FakeProvider(), new(4000), new WpfTextMeasurer("pt-BR"),
                 _diagnostics, () => Frame, monitor);
             _live.Updated += s => { lock (_gate) _latest = s; };
             _live.Start();
@@ -177,6 +178,23 @@ public static class Offline
         var rec = _diagnostics.Stats(Stage.Recognize)!;
         Console.WriteLine($"   com o cursor andando: menor numero de selos {minBadges}; leitura por mudanca p50 {rec.P50:F0} ms");
         Assert(minBadges >= 75, "selos sumiram com o cursor andando");
+    }
+
+    private static void Preloaded()
+    {
+        // Motor novo, como ao abrir o programa.
+        using var host = new OcrHost(Path.Combine(_root, "models"), _diagnostics);
+        var frame = GameFrame(0);
+        var monitor = new MonitorInfo("TESTE", new RectI(0, 0, frame.Width, frame.Height), true, 1.0);
+        var watch = Stopwatch.StartNew();
+        host.Preload(new AppSettings { PauseOnSensitive = false, IntervalMs = 150 }, monitor, CancellationToken.None);
+        Console.WriteLine($"   carga ao abrir: {watch.ElapsedMilliseconds} ms");
+        watch.Restart();
+        using var run = new Session(frame, host: host);
+        run.Wait(s => s.Displayed >= 6 && s.Pending == 0, 30000, "primeira tela");
+        long first = watch.ElapsedMilliseconds;
+        Console.WriteLine($"   do ligar ate as legendas: {first} ms");
+        Assert(first < 2000, $"ligar depois da carga ainda demora {first} ms");
     }
 
     private static void Pages()

@@ -73,6 +73,14 @@ public sealed class OcrEngine : IDisposable
             ct.ThrowIfCancellationRequested();
             recognizer.Recognize(Enumerable.Range(0, Math.Clamp(3200 / w, 1, 8)).Select(_ => new LineImage(w)).ToList(), ct);
         }
+        // Modelos das outras escritas (CPU): carregar e rodar uma vez aqui, e nao na
+        // primeira linha duvidosa da tela.
+        if (options.ForcedScript == null)
+            foreach (var script in options.ExtraScripts)
+            {
+                ct.ThrowIfCancellationRequested();
+                Recognizer(script).Recognize(new[] { new LineImage(160) }, ct);
+            }
     }
 
     public const double NoiseThreshold = 3.0;

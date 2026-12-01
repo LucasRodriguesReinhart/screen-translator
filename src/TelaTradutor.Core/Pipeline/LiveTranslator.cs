@@ -124,16 +124,13 @@ public sealed class LiveTranslator : IAsyncDisposable
         if (_frameSource != null)
         {
             _monitor = _testMonitor ?? new MonitorInfo("TESTE", new RectI(0, 0, 1280, 720), true, 1.0);
-            _engine = _ocrHost.Get(_settings.Profile, _settings.Device);
+            (_engine, _options) = _ocrHost.Ready(_settings, _monitor, ct);
             _engine.ClearCache();
-            _options = BuildOptions(_settings, _monitor);
-            if (!_engine.UsingGpu) _options = _options with { DenoiseDetect = false };
-            _ocrHost.Warmup(_monitor.Bounds.W, _monitor.Bounds.H, _options, ct);
             _changes.Reset();
             return;
         }
         var monitors = DesktopInfo.Monitors();
-        _monitor = monitors.FirstOrDefault(m => m.DeviceName == _settings.MonitorDevice) ?? monitors.FirstOrDefault(m => m.Primary) ?? monitors[0];
+        _monitor = PickMonitor(_settings, monitors);
         if (_settings.CaptureMode == CaptureMode.Window && FindWindow() is { } window)
         {
             var b = Win32.VisibleBounds(window);
@@ -141,14 +138,14 @@ public sealed class LiveTranslator : IAsyncDisposable
         }
         _capture = new ScreenCaptureService(_monitor, _diagnostics.Log, _settings.ForceGdiCapture);
 
-        _engine = _ocrHost.Get(_settings.Profile, _settings.Device);
+        (_engine, _options) = _ocrHost.Ready(_settings, _monitor, ct);
         _engine.ClearCache();
-        _options = BuildOptions(_settings, _monitor);
-        // Sem GPU a deteccao extra dobraria o tempo de leitura.
-        if (!_engine.UsingGpu) _options = _options with { DenoiseDetect = false };
-        _ocrHost.Warmup(_monitor.Bounds.W, _monitor.Bounds.H, _options, ct);
         _changes.Reset();
     }
+
+    /// <summary>Monitor escolhido nas preferencias, ou o principal.</summary>
+    public static MonitorInfo PickMonitor(AppSettings s, IReadOnlyList<MonitorInfo> monitors) =>
+        monitors.FirstOrDefault(m => m.DeviceName == s.MonitorDevice) ?? monitors.FirstOrDefault(m => m.Primary) ?? monitors[0];
 
     public static OcrOptions BuildOptions(AppSettings s, MonitorInfo? monitor)
     {

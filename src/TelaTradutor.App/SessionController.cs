@@ -2,6 +2,7 @@ using System.Net.Http;
 using System.Windows.Threading;
 using TelaTradutor.App.Overlay;
 using TelaTradutor.Core;
+using TelaTradutor.Core.Capture;
 using TelaTradutor.Core.Pipeline;
 using TelaTradutor.Core.Translation;
 
@@ -19,6 +20,8 @@ public sealed class SessionController : IAsyncDisposable
     private OverlayWindow? _overlay;
     private AppSettings? _running;
     private Task _closing = Task.CompletedTask;
+    private Task _preload = Task.CompletedTask;
+    private readonly CancellationTokenSource _preloadCancel = new();
     private Snapshot? _latest;
     private bool _renderQueued;
     private int _generation;
@@ -34,6 +37,30 @@ public sealed class SessionController : IAsyncDisposable
         _settings = settings;
         Diagnostics = diagnostics;
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("TelaTradutor/6.0");
+    }
+
+    /// <summary>
+    /// Carrega os modelos e aquece a placa de video em segundo plano ao abrir a janela
+    /// (tudo local, nada vai para a internet). Ao ligar, a leitura comeca na hora.
+    /// </summary>
+    public void Preload()
+    {
+        if (_live != null || !_preload.IsCompleted) return;
+        var settings = _settings.Current.Clone();
+        _ocr ??= new OcrHost(ModelStore.Resolve, Diagnostics);
+        var ocr = _ocr;
+        var ct = _preloadCancel.Token;
+        _preload = Task.Run(() =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                ocr.Preload(settings, LiveTranslator.PickMonitor(settings, DesktopInfo.Monitors()), ct);
+                Diagnostics.Log($"Reconhecimento carregado ao abrir o programa em {watch.ElapsedMilliseconds} ms.");
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { Diagnostics.Log("Falha ao pré-carregar o reconhecimento", ex); }
+        });
     }
 
     public void TurnOn()
@@ -131,6 +158,9 @@ public sealed class SessionController : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         TurnOff();
+        _preloadCancel.Cancel();
+        try { await _preload.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); }
+        catch (TimeoutException) { }
         _overlay?.Dispose();
         _overlay = null;
         try { await _closing.WaitAsync(TimeSpan.FromSeconds(12)).ConfigureAwait(false); }

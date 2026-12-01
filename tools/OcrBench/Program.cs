@@ -31,8 +31,18 @@ if (imageDir != null)
 {
     // Capturas reais: sem gabarito, apenas lista o que foi lido.
     using var engine = new OcrEngine(models, args.Contains("--small") ? OcrProfile.Fast : OcrProfile.Accurate, ComputeDevice.Auto);
-    foreach (var file in Directory.GetFiles(imageDir, "*.png").Where(f => !f.Contains("-caixas")))
+    // --repeat: le cada imagem de novo (sem cache) para medir o tempo ja aquecido.
+    var files = Directory.GetFiles(imageDir, "*.png").Where(f => !f.Contains("-caixas")).ToList();
+    if (args.Contains("--repeat")) files = files.SelectMany(f => new[] { f, f }).ToList();
+    if (args.Contains("--warm"))
     {
+        var w = Stopwatch.StartNew();
+        engine.Warmup(1920, 1080, new OcrOptions { ExtraScripts = new[] { OcrScript.Korean, OcrScript.Cyrillic, OcrScript.Arabic } });
+        Console.WriteLine($"aquecimento: {w.ElapsedMilliseconds} ms");
+    }
+    foreach (var file in files)
+    {
+        engine.ClearCache();
         using var bmp = new Bitmap(file);
         var timings = new OcrTimings();
         var lines = engine.Read(TestPages.ToBuffer(bmp), new OcrOptions { ExtraScripts = new[] { OcrScript.Korean, OcrScript.Cyrillic, OcrScript.Arabic } }, timings);
@@ -73,6 +83,12 @@ if (args.Contains("--batch"))
 if (args.Contains("--speed"))
 {
     SpeedBench.Run(models, Option("--speed"));
+    return;
+}
+
+if (args.Contains("--warmcost"))
+{
+    WarmBench.Run(models);
     return;
 }
 

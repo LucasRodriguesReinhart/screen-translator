@@ -48,6 +48,8 @@ public partial class MainWindow : Window
         LoadChoices();
         Show(_session.Current);
         SourceInitialized += OnSourceInitializedWindow;
+        // Depois que a janela aparece: carrega o reconhecimento enquanto o usuario olha.
+        ContentRendered += (_, _) => _session.Preload();
         _loading = false;
     }
 

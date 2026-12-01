@@ -1,3 +1,4 @@
+using TelaTradutor.Core.Capture;
 using TelaTradutor.Core.Ocr;
 
 namespace TelaTradutor.Core.Pipeline;
@@ -44,6 +45,28 @@ public sealed class OcrHost : IDisposable
         }
         _key = (profile, device);
         return _engine = engine;
+    }
+
+    /// <summary>Motor e opcoes prontos para este monitor (carrega e aquece se preciso). Chamar com o Gate.</summary>
+    public (OcrEngine Engine, OcrOptions Options) Ready(AppSettings settings, MonitorInfo monitor, CancellationToken ct)
+    {
+        var engine = Get(settings.Profile, settings.Device);
+        var options = LiveTranslator.BuildOptions(settings, monitor);
+        // Sem GPU a deteccao extra dobraria o tempo de leitura.
+        if (!engine.UsingGpu) options = options with { DenoiseDetect = false };
+        Warmup(monitor.Bounds.W, monitor.Bounds.H, options, ct);
+        return (engine, options);
+    }
+
+    /// <summary>
+    /// Carrega e aquece em segundo plano ao abrir o programa: ao ligar, o reconhecimento
+    /// ja esta pronto. Se o usuario ligar antes, a sessao espera esta carga terminar.
+    /// </summary>
+    public void Preload(AppSettings settings, MonitorInfo monitor, CancellationToken ct)
+    {
+        Gate.Wait(ct);
+        try { Ready(settings, monitor, ct); }
+        finally { Gate.Release(); }
     }
 
     public void Warmup(int width, int height, OcrOptions options, CancellationToken ct)

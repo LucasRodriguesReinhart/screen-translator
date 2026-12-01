@@ -13,7 +13,8 @@ Tudo medido fora da tela (imagens e quadros simulados); nenhuma janela foi abert
 | Páginas degradadas: acerto médio | 80,2% | **80,0%** (uma linha de JPEG extremo a menos; japonês borrado melhorou) |
 | Grade da tela de nome (gabarito de 87) | 82 certas, 2 erradas | **83 certas, 0 erradas** |
 | Atraso até a nova legenda (ciclo ao vivo simulado) | — | mediana **201 ms**, máximo 387 ms |
-| Abrir os modelos + aquecer | — | 0,7 s + 0,86 s |
+| Do "Ligar" até as primeiras legendas (motor novo) | cerca de 2,4 s | **cerca de 0,4 a 0,6 s**: a carga (1,5 a 1,7 s) agora roda ao abrir a janela |
+| Primeira leitura da tela de nome, já ligado | 2,9 s | **2,4 s** (modelos das outras escritas aquecidos junto) |
 | Testes de lógica | 43 | **45 de 45** |
 
 O que mudou:
@@ -25,6 +26,7 @@ O que mudou:
 - **Corte de confiança 0,70** em vez de 0,55, escolhido com o gabarito (`OcrBench --conf`): abaixo de 0,70 nenhuma das 47 linhas lidas estava certa, em nenhuma escrita. Na foto de placas sumiram traduções de lixo como "rotuubkilot" e "HCH". Preferências antigas com o padrão 0,55 migram sozinhas; um valor escolhido pelo usuário fica.
 - **Japonês lido com ideogramas chineses** (勉強 → 勉强, 冒険 → 冒换, 東京都 → 東京邮): quando a linha tem kana e algum ideograma fora do Shift-JIS, a mesma saída do modelo é decodificada de novo só com caracteres japoneses, sem rodar o modelo outra vez.
 - **Texto limpo antes de traduzir**: letras de largura dupla, espaços entre letras japonesas e parênteses sem par.
+- **Carga ao abrir o programa**: os modelos são carregados e aquecidos em segundo plano assim que a janela aparece (tudo local; nada vai para a internet). Se o usuário ligar antes de terminar, a sessão espera essa carga em vez de repeti-la. O aquecimento agora inclui os modelos coreano, eslavo e árabe, que antes carregavam na primeira linha duvidosa (cerca de 430 ms a mais na primeira leitura).
 - **Testes do ciclo ao vivo sem tela** (`.\testar.ps1 -Simulado`): legenda trocando com textos fixos, cursor andando na tela de nome e troca rápida de páginas, com tradutor falso.
 
 Testado e descartado (piorou ou não ganhou): votar com a imagem invertida, modelo de leitura pequeno, faixas de largura mais finas, juntar larguras diferentes no mesmo lote, 2 recortes na grade, lotes acima de 16, reler linhas fracas de uma cópia suavizada.
