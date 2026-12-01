@@ -1,2 +1,85 @@
-# screen-translator
-A screen translator app
+﻿# TelaTradutor 6
+
+Tradutor visual para Windows: lê os pixels da tela (inclusive texto dentro de imagens, jogos e vídeos), traduz e desenha a tradução junto do original.
+
+**Estado desta entrega:** o `.exe` e o motor foram testados em um PC com Windows 10, um monitor a 100% e placa Radeon. Escala real de 125% e 150%, vários monitores, Windows 11 e as APIs pagas não foram testados. Veja [o relatório de testes](docs/RELATORIO_DE_TESTES.md).
+
+## Usar
+
+1. Feche o TelaTradutorV5 e outras versões anteriores.
+2. Abra `dist\TelaTradutor.exe`. Não precisa instalar nada. Na primeira vez que ligar, ele extrai os modelos (cerca de 190 MB) para `%LOCALAPPDATA%\TelaTradutor`.
+3. Escolha o idioma de destino (Português do Brasil é o padrão).
+4. Clique em **LIGAR** (ou `Ctrl+Alt+T`). Na primeira vez ele pede permissão para enviar os textos ao tradutor.
+5. **DESLIGAR** remove as legendas na hora.
+
+Em **O que analisar** dá para escolher um monitor, uma janela específica ou uma região.
+
+## Requisitos
+
+- Windows 10 versão 2004 (build 19041) ou mais novo, 64 bits.
+- Internet para a tradução. O reconhecimento é local.
+- Placa de vídeo com DirectX 12 é recomendada. Sem ela, o programa usa a CPU com o modelo menor.
+
+## Serviços de tradução (todos gratuitos)
+
+| Serviço | Chave | Observação |
+|---|---|---|
+| Google gratuito (padrão) | não | Não é uma API oficial: pode limitar ou falhar. |
+| MyMemory (reserva automática) | não | API pública gratuita, com limite diário. Assume sozinha quando o Google falha. |
+| DeepL API Free (opcional) | sim, do plano Free | Só chaves gratuitas (terminam em `:fx`) são aceitas. Se a cota acabar, o Google assume. |
+
+Nenhuma opção cobra. As APIs pagas (Azure, Google Cloud) foram removidas; preferências antigas que as usavam voltam para o Google gratuito.
+
+## Idiomas reconhecidos
+
+Japonês, chinês (simplificado e tradicional), inglês e línguas de alfabeto latino; coreano, russo/ucraniano (cirílico) e árabe por modelos extras. Híndi, tailandês e outras escritas não são lidos. Ainda não há opção de baixar modelos de outros idiomas pelo programa.
+
+## Privacidade
+
+- Capturas de tela não são salvas nem enviadas.
+- Só o texto reconhecido vai para o serviço escolhido.
+- Há lista de aplicativos nunca traduzidos e pausa quando o título da janela em foco contém palavras como "senha" ou "banco".
+- O registro de erros não contém os textos lidos. As chaves de API ficam criptografadas para o seu usuário do Windows.
+
+## Se algo não funcionar
+
+- **Diagnóstico** (botão na janela principal) mostra cada texto: reconhecido, traduzido, exibido ou rejeitado, com o motivo, além dos tempos e do registro de erros.
+- O rodapé mostra se a leitura usa **GPU (DirectML)** ou **CPU**.
+- Tela preta em um jogo: use o modo "janela sem bordas". Tela cheia exclusiva e conteúdo com DRM não podem ser capturados.
+- Configurações: `%APPDATA%\TelaTradutor\settings.json`. Registro: `%LOCALAPPDATA%\TelaTradutor\logs`.
+
+## Compilar
+
+Requer o SDK do .NET 10 (usado aqui: 10.0.404) e acesso ao nuget.org. Baixe antes os modelos de OCR:
+
+```powershell
+.\tools\baixar-modelos.ps1
+```
+
+O `.exe` compilado (cerca de 375 MB) não fica no repositório: passa do limite do GitHub.
+
+```powershell
+.\build.ps1 -Publish
+```
+
+Os modelos ficam em `models\<nome>\inference.onnx` e `inference.yml`, baixados de `https://huggingface.co/PaddlePaddle/<nome>_onnx`: `PP-OCRv6_small_det`, `PP-OCRv6_small_rec`, `PP-OCRv6_medium_det`, `PP-OCRv6_medium_rec`, `korean_PP-OCRv5_mobile_rec`, `eslav_PP-OCRv5_mobile_rec` e `arabic_PP-OCRv5_mobile_rec`.
+
+O ícone é gerado por `tools\make-icon.ps1`.
+
+Pacotes: Microsoft.ML.OnnxRuntime.DirectML 1.24.4 (com Microsoft.AI.DirectML 1.15.4), Vortice.Direct3D11 e Vortice.DXGI 3.x.
+
+## Testar
+
+```powershell
+.\testar.ps1
+```
+
+```powershell
+.\testar.ps1 -Tela
+```
+
+## Documentos
+
+- [Arquitetura e decisões](docs/ARQUITETURA.md)
+- [Relatório de testes](docs/RELATORIO_DE_TESTES.md)
+- [Componentes de terceiros](docs/AVISOS_DE_TERCEIROS.md)

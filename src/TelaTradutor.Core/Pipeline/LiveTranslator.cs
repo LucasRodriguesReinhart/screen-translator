@@ -1,0 +1,655 @@
+using System.Diagnostics;
+using System.Text;
+using TelaTradutor.Core.Capture;
+using TelaTradutor.Core.Layout;
+using TelaTradutor.Core.Native;
+using TelaTradutor.Core.Ocr;
+using TelaTradutor.Core.Text;
+using TelaTradutor.Core.Translation;
+
+namespace TelaTradutor.Core.Pipeline;
+
+/// <summary>
+/// Ciclo ao vivo: capturar, perceber mudancas, ler apenas o que mudou, traduzir e
+/// posicionar. Todo o estado das regioes pertence a uma unica thread.
+/// </summary>
+public sealed class LiveTranslator : IAsyncDisposable
+{
+    private readonly AppSettings _settings;
+    private readonly OcrHost _ocrHost;
+    private readonly ITextMeasurer _measurer;
+    private readonly DiagnosticsService _diagnostics;
+    private readonly TranslationService _translation;
+    private readonly CancellationTokenSource _cts = new();
+    private readonly SemaphoreSlim _wake = new(0, 1);
+    private readonly ChangeDetector _changes = new();
+    private Task? _loop;
+
+    private ScreenCaptureService? _capture;
+    private MonitorInfo? _monitor;
+    private PixelBuffer? _frame;
+    private RectI _area;
+    private List<OcrLine> _lines = new();
+    private List<TextBlock> _blocks = new();
+    private OcrEngine? _engine;
+    private OcrOptions _options = new();
+    private bool _dirty;
+    private string _lastPublished = "";
+    private long _changeStamp;
+
+    public event Action<Snapshot>? Updated;
+
+    public LiveTranslator(AppSettings settings, OcrHost ocrHost, ITranslationProvider provider,
+        LruCache<string, TranslationResult> translationCache, ITextMeasurer measurer, DiagnosticsService diagnostics)
+    {
+        _settings = settings;
+        _ocrHost = ocrHost;
+        _measurer = measurer;
+        _diagnostics = diagnostics;
+        var source = settings.SourceLanguage == "auto" ? null : settings.SourceLanguage;
+        // Lotes menores em paralelo: as primeiras legendas aparecem antes.
+        _translation = new TranslationService(provider, source, settings.TargetLanguage, translationCache, concurrency: 3);
+        _translation.Changed += Wake;
+        _translation.BatchTimed += (ms, _) => diagnostics.Record(Stage.Translate, ms);
+    }
+
+    public void Start() => _loop ??= Task.Factory.StartNew(RunAsync, CancellationToken.None,
+        TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+
+    private void Wake()
+    {
+        try { _wake.Release(); }
+        catch (SemaphoreFullException) { }
+        catch (ObjectDisposedException) { }
+    }
+
+    private async Task RunAsync()
+    {
+        var ct = _cts.Token;
+        bool owned = false;
+        try
+        {
+            Publish(Snapshot.Idle(EngineState.Starting, "Carregando o reconhecimento de texto..."));
+            await _ocrHost.Gate.WaitAsync(ct).ConfigureAwait(false);
+            owned = true;
+            Prepare(ct);
+
+            int consecutiveErrors = 0;
+            while (!ct.IsCancellationRequested)
+            {
+                int delay = _settings.IntervalMs;
+                try
+                {
+                    delay = Step(ct);
+                    consecutiveErrors = 0;
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    consecutiveErrors++;
+                    _diagnostics.Log("Falha no ciclo", ex);
+                    Clear();
+                    Publish(Compose(EngineState.Error, "Falha ao ler a tela: " + ex.Message, Array.Empty<Caption>(), new()));
+                    delay = Math.Min(5000, 500 * consecutiveErrors);
+                }
+                await _wake.WaitAsync(delay, ct).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            _diagnostics.Log("Falha ao iniciar", ex);
+            Publish(Snapshot.Idle(EngineState.Error, "Não foi possível iniciar: " + ex.Message));
+        }
+        finally
+        {
+            _capture?.Dispose();
+            _capture = null;
+            _frame = null;
+            if (owned) _ocrHost.Gate.Release();
+        }
+    }
+
+    private void Prepare(CancellationToken ct)
+    {
+        var monitors = DesktopInfo.Monitors();
+        _monitor = monitors.FirstOrDefault(m => m.DeviceName == _settings.MonitorDevice) ?? monitors.FirstOrDefault(m => m.Primary) ?? monitors[0];
+        if (_settings.CaptureMode == CaptureMode.Window && FindWindow() is { } window)
+        {
+            var b = Win32.VisibleBounds(window);
+            _monitor = monitors.OrderByDescending(m => m.Bounds.Intersect(b).Area).First();
+        }
+        _capture = new ScreenCaptureService(_monitor, _diagnostics.Log, _settings.ForceGdiCapture);
+
+        _engine = _ocrHost.Get(_settings.Profile, _settings.Device);
+        _engine.ClearCache();
+        _options = BuildOptions(_settings, _monitor);
+        // Sem GPU a deteccao extra dobraria o tempo de leitura.
+        if (!_engine.UsingGpu) _options = _options with { DenoiseDetect = false };
+        _ocrHost.Warmup(_monitor.Bounds.W, _monitor.Bounds.H, _options, ct);
+        _changes.Reset();
+    }
+
+    public static OcrOptions BuildOptions(AppSettings s, MonitorInfo? monitor)
+    {
+        OcrScript? forced = s.SourceLanguage switch
+        {
+            "auto" => null,
+            "ko" => OcrScript.Korean,
+            "ru" or "uk" or "be" => OcrScript.Cyrillic,
+            "ar" or "fa" or "ur" => OcrScript.Arabic,
+            _ => OcrScript.Universal,
+        };
+        return new OcrOptions
+        {
+            DetBoxThreshold = s.Sensitivity,
+            // Custa uma deteccao a mais; desligada sem GPU (ver Prepare).
+            DenoiseDetect = s.Profile != PerformanceProfile.Performance,
+            VerticalText = s.VerticalText,
+            MaxDetectSide = s.Profile == PerformanceProfile.Performance ? 1600 : 2560,
+            ForcedScript = forced,
+            ExtraScripts = forced == null && s.ExtraScripts
+                ? new[] { OcrScript.Korean, OcrScript.Cyrillic, OcrScript.Arabic }
+                : Array.Empty<OcrScript>(),
+        };
+    }
+
+    // ---------------------------------------------------------------- ciclo
+
+    private int Step(CancellationToken ct)
+    {
+        int interval = _settings.IntervalMs;
+
+        if (_settings.PauseOnSensitive && SensitiveForeground() is { } sensitive)
+        {
+            Clear();
+            Publish(Compose(EngineState.Paused, $"Pausado: janela sensível em foco ({sensitive}).", Array.Empty<Caption>(), new()));
+            return Math.Max(500, interval);
+        }
+
+        if (ResolveArea(out var problem) is not { } area)
+        {
+            Clear();
+            Publish(Compose(EngineState.Paused, problem!, Array.Empty<Caption>(), new()));
+            return 800;
+        }
+        if (area != _area)
+        {
+            Clear();
+            _area = area;
+        }
+
+        var watch = Stopwatch.StartNew();
+        var fresh = _capture!.Capture();
+        _diagnostics.Record(Stage.Capture, watch.Elapsed.TotalMilliseconds);
+        if (fresh != null) _frame = fresh;
+        if (_frame == null) return interval;
+
+        var change = _changes.Compare(_frame, _area, IsOwnWindow);
+        if (change.Any)
+        {
+            _changeStamp = Stopwatch.GetTimestamp();
+            ReadChanges(change, ct);
+        }
+
+        UpdateTranslations();
+
+        if (_dirty)
+        {
+            _dirty = false;
+            ArrangeAndPublish();
+            if (_changeStamp != 0 && _translation.Pending == 0)
+            {
+                _diagnostics.Record(Stage.Total, Stopwatch.GetElapsedTime(_changeStamp).TotalMilliseconds);
+                _changeStamp = 0;
+            }
+        }
+        else
+        {
+            ArrangeAndPublish(onlyIfStatusChanged: true);
+        }
+        // Enquanto a tela esta mudando, olha com mais frequencia.
+        return change.Any ? Math.Min(interval, 100) : interval;
+    }
+
+    private void ReadChanges(FrameChange change, CancellationToken ct)
+    {
+        var frame = _frame!;
+
+        // 1) Tira o que ja nao confere com a tela. Numa troca grande (pagina, rolagem)
+        //    some na hora; em mudancas locais espera a releitura para nao piscar.
+        var previous = _blocks.ToList();
+        _blocks.RemoveAll(b => HasChanged(frame, b));
+        _dirty |= _blocks.Count != previous.Count;
+        if (change.ChangedFraction > 0.3 && _blocks.Count != previous.Count) ArrangeAndPublish();
+
+        // 2) Decide onde reler.
+        var rois = PlanRegions(change);
+        var watch = Stopwatch.StartNew();
+        var boxes = new List<DetectedBox>();
+        foreach (var roi in rois)
+        {
+            ct.ThrowIfCancellationRequested();
+            foreach (var box in _engine!.Detect(frame, roi, _options))
+                if (!boxes.Any(other => other.Box.Bounds.IoU(box.Box.Bounds) > 0.5)) boxes.Add(box);
+        }
+        _diagnostics.Record(Stage.Detect, watch.Elapsed.TotalMilliseconds);
+
+        var kept = _lines.Where(l => !rois.Any(r => r.Intersects(l.Bounds))).ToList();
+        var pendingBoxes = boxes.Where(b => !kept.Any(l => l.Bounds.IoU(b.Box.Bounds) > 0.4)).ToList();
+        watch.Restart();
+        var timings = new OcrTimings();
+        var read = _engine!.Recognize(frame, pendingBoxes, _options, timings, ct);
+        _diagnostics.Record(Stage.Recognize, watch.Elapsed.TotalMilliseconds);
+
+        _lines = _engine!.SplitGrids(frame, kept.Concat(read).ToList(), _options, ct);
+        Rebuild(frame, previous);
+
+        // 3) A tela pode ter mudado durante a leitura: nada atrasado e exibido.
+        //    O quadro novo fica guardado e sera comparado no proximo passo.
+        if (_capture!.Capture() is { } latest)
+        {
+            _frame = latest;
+            _blocks.RemoveAll(b => HasChanged(latest, b));
+        }
+    }
+
+    private static bool HasChanged(PixelBuffer frame, TextBlock block) =>
+        PixelBuffer.ThumbDifference(block.Thumbprint, frame.Thumbprint(block.Bounds)) > 0.12;
+
+    /// <summary>Animacoes do proprio TelaTradutor nao contam como mudanca de tela.</summary>
+    private bool IsOwnWindow(RectI tile)
+    {
+        int ox = _monitor!.Bounds.X, oy = _monitor.Bounds.Y;
+        foreach (var (x, y) in new[] { (tile.CenterX, tile.CenterY), (tile.X, tile.Y), (tile.Right - 1, tile.Bottom - 1) })
+            if (DesktopInfo.WindowAt(ox + x, oy + y).ProcessId != Environment.ProcessId) return false;
+        return true;
+    }
+
+    /// <summary>Faixas a reler, com alturas em degraus de 256 px (formatos estaveis na GPU).</summary>
+    private List<RectI> PlanRegions(FrameChange change)
+    {
+        if (change.ChangedFraction > 0.45 || _lines.Count == 0) return new List<RectI> { _area };
+
+        var bands = new List<RectI>(change.Bands);
+        for (int i = 0; i < bands.Count; i++)
+        {
+            var band = bands[i];
+            bool grew;
+            do
+            {
+                grew = false;
+                foreach (var line in _lines)
+                {
+                    if (!line.Bounds.Intersects(band) || (line.Bounds.Y >= band.Y && line.Bounds.Bottom <= band.Bottom)) continue;
+                    band = RectI.FromEdges(band.X, Math.Min(band.Y, line.Bounds.Y - 8), band.Right, Math.Max(band.Bottom, line.Bounds.Bottom + 8));
+                    grew = true;
+                }
+            } while (grew);
+
+            int height = (band.H + 255) / 256 * 256;
+            if (height >= _area.H * 3 / 4) return new List<RectI> { _area };
+            int y = Math.Clamp(band.Y - (height - band.H) / 2, _area.Y, _area.Bottom - height);
+            bands[i] = new RectI(_area.X, y, _area.W, height);
+        }
+
+        var merged = new List<RectI>();
+        foreach (var band in bands.OrderBy(b => b.Y))
+        {
+            if (merged.Count > 0 && band.Y <= merged[^1].Bottom) merged[^1] = merged[^1].Union(band);
+            else merged.Add(band);
+        }
+        if (merged.Sum(m => m.H) > _area.H * 0.6) return new List<RectI> { _area };
+        // Uma faixa fundida pode voltar a ter altura "estranha": arredonda de novo.
+        return merged.Select(m =>
+        {
+            int h = Math.Min(_area.H, (m.H + 255) / 256 * 256);
+            return new RectI(m.X, Math.Clamp(m.Y, _area.Y, _area.Bottom - h), m.W, h);
+        }).ToList();
+    }
+
+    private void Rebuild(PixelBuffer frame, List<TextBlock> old)
+    {
+        var next = TextGrouper.Group(_lines);
+        var result = new List<TextBlock>(next.Count);
+        var used = new HashSet<long>();
+
+        foreach (var block in next)
+        {
+            // Mesma frase no mesmo lugar mantem o identificador e a traducao (sem piscar).
+            var match = old.FirstOrDefault(o => !used.Contains(o.Id) && o.Text == block.Text && o.Bounds.IoU(block.Bounds) > 0.5);
+            TextBlock item;
+            if (match != null)
+            {
+                used.Add(match.Id);
+                match.Bounds = block.Bounds;
+                match.Lines = block.Lines;
+                match.LineHeight = block.LineHeight;
+                item = match;
+            }
+            else
+            {
+                item = block;
+                if (TextFilters.RejectReason(block, _settings.MinConfidence) is { } reason) Reject(block, reason);
+                else if (TextFilters.GuessLanguage(block.Text) == BaseLanguage(_settings.TargetLanguage)
+                         && BaseLanguage(_settings.TargetLanguage) is "ko" or "ru" or "ar" or "ja")
+                    Reject(block, "Já está no idioma de destino");
+                item.Uncertain = TextFilters.IsUncertain(block);
+                if (block.ReadingOnly && block.State != BlockState.Rejected)
+                {
+                    if (_settings.ShowReading)
+                    {
+                        // Letra solta: a leitura e local, nada vai pela internet.
+                        block.State = BlockState.Translated;
+                        block.Translation = TextFilters.Reading(block.Text);
+                        block.SourceLanguage = "ja";
+                    }
+                    else Reject(block, "Letra solta (leitura desligada nas configurações)");
+                }
+            }
+            item.Thumbprint = frame.Thumbprint(item.Bounds);
+            (item.Background, item.Foreground) = SampleColors(frame, item.Bounds, _settings.MatchColors);
+            ApplyOwnership(item);
+            result.Add(item);
+        }
+        _blocks = result;
+        _dirty = true;
+    }
+
+    private static void Reject(TextBlock block, string reason)
+    {
+        block.State = BlockState.Rejected;
+        block.Reason = reason;
+    }
+
+    private const string CoveredReason = "Fora da janela escolhida";
+    private const string OwnReason = "Janela do próprio TelaTradutor";
+    private const string ExcludedReason = "Aplicativo excluído pela privacidade";
+
+    /// <summary>Respeita a janela escolhida e a lista de aplicativos excluidos.</summary>
+    private void ApplyOwnership(TextBlock block)
+    {
+        var (root, pid) = DesktopInfo.WindowAt(_monitor!.Bounds.X + block.Bounds.CenterX, _monitor.Bounds.Y + block.Bounds.CenterY);
+        string? reason = null;
+        if (pid == Environment.ProcessId) reason = OwnReason;
+        else if (pid != 0 && _settings.ExcludedProcesses.Any(p => Matches(DesktopInfo.ProcessName(pid), p))) reason = ExcludedReason;
+        else if (_settings.CaptureMode == CaptureMode.Window && root != FindWindow()) reason = CoveredReason;
+
+        if (reason != null)
+        {
+            Reject(block, reason);
+            block.Translation = null;
+        }
+        else if (block.Reason is CoveredReason or OwnReason or ExcludedReason)
+        {
+            block.State = BlockState.Recognized;
+            block.Reason = null;
+        }
+    }
+
+    private static bool Matches(string process, string pattern)
+    {
+        pattern = pattern.Trim();
+        if (pattern.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) pattern = pattern[..^4];
+        return pattern.Length > 0 && process.Equals(pattern, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private string? SensitiveForeground()
+    {
+        var hwnd = Win32.GetForegroundWindow();
+        if (hwnd == IntPtr.Zero) return null;
+        Win32.GetWindowThreadProcessId(hwnd, out uint pid);
+        if (pid == Environment.ProcessId) return null;
+        var title = Win32.Title(hwnd);
+        var process = DesktopInfo.ProcessName(pid);
+        if (_settings.ExcludedProcesses.Any(p => Matches(process, p))) return process;
+        var word = _settings.SensitiveTitles.FirstOrDefault(w => w.Trim().Length > 1 && ContainsWord(title, w.Trim()));
+        return word == null ? null : $"título contém \"{word}\"";
+    }
+
+    public static bool ContainsWord(string title, string word)
+    {
+        for (int i = title.IndexOf(word, StringComparison.OrdinalIgnoreCase); i >= 0;
+             i = title.IndexOf(word, i + 1, StringComparison.OrdinalIgnoreCase))
+        {
+            bool start = i == 0 || !char.IsLetter(title[i - 1]);
+            int end = i + word.Length;
+            if (start && (end == title.Length || !char.IsLetter(title[end]))) return true;
+        }
+        return false;
+    }
+
+    private IntPtr _windowHandle;
+
+    private IntPtr? FindWindow()
+    {
+        if (_windowHandle != IntPtr.Zero && Win32.IsWindow(_windowHandle)) return _windowHandle;
+        var windows = DesktopInfo.Windows();
+        var sameProcess = windows.Where(w => w.ProcessName == _settings.WindowProcess).ToList();
+        var match = sameProcess.FirstOrDefault(w => w.Title == _settings.WindowTitle)
+                    ?? (sameProcess.Count == 1 ? sameProcess[0] : null);
+        _windowHandle = match?.Handle ?? IntPtr.Zero;
+        return match?.Handle;
+    }
+
+    /// <summary>Area analisada, em pixels do monitor capturado.</summary>
+    private RectI? ResolveArea(out string? problem)
+    {
+        problem = null;
+        var full = new RectI(0, 0, _monitor!.Bounds.W, _monitor.Bounds.H);
+        switch (_settings.CaptureMode)
+        {
+            case CaptureMode.Window:
+                if (FindWindow() is not { } hwnd) { problem = "A janela escolhida não está aberta."; return null; }
+                if (Win32.IsIconic(hwnd)) { problem = "A janela escolhida está minimizada."; return null; }
+                var local = Win32.VisibleBounds(hwnd).Offset(-_monitor.Bounds.X, -_monitor.Bounds.Y).Intersect(full);
+                if (local.W < 64 || local.H < 64) { problem = "A janela escolhida está fora do monitor capturado."; return null; }
+                return local;
+            case CaptureMode.Region when _settings.Region is { } r:
+                var region = new RectI(r[0], r[1], r[2], r[3]).Intersect(full);
+                if (region.W < 64 || region.H < 64) { problem = "A região selecionada não cabe neste monitor."; return null; }
+                return region;
+            default:
+                return full;
+        }
+    }
+
+    // ---------------------------------------------------------------- traducao
+
+    private static string BaseLanguage(string code) => code.Split('-')[0].ToLowerInvariant();
+
+    private static string Comparable(string s)
+    {
+        var sb = new StringBuilder(s.Length);
+        foreach (var c in s.Normalize(NormalizationForm.FormKC))
+            if (char.IsLetterOrDigit(c)) sb.Append(char.ToLowerInvariant(c));
+        return sb.ToString();
+    }
+
+    /// <summary>Palavra curta em kana (nome, botao): traducao com a leitura, ex. "Voce (kimi)".</summary>
+    private string WithReading(string original, string translation)
+    {
+        if (!_settings.ShowReading || !Kana.IsShortKanaWord(original)) return translation;
+        var reading = Kana.Romaji(original.Trim());
+        return Comparable(reading) == Comparable(translation) ? translation : $"{translation} ({reading})";
+    }
+
+    private void UpdateTranslations()
+    {
+        var wanted = new List<(string Text, double Priority)>();
+        foreach (var block in _blocks)
+        {
+            if (block.State is BlockState.Rejected or BlockState.Translated) continue;
+            var text = TextFilters.ForTranslation(block.Text);
+            if (_translation.TryGetCached(text, out var result))
+            {
+                if (string.IsNullOrWhiteSpace(result.Text))
+                {
+                    _diagnostics.Log($"O tradutor devolveu resposta vazia para um trecho de {text.Length} caracteres.");
+                    Reject(block, "O tradutor devolveu uma resposta vazia");
+                }
+                else if (Comparable(result.Text) == Comparable(text))
+                    Reject(block, "A tradução é igual ao original");
+                else if (result.DetectedLanguage != null && BaseLanguage(result.DetectedLanguage) == BaseLanguage(_settings.TargetLanguage))
+                    Reject(block, "Já está no idioma de destino");
+                else
+                {
+                    block.State = BlockState.Translated;
+                    block.Translation = WithReading(block.Text, result.Text);
+                    block.SourceLanguage = result.DetectedLanguage;
+                    block.Reason = null;
+                }
+                _dirty = true;
+                continue;
+            }
+
+            bool pending = _translation.IsPending(text);
+            var state = pending ? BlockState.Translating
+                : _translation.Health is ServiceHealth.Offline or ServiceHealth.RateLimited or ServiceHealth.BadCredentials ? BlockState.Failed
+                : BlockState.Translating;
+            if (block.State != state)
+            {
+                block.State = state;
+                block.Reason = state == BlockState.Failed ? _translation.LastError : null;
+                _dirty = true;
+            }
+            // Escritas nao latinas primeiro; depois textos maiores.
+            double priority = (TextFilters.GuessLanguage(block.Text) != null ? 1000 : 0) + block.LineHeight + Math.Min(block.Text.Length, 200) / 10.0;
+            wanted.Add((text, priority));
+        }
+        _translation.SetWanted(wanted.OrderByDescending(w => w.Priority).Select(w => w.Text).ToList());
+    }
+
+    // ---------------------------------------------------------------- exibicao
+
+    private void Clear()
+    {
+        bool had = _blocks.Count > 0;
+        _blocks = new();
+        _lines = new();
+        _changes.Reset();
+        _translation.SetWanted(Array.Empty<string>());
+        if (had) _lastPublished = "";
+    }
+
+    private void ArrangeAndPublish(bool onlyIfStatusChanged = false)
+    {
+        if (onlyIfStatusChanged)
+        {
+            var key = StatusKey();
+            if (key == _lastPublished) return;
+        }
+        var watch = Stopwatch.StartNew();
+        var options = new LayoutOptions
+        {
+            Mode = _settings.Display,
+            FontScale = _settings.FontScale,
+            FixedFontPx = _settings.FixedFontSize,
+            MinFontPx = _settings.MinFontSize,
+            MaxFontPx = 40,
+            DpiScale = _monitor!.Scale,
+            ShowOriginal = _settings.ShowOriginal,
+        };
+        var layout = LayoutEngine.Arrange(_area, _blocks, _measurer, options);
+        _diagnostics.Record(Stage.Layout, watch.Elapsed.TotalMilliseconds);
+
+        var message = _translation.LastError ?? (_blocks.Count == 0 ? "Procurando textos na tela..." : "Traduzindo o que aparece na tela.");
+        _lastPublished = StatusKey();
+        Publish(Compose(_translation.Pending > 0 ? EngineState.Processing : EngineState.Running, message, layout.Captions, layout.NotShown));
+    }
+
+    private string StatusKey() => $"{_translation.Health}|{_translation.Pending > 0}|{_translation.LastError}|{_blocks.Count}";
+
+    private Snapshot Compose(EngineState state, string message, IReadOnlyList<Caption> captions, Dictionary<long, string> notShown)
+    {
+        var shown = captions.Select(c => c.BlockId).ToHashSet();
+        var blocks = _blocks.Where(b => b.Reason != OwnReason).ToList();
+        return new Snapshot
+        {
+            State = state,
+            Message = message,
+            Monitor = _monitor,
+            Target = _settings.TargetLanguage,
+            Captions = captions,
+            Regions = blocks.Select(b => new RegionReport(b.Id, b.Bounds, b.Text, b.Translation,
+                Snapshot.StatusName(b, shown.Contains(b.Id), notShown.ContainsKey(b.Id)),
+                notShown.GetValueOrDefault(b.Id) ?? b.Reason, b.Confidence, b.SourceLanguage)).ToList(),
+            Lines = _lines.Count(l => l.Text.Length > 0 && !_blocks.Any(b => b.Reason == OwnReason && b.Lines.Contains(l))),
+            Blocks = blocks.Count,
+            Translated = blocks.Count(b => b.State == BlockState.Translated),
+            Displayed = captions.Count,
+            NotShown = notShown.Count,
+            Rejected = blocks.Count(b => b.State == BlockState.Rejected),
+            Pending = blocks.Count(b => b.State == BlockState.Translating),
+            Failed = blocks.Count(b => b.State == BlockState.Failed),
+            CaptureStatus = _capture?.Backend ?? "-",
+            CaptureFailures = _capture?.Failures ?? 0,
+            Translator = _translation.Health,
+            TranslatorName = _translation.ProviderName,
+            TranslatorError = _translation.LastError,
+            Device = _engine == null ? "" : $"{(_engine.UsingGpu ? "GPU (DirectML)" : "CPU")}, modelo {(_engine.Profile == OcrProfile.Accurate ? "preciso" : "rápido")}",
+        };
+    }
+
+    private void Publish(Snapshot snapshot)
+    {
+        if (_cts.IsCancellationRequested) return;
+        try { Updated?.Invoke(snapshot); }
+        catch (Exception ex) { _diagnostics.Log("Falha ao atualizar a interface", ex); }
+    }
+
+    /// <summary>Cor de fundo ao redor do texto e cor do proprio texto.</summary>
+    public static (int Background, int Foreground) SampleColors(PixelBuffer frame, RectI bounds, bool match)
+    {
+        const int fallbackBack = 0x101214, fallbackFore = 0xF2F5F4;
+        if (!match) return (fallbackBack, fallbackFore);
+        var outer = bounds.Inflate(3, 3).Intersect(frame.Bounds);
+        if (outer.IsEmpty) return (fallbackBack, fallbackFore);
+
+        var ring = new List<(int L, int Rgb)>();
+        int step = Math.Max(1, (outer.W + outer.H) / 120);
+        void Add(int x, int y)
+        {
+            int i = (y * frame.Width + x) * 4;
+            ring.Add((frame.Luma(x, y), frame.Data[i + 2] << 16 | frame.Data[i + 1] << 8 | frame.Data[i]));
+        }
+        for (int x = outer.X; x < outer.Right; x += step) { Add(x, outer.Y); Add(x, outer.Bottom - 1); }
+        for (int y = outer.Y; y < outer.Bottom; y += step) { Add(outer.X, y); Add(outer.Right - 1, y); }
+        ring.Sort((a, b) => a.L.CompareTo(b.L));
+        var middle = ring[ring.Count / 2];
+
+        // Texto: o pixel interno que mais contrasta com o fundo.
+        var inner = bounds.Intersect(frame.Bounds);
+        int best = 0, bestRgb = 0;
+        int sx = Math.Max(1, inner.W / 60), sy = Math.Max(1, inner.H / 20);
+        for (int y = inner.Y; y < inner.Bottom; y += sy)
+        {
+            for (int x = inner.X; x < inner.Right; x += sx)
+            {
+                int diff = Math.Abs(frame.Luma(x, y) - middle.L);
+                if (diff <= best) continue;
+                best = diff;
+                int i = (y * frame.Width + x) * 4;
+                bestRgb = frame.Data[i + 2] << 16 | frame.Data[i + 1] << 8 | frame.Data[i];
+            }
+        }
+        return best >= 120 ? (middle.Rgb, bestRgb) : (middle.Rgb, middle.L > 128 ? 0x101214 : 0xFFFFFF);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _translation.Changed -= Wake;
+        _cts.Cancel();
+        if (_loop != null)
+        {
+            try { await _loop.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false); }
+            catch (TimeoutException) { _diagnostics.Log("O ciclo demorou para encerrar."); }
+        }
+        await _translation.DisposeAsync().ConfigureAwait(false);
+        if (_loop is { IsCompleted: true })
+        {
+            _cts.Dispose();
+            _wake.Dispose();
+        }
+    }
+}

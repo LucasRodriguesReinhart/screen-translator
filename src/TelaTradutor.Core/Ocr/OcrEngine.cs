@@ -1,0 +1,235 @@
+using System.Diagnostics;
+using TelaTradutor.Core.Text;
+
+namespace TelaTradutor.Core.Ocr;
+
+public enum OcrProfile { Fast, Accurate }
+
+/// <summary>
+/// Deteccao + reconhecimento, com reaproveitamento por conteudo: um recorte de
+/// pixels identico nao e reconhecido de novo.
+/// </summary>
+public sealed class OcrEngine : IDisposable
+{
+    private readonly string _modelsDir;
+    private readonly ComputeDevice _device;
+    private readonly TextDetector _detector;
+    private readonly TextRecognizer _universal;
+    private readonly Dictionary<OcrScript, TextRecognizer> _extra = new();
+    private readonly LruCache<ulong, (RecognizedText Text, OcrScript Script, bool Vertical)> _cache = new(4000);
+    private string _cacheSignature = "";
+
+    public OcrProfile Profile { get; }
+    public bool UsingGpu => _detector.UsingGpu && _universal.UsingGpu;
+    public string? GpuFailure => _detector.GpuFailure;
+
+    public OcrEngine(string modelsDir, OcrProfile profile, ComputeDevice device, string? detModel = null)
+    {
+        _modelsDir = modelsDir;
+        _device = device;
+        Profile = profile;
+        var (det, rec) = ModelNames(profile);
+        det = detModel ?? det;
+        _detector = new TextDetector(Path.Combine(modelsDir, det), device);
+        _universal = new TextRecognizer(Path.Combine(modelsDir, rec), device);
+    }
+
+    // Em imagens limpas small e medium empatam; borradas ou comprimidas, o detector
+    // medium acha bem mais linhas (73% -> 80% de acerto nas paginas degradadas).
+    public static (string Det, string Rec) ModelNames(OcrProfile profile) => profile == OcrProfile.Accurate
+        ? ("PP-OCRv6_medium_det", "PP-OCRv6_medium_rec")
+        : ("PP-OCRv6_small_det", "PP-OCRv6_small_rec");
+
+    private TextRecognizer Recognizer(OcrScript script)
+    {
+        if (script == OcrScript.Universal) return _universal;
+        if (_extra.TryGetValue(script, out var r)) return r;
+        var name = script switch
+        {
+            OcrScript.Korean => "korean_PP-OCRv5_mobile_rec",
+            OcrScript.Cyrillic => "eslav_PP-OCRv5_mobile_rec",
+            _ => "arabic_PP-OCRv5_mobile_rec",
+        };
+        // Os extras leem poucas linhas: na CPU nao reservam memoria de video.
+        return _extra[script] = new TextRecognizer(Path.Combine(_modelsDir, name), ComputeDevice.Cpu);
+    }
+
+    /// <summary>
+    /// Na GPU a primeira execucao de um formato novo custa varias vezes mais. Aquece so
+    /// os formatos mais comuns: cada formato reservado ocupa memoria ate fechar.
+    /// </summary>
+    public void Warmup(int width, int height, OcrOptions options, CancellationToken ct = default)
+    {
+        var blank = new PixelBuffer(Math.Max(64, width), Math.Max(64, height));
+        foreach (int h in new[] { 256, blank.Height })
+        {
+            ct.ThrowIfCancellationRequested();
+            if (h <= blank.Height) _detector.Detect(blank, new RectI(0, 0, blank.Width, h), options);
+        }
+        var recognizer = Recognizer(options.ForcedScript ?? OcrScript.Universal);
+        foreach (int w in new[] { 160, 320, 480 })
+        {
+            ct.ThrowIfCancellationRequested();
+            recognizer.Recognize(Enumerable.Range(0, Math.Clamp(3200 / w, 1, 8)).Select(_ => new LineImage(w)).ToList(), ct);
+        }
+    }
+
+    public List<DetectedBox> Detect(PixelBuffer image, RectI roi, OcrOptions options)
+    {
+        var boxes = _detector.Detect(image, roi, options);
+        if (options.DenoiseDetect)
+        {
+            foreach (var b in _detector.Detect(image.Smoothed(roi.Inflate(2, 2)), roi, options))
+                if (!boxes.Any(o => o.Box.Bounds.Intersect(b.Box.Bounds).Area > Math.Min(o.Box.Bounds.Area, b.Box.Bounds.Area) * 0.3))
+                    boxes.Add(b);
+        }
+        return boxes;
+    }
+
+    private bool[]? _kanaMask;
+
+    /// <summary>Troca grades de letras soltas por casas individuais (ver <see cref="KanaGrid"/>).</summary>
+    public List<OcrLine> SplitGrids(PixelBuffer image, IReadOnlyList<OcrLine> lines, OcrOptions options, CancellationToken ct = default)
+    {
+        if (!options.KanaGrids || options.ForcedScript is OcrScript.Korean or OcrScript.Cyrillic or OcrScript.Arabic) return lines.ToList();
+        _kanaMask ??= _universal.MaskFor(Kana.IsGridSymbol);
+        return KanaGrid.Split(image, lines, _universal, _kanaMask, ct);
+    }
+
+    public List<OcrLine> Read(PixelBuffer image, OcrOptions options, OcrTimings? timings = null, CancellationToken ct = default)
+    {
+        var sw = Stopwatch.StartNew();
+        var boxes = Detect(image, image.Bounds, options);
+        if (timings != null) timings.DetectMs += sw.Elapsed.TotalMilliseconds;
+        return SplitGrids(image, Recognize(image, boxes, options, timings, ct), options, ct);
+    }
+
+    public List<OcrLine> Recognize(PixelBuffer image, IReadOnlyList<DetectedBox> boxes, OcrOptions options,
+        OcrTimings? timings = null, CancellationToken ct = default)
+    {
+        var sw = Stopwatch.StartNew();
+        var signature = options.ForcedScript + "|" + string.Join(",", options.ExtraScripts) + "|" + options.VerticalText;
+        if (signature != _cacheSignature) { _cache.Clear(); _cacheSignature = signature; }
+
+        var results = new (RecognizedText Text, OcrScript Script, bool Vertical)?[boxes.Count];
+        var keys = new ulong[boxes.Count];
+        var pending = new List<int>();
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            keys[i] = image.HashRegion(boxes[i].Box.Bounds);
+            if (_cache.TryGet(keys[i], out var hit)) results[i] = hit;
+            else pending.Add(i);
+        }
+
+        if (pending.Count > 0)
+        {
+            var script = options.ForcedScript ?? OcrScript.Universal;
+            var rec = Recognizer(script);
+            var columns = pending.Where(i => options.VerticalText && IsColumn(boxes[i].Box)).ToHashSet();
+            var normal = pending.Where(i => !columns.Contains(i)).ToList();
+
+            var lineImages = normal.Select(i => LineImage.FromBox(image, boxes[i].Box)).ToList();
+            var texts = rec.Recognize(lineImages, ct);
+            for (int k = 0; k < normal.Count; k++) results[normal[k]] = (texts[k], script, false);
+
+            foreach (int i in columns) results[i] = ReadColumn(image, boxes[i].Box, rec, script, ct);
+
+            if (options.ForcedScript == null && options.ExtraScripts.Count > 0)
+                TryOtherScripts(image, boxes, normal, results, options.ExtraScripts, ct);
+
+            foreach (int i in pending) _cache.Add(keys[i], results[i]!.Value);
+        }
+
+        var lines = new List<OcrLine>(boxes.Count);
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            var r = results[i]!.Value;
+            lines.Add(new OcrLine
+            {
+                Box = boxes[i].Box,
+                Bounds = boxes[i].Box.Bounds.Intersect(image.Bounds),
+                Text = Kana.FixKatakanaLookalikes(r.Text.Text),
+                Confidence = r.Text.Confidence,
+                DetectionScore = boxes[i].Score,
+                Script = r.Script,
+                Vertical = r.Vertical,
+            });
+        }
+        if (timings != null)
+        {
+            timings.RecognizeMs += sw.Elapsed.TotalMilliseconds;
+            timings.CacheHits += boxes.Count - pending.Count;
+            timings.Recognized += pending.Count;
+        }
+        return lines;
+    }
+
+    private static bool IsColumn(RotatedBox b) => b.Height >= b.Width * 1.6f;
+
+    private static (RecognizedText, OcrScript, bool) ReadColumn(PixelBuffer image, RotatedBox box,
+        TextRecognizer rec, OcrScript script, CancellationToken ct)
+    {
+        var candidates = new List<LineImage> { LineImage.FromRotatedColumn(image, box) };
+        var stacked = LineImage.FromStackedColumn(image, box);
+        if (stacked != null) candidates.Add(stacked);
+        // Um unico caractere alto (ex.: "1" ou "!") tambem pode ser lido em pe.
+        if (box.Height < box.Width * 3f) candidates.Add(LineImage.FromBox(image, box));
+        var read = rec.Recognize(candidates, ct);
+        var best = read.OrderByDescending(r => r.Confidence * Math.Min(r.Text.Length + 2, 8)).First();
+        bool vertical = candidates.Count == 1 || best.Text.Length > 1;
+        return (best, script, vertical);
+    }
+
+    private void TryOtherScripts(PixelBuffer image, IReadOnlyList<DetectedBox> boxes, List<int> indexes,
+        (RecognizedText Text, OcrScript Script, bool Vertical)?[] results, IReadOnlyList<OcrScript> scripts, CancellationToken ct)
+    {
+        var doubtful = indexes.Where(i => results[i]!.Value.Text.Confidence < 0.85f ||
+            !results[i]!.Value.Text.Text.Any(char.IsLetter)).ToList();
+        if (doubtful.Count == 0) return;
+        var images = doubtful.Select(i => LineImage.FromBox(image, boxes[i].Box)).ToList();
+        foreach (var script in scripts)
+        {
+            if (script == OcrScript.Universal) continue;
+            var texts = Recognizer(script).Recognize(images, ct);
+            for (int k = 0; k < doubtful.Count; k++)
+            {
+                int i = doubtful[k];
+                // So troca quando o outro modelo le a escrita dele com folga. Se o
+                // principal nao leu letra nenhuma, basta uma leitura razoavel.
+                var current = results[i]!.Value.Text;
+                float needed = current.Text.Any(char.IsLetter) ? current.Confidence + 0.08f : 0.6f;
+                if (texts[k].Confidence > needed && ContainsScript(texts[k].Text, script))
+                    results[i] = (texts[k], script, false);
+            }
+        }
+    }
+
+    public static bool ContainsScript(string text, OcrScript script)
+    {
+        int hits = 0, letters = 0;
+        foreach (var ch in text)
+        {
+            if (!char.IsLetter(ch)) continue;
+            letters++;
+            bool hit = script switch
+            {
+                OcrScript.Korean => ch is >= '가' and <= '힣' or >= 'ᄀ' and <= 'ᇿ' or >= '㄰' and <= '㆏',
+                OcrScript.Cyrillic => ch is >= 'Ѐ' and <= 'ӿ',
+                OcrScript.Arabic => ch is >= '؀' and <= 'ۿ' or >= 'ݐ' and <= 'ݿ' or >= 'ﭐ' and <= '﻿',
+                _ => true,
+            };
+            if (hit) hits++;
+        }
+        return letters > 0 && hits * 2 >= letters;
+    }
+
+    public void ClearCache() => _cache.Clear();
+
+    public void Dispose()
+    {
+        _detector.Dispose();
+        _universal.Dispose();
+        foreach (var r in _extra.Values) r.Dispose();
+        _extra.Clear();
+    }
+}

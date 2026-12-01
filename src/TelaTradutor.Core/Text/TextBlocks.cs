@@ -1,0 +1,318 @@
+﻿using System.Text;
+using TelaTradutor.Core.Ocr;
+
+namespace TelaTradutor.Core.Text;
+
+public enum BlockState
+{
+    Recognized,   // lido, aguardando decisao ou envio
+    Translating,
+    Translated,   // com traducao (a exibicao e decidida pelo layout)
+    Failed,       // o servico de traducao falhou; sera tentado de novo
+    Rejected,     // nao sera traduzido; o motivo fica em Reason
+}
+
+/// <summary>Frase ou bloco de texto na tela, com identificador estavel.</summary>
+public sealed class TextBlock
+{
+    private static long _nextId;
+
+    public long Id { get; } = Interlocked.Increment(ref _nextId);
+    public required RectI Bounds { get; set; }
+    public required List<OcrLine> Lines { get; set; }
+    public required string Text { get; set; }
+    public required float Confidence { get; set; }
+    public bool Vertical { get; set; }
+    public int LineHeight { get; set; }
+
+    public BlockState State { get; set; } = BlockState.Recognized;
+    public string? Reason { get; set; }
+    public string? Translation { get; set; }
+    public string? SourceLanguage { get; set; }
+    public bool Uncertain { get; set; }
+    /// <summary>Letra solta (casa de grade, tecla): mostra a leitura, nao vai ao tradutor.</summary>
+    public bool ReadingOnly { get; set; }
+
+    /// <summary>Miniatura dos pixels, para perceber quando o original muda.</summary>
+    public byte[] Thumbprint { get; set; } = Array.Empty<byte>();
+    /// <summary>Cores amostradas ao redor do texto (0xRRGGBB).</summary>
+    public int Background { get; set; } = 0x101214;
+    public int Foreground { get; set; } = 0xFFFFFF;
+
+    public TextBlock Clone() => (TextBlock)MemberwiseClone();
+}
+
+/// <summary>Junta linhas da mesma frase ou paragrafo sem fundir itens independentes.</summary>
+public static class TextGrouper
+{
+    public static bool IsCjk(char c) =>
+        c is >= '぀' and <= 'ヿ' or >= '㐀' and <= '鿿' or >= '豈' and <= '﫿' or >= '＀' and <= '￯' or >= '　' and <= '〿';
+
+    public static List<TextBlock> Group(IReadOnlyList<OcrLine> lines)
+    {
+        // Casas de grade de letras: cada uma e um trecho proprio, nunca unido aos vizinhos.
+        var cells = lines.Where(l => l.GridCell && l.Text.Length > 0).ToList();
+        lines = lines.Where(l => !l.GridCell).ToList();
+        var horizontal = MergeFragments(lines.Where(l => !l.Vertical && l.Text.Length > 0).ToList());
+        var blocks = new List<List<OcrLine>>();
+        foreach (var line in horizontal.OrderBy(l => l.Bounds.Y).ThenBy(l => l.Bounds.X))
+        {
+            var target = blocks.LastOrDefault(b => Continues(b, line));
+            if (target != null) target.Add(line);
+            else blocks.Add(new List<OcrLine> { line });
+        }
+
+        JoinSentences(blocks);
+        var result = blocks.Select(b => Build(b, false)).ToList();
+        result.AddRange(GroupColumns(lines.Where(l => l.Vertical && l.Text.Length > 0).ToList()));
+        foreach (var cell in cells)
+        {
+            var block = Build(new List<OcrLine> { cell }, false);
+            block.ReadingOnly = true;
+            result.Add(block);
+        }
+        // Uma unica letra kana solta (botao, tecla) tambem nao tem traducao: so leitura.
+        foreach (var block in result)
+            if (block.Text.Trim() is { Length: 1 } single && Kana.IsKana(single[0])) block.ReadingOnly = true;
+        return result.OrderBy(b => b.Bounds.Y).ThenBy(b => b.Bounds.X).ToList();
+    }
+
+    /// <summary>Pedacos da mesma linha separados por um vao pequeno.</summary>
+    private static List<OcrLine> MergeFragments(List<OcrLine> lines)
+    {
+        var sorted = lines.OrderBy(l => l.Bounds.X).ToList();
+        var merged = new List<OcrLine>();
+        foreach (var line in sorted)
+        {
+            int index = merged.FindIndex(m =>
+            {
+                var a = m.Bounds; var b = line.Bounds;
+                int h = Math.Min(a.H, b.H);
+                int gap = b.X - a.Right;
+                return gap < h * 0.45 && gap > -h
+                    && Math.Abs(a.CenterY - b.CenterY) < h * 0.35
+                    && Math.Max(a.H, b.H) < h * 1.35;
+            });
+            if (index < 0) { merged.Add(line); continue; }
+            var left = merged[index];
+            var union = left.Bounds.Union(line.Bounds);
+            merged[index] = new OcrLine
+            {
+                Bounds = union,
+                Box = RotatedBox.FromRect(union),
+                Text = Join(left.Text, line.Text),
+                Confidence = Math.Min(left.Confidence, line.Confidence),
+                DetectionScore = Math.Min(left.DetectionScore, line.DetectionScore),
+                Script = left.Script,
+            };
+        }
+        return merged;
+    }
+
+    private static bool EndsSentence(string s)
+    {
+        s = s.TrimEnd('"', '\'', ')', ']', '」', '』', '）', ' ');
+        return s.Length > 0 && ".!?:;。！？：；".Contains(s[^1]);
+    }
+
+    /// <summary>
+    /// Une linhas curtas empilhadas que formam uma unica frase (falas de dialogo,
+    /// balao). Traduzir "明日は" e "雨が降るから" separados da "Amanha" e "Porque
+    /// esta chovendo"; juntos, sai a frase certa. So une quando o trecho de cima nao
+    /// termina a frase e o de baixo termina (ou continua em minuscula) - itens de
+    /// menu, sem pontuacao, continuam separados.
+    /// </summary>
+    private static void JoinSentences(List<List<OcrLine>> blocks)
+    {
+        bool changed = true;
+        while (changed)
+        {
+            changed = false;
+            blocks.Sort((a, b) => a[0].Bounds.Y.CompareTo(b[0].Bounds.Y));
+            for (int i = 0; i < blocks.Count && !changed; i++)
+            {
+                for (int j = 0; j < blocks.Count && !changed; j++)
+                {
+                    if (i == j || !Stacked(blocks[i], blocks[j])) continue;
+                    var upper = string.Concat(blocks[i].Select(l => l.Text)).TrimEnd();
+                    var lower = string.Concat(blocks[j].Select(l => l.Text)).TrimStart();
+                    if (upper.Length == 0 || lower.Length == 0 || EndsSentence(upper)) continue;
+                    bool lowerEnds = EndsSentence(lower);
+                    bool lowercaseContinues = char.IsLower(lower[0]) && (char.IsLetter(upper[^1]) || upper[^1] == ',');
+                    if (!lowerEnds && !lowercaseContinues) continue;
+                    blocks[i].AddRange(blocks[j]);
+                    blocks.RemoveAt(j);
+                    changed = true;
+                }
+            }
+        }
+    }
+
+    /// <summary>O bloco b esta logo abaixo de a, com a mesma altura de letra e alinhado.</summary>
+    private static bool Stacked(List<OcrLine> a, List<OcrLine> b)
+    {
+        var last = a[^1].Bounds;
+        var first = b[0].Bounds;
+        int h = Math.Min(last.H, first.H);
+        if (Math.Max(last.H, first.H) > h * 1.3) return false;
+        int gap = first.Y - last.Bottom;
+        if (gap > h * 0.7 || gap < -h * 0.3) return false;
+        bool left = Math.Abs(last.X - first.X) <= h * 1.2;
+        bool center = Math.Abs(last.CenterX - first.CenterX) <= h * 1.2;
+        return left || center;
+    }
+
+    private static bool Continues(List<OcrLine> block, OcrLine line)
+    {
+        var last = block[^1].Bounds;
+        var b = line.Bounds;
+        int h = Math.Min(last.H, b.H);
+        if (Math.Max(last.H, b.H) > h * 1.3) return false;
+        int gap = b.Y - last.Bottom;
+        if (gap > h * 0.65 || gap < -h * 0.5) return false;
+        // Itens de menu e botoes empilhados sao curtos: nao se juntam.
+        int widest = block.Max(l => l.Bounds.W);
+        // Em japones/chines cada letra ocupa ~1 altura: um item de menu de 7 letras
+        // ja tem 7 alturas. Paragrafo de verdade tem linhas bem mais largas.
+        bool cjk = block[^1].Text.Any(IsCjk) || line.Text.Any(IsCjk);
+        if (widest < h * (cjk ? 12 : 7)) return false;
+        // Frase encerrada no fim da linha: separar nunca muda o sentido, e evita
+        // fundir avisos independentes numa legenda enorme.
+        if (EndsSentence(block[^1].Text)) return false;
+        // Linha curta seguida de maiuscula: quebra intencional, nao continuacao.
+        if (line.Text.Length > 0 && char.IsUpper(line.Text[0]) && last.W < widest * 0.9) return false;
+        if (last.W < widest * 0.6) return false;
+        bool left = Math.Abs(last.X - b.X) <= h * 1.2;
+        bool center = Math.Abs(last.CenterX - b.CenterX) <= h * 1.2;
+        return left || center;
+    }
+
+    private static IEnumerable<TextBlock> GroupColumns(List<OcrLine> columns)
+    {
+        // Escrita vertical se le da direita para a esquerda.
+        var groups = new List<List<OcrLine>>();
+        foreach (var column in columns.OrderByDescending(c => c.Bounds.CenterX))
+        {
+            var group = groups.LastOrDefault(g =>
+            {
+                var last = g[^1].Bounds; var c = column.Bounds;
+                int w = Math.Min(last.W, c.W);
+                return Math.Max(last.W, c.W) <= w * 1.35
+                    && last.X - c.Right <= w * 0.9 && last.X - c.Right > -w * 0.5
+                    && Math.Abs(last.Y - c.Y) <= w * 1.6;
+            });
+            if (group != null) group.Add(column);
+            else groups.Add(new List<OcrLine> { column });
+        }
+        return groups.Select(g => Build(g, true));
+    }
+
+    private static TextBlock Build(List<OcrLine> lines, bool vertical)
+    {
+        var bounds = lines.Aggregate(default(RectI), (a, l) => a.Union(l.Bounds));
+        var text = lines.Select(l => l.Text).Aggregate(Join);
+        return new TextBlock
+        {
+            Bounds = bounds,
+            Lines = lines.ToList(),
+            Text = text,
+            Confidence = lines.Sum(l => l.Confidence * Math.Max(1, l.Text.Length)) / lines.Sum(l => Math.Max(1, l.Text.Length)),
+            Vertical = vertical,
+            LineHeight = (int)lines.Average(l => vertical ? l.Bounds.W : l.Bounds.H),
+        };
+    }
+
+    public static string Join(string a, string b)
+    {
+        if (a.Length == 0) return b;
+        if (b.Length == 0) return a;
+        if (IsCjk(a[^1]) || IsCjk(b[0])) return a + b;
+        // Palavra hifenizada na quebra de linha.
+        if (a.Length > 1 && a[^1] == '-' && char.IsLower(a[^2]) && char.IsLower(b[0])) return a[..^1] + b;
+        return new StringBuilder(a).Append(' ').Append(b).ToString();
+    }
+}
+
+public static class TextFilters
+{
+    /// <summary>Motivo para nao traduzir, ou null. Nada e descartado em silencio.</summary>
+    public static string? RejectReason(TextBlock block, float minConfidence)
+    {
+        var text = block.Text.Trim();
+        // Casas de grade ja passaram por votacao e mascara de kana: exigencia menor.
+        if (block.ReadingOnly) minConfidence = Math.Min(minConfidence, 0.4f);
+        // Letra solta fora de grade com leitura mediana costuma ser um icone (seta, botao).
+        if (block.ReadingOnly && !block.Lines.Any(l => l.GridCell) && block.Confidence < 0.92f)
+            return "Letra solta pouco confiável (pode ser um ícone)";
+        if (block.Confidence < minConfidence) return $"Leitura pouco confiável ({block.Confidence:P0})";
+        int letters = 0, cjk = 0, hangulKana = 0;
+        foreach (var c in text)
+        {
+            if (char.IsLetter(c)) letters++;
+            if (c is >= '一' and <= '鿿') cjk++;
+            if (c is >= '぀' and <= 'ヿ' or >= '가' and <= '힣') hangulKana++;
+        }
+        if (letters == 0) return "Somente números ou símbolos";
+        if (letters == 1 && cjk + hangulKana == 0) return "Uma única letra";
+        if (text.Length < 400 && !text.Contains(' ') &&
+            (text.StartsWith("http", StringComparison.OrdinalIgnoreCase) || text.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ||
+             text.Contains("://") || (text.Contains('@') && text.Contains('.'))))
+            return "Endereço de site ou e-mail";
+        return null;
+    }
+
+    /// <summary>Leitura de uma letra solta ou de uma palavra curta em kana.</summary>
+    public static string Reading(string text)
+    {
+        var t = text.Trim();
+        return t.Length == 1 ? Kana.ReadSymbol(t[0]) : Kana.Romaji(t);
+    }
+
+    /// <summary>Um unico caractere ou leitura mediana: a traducao pode ser ambigua.</summary>
+    public static bool IsUncertain(TextBlock block) =>
+        !block.ReadingOnly && (block.Confidence < 0.75f || block.Text.Count(char.IsLetter) == 1);
+
+    /// <summary>
+    /// Texto TODO EM MAIUSCULAS (comum em jogos) costuma voltar sem traducao:
+    /// envia em caixa de frase.
+    /// </summary>
+    public static string ForTranslation(string text)
+    {
+        int upper = 0, lower = 0;
+        foreach (var c in text)
+        {
+            if (char.IsUpper(c)) upper++;
+            else if (char.IsLower(c)) lower++;
+        }
+        if (lower > 0 || upper < 4) return text;
+        var chars = text.ToLowerInvariant().ToCharArray();
+        int first = Array.FindIndex(chars, char.IsLetter);
+        if (first >= 0) chars[first] = char.ToUpperInvariant(chars[first]);
+        return new string(chars);
+    }
+
+    /// <summary>Palpite local pelo sistema de escrita; null quando nao da para saber.</summary>
+    public static string? GuessLanguage(string text)
+    {
+        int kana = 0, hangul = 0, han = 0, cyrillic = 0, arabic = 0, latin = 0, thai = 0, greek = 0;
+        foreach (var c in text)
+        {
+            if (c is >= '぀' and <= 'ヿ') kana++;
+            else if (c is >= '가' and <= '힣') hangul++;
+            else if (c is >= '一' and <= '鿿') han++;
+            else if (c is >= 'Ѐ' and <= 'ӿ') cyrillic++;
+            else if (c is >= '؀' and <= 'ۿ') arabic++;
+            else if (c is >= '฀' and <= '๿') thai++;
+            else if (c is >= 'Ͱ' and <= 'Ͽ') greek++;
+            else if (char.IsLetter(c)) latin++;
+        }
+        if (kana > 0) return "ja";
+        if (hangul > 0) return "ko";
+        if (han > latin && han > 0) return "zh";
+        if (cyrillic > latin) return "ru";
+        if (arabic > latin) return "ar";
+        if (thai > latin) return "th";
+        if (greek > latin) return "el";
+        return null;
+    }
+}

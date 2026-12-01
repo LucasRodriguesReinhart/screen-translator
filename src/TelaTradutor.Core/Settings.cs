@@ -1,0 +1,148 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using TelaTradutor.Core.Layout;
+using TelaTradutor.Core.Ocr;
+using TelaTradutor.Core.Translation;
+
+namespace TelaTradutor.Core;
+
+public enum CaptureMode { Monitor, Window, Region }
+public enum PerformanceProfile { Automatic, Precision, Performance }
+
+public sealed class AppSettings
+{
+    // Captura
+    public CaptureMode CaptureMode { get; set; } = CaptureMode.Monitor;
+    public string MonitorDevice { get; set; } = "";
+    public string WindowTitle { get; set; } = "";
+    public string WindowProcess { get; set; } = "";
+    public int[]? Region { get; set; }
+    public int IntervalMs { get; set; } = 300;
+    public bool ForceGdiCapture { get; set; }
+
+    // Reconhecimento
+    public string SourceLanguage { get; set; } = "auto";
+    public PerformanceProfile Profile { get; set; } = PerformanceProfile.Automatic;
+    public ComputeDevice Device { get; set; } = ComputeDevice.Auto;
+    public bool VerticalText { get; set; } = true;
+    public bool ExtraScripts { get; set; } = true;
+    public float MinConfidence { get; set; } = 0.55f;
+    public float Sensitivity { get; set; } = 0.45f; // limiar da caixa do detector
+
+    // Traducao
+    public string TargetLanguage { get; set; } = "pt-BR";
+    public ProviderKind Provider { get; set; } = ProviderKind.GoogleWeb;
+    public string AzureRegion { get; set; } = "";
+    /// <summary>Chaves protegidas por DPAPI (so este usuario do Windows consegue ler).</summary>
+    public Dictionary<string, string> ProtectedKeys { get; set; } = new();
+    public bool OnlineConsent { get; set; }
+
+    // Exibicao
+    public DisplayMode Display { get; set; } = DisplayMode.Auto;
+    public float FontScale { get; set; } = 1f;
+    public float FixedFontSize { get; set; }
+    public float BackgroundOpacity { get; set; } = 1f; // abaixo disso o original transparece
+    public bool MatchColors { get; set; } = true;
+    public bool ShowOriginal { get; set; }
+    /// <summary>Leitura (romaji) de letras soltas e palavras curtas em japones.</summary>
+    public bool ShowReading { get; set; } = true;
+    /// <summary>Menor fonte permitida (pontos logicos): menor = mais legendas cabem.</summary>
+    public float MinFontSize { get; set; } = 10f;
+
+    // Privacidade
+    public List<string> ExcludedProcesses { get; set; } = new() { "KeePass", "KeePassXC", "1Password", "Bitwarden" };
+    public List<string> SensitiveTitles { get; set; } = new() { "senha", "password", "banco", "bank", "cofre" };
+    public bool PauseOnSensitive { get; set; } = true;
+
+    public string? GetKey(ProviderKind provider)
+    {
+        if (!ProtectedKeys.TryGetValue(provider.ToString(), out var value) || value.Length == 0) return null;
+        try
+        {
+            return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(value), null, DataProtectionScope.CurrentUser));
+        }
+        catch (Exception ex) when (ex is CryptographicException or FormatException) { return null; }
+    }
+
+    public void SetKey(ProviderKind provider, string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) ProtectedKeys.Remove(provider.ToString());
+        else ProtectedKeys[provider.ToString()] = Convert.ToBase64String(
+            ProtectedData.Protect(Encoding.UTF8.GetBytes(key.Trim()), null, DataProtectionScope.CurrentUser));
+    }
+
+    public AppSettings Clone() => JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(this, SettingsService.Json), SettingsService.Json)!;
+}
+
+/// <summary>Grava as preferencias automaticamente em %APPDATA%\TelaTradutor.</summary>
+public sealed class SettingsService
+{
+    internal static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    private readonly string _path;
+    private readonly object _gate = new();
+
+    public AppSettings Current { get; private set; }
+    public string? LoadError { get; private set; }
+
+    public SettingsService(string? path = null)
+    {
+        _path = path ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TelaTradutor", "settings.json");
+        Current = Load();
+    }
+
+    private AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(_path))
+                return Sanitize(JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(_path), Json) ?? new AppSettings());
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            LoadError = "Preferências ilegíveis; usando o padrão. " + ex.Message;
+        }
+        return new AppSettings();
+    }
+
+    private static AppSettings Sanitize(AppSettings s)
+    {
+        s.IntervalMs = Math.Clamp(s.IntervalMs, 50, 5000);
+        s.FontScale = Math.Clamp(s.FontScale, 0.6f, 2f);
+        s.BackgroundOpacity = Math.Clamp(s.BackgroundOpacity, 0.4f, 1f);
+        s.MinConfidence = Math.Clamp(s.MinConfidence, 0.2f, 0.95f);
+        s.Sensitivity = Math.Clamp(s.Sensitivity, 0.2f, 0.8f);
+        s.MinFontSize = Math.Clamp(s.MinFontSize, 7f, 20f);
+        s.ProtectedKeys ??= new();
+        // Versoes anteriores aceitavam servicos pagos.
+        if (s.Provider is ProviderKind.Azure or ProviderKind.GoogleCloud) s.Provider = ProviderKind.GoogleWeb;
+        s.ExcludedProcesses ??= new();
+        s.SensitiveTitles ??= new();
+        if (s.Region is { Length: not 4 }) s.Region = null;
+        return s;
+    }
+
+    public void Save()
+    {
+        lock (_gate)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+                var temp = _path + ".tmp";
+                File.WriteAllText(temp, JsonSerializer.Serialize(Current, Json));
+                File.Move(temp, _path, overwrite: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                LoadError = "Não foi possível salvar as preferências: " + ex.Message;
+            }
+        }
+    }
+}

@@ -1,0 +1,52 @@
+﻿using System.Text;
+
+namespace TelaTradutor.Tests;
+
+/// <summary>
+/// Uso: (sem argumentos) testes de logica; --integration cenarios na tela real;
+/// --page modo interno que exibe a janela de teste em outro processo.
+/// </summary>
+public static class Program
+{
+    private static int _passed, _failed;
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        if (args.Contains("--page")) return TestPageHost.Run();
+        Console.OutputEncoding = Encoding.UTF8;
+        if (args.Contains("--preview")) return ImagePreview.Run(args[^2], args[^1]);
+        if (args.Contains("--render")) return RenderPreview.Run(args[^1]);
+        if (args.Contains("--memory")) return MemoryProbe.Run(args);
+        if (args.Contains("--integration")) return Integration.Run(args);
+        UnitTests.Run();
+        Console.WriteLine($"\n{_passed} aprovados, {_failed} reprovados");
+        return _failed == 0 ? 0 : 1;
+    }
+
+    public static void Test(string name, Action action)
+    {
+        try
+        {
+            action();
+            _passed++;
+            Console.WriteLine("ok     " + name);
+        }
+        catch (Exception ex)
+        {
+            _failed++;
+            Console.WriteLine("FALHOU " + name + ": " + ex.Message);
+        }
+    }
+
+    public static void Assert(bool condition, string message)
+    {
+        if (!condition) throw new Exception(message);
+    }
+
+    public static void Equal<T>(T expected, T actual, string what = "valor")
+    {
+        if (!EqualityComparer<T>.Default.Equals(expected, actual))
+            throw new Exception($"{what}: esperado '{expected}', obtido '{actual}'");
+    }
+}

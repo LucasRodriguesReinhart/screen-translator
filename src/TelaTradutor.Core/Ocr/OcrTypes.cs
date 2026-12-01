@@ -1,0 +1,51 @@
+namespace TelaTradutor.Core.Ocr;
+
+public enum OcrScript { Universal, Korean, Cyrillic, Arabic }
+
+public sealed record DetectedBox(RotatedBox Box, float Score);
+
+public sealed record RecognizedText(string Text, float Confidence);
+
+/// <summary>Uma linha de texto lida na tela, em coordenadas da imagem analisada.</summary>
+public sealed class OcrLine
+{
+    public required RectI Bounds { get; init; }
+    public required RotatedBox Box { get; init; }
+    public required string Text { get; init; }
+    public required float Confidence { get; init; }
+    public required float DetectionScore { get; init; }
+    public bool Vertical { get; init; }
+    /// <summary>Uma casa de grade de letras (tela de digitar nome).</summary>
+    public bool GridCell { get; init; }
+    public OcrScript Script { get; init; } = OcrScript.Universal;
+}
+
+public sealed record OcrOptions
+{
+    /// <summary>Fator aplicado antes da deteccao (1 = resolucao nativa).</summary>
+    public float DetectScale { get; init; } = 1.0f;
+    public int MaxDetectSide { get; init; } = 2560;
+    public float DetThreshold { get; init; } = 0.2f;
+    public float DetBoxThreshold { get; init; } = 0.45f;
+    public float DetUnclipRatio { get; init; } = 1.4f;
+    public bool VerticalText { get; init; } = true;
+    /// <summary>Quais modelos extras (coreano, cirilico, arabe) tentar quando o principal hesita.</summary>
+    public IReadOnlyList<OcrScript> ExtraScripts { get; init; } = Array.Empty<OcrScript>();
+    /// <summary>
+    /// Deteccao tambem numa copia suavizada. Medido: acha mais linhas em imagens com
+    /// ruido e JPEG forte, sem perder nada nas limpas.
+    /// </summary>
+    public bool DenoiseDetect { get; init; }
+    /// <summary>Separa grades de letras soltas em casas individuais.</summary>
+    public bool KanaGrids { get; init; } = true;
+    /// <summary>Idioma manual: usa apenas esse modelo.</summary>
+    public OcrScript? ForcedScript { get; init; }
+}
+
+public sealed class OcrTimings
+{
+    public double DetectMs { get; set; }
+    public double RecognizeMs { get; set; }
+    public int CacheHits { get; set; }
+    public int Recognized { get; set; }
+}

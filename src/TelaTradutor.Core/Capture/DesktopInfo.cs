@@ -1,0 +1,81 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using TelaTradutor.Core.Native;
+
+namespace TelaTradutor.Core.Capture;
+
+public sealed record MonitorInfo(string DeviceName, RectI Bounds, bool Primary, double Scale)
+{
+    public string Label => $"Monitor {DeviceName.Replace(@"\\.\DISPLAY", "")}{(Primary ? " (principal)" : "")} - {Bounds.W}x{Bounds.H} {Scale * 100:F0}%";
+}
+
+public sealed record WindowInfo(IntPtr Handle, string Title, string ProcessName)
+{
+    public string Label => $"{Title} [{ProcessName}]";
+}
+
+public static class DesktopInfo
+{
+    public static List<MonitorInfo> Monitors()
+    {
+        var list = new List<MonitorInfo>();
+        Win32.EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr monitor, IntPtr _, ref Win32.RECT _, IntPtr _) =>
+        {
+            var info = new Win32.MONITORINFOEX { cbSize = Marshal.SizeOf<Win32.MONITORINFOEX>() };
+            if (Win32.GetMonitorInfo(monitor, ref info))
+            {
+                double scale = Win32.GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi / 96.0 : 1.0;
+                list.Add(new MonitorInfo(info.szDevice, info.rcMonitor.ToRectI(), (info.dwFlags & 1) != 0, scale));
+            }
+            return true;
+        }, IntPtr.Zero);
+        return list.OrderByDescending(m => m.Primary).ThenBy(m => m.DeviceName).ToList();
+    }
+
+    public static List<WindowInfo> Windows()
+    {
+        var list = new List<WindowInfo>();
+        int own = Environment.ProcessId;
+        Win32.EnumWindows((hwnd, _) =>
+        {
+            if (!Win32.IsWindowVisible(hwnd)) return true;
+            if ((Win32.GetWindowLong(hwnd, Win32.GWL_EXSTYLE) & Win32.WS_EX_TOOLWINDOW) != 0) return true;
+            if (Win32.DwmGetWindowAttribute(hwnd, 14, out int cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
+            var title = Win32.Title(hwnd);
+            if (title.Length == 0) return true;
+            Win32.GetWindowThreadProcessId(hwnd, out uint pid);
+            if (pid == own) return true;
+            list.Add(new WindowInfo(hwnd, title, ProcessName(pid)));
+            return true;
+        }, IntPtr.Zero);
+        return list;
+    }
+
+    private static readonly Dictionary<uint, (string Name, long Stamp)> Names = new();
+
+    public static string ProcessName(uint pid)
+    {
+        lock (Names)
+        {
+            long now = Environment.TickCount64;
+            if (Names.TryGetValue(pid, out var cached) && now - cached.Stamp < 10_000) return cached.Name;
+            string name = "";
+            try { using var p = Process.GetProcessById((int)pid); name = p.ProcessName; }
+            catch (ArgumentException) { }
+            catch (InvalidOperationException) { }
+            Names[pid] = (name, now);
+            return name;
+        }
+    }
+
+    /// <summary>Janela de topo visivel em um ponto (ignora a camada transparente).</summary>
+    public static (IntPtr Root, uint ProcessId) WindowAt(int x, int y)
+    {
+        var hwnd = Win32.WindowFromPoint(new Win32.POINT { X = x, Y = y });
+        if (hwnd == IntPtr.Zero) return (IntPtr.Zero, 0);
+        var root = Win32.GetAncestor(hwnd, Win32.GA_ROOT);
+        if (root == IntPtr.Zero) root = hwnd;
+        Win32.GetWindowThreadProcessId(root, out uint pid);
+        return (root, pid);
+    }
+}

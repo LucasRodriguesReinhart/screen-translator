@@ -1,0 +1,79 @@
+<Window x:Class="TelaTradutor.App.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindow}" Title="Configurações" Icon="app.ico"
+        Width="520" Height="600" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <DockPanel Margin="18">
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" LastChildFill="False">
+            <TextBlock Text="Alterações são salvas ao clicar em Salvar." Style="{StaticResource Label}" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+            <Button Content="Salvar" DockPanel.Dock="Right" IsDefault="True" Click="OnSave" Style="{StaticResource PrimaryButton}" MinWidth="96"/>
+            <Button Content="Cancelar" DockPanel.Dock="Right" IsCancel="True" Margin="0,0,8,0"/>
+        </DockPanel>
+        <TabControl>
+            <TabItem Header="Captura">
+                <StackPanel Margin="4,12">
+                    <TextBlock Style="{StaticResource Section}" Text="Atualização"/>
+                    <TextBlock Style="{StaticResource Label}" x:Name="IntervalLabel"/>
+                    <Slider x:Name="Interval" Minimum="100" Maximum="2000" TickFrequency="50" ValueChanged="OnSlider"/>
+                    <CheckBox x:Name="ForceGdi" Content="Usar captura alternativa (GDI) se a tela ficar preta" Margin="0,16,0,0"/>
+                    <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,16,0,0"
+                               Text="O monitor, a janela ou a região são escolhidos na tela principal. Jogos em tela cheia exclusiva e conteúdo protegido (DRM) podem aparecer pretos: prefira o modo janela sem bordas."/>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="Reconhecimento">
+                <StackPanel Margin="4,12">
+                    <TextBlock Style="{StaticResource Label}" Text="Perfil"/>
+                    <ComboBox x:Name="Profile"/>
+                    <TextBlock Style="{StaticResource Label}" Text="Processamento" Margin="2,10,0,4"/>
+                    <ComboBox x:Name="Device"/>
+                    <CheckBox x:Name="Vertical" Content="Reconhecer texto vertical" Margin="0,14,0,4"/>
+                    <CheckBox x:Name="ExtraScripts" Content="Reconhecer também coreano, cirílico e árabe no modo automático"/>
+                    <TextBlock Style="{StaticResource Label}" x:Name="ConfidenceLabel" Margin="2,14,0,4"/>
+                    <Slider x:Name="Confidence" Minimum="0.3" Maximum="0.9" TickFrequency="0.05" ValueChanged="OnSlider"/>
+                    <TextBlock Style="{StaticResource Label}" x:Name="SensitivityLabel" Margin="2,12,0,4"/>
+                    <Slider x:Name="Sensitivity" Minimum="0.25" Maximum="0.7" TickFrequency="0.05" ValueChanged="OnSlider"/>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="Tradução">
+                <StackPanel Margin="4,12">
+                    <TextBlock Style="{StaticResource Label}" Text="Serviço de tradução"/>
+                    <ComboBox x:Name="Provider" SelectionChanged="OnProviderChanged"/>
+                    <TextBlock x:Name="ProviderInfo" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="2,8,0,10"/>
+                    <StackPanel x:Name="KeyPanel">
+                        <TextBlock Style="{StaticResource Label}" Text="Chave de API (guardada criptografada neste usuário do Windows)"/>
+                        <PasswordBox x:Name="ApiKey"/>
+                    </StackPanel>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="Exibição">
+                <StackPanel Margin="4,12">
+                    <TextBlock Style="{StaticResource Label}" Text="Posição da tradução"/>
+                    <ComboBox x:Name="Display"/>
+                    <TextBlock Style="{StaticResource Label}" x:Name="ScaleLabel" Margin="2,12,0,4"/>
+                    <Slider x:Name="FontScale" Minimum="0.7" Maximum="1.8" TickFrequency="0.05" ValueChanged="OnSlider"/>
+                    <TextBlock Style="{StaticResource Label}" x:Name="FixedLabel" Margin="2,12,0,4"/>
+                    <Slider x:Name="FixedFont" Minimum="0" Maximum="32" TickFrequency="1" ValueChanged="OnSlider"/>
+                    <TextBlock Style="{StaticResource Label}" x:Name="MinFontLabel" Margin="2,12,0,4"/>
+                    <Slider x:Name="MinFont" Minimum="7" Maximum="16" TickFrequency="1" ValueChanged="OnSlider"/>
+                    <TextBlock Style="{StaticResource Label}" x:Name="OpacityLabel" Margin="2,12,0,4"/>
+                    <Slider x:Name="Opacity_" Minimum="0.5" Maximum="1" TickFrequency="0.02" ValueChanged="OnSlider"/>
+                    <CheckBox x:Name="MatchColors" Content="Na substituição, usar as cores ao redor do texto" Margin="0,10,0,2"/>
+                    <CheckBox x:Name="ShowOriginal" Content="Mostrar o original junto quando a tradução o cobrir"/>
+                    <CheckBox x:Name="ShowReading" Content="Mostrar a leitura (romaji) de letras soltas e palavras curtas em japonês"/>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="Privacidade">
+                <StackPanel Margin="4,12">
+                    <CheckBox x:Name="Consent" Content="Permitir o envio dos textos reconhecidos ao serviço de tradução"/>
+                    <CheckBox x:Name="PauseSensitive" Content="Pausar quando uma janela sensível estiver em foco"/>
+                    <TextBlock Style="{StaticResource Label}" Text="Palavras no título que indicam janela sensível (separadas por vírgula)" Margin="2,12,0,4"/>
+                    <TextBox x:Name="SensitiveTitles" TextWrapping="Wrap" MinHeight="48"/>
+                    <TextBlock Style="{StaticResource Label}" Text="Aplicativos nunca traduzidos (nome do processo, separados por vírgula)" Margin="2,12,0,4"/>
+                    <TextBox x:Name="Excluded" TextWrapping="Wrap" MinHeight="48"/>
+                    <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,14,0,0"
+                               Text="Nenhuma captura de tela é salva em disco. O registro de erros não contém os textos lidos. Com 'Permitir o envio' desmarcado, o programa volta a pedir confirmação ao ligar."/>
+                </StackPanel>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

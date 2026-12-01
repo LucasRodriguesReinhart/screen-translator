@@ -1,0 +1,9 @@
+﻿small (versao 6.0) media  73,4% | borrado 68% (51/57) | jpeg 36% (43/57) | limpa 100% (57/57) | pequeno 98% (57/57) | ruido 66% (42/57) | 719 ms/pag
+medium            media  79,3% | borrado 87% (56/57) | jpeg 41% (54/57) | limpa 100% (57/57) | pequeno 98% (57/57) | ruido 70% (44/57) | 916 ms/pag
+medium+suavizada  media  80,1% | borrado 87% (56/57) | jpeg 42% (55/57) | limpa 100% (57/57) | pequeno 98% (57/57) | ruido 73% (49/57) | 1013 ms/pag
+
+===== RESUMO =====
+small (versao 6.0) media  73,4% | borrado 68% (51/57) | jpeg 36% (43/57) | limpa 100% (57/57) | pequeno 98% (57/57) | ruido 66% (42/57) | 719 ms/pag
+medium            media  79,3% | borrado 87% (56/57) | jpeg 41% (54/57) | limpa 100% (57/57) | pequeno 98% (57/57) | ruido 70% (44/57) | 916 ms/pag
+medium+suavizada  media  80,1% | borrado 87% (56/57) | jpeg 42% (55/57) | limpa 100% (57/57) | pequeno 98% (57/57) | ruido 73% (49/57) | 1013 ms/pag
+

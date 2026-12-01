@@ -1,0 +1,190 @@
+using System.Text;
+
+namespace TelaTradutor.Core.Text;
+
+/// <summary>Leitura (romaji Hepburn) de hiragana e katakana, e correcoes de OCR.</summary>
+public static class Kana
+{
+    private static readonly Dictionary<char, string> Base = Build();
+
+    private static Dictionary<char, string> Build()
+    {
+        var d = new Dictionary<char, string>();
+        void Add(string hira, string kata, params string[] romaji)
+        {
+            for (int i = 0; i < romaji.Length; i++)
+            {
+                if (i < hira.Length && hira[i] != '_') d[hira[i]] = romaji[i];
+                if (i < kata.Length && kata[i] != '_') d[kata[i]] = romaji[i];
+            }
+        }
+        Add("あいうえお", "アイウエオ", "a", "i", "u", "e", "o");
+        Add("かきくけこ", "カキクケコ", "ka", "ki", "ku", "ke", "ko");
+        Add("がぎぐげご", "ガギグゲゴ", "ga", "gi", "gu", "ge", "go");
+        Add("さしすせそ", "サシスセソ", "sa", "shi", "su", "se", "so");
+        Add("ざじずぜぞ", "ザジズゼゾ", "za", "ji", "zu", "ze", "zo");
+        Add("たちつてと", "タチツテト", "ta", "chi", "tsu", "te", "to");
+        Add("だぢづでど", "ダヂヅデド", "da", "ji", "zu", "de", "do");
+        Add("なにぬねの", "ナニヌネノ", "na", "ni", "nu", "ne", "no");
+        Add("はひふへほ", "ハヒフヘホ", "ha", "hi", "fu", "he", "ho");
+        Add("ばびぶべぼ", "バビブベボ", "ba", "bi", "bu", "be", "bo");
+        Add("ぱぴぷぺぽ", "パピプペポ", "pa", "pi", "pu", "pe", "po");
+        Add("まみむめも", "マミムメモ", "ma", "mi", "mu", "me", "mo");
+        Add("やゆよ", "ヤユヨ", "ya", "yu", "yo");
+        Add("らりるれろ", "ラリルレロ", "ra", "ri", "ru", "re", "ro");
+        Add("わゐゑをん", "ワヰヱヲン", "wa", "wi", "we", "wo", "n");
+        Add("ゔ", "ヴ", "vu");
+        Add("ぁぃぅぇぉ", "ァィゥェォ", "a", "i", "u", "e", "o");
+        Add("ゃゅょゎ", "ャュョヮ", "ya", "yu", "yo", "wa");
+        Add("ゕゖ", "ヵヶ", "ka", "ke");
+        return d;
+    }
+
+    private const string Small = "ぁぃぅぇぉゃゅょゎゕゖァィゥェォャュョヮヵヶ";
+    private const string SmallTsu = "っッ";
+    private const string Marks = "ー〜～・＝=☆★♪゛゜";
+
+    private const string Bigs = "あいうえおつやゆよわかけアイウエオツヤユヨワカケ";
+    private const string Smalls = "ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ";
+
+    /// <summary>Versao pequena de uma letra (つ -> っ), ou a propria letra.</summary>
+    public static char ToSmall(char c)
+    {
+        int i = Bigs.IndexOf(c);
+        return i < 0 ? c : Smalls[i];
+    }
+
+    public static bool IsKana(char c) => Base.ContainsKey(c) || SmallTsu.IndexOf(c) >= 0;
+
+    public static bool IsKanaOrMark(char c) => IsKana(c) || Marks.IndexOf(c) >= 0;
+
+    /// <summary>Caracteres aceitos ao ler uma casa de grade de letras.</summary>
+    public static bool IsGridSymbol(string s) => s.Length == 1 && IsKanaOrMark(s[0]);
+
+    public static bool IsKatakana(char c) => c is >= 'ァ' and <= 'ヺ' or 'ー';
+
+    /// <summary>Fracao das letras que sao kana (ignora espacos e pontuacao).</summary>
+    public static double KanaShare(string text)
+    {
+        int kana = 0, total = 0;
+        foreach (var c in text)
+        {
+            if (char.IsWhiteSpace(c)) continue;
+            total++;
+            if (IsKanaOrMark(c)) kana++;
+        }
+        return total == 0 ? 0 : (double)kana / total;
+    }
+
+    /// <summary>
+    /// Quanto o texto parece uma linha ou coluna da tabela de kana: vizinhas que
+    /// compartilham a vogal (あかさたな) ou a consoante (かきくけこ). Frases reais
+    /// ficam por volta de 0,3; colunas de uma grade de letras, perto de 1.
+    /// </summary>
+    public static double TableLikeness(string text)
+    {
+        var syllables = text.Where(c => Base.ContainsKey(c)).Select(c => Base[c]).ToList();
+        if (syllables.Count < 3) return 0;
+        int pairs = 0, alike = 0;
+        for (int i = 1; i < syllables.Count; i++)
+        {
+            pairs++;
+            string a = syllables[i - 1], b = syllables[i];
+            bool vowel = a[^1] == b[^1];
+            bool consonant = a.Length > 1 && b.Length > 1 && a[0] == b[0];
+            if (vowel || consonant) alike++;
+        }
+        return (double)alike / pairs;
+    }
+
+    /// <summary>Palavra curta toda em kana (nome, botao, interjeicao).</summary>
+    public static bool IsShortKanaWord(string text)
+    {
+        var t = text.Trim();
+        return t.Length is >= 2 and <= 8 && t.All(IsKanaOrMark) && t.Any(IsKana);
+    }
+
+    /// <summary>Leitura de uma letra solta, como aparece numa tecla.</summary>
+    public static string ReadSymbol(char c) => c switch
+    {
+        'っ' or 'ッ' => "(tsu)",
+        'ー' => "(longo)",
+        '〜' or '～' => "~",
+        '・' => "·",
+        '＝' or '=' => "=",
+        '゛' => "(dakuten)",
+        '゜' => "(handakuten)",
+        _ when Small.IndexOf(c) >= 0 && Base.TryGetValue(c, out var s) => "(" + s + ")",
+        _ when Base.TryGetValue(c, out var r) => r,
+        _ => c.ToString(),
+    };
+
+    /// <summary>Romaji de um texto em kana: kya, sha, chotto, Tōkyō vira "toukyou".</summary>
+    public static string Romaji(string text)
+    {
+        var sb = new StringBuilder();
+        bool doubleNext = false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (SmallTsu.IndexOf(c) >= 0) { doubleNext = true; continue; }
+            if (c == 'ー')
+            {
+                // Vogal longa: repete a ultima vogal.
+                for (int j = sb.Length - 1; j >= 0; j--)
+                    if ("aeiou".IndexOf(sb[j]) >= 0) { sb.Append(sb[j]); break; }
+                continue;
+            }
+            if (!Base.TryGetValue(c, out var syllable))
+            {
+                sb.Append(c);
+                doubleNext = false;
+                continue;
+            }
+            // Combinacao com ya/yu/yo pequenos: ki + ゃ = kya, shi + ゃ = sha.
+            if (i + 1 < text.Length && "ゃゅょャュョ".IndexOf(text[i + 1]) >= 0 && syllable.EndsWith('i') && syllable.Length > 1)
+            {
+                var y = Base[text[i + 1]];
+                syllable = syllable is "shi" or "chi" or "ji" ? syllable[..^1] + y[1..] : syllable[..^1] + y;
+                i++;
+            }
+            else if (i + 1 < text.Length && "ァィゥェォ".IndexOf(text[i + 1]) >= 0 && syllable.Length > 1)
+            {
+                // Katakana estendido: フ+ァ = fa, ティ = ti.
+                syllable = syllable[..^1] + Base[text[i + 1]];
+                i++;
+            }
+            if (doubleNext)
+            {
+                sb.Append(syllable.StartsWith("ch") ? 't' : syllable[0]);
+                doubleNext = false;
+            }
+            sb.Append(syllable);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Kanji e simbolos que o OCR confunde com katakana parecido (三 e ミ, 力 e カ...).
+    /// So troca quando o vizinho e katakana, para nao estragar texto em kanji.
+    /// </summary>
+    private static readonly Dictionary<char, char> Lookalikes = new()
+    {
+        ['三'] = 'ミ', ['二'] = 'ニ', ['一'] = 'ー', ['口'] = 'ロ', ['力'] = 'カ', ['工'] = 'エ',
+        ['夕'] = 'タ', ['卜'] = 'ト', ['八'] = 'ハ', ['匕'] = 'ヒ', ['才'] = 'オ', ['千'] = 'チ',
+    };
+
+    public static string FixKatakanaLookalikes(string text)
+    {
+        if (text.Length < 2 || !text.Any(IsKatakana)) return text;
+        var chars = text.ToCharArray();
+        for (int i = 0; i < chars.Length; i++)
+        {
+            if (!Lookalikes.TryGetValue(chars[i], out var kana)) continue;
+            bool left = i > 0 && IsKatakana(chars[i - 1]);
+            bool right = i + 1 < chars.Length && IsKatakana(chars[i + 1]);
+            if (left || right) chars[i] = kana;
+        }
+        return new string(chars);
+    }
+}

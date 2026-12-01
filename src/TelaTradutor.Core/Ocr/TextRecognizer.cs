@@ -1,0 +1,296 @@
+﻿using System.Text;
+
+namespace TelaTradutor.Core.Ocr;
+
+/// <summary>Linha de texto ja endireitada, com altura fixa, pronta para o reconhecedor.</summary>
+public sealed class LineImage
+{
+    public const int Height = 48;
+    public int Width { get; }
+    public float[] Data { get; } // CHW, BGR, normalizado em [-1, 1]
+
+    public LineImage(int width)
+    {
+        Width = width;
+        Data = new float[3 * Height * width];
+    }
+
+    /// <summary>Amostra uma caixa (possivelmente inclinada) da imagem.</summary>
+    public static LineImage FromBox(PixelBuffer image, RotatedBox box, int maxWidth = 3200)
+    {
+        int w = Math.Clamp((int)MathF.Ceiling(Height * box.Width / Math.Max(1, box.Height)), 8, maxWidth);
+        var line = new LineImage(w);
+        float cos = MathF.Cos(box.Angle), sin = MathF.Sin(box.Angle);
+        float stepU = box.Width / w, stepV = box.Height / Height;
+        for (int y = 0; y < Height; y++)
+        {
+            float v = (y + 0.5f) * stepV - box.Height / 2;
+            for (int x = 0; x < w; x++)
+            {
+                float u = (x + 0.5f) * stepU - box.Width / 2;
+                float sx = box.Cx + u * cos - v * sin - 0.5f;
+                float sy = box.Cy + u * sin + v * cos - 0.5f;
+                for (int c = 0; c < 3; c++)
+                    line.Data[c * Height * w + y * w + x] = image.Sample(sx, sy, c) / 127.5f - 1f;
+            }
+        }
+        return line;
+    }
+
+    /// <summary>Coluna vertical girada 90 graus no sentido anti-horario (padrao do PaddleOCR).</summary>
+    public static LineImage FromRotatedColumn(PixelBuffer image, RotatedBox box)
+    {
+        int w = Math.Clamp((int)MathF.Ceiling(Height * box.Height / Math.Max(1, box.Width)), 8, 3200);
+        var line = new LineImage(w);
+        float stepDown = box.Height / w, stepAcross = box.Width / Height;
+        float left = box.Cx - box.Width / 2, top = box.Cy - box.Height / 2;
+        for (int y = 0; y < Height; y++)
+        {
+            // topo da linha girada = lado direito da coluna
+            float sx = left + box.Width - (y + 0.5f) * stepAcross - 0.5f;
+            for (int x = 0; x < w; x++)
+            {
+                float sy = top + (x + 0.5f) * stepDown - 0.5f;
+                for (int c = 0; c < 3; c++)
+                    line.Data[c * Height * w + y * w + x] = image.Sample(sx, sy, c) / 127.5f - 1f;
+            }
+        }
+        return line;
+    }
+
+    /// <summary>
+    /// Escrita vertical CJK: separa os caracteres da coluna pelos vaos horizontais e
+    /// os remonta lado a lado, mantendo cada caractere em pe.
+    /// </summary>
+    public static LineImage? FromStackedColumn(PixelBuffer image, RotatedBox box)
+    {
+        var r = box.Bounds.Intersect(image.Bounds);
+        if (r.W < 6 || r.H < r.W * 3 / 2) return null;
+        var cells = SplitColumn(image, r);
+        if (cells.Count < 2) return null;
+
+        float scale = (float)Height / r.W;
+        var widths = cells.Select(c => Math.Max(8, (int)MathF.Round(c.H * scale))).ToArray();
+        // Celulas quadradas (um caractere por quadrado), centralizadas.
+        int total = Math.Min(3200, widths.Sum(cw => Math.Max(cw, Height * 3 / 4)) + 8);
+        var line = new LineImage(total);
+        int cursor = 4;
+        for (int i = 0; i < cells.Count; i++)
+        {
+            var cell = cells[i];
+            int slot = Math.Max(widths[i], Height * 3 / 4);
+            int offsetY = (Height - Math.Min(Height, widths[i])) / 2;
+            for (int y = 0; y < Height; y++)
+            {
+                float sy = cell.Y + (y - offsetY + 0.5f) / scale - 0.5f;
+                sy = Math.Clamp(sy, cell.Y, cell.Bottom - 1);
+                for (int x = 0; x < slot && cursor + x < total; x++)
+                {
+                    float sx = cell.X + x / scale;
+                    sx = Math.Min(sx, cell.Right - 1);
+                    for (int c = 0; c < 3; c++)
+                        line.Data[c * Height * total + y * total + cursor + x] = image.Sample(sx, sy, c) / 127.5f - 1f;
+                }
+            }
+            cursor += slot;
+            if (cursor >= total) break;
+        }
+        return line;
+    }
+
+    private static List<RectI> SplitColumn(PixelBuffer image, RectI r)
+    {
+        // "Tinta" de cada linha de pixels = contraste horizontal.
+        var ink = new int[r.H];
+        for (int y = 0; y < r.H; y++)
+        {
+            int min = 255, max = 0;
+            for (int x = r.X; x < r.Right; x++)
+            {
+                int l = image.Luma(x, r.Y + y);
+                if (l < min) min = l;
+                if (l > max) max = l;
+            }
+            ink[y] = max - min;
+        }
+        int threshold = Math.Max(24, ink.Max() / 5);
+        var runs = new List<(int Start, int End)>();
+        int start = -1;
+        for (int y = 0; y <= r.H; y++)
+        {
+            bool on = y < r.H && ink[y] >= threshold;
+            if (on && start < 0) start = y;
+            else if (!on && start >= 0) { runs.Add((start, y)); start = -1; }
+        }
+        // Caracteres como "二" tem vaos internos: junta pedacos ate ficar quase quadrado.
+        float glyph = r.W * 0.8f;
+        var merged = new List<(int Start, int End)>();
+        foreach (var run in runs)
+        {
+            if (merged.Count > 0 && run.End - merged[^1].Start <= glyph * 1.15f)
+                merged[^1] = (merged[^1].Start, run.End);
+            else merged.Add(run);
+        }
+        var cells = new List<RectI>();
+        foreach (var (s, e) in merged)
+        {
+            int pieces = Math.Max(1, (int)MathF.Round((e - s) / glyph));
+            for (int p = 0; p < pieces; p++)
+            {
+                int a = s + (e - s) * p / pieces, b = s + (e - s) * (p + 1) / pieces;
+                if (b - a >= 3) cells.Add(new RectI(r.X, r.Y + a, r.W, b - a));
+            }
+        }
+        return cells;
+    }
+}
+
+/// <summary>Reconhece caracteres (modelo PP-OCR rec, decodificacao CTC).</summary>
+public sealed class TextRecognizer : IDisposable
+{
+    private static readonly int[] WidthBuckets = { 160, 320, 480, 640, 960, 1280, 1920, 2560, 3200 };
+    private readonly OnnxModel _model;
+    private readonly List<string> _chars;
+
+    public bool UsingGpu => _model.UsingGpu;
+
+    public TextRecognizer(string modelDir, ComputeDevice device)
+    {
+        _model = new OnnxModel(Path.Combine(modelDir, "inference.onnx"), device);
+        _chars = CharDictionary.Load(Path.Combine(modelDir, "inference.yml"));
+    }
+
+    private static int Bucket(int width)
+    {
+        foreach (var b in WidthBuckets) if (width <= b) return b;
+        return WidthBuckets[^1];
+    }
+
+    /// <summary>
+    /// Mascara de classes permitidas (o vazio do CTC sempre e permitido). Restringir a
+    /// leitura ao que pode aparecer (ex.: so kana numa grade de letras) evita trocas
+    /// como "く" lida como "&lt;".
+    /// </summary>
+    public bool[] MaskFor(Func<string, bool> allowed)
+    {
+        var mask = new bool[_chars.Count + 2];
+        mask[0] = true;
+        for (int i = 0; i < _chars.Count; i++) mask[i + 1] = allowed(_chars[i]);
+        return mask;
+    }
+
+    public RecognizedText[] Recognize(IReadOnlyList<LineImage> lines, CancellationToken ct = default, bool[]? allowed = null)
+    {
+        var results = new RecognizedText[lines.Count];
+        var groups = Enumerable.Range(0, lines.Count).GroupBy(i => Bucket(lines[i].Width)).OrderBy(g => g.Key);
+        foreach (var group in groups)
+        {
+            int width = group.Key;
+            // Linhas largas usam lotes menores para limitar a memoria de video.
+            int batchSize = Math.Clamp(3200 / width, 1, 8);
+            foreach (var batch in group.Chunk(batchSize))
+            {
+                ct.ThrowIfCancellationRequested();
+                RunBatch(lines, batch, width, batchSize, results, allowed);
+            }
+        }
+        return results;
+    }
+
+    private void RunBatch(IReadOnlyList<LineImage> lines, int[] indexes, int width, int batchSize, RecognizedText[] results, bool[]? allowed)
+    {
+        const int h = LineImage.Height;
+        // Lote de tamanho fixo: formatos repetidos sao muito mais rapidos no DirectML.
+        int n = _model.UsingGpu ? batchSize : indexes.Length;
+        var input = new float[n * 3 * h * width];
+        for (int b = 0; b < indexes.Length; b++)
+        {
+            var line = lines[indexes[b]];
+            int copy = Math.Min(line.Width, width);
+            for (int c = 0; c < 3; c++)
+                for (int y = 0; y < h; y++)
+                    Array.Copy(line.Data, (c * h + y) * line.Width, input, ((b * 3 + c) * h + y) * width, copy);
+        }
+
+        var (data, shape) = _model.Run(input, new[] { n, 3, h, width });
+        int steps = shape[1], classes = shape[2];
+        for (int b = 0; b < indexes.Length; b++)
+            results[indexes[b]] = Decode(data, b * steps * classes, steps, classes, allowed);
+    }
+
+    private RecognizedText Decode(float[] data, int offset, int steps, int classes, bool[]? allowed = null)
+    {
+        var sb = new StringBuilder();
+        double sum = 0; int count = 0, previous = 0;
+        for (int t = 0; t < steps; t++)
+        {
+            var row = data.AsSpan(offset + t * classes, classes);
+            int best = 0;
+            for (int k = 1; k < row.Length; k++)
+                if (row[k] > row[best]) best = k;
+            // Com mascara: se o mais provavel e um caractere proibido, fica o melhor permitido.
+            if (allowed != null && best != 0 && !(best < allowed.Length && allowed[best]))
+            {
+                int alt = -1;
+                for (int k = 1; k < row.Length && k < allowed.Length; k++)
+                    if (allowed[k] && (alt < 0 || row[k] > row[alt])) alt = k;
+                best = alt < 0 ? 0 : alt;
+            }
+            if (best != 0 && best != previous)
+            {
+                // 0 = vazio (CTC); apos o dicionario vem o espaco.
+                var ch = best - 1 < _chars.Count ? _chars[best - 1] : " ";
+                sb.Append(ch);
+                // Espacos nao contam: uma linha so de espacos nao e leitura confiante.
+                if (!string.IsNullOrWhiteSpace(ch))
+                {
+                    // Com mascara, a confianca e medida so entre os caracteres permitidos.
+                    float p = row[best];
+                    if (allowed != null)
+                    {
+                        float total = 0;
+                        for (int k = 0; k < row.Length && k < allowed.Length; k++) if (allowed[k]) total += row[k];
+                        if (total > 0) p /= total;
+                    }
+                    sum += p; count++;
+                }
+            }
+            previous = best;
+        }
+        return new RecognizedText(ArabicOrder(sb.ToString().Trim()), count == 0 ? 0 : (float)(sum / count));
+    }
+
+    private static bool IsArabic(char c) => c is >= '؀' and <= 'ۿ' or >= 'ݐ' and <= 'ݿ' or >= 'ﭐ' and <= '﻿';
+
+    /// <summary>
+    /// O reconhecedor le da esquerda para a direita; em arabe a ordem logica e a
+    /// inversa, mantendo numeros e trechos latinos no sentido original.
+    /// </summary>
+    public static string ArabicOrder(string visual)
+    {
+        int arabic = 0, letters = 0;
+        foreach (var c in visual)
+        {
+            if (!char.IsLetter(c)) continue;
+            letters++;
+            if (IsArabic(c)) arabic++;
+        }
+        if (arabic == 0 || arabic * 2 < letters) return visual;
+
+        var chars = visual.ToCharArray();
+        Array.Reverse(chars);
+        for (int i = 0; i < chars.Length;)
+        {
+            if (!char.IsAsciiLetterOrDigit(chars[i])) { i++; continue; }
+            int j = i;
+            while (j < chars.Length && (char.IsAsciiLetterOrDigit(chars[j]) || chars[j] is '.' or ',' or ':' or '/')) j++;
+            while (j > i && !char.IsAsciiLetterOrDigit(chars[j - 1])) j--;
+            Array.Reverse(chars, i, j - i);
+            i = j;
+        }
+        // Normaliza as formas de apresentacao (letras ligadas) para letras comuns.
+        return new string(chars).Normalize(NormalizationForm.FormKC);
+    }
+
+    public void Dispose() => _model.Dispose();
+}

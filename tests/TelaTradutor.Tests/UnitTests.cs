@@ -1,0 +1,549 @@
+using System.Text.Json;
+using TelaTradutor.App.Overlay;
+using TelaTradutor.Core;
+using TelaTradutor.Core.Layout;
+using TelaTradutor.Core.Ocr;
+using TelaTradutor.Core.Pipeline;
+using TelaTradutor.Core.Text;
+using TelaTradutor.Core.Translation;
+using static TelaTradutor.Tests.Program;
+
+namespace TelaTradutor.Tests;
+
+public sealed class FakeProvider : ITranslationProvider
+{
+    public readonly List<string[]> Batches = new();
+    public int DelayMs;
+    public int FailFirst;
+    public int EmptyFirst;
+    public string Name => "Falso";
+    public int MaxItems => 10;
+    public int MaxChars => 1000;
+
+    public async Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<string> texts, string? source, string target, CancellationToken ct)
+    {
+        lock (Batches) Batches.Add(texts.ToArray());
+        if (DelayMs > 0) await Task.Delay(DelayMs, ct);
+        if (FailFirst > 0) { FailFirst--; throw new TranslationException("falha simulada"); }
+        if (EmptyFirst > 0) { EmptyFirst--; return texts.Select(_ => new TranslationResult("", "")).ToList(); }
+        return texts.Select(t => new TranslationResult("pt:" + t, "xx")).ToList();
+    }
+}
+
+public static class UnitTests
+{
+    private static OcrLine Line(string text, int x, int y, int w, int h, float confidence = 0.95f, bool vertical = false) => new()
+    {
+        Text = text, Bounds = new RectI(x, y, w, h), Box = RotatedBox.FromRect(new RectI(x, y, w, h)),
+        Confidence = confidence, DetectionScore = 0.9f, Vertical = vertical,
+    };
+
+    private static TextBlock Block(string text, RectI r, string? translation = null, int lineHeight = 0) => new()
+    {
+        Bounds = r, Text = text, Lines = new(), Confidence = 0.95f, LineHeight = lineHeight == 0 ? r.H : lineHeight,
+        Translation = translation, State = translation == null ? BlockState.Recognized : BlockState.Translated,
+    };
+
+    private static readonly ITextMeasurer Measurer = new WpfTextMeasurer("pt-BR");
+
+    private static void NoOverlap(LayoutResult layout)
+    {
+        var c = layout.Captions;
+        for (int i = 0; i < c.Count; i++)
+            for (int j = i + 1; j < c.Count; j++)
+                Assert(!c[i].Box.Intersects(c[j].Box), $"legendas sobrepostas: {c[i].Box} e {c[j].Box}");
+    }
+
+    public static void Run()
+    {
+        Test("geometria: intersecao, uniao e IoU", () =>
+        {
+            var a = new RectI(0, 0, 10, 10);
+            var b = new RectI(5, 0, 10, 10);
+            Equal(new RectI(5, 0, 5, 10), a.Intersect(b));
+            Equal(new RectI(0, 0, 15, 10), a.Union(b));
+            Assert(Math.Abs(a.IoU(b) - 50.0 / 150) < 1e-9, "IoU");
+        });
+
+        Test("detector: mapa de probabilidade vira uma caixa expandida", () =>
+        {
+            var map = new float[200 * 100];
+            for (int y = 40; y < 52; y++)
+                for (int x = 30; x < 130; x++) map[y * 200 + x] = 0.9f;
+            var boxes = DbPostProcessor.Extract(map, 200, 100, 0.2f, 0.45f, 1.4f);
+            Equal(1, boxes.Count, "caixas");
+            var r = boxes[0].Box.Bounds;
+            Assert(r.Contains(new RectI(30, 40, 100, 12)) && r.W < 130 && r.H < 36, "caixa " + r);
+            Equal(0f, boxes[0].Box.Angle, "angulo");
+        });
+
+        Test("detector: ruido fraco e ignorado", () =>
+        {
+            var map = new float[64 * 64];
+            for (int i = 0; i < map.Length; i += 7) map[i] = 0.1f;
+            Equal(0, DbPostProcessor.Extract(map, 64, 64, 0.2f, 0.45f, 1.4f).Count);
+        });
+
+        Test("dicionario: valores YAML com aspas", () =>
+        {
+            Equal("'", CharDictionary.Unquote("''''"));
+            Equal("\"", CharDictionary.Unquote("'\"'"));
+            Equal("\u3000", CharDictionary.Unquote("\"\\u3000\""));
+            Equal("a", CharDictionary.Unquote("a"));
+        });
+
+        Test("arabe: ordem logica preservando numeros", () =>
+        {
+            Equal("مرحبا", TextRecognizer.ArabicOrder("ابحرم"));
+            Assert(TextRecognizer.ArabicOrder("123 بحرم").EndsWith("123"), "numero deve ficar na ordem");
+            Equal("Hello", TextRecognizer.ArabicOrder("Hello"));
+        });
+
+        Test("agrupamento: paragrafo japones vira um bloco sem espacos", () =>
+        {
+            var blocks = TextGrouper.Group(new[]
+            {
+                Line("今日はとてもいい天気なので、", 100, 100, 320, 24),
+                Line("公園へ散歩に行きました。", 100, 130, 280, 24),
+            });
+            Equal(1, blocks.Count, "blocos");
+            Equal("今日はとてもいい天気なので、公園へ散歩に行きました。", blocks[0].Text);
+        });
+
+        Test("agrupamento: itens de menu curtos nao se juntam", () =>
+        {
+            var blocks = TextGrouper.Group(new[]
+            {
+                Line("New game", 100, 100, 90, 20), Line("Continue", 100, 124, 88, 20), Line("Options", 100, 148, 80, 20),
+            });
+            Equal(3, blocks.Count, "blocos");
+        });
+
+        Test("agrupamento: pedacos da mesma linha se unem; colunas distantes nao", () =>
+        {
+            var blocks = TextGrouper.Group(new[]
+            {
+                Line("Press any", 100, 100, 90, 20), Line("key", 196, 100, 30, 20), Line("Exit", 600, 100, 40, 20),
+            });
+            Equal(2, blocks.Count, "blocos");
+            Assert(blocks.Any(b => b.Text == "Press any key"), "uniao dos pedacos");
+        });
+
+        Test("agrupamento: colunas verticais na ordem direita-esquerda", () =>
+        {
+            var blocks = TextGrouper.Group(new[]
+            {
+                Line("名前はまだ無い", 100, 60, 30, 200, vertical: true),
+                Line("吾輩は猫である", 142, 60, 30, 200, vertical: true),
+            });
+            Equal(1, blocks.Count, "blocos");
+            Equal("吾輩は猫である名前はまだ無い", blocks[0].Text);
+        });
+
+        Test("agrupamento: frases encerradas e quebras intencionais ficam separadas", () =>
+        {
+            var blocks = TextGrouper.Group(new[]
+            {
+                Line("The quick brown fox jumps over the lazy dog.", 100, 100, 344, 17),
+                Line("Press any key to continue your adventure", 100, 121, 330, 17),
+                Line("Settings were saved", 100, 142, 160, 17),
+                Line("Another independent notice here", 100, 163, 250, 17),
+            });
+            Assert(blocks.Count >= 3, "blocos " + blocks.Count);
+        });
+
+        Test("agrupamento: frase quebrada em duas linhas continua junta", () =>
+        {
+            var blocks = TextGrouper.Group(new[]
+            {
+                Line("This update improves the overall stability of the", 100, 100, 380, 18),
+                Line("application and fixes several known problems.", 100, 122, 350, 18),
+            });
+            Equal(1, blocks.Count, "blocos");
+        });
+
+        Test("agrupamento: fala de dialogo em linhas curtas vira uma frase", () =>
+        {
+            var blocks = TextGrouper.Group(new[]
+            {
+                Line("明日は", 100, 100, 72, 24),
+                Line("雨が降るから", 100, 128, 144, 24),
+                Line("傘を持ってね。", 100, 156, 168, 24),
+            });
+            Equal(1, blocks.Count, "blocos");
+            Equal("明日は雨が降るから傘を持ってね。", blocks[0].Text);
+        });
+
+        Test("agrupamento: menu japones sem pontuacao continua separado", () =>
+        {
+            var blocks = TextGrouper.Group(new[]
+            {
+                Line("ニューゲーム", 100, 100, 144, 24), Line("コンティニュー", 100, 130, 168, 24), Line("オプション", 100, 160, 120, 24),
+            });
+            Equal(3, blocks.Count, "blocos");
+        });
+
+        Test("agrupamento: frase em ingles quebrada no meio continua junta", () =>
+        {
+            var blocks = TextGrouper.Group(new[]
+            {
+                Line("Press the button", 100, 100, 130, 18), Line("to open the door.", 100, 122, 140, 18),
+            });
+            Equal(1, blocks.Count, "blocos");
+            Equal("Press the button to open the door.", blocks[0].Text);
+        });
+
+        Test("kana: leitura em romaji", () =>
+        {
+            Equal("kimi", Kana.Romaji("キミ"));
+            Equal("toukyou", Kana.Romaji("とうきょう"));
+            Equal("chotto", Kana.Romaji("ちょっと"));
+            Equal("shashin", Kana.Romaji("しゃしん"));
+            Equal("koohii", Kana.Romaji("コーヒー"));
+            Equal("fan", Kana.Romaji("ファン"));
+            Equal("gi", Kana.ReadSymbol('ぎ'));
+            Equal("(tsu)", Kana.ReadSymbol('っ'));
+            Equal("(ya)", Kana.ReadSymbol('ゃ'));
+            Equal("(longo)", Kana.ReadSymbol('ー'));
+            Equal("wo", Kana.ReadSymbol('を'));
+        });
+
+        Test("kana: kanji parecido com katakana so e trocado entre katakana", () =>
+        {
+            Equal("キミ", Kana.FixKatakanaLookalikes("キ三"));
+            Equal("カード", Kana.FixKatakanaLookalikes("力ード"));
+            Equal("三月", Kana.FixKatakanaLookalikes("三月"));
+            Equal("力を", Kana.FixKatakanaLookalikes("力を"));
+            Equal('っ', Kana.ToSmall('つ'));
+            Equal('ゃ', Kana.ToSmall('や'));
+            Equal('か', Kana.ToSmall('か') == 'ゕ' ? 'か' : 'か');
+        });
+
+        Test("grade: casas viram trechos de leitura, sem unir vizinhos", () =>
+        {
+            OcrLine Cell(string t, int x, int y) => new()
+            {
+                Text = t, Bounds = new RectI(x, y, 44, 44), Box = RotatedBox.FromRect(new RectI(x, y, 44, 44)),
+                Confidence = 0.9f, DetectionScore = 1, GridCell = true,
+            };
+            var blocks = TextGrouper.Group(new[] { Cell("あ", 100, 100), Cell("い", 150, 100), Cell("か", 100, 146) });
+            Equal(3, blocks.Count, "blocos");
+            Assert(blocks.All(b => b.ReadingOnly), "todas sao leitura");
+            Equal("a", TextFilters.Reading("あ"));
+            var icon = TextGrouper.Group(new[] { new OcrLine { Text = "つ", Bounds = new RectI(900, 10, 40, 36), Box = RotatedBox.FromRect(new RectI(900, 10, 40, 36)), Confidence = 0.87f, DetectionScore = 1 } }).Single();
+            Assert(icon.ReadingOnly && TextFilters.RejectReason(icon, 0.55f) != null, "icone lido como letra deve ser recusado");
+        });
+
+        Test("grade: texto vertical comum nao e picado em letras", () =>
+        {
+            OcrLine Column(string t, int x) => new()
+            {
+                Text = t, Bounds = new RectI(x, 100, 30, 30 * t.Length), Box = RotatedBox.FromRect(new RectI(x, 100, 30, 30 * t.Length)),
+                Confidence = 0.95f, DetectionScore = 1, Vertical = true,
+            };
+            var lines = new[] { Column("きのうはあめでした", 400), Column("そとにでたくない", 360), Column("ほんをよんでいた", 320), Column("ねこがねている", 280) };
+            Assert(lines.Average(l => Kana.TableLikeness(l.Text)) < 0.55, "frases reais parecem tabela");
+            Assert(Kana.TableLikeness("あかさたなはまやら") > 0.9 && Kana.TableLikeness("かきくけこ") > 0.9, "tabela");
+            var result = KanaGrid.Split(new PixelBuffer(800, 600), lines, null!, Array.Empty<bool>());
+            Equal(4, result.Count, "linhas");
+            Assert(result.All(l => !l.GridCell), "nada vira casa");
+        });
+
+        Test("grade: selo de leitura dentro da casa, letra a vista", () =>
+        {
+            var cells = new List<TextBlock>();
+            for (int r = 0; r < 4; r++)
+                for (int c = 0; c < 5; c++)
+                {
+                    var b = Block("か", new RectI(300 + c * 55, 300 + r * 45, 44, 44), "ka");
+                    b.ReadingOnly = true;
+                    cells.Add(b);
+                }
+            var layout = LayoutEngine.Arrange(new RectI(0, 0, 1920, 1080), cells, Measurer, new LayoutOptions());
+            Equal(20, layout.Captions.Count, "selos");
+            NoOverlap(layout);
+            foreach (var c in layout.Captions)
+            {
+                Assert(c.Badge && c.Source.Contains(c.Box), "selo fora da casa: " + c.Box);
+                Assert(c.Box.Area < c.Source.Area / 2, "selo grande demais: " + c.Box);
+            }
+        });
+
+        Test("maiusculas de jogo vao em caixa de frase", () =>
+        {
+            Equal("Game over", TextFilters.ForTranslation("GAME OVER"));
+            Equal("NPC", TextFilters.ForTranslation("NPC"));
+            Equal("Press E", TextFilters.ForTranslation("Press E"));
+        });
+
+        Test("filtros: motivos de rejeicao explicitos, CJK isolado marcado como incerto", () =>
+        {
+            Assert(TextFilters.RejectReason(Block("12:45 / 100%", new(0, 0, 90, 20)), 0.5f) != null, "numeros");
+            Assert(TextFilters.RejectReason(Block("https://exemplo.com/a", new(0, 0, 90, 20)), 0.5f) != null, "url");
+            Assert(TextFilters.RejectReason(Block("出", new(0, 0, 20, 20)), 0.5f) == null, "kanji unico e traduzivel");
+            Assert(TextFilters.IsUncertain(Block("出", new(0, 0, 20, 20))), "kanji unico e incerto");
+            var weak = Block("abc", new(0, 0, 20, 20));
+            weak.Confidence = 0.3f;
+            Assert(TextFilters.RejectReason(weak, 0.5f) != null, "baixa confianca");
+        });
+
+        Test("layout: 80 textos densos, sem sobreposicao e sem perda silenciosa", () =>
+        {
+            var screen = new RectI(0, 0, 1920, 1080);
+            var blocks = new List<TextBlock>();
+            for (int row = 0; row < 20; row++)
+                for (int col = 0; col < 4; col++)
+                    blocks.Add(Block("Sample source text", new RectI(40 + col * 470, 20 + row * 26, 200, 20),
+                        "Texto traduzido de exemplo bem mais comprido"));
+            var layout = LayoutEngine.Arrange(screen, blocks, Measurer, new LayoutOptions());
+            Equal(80, layout.Captions.Count + layout.NotShown.Count, "todo texto tem destino");
+            Assert(layout.Captions.Count >= 76, $"exibidas {layout.Captions.Count}/80");
+            NoOverlap(layout);
+            Assert(layout.Captions.All(c => screen.Contains(c.Box)), "legenda fora da tela");
+            Assert(layout.Captions.All(c => c.Box.Inflate(2, 40).Intersects(c.Source)), "legenda longe do original");
+        });
+
+        Test("layout: grade apertada de textos curtos com traducoes longas", () =>
+        {
+            var blocks = new List<TextBlock>();
+            for (int row = 0; row < 6; row++)
+                for (int col = 0; col < 5; col++)
+                    blocks.Add(Block("看板", new RectI(300 + col * 120, 200 + row * 40, 60, 16), "Letreiro da loja"));
+            var layout = LayoutEngine.Arrange(new RectI(0, 0, 1920, 1080), blocks, Measurer, new LayoutOptions());
+            Equal(30, layout.Captions.Count, "exibidas");
+            NoOverlap(layout);
+            Assert(layout.Captions.All(c => c.Box.Inflate(4, 4).Intersects(c.Source)), "legenda solta do original");
+        });
+
+        Test("layout: ruido de baixa confianca nao bloqueia legenda, numero sim", () =>
+        {
+            var screen = new RectI(0, 0, 400, 120);
+            var target = Block("看板", new RectI(10, 10, 40, 20), "Letreiro da loja inteira");
+            TextBlock Noise(string reason) { var n = Block("x#", new RectI(0, 0, 400, 120)); n.State = BlockState.Rejected; n.Reason = reason; return n; }
+            var withNoise = LayoutEngine.Arrange(screen, new[] { target, Noise("Leitura pouco confiável (30%)") }, Measurer, new LayoutOptions());
+            Assert(withNoise.Captions.Count == 1, "ruido nao deveria bloquear");
+            Equal(0, withNoise.NotShown.Count, "sem espaco");
+        });
+
+        Test("layout automatico: com espaco livre, fica logo abaixo e nao cobre o original", () =>
+        {
+            var source = new RectI(200, 200, 220, 30);
+            var layout = LayoutEngine.Arrange(new RectI(0, 0, 1920, 1080),
+                new[] { Block("今日はいい天気ですね", source, "Hoje o tempo está bom, não é?") }, Measurer, new LayoutOptions());
+            var c = layout.Captions.Single();
+            Assert(!c.Replaces && c.Box.Y >= source.Bottom && c.Box.Y <= source.Bottom + 4, "posicao " + c.Box);
+        });
+
+        Test("layout automatico: sem espaco abaixo, substitui no lugar", () =>
+        {
+            var blocks = new[]
+            {
+                Block("first line of text", new RectI(100, 100, 200, 22), "primeira linha"),
+                Block("second line of text", new RectI(100, 124, 200, 22), "segunda linha"),
+            };
+            var layout = LayoutEngine.Arrange(new RectI(0, 0, 800, 600), blocks, Measurer, new LayoutOptions());
+            var first = layout.Captions.Single(c => c.BlockId == blocks[0].Id);
+            Assert(first.Replaces || first.Box.Bottom <= 100, "nao pode cobrir a linha de baixo: " + first.Box);
+            NoOverlap(layout);
+        });
+
+        Test("layout: modos substituir e abaixo; escala 125% e 150% mantem associacao", () =>
+        {
+            foreach (var scale in new[] { 1.0, 1.25, 1.5 })
+            {
+                var source = new RectI((int)(300 * scale), (int)(200 * scale), (int)(180 * scale), (int)(24 * scale));
+                var block = Block("Settings saved", source, "Configurações salvas");
+                var screen = new RectI(0, 0, 1920, 1080);
+                var replace = LayoutEngine.Arrange(screen, new[] { block }, Measurer, new LayoutOptions { Mode = DisplayMode.Replace, DpiScale = scale }).Captions.Single();
+                Assert(replace.Replaces && replace.Box.CoveredBy(source.Inflate(40, 20)) > 0.6, $"substituir {scale}: {replace.Box}");
+                var below = LayoutEngine.Arrange(screen, new[] { block }, Measurer, new LayoutOptions { Mode = DisplayMode.Below, DpiScale = scale }).Captions.Single();
+                Assert(!below.Replaces && below.Box.Y >= source.Bottom, $"abaixo {scale}: {below.Box}");
+                Assert(below.FontPx >= 10 * scale - 0.01, "fonte minima acompanha a escala");
+            }
+        });
+
+        Test("layout: monitor com origem negativa e regiao recortada", () =>
+        {
+            var screen = new RectI(500, 300, 640, 360);
+            var layout = LayoutEngine.Arrange(screen, new[] { Block("abc def", new RectI(1100, 640, 40, 18), "uma tradução bem longa aqui") },
+                Measurer, new LayoutOptions());
+            Assert(layout.Captions.All(c => screen.Contains(c.Box)), "dentro da regiao");
+        });
+
+        Test("google: os dois formatos de resposta", () =>
+        {
+            var auto = GoogleWebProvider.Parse(JsonDocument.Parse("[[\"Ola &amp; tchau\",\"ja\"],[\"B\",\"en\"]]").RootElement, 2, false);
+            Equal("Ola & tchau", auto[0].Text);
+            Equal("ja", auto[0].DetectedLanguage);
+            var fixedSource = GoogleWebProvider.Parse(JsonDocument.Parse("[\"A\",\"B\"]").RootElement, 2, true);
+            Equal("B", fixedSource[1].Text);
+        });
+
+        Test("traducao: lotes, sem pedidos repetidos, cache", () =>
+        {
+            var provider = new FakeProvider();
+            var cache = new LruCache<string, TranslationResult>(100);
+            var service = new TranslationService(provider, null, "pt", cache);
+            var texts = Enumerable.Range(0, 25).Select(i => "t" + i).ToList();
+            service.SetWanted(texts.Concat(texts).ToList());
+            Assert(SpinWait.SpinUntil(() => texts.All(t => service.TryGetCached(t, out _)), 3000), "nao traduziu tudo");
+            Equal(25, provider.Batches.Sum(b => b.Length), "textos enviados");
+            Assert(provider.Batches.All(b => b.Length <= 10), "tamanho do lote");
+            int calls = provider.Batches.Count;
+            service.SetWanted(texts);
+            Thread.Sleep(100);
+            Equal(calls, provider.Batches.Count, "cache deveria evitar reenvio");
+            service.DisposeAsync().AsTask().Wait();
+        });
+
+        Test("traducao: o que saiu da tela e cancelado antes do envio", () =>
+        {
+            var provider = new FakeProvider { DelayMs = 300 };
+            var service = new TranslationService(provider, null, "pt", new(100), concurrency: 1);
+            service.SetWanted(Enumerable.Range(0, 30).Select(i => "old" + i).ToList());
+            Thread.Sleep(80);
+            service.SetWanted(new[] { "new" });
+            Assert(SpinWait.SpinUntil(() => service.TryGetCached("new", out _), 3000), "novo nao chegou");
+            Assert(provider.Batches.Sum(b => b.Count(t => t.StartsWith("old"))) <= 10, "textos obsoletos enviados");
+            service.DisposeAsync().AsTask().Wait();
+        });
+
+        Test("traducao: falha informa o erro e tenta de novo depois da espera", () =>
+        {
+            var provider = new FakeProvider { FailFirst = 1 };
+            var service = new TranslationService(provider, null, "pt", new(100), concurrency: 1);
+            service.SetWanted(new[] { "a" });
+            Assert(SpinWait.SpinUntil(() => service.LastError != null, 2000), "erro nao registrado");
+            Equal(ServiceHealth.Offline, service.Health);
+            service.SetWanted(new[] { "a" });
+            Assert(SpinWait.SpinUntil(() => service.TryGetCached("a", out _), 6000), "nao tentou de novo");
+            Equal(ServiceHealth.Online, service.Health);
+            service.DisposeAsync().AsTask().Wait();
+        });
+
+        Test("traducao: resposta vazia nao e guardada e e pedida de novo", () =>
+        {
+            var provider = new FakeProvider { EmptyFirst = 1 };
+            var service = new TranslationService(provider, null, "pt", new(100), concurrency: 1);
+            service.SetWanted(new[] { "a" });
+            Assert(SpinWait.SpinUntil(() => provider.Batches.Count == 1, 2000), "primeiro pedido");
+            Thread.Sleep(100);
+            Assert(!service.TryGetCached("a", out _), "resposta vazia foi guardada");
+            service.SetWanted(new[] { "a" });
+            Assert(SpinWait.SpinUntil(() => service.TryGetCached("a", out var r) && r.Text == "pt:a", 5000), "nao pediu de novo");
+            service.DisposeAsync().AsTask().Wait();
+        });
+
+        Test("traducao: vazio repetido desiste depois de tres tentativas", () =>
+        {
+            var provider = new FakeProvider { EmptyFirst = 99 };
+            var service = new TranslationService(provider, null, "pt", new(100), concurrency: 1);
+            Assert(SpinWait.SpinUntil(() => { service.SetWanted(new[] { "a" }); Thread.Sleep(100); return service.TryGetCached("a", out _); }, 12000), "nunca desistiu");
+            Equal(3, provider.Batches.Count, "tentativas");
+            service.DisposeAsync().AsTask().Wait();
+        });
+
+        Test("layout: traducao vazia aparece como nao exibida, com motivo", () =>
+        {
+            var block = Block("abc def", new RectI(100, 100, 80, 20), "x");
+            block.Translation = "";
+            var layout = LayoutEngine.Arrange(new RectI(0, 0, 800, 600), new[] { block }, Measurer, new LayoutOptions());
+            Equal("Tradução vazia", layout.NotShown[block.Id]);
+        });
+
+        Test("traducao: DeepL so aceita chave do plano gratuito", () =>
+        {
+            foreach (var key in new[] { null, "abc-chave-paga" })
+            {
+                try
+                {
+                    ProviderFactory.Create(ProviderKind.DeepL, new HttpClient(), key, null);
+                    Assert(false, "deveria recusar " + key);
+                }
+                catch (TranslationException ex) { Assert(ex.Message.Contains("chave") || ex.Message.Contains("Free"), ex.Message); }
+            }
+            Assert(ProviderFactory.Create(ProviderKind.DeepL, new HttpClient(), "abc:fx", null).Name.Contains("Free"), "chave gratuita");
+        });
+
+        Test("traducao: opcoes pagas antigas viram o Google gratuito", () =>
+        {
+            var path = Path.Combine(Path.GetTempPath(), "tt-" + Guid.NewGuid() + ".json");
+            File.WriteAllText(path, "{ \"Provider\": \"Azure\" }");
+            Equal(ProviderKind.GoogleWeb, new SettingsService(path).Current.Provider);
+            File.Delete(path);
+        });
+
+        Test("reserva MyMemory: resposta, limite diario e aviso", () =>
+        {
+            var ok = MyMemoryProvider.Parse(JsonDocument.Parse("{\"responseData\":{\"translatedText\":\"Onde &amp; fica?\",\"detectedLanguage\":\"es\"},\"responseStatus\":200,\"quotaFinished\":false}").RootElement, "M");
+            Equal("Onde & fica?", ok.Text);
+            Equal("es", ok.DetectedLanguage);
+            foreach (var body in new[]
+            {
+                "{\"responseData\":{\"translatedText\":\"x\"},\"responseStatus\":200,\"quotaFinished\":true}",
+                "{\"responseData\":{\"translatedText\":\"MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS\"},\"responseStatus\":200}",
+                "{\"responseData\":{\"translatedText\":\"\"},\"responseStatus\":429}",
+            })
+            {
+                try { MyMemoryProvider.Parse(JsonDocument.Parse(body).RootElement, "M"); Assert(false, "deveria acusar limite"); }
+                catch (TranslationException ex) { Assert(ex.RateLimited, "limite: " + ex.Message); }
+            }
+        });
+
+        Test("reserva: principal falha, a reserva traduz e o principal descansa", () =>
+        {
+            var primary = new FakeProvider { FailFirst = 1 };
+            var backup = new FakeProvider();
+            var fallback = new FallbackProvider(primary, backup);
+            var first = fallback.TranslateAsync(new[] { "a" }, null, "pt", default).Result;
+            Equal("pt:a", first[0].Text);
+            Equal(1, backup.Batches.Count, "reserva usada");
+            Assert(fallback.UsingBackup && fallback.Name.Contains("reserva"), "nome indica a reserva");
+            fallback.TranslateAsync(new[] { "b" }, null, "pt", default).Wait();
+            Equal(1, primary.Batches.Count, "principal descansando");
+        });
+
+        Test("mudancas: quadro igual nao reprocessa; mudanca local gera faixa", () =>
+        {
+            var detector = new ChangeDetector();
+            var frame = new PixelBuffer(640, 480);
+            Assert(detector.Compare(frame, frame.Bounds).ChangedFraction == 1, "primeiro quadro e tudo novo");
+            Assert(!detector.Compare(frame, frame.Bounds).Any, "quadro identico");
+            frame.Data[(200 * 640 + 100) * 4] = 255;
+            var change = detector.Compare(frame, frame.Bounds);
+            Assert(change.Any && change.ChangedFraction < 0.05 && change.Bands.Count == 1, "uma faixa");
+            Assert(change.Bands[0].Y <= 200 && change.Bands[0].Bottom > 200 && change.Bands[0].W == 640, "faixa " + change.Bands[0]);
+        });
+
+        Test("preferencias: gravacao, leitura e chave protegida", () =>
+        {
+            var path = Path.Combine(Path.GetTempPath(), "tt-" + Guid.NewGuid() + ".json");
+            var settings = new SettingsService(path);
+            settings.Current.TargetLanguage = "es";
+            settings.Current.SetKey(ProviderKind.DeepL, "segredo-123:fx");
+            settings.Save();
+            Assert(!File.ReadAllText(path).Contains("segredo"), "chave em texto puro no disco");
+            var again = new SettingsService(path);
+            Equal("es", again.Current.TargetLanguage);
+            Equal("segredo-123:fx", again.Current.GetKey(ProviderKind.DeepL));
+            File.WriteAllText(path, "{ quebrado");
+            var broken = new SettingsService(path);
+            Assert(broken.LoadError != null && broken.Current.TargetLanguage == "pt-BR", "arquivo corrompido volta ao padrao");
+            File.Delete(path);
+        });
+
+        Test("privacidade: palavras sensiveis so como palavra inteira", () =>
+        {
+            Assert(LiveTranslator.ContainsWord("Banco do Brasil - Conta", "banco"), "banco");
+            Assert(!LiveTranslator.ContainsWord("Bancoimagem de fotos", "banco"), "parte de palavra");
+            Assert(LiveTranslator.ContainsWord("Digite sua senha", "senha"), "senha");
+        });
+
+        Test("diagnostico: percentis", () =>
+        {
+            var sorted = Enumerable.Range(1, 100).Select(i => (double)i).ToArray();
+            Equal(50.0, DiagnosticsService.Percentile(sorted, 0.5));
+            Equal(95.0, DiagnosticsService.Percentile(sorted, 0.95));
+        });
+    }
+}

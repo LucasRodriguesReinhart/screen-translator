@@ -1,0 +1,136 @@
+﻿GPU: True 
+== v6-small [DirectML] det 50 ms/pag, rec 309 ms/pag
+   ar             acerto de caracteres    0,0%  detectadas 2/2
+   ja_arte        acerto de caracteres  100,0%  detectadas 5/5
+   ja_balao       acerto de caracteres  100,0%  detectadas 1/1
+   ja_escuro      acerto de caracteres  100,0%  detectadas 4/4
+   ja_interface   acerto de caracteres  100,0%  detectadas 8/8
+   ja_pequeno     acerto de caracteres   98,1%  detectadas 4/4
+   ja_vertical    acerto de caracteres  100,0%  detectadas 5/5
+   ko             acerto de caracteres    0,0%  detectadas 2/2
+   latim          acerto de caracteres  100,0%  detectadas 6/6
+   latim_escuro   acerto de caracteres  100,0%  detectadas 7/7
+   latim_pequeno  acerto de caracteres  100,0%  detectadas 9/9
+   ru             acerto de caracteres    0,0%  detectadas 2/2
+   zh_hans        acerto de caracteres  100,0%  detectadas 1/1
+   zh_hant        acerto de caracteres  100,0%  detectadas 1/1
+== v6-medium [DirectML] det 80 ms/pag, rec 409 ms/pag
+   ar             acerto de caracteres    0,0%  detectadas 2/2
+   ja_arte        acerto de caracteres  100,0%  detectadas 5/5
+   ja_balao       acerto de caracteres  100,0%  detectadas 1/1
+   ja_escuro      acerto de caracteres  100,0%  detectadas 4/4
+   ja_interface   acerto de caracteres  100,0%  detectadas 8/8
+   ja_pequeno     acerto de caracteres  100,0%  detectadas 4/4
+   ja_vertical    acerto de caracteres  100,0%  detectadas 5/5
+   ko             acerto de caracteres    0,0%  detectadas 2/2
+   latim          acerto de caracteres  100,0%  detectadas 6/6
+   latim_escuro   acerto de caracteres   99,6%  detectadas 7/7
+   latim_pequeno  acerto de caracteres  100,0%  detectadas 9/9
+   ru             acerto de caracteres    0,0%  detectadas 2/2
+   zh_hans        acerto de caracteres  100,0%  detectadas 1/1
+   zh_hant        acerto de caracteres  100,0%  detectadas 1/1
+== v5-mobile [DirectML] det 38 ms/pag, rec 274 ms/pag
+   ar             acerto de caracteres    0,0%  detectadas 2/2
+   ja_arte        acerto de caracteres  100,0%  detectadas 5/5
+   ja_balao       acerto de caracteres  100,0%  detectadas 1/1
+   ja_escuro      acerto de caracteres   97,1%  detectadas 4/4
+   ja_interface   acerto de caracteres  100,0%  detectadas 8/8
+   ja_pequeno     acerto de caracteres   98,1%  detectadas 4/4
+   ja_vertical    acerto de caracteres  100,0%  detectadas 5/5
+   ko             acerto de caracteres    0,0%  detectadas 2/2
+   latim          acerto de caracteres   99,0%  detectadas 6/6
+   latim_escuro   acerto de caracteres   99,1%  detectadas 7/7
+   latim_pequeno  acerto de caracteres   99,0%  detectadas 9/9
+   ru             acerto de caracteres    0,0%  detectadas 2/2
+   zh_hans        acerto de caracteres  100,0%  detectadas 1/1
+   zh_hant        acerto de caracteres  100,0%  detectadas 1/1
+== hibrido [DirectML] det 38 ms/pag, rec 420 ms/pag
+   ar             acerto de caracteres    0,0%  detectadas 2/2
+   ja_arte        acerto de caracteres   98,2%  detectadas 5/5
+   ja_balao       acerto de caracteres  100,0%  detectadas 1/1
+   ja_escuro      acerto de caracteres  100,0%  detectadas 4/4
+   ja_interface   acerto de caracteres  100,0%  detectadas 8/8
+   ja_pequeno     acerto de caracteres  100,0%  detectadas 4/4
+   ja_vertical    acerto de caracteres  100,0%  detectadas 5/5
+   ko             acerto de caracteres    0,0%  detectadas 2/2
+   latim          acerto de caracteres  100,0%  detectadas 6/6
+   latim_escuro   acerto de caracteres   99,6%  detectadas 7/7
+   latim_pequeno  acerto de caracteres  100,0%  detectadas 9/9
+   ru             acerto de caracteres    0,0%  detectadas 2/2
+   zh_hans        acerto de caracteres  100,0%  detectadas 1/1
+   zh_hant        acerto de caracteres  100,0%  detectadas 1/1
+== v6-small [CPU] det 244 ms/pag, rec 373 ms/pag
+   ar             acerto de caracteres    0,0%  detectadas 2/2
+   ja_arte        acerto de caracteres  100,0%  detectadas 5/5
+   ja_balao       acerto de caracteres  100,0%  detectadas 1/1
+   ja_escuro      acerto de caracteres  100,0%  detectadas 4/4
+   ja_interface   acerto de caracteres  100,0%  detectadas 8/8
+   ja_pequeno     acerto de caracteres   98,1%  detectadas 4/4
+   ja_vertical    acerto de caracteres  100,0%  detectadas 5/5
+   ko             acerto de caracteres    0,0%  detectadas 2/2
+   latim          acerto de caracteres  100,0%  detectadas 6/6
+   latim_escuro   acerto de caracteres  100,0%  detectadas 7/7
+   latim_pequeno  acerto de caracteres  100,0%  detectadas 9/9
+   ru             acerto de caracteres    0,0%  detectadas 2/2
+   zh_hans        acerto de caracteres  100,0%  detectadas 1/1
+   zh_hant        acerto de caracteres  100,0%  detectadas 1/1
+== v6-medium [CPU] det 1011 ms/pag, rec 1580 ms/pag
+   ar             acerto de caracteres    0,0%  detectadas 2/2
+   ja_arte        acerto de caracteres  100,0%  detectadas 5/5
+   ja_balao       acerto de caracteres  100,0%  detectadas 1/1
+   ja_escuro      acerto de caracteres  100,0%  detectadas 4/4
+   ja_interface   acerto de caracteres  100,0%  detectadas 8/8
+   ja_pequeno     acerto de caracteres  100,0%  detectadas 4/4
+   ja_vertical    acerto de caracteres  100,0%  detectadas 5/5
+   ko             acerto de caracteres    0,0%  detectadas 2/2
+   latim          acerto de caracteres  100,0%  detectadas 6/6
+   latim_escuro   acerto de caracteres   99,6%  detectadas 7/7
+   latim_pequeno  acerto de caracteres  100,0%  detectadas 9/9
+   ru             acerto de caracteres    0,0%  detectadas 2/2
+   zh_hans        acerto de caracteres  100,0%  detectadas 1/1
+   zh_hant        acerto de caracteres  100,0%  detectadas 1/1
+== v5-mobile [CPU] det 247 ms/pag, rec 575 ms/pag
+   ar             acerto de caracteres    0,0%  detectadas 2/2
+   ja_arte        acerto de caracteres  100,0%  detectadas 5/5
+   ja_balao       acerto de caracteres  100,0%  detectadas 1/1
+   ja_escuro      acerto de caracteres   97,1%  detectadas 4/4
+   ja_interface   acerto de caracteres  100,0%  detectadas 8/8
+   ja_pequeno     acerto de caracteres   98,1%  detectadas 4/4
+   ja_vertical    acerto de caracteres  100,0%  detectadas 5/5
+   ko             acerto de caracteres    0,0%  detectadas 2/2
+   latim          acerto de caracteres   99,0%  detectadas 6/6
+   latim_escuro   acerto de caracteres   99,1%  detectadas 7/7
+   latim_pequeno  acerto de caracteres   99,0%  detectadas 9/9
+   ru             acerto de caracteres    0,0%  detectadas 2/2
+   zh_hans        acerto de caracteres  100,0%  detectadas 1/1
+   zh_hant        acerto de caracteres  100,0%  detectadas 1/1
+== hibrido [CPU] det 251 ms/pag, rec 1457 ms/pag
+   ar             acerto de caracteres    0,0%  detectadas 2/2
+   ja_arte        acerto de caracteres   98,2%  detectadas 5/5
+   ja_balao       acerto de caracteres  100,0%  detectadas 1/1
+   ja_escuro      acerto de caracteres  100,0%  detectadas 4/4
+   ja_interface   acerto de caracteres  100,0%  detectadas 8/8
+   ja_pequeno     acerto de caracteres  100,0%  detectadas 4/4
+   ja_vertical    acerto de caracteres  100,0%  detectadas 5/5
+   ko             acerto de caracteres    0,0%  detectadas 2/2
+   latim          acerto de caracteres  100,0%  detectadas 6/6
+   latim_escuro   acerto de caracteres   99,6%  detectadas 7/7
+   latim_pequeno  acerto de caracteres  100,0%  detectadas 9/9
+   ru             acerto de caracteres    0,0%  detectadas 2/2
+   zh_hans        acerto de caracteres  100,0%  detectadas 1/1
+   zh_hant        acerto de caracteres  100,0%  detectadas 1/1
+
+===== RESUMO =====
+v6-small [DirectML] det 50 ms/pag, rec 309 ms/pag; acerto medio 89,3%; detectadas 57/57
+v6-medium [DirectML] det 80 ms/pag, rec 409 ms/pag; acerto medio 89,4%; detectadas 57/57
+v5-mobile [DirectML] det 38 ms/pag, rec 274 ms/pag; acerto medio 88,8%; detectadas 57/57
+hibrido [DirectML] det 38 ms/pag, rec 420 ms/pag; acerto medio 89,3%; detectadas 57/57
+v6-small [CPU] det 244 ms/pag, rec 373 ms/pag; acerto medio 89,3%; detectadas 57/57
+v6-medium [CPU] det 1011 ms/pag, rec 1580 ms/pag; acerto medio 89,4%; detectadas 57/57
+v5-mobile [CPU] det 247 ms/pag, rec 575 ms/pag; acerto medio 88,8%; detectadas 57/57
+hibrido [CPU] det 251 ms/pag, rec 1457 ms/pag; acerto medio 89,3%; detectadas 57/57
+Windows OCR (pt-BR) ja_interface: acerto 4,8%; detectadas 2/16
+Windows OCR (pt-BR) ja_imagem: acerto 0,0%; detectadas 0/6
+Windows OCR (pt-BR) ja_vertical: acerto 0,0%; detectadas 0/5
+Windows OCR (pt-BR) latim: acerto 97,0%; detectadas 22/22
+Windows OCR (pt-BR) outros: acerto 0,0%; detectadas 2/8

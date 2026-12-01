@@ -1,0 +1,35 @@
+<Window x:Class="TelaTradutor.App.DiagnosticsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindow}" Title="Diagnóstico" Icon="app.ico"
+        Width="940" Height="620" MinWidth="640" MinHeight="420" WindowStartupLocation="CenterScreen">
+    <DockPanel Margin="14">
+        <TextBlock x:Name="Summary" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,10"/>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" LastChildFill="False">
+            <CheckBox x:Name="Freeze" Content="Congelar a lista" DockPanel.Dock="Left" VerticalAlignment="Center"/>
+            <Button Content="Copiar relatório" DockPanel.Dock="Right" Click="OnCopy"/>
+            <Button Content="Abrir pasta de registros" DockPanel.Dock="Right" Click="OnOpenLogs" Margin="0,0,8,0"/>
+        </DockPanel>
+        <TabControl>
+            <TabItem Header="Textos na tela">
+                <DataGrid x:Name="Regions" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" Margin="0,8,0,0">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Situação" Binding="{Binding Status}" Width="90"/>
+                        <DataGridTextColumn Header="Original" Binding="{Binding Original}" Width="2*"/>
+                        <DataGridTextColumn Header="Tradução" Binding="{Binding Translation}" Width="2*"/>
+                        <DataGridTextColumn Header="Motivo" Binding="{Binding Reason}" Width="1.5*"/>
+                        <DataGridTextColumn Header="Conf." Binding="{Binding Confidence, StringFormat={}{0:P0}}" Width="55"/>
+                        <DataGridTextColumn Header="Idioma" Binding="{Binding Language}" Width="55"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+            <TabItem Header="Desempenho">
+                <TextBox x:Name="Performance" IsReadOnly="True" FontFamily="Consolas" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto"/>
+            </TabItem>
+            <TabItem Header="Registro">
+                <TextBox x:Name="Log" IsReadOnly="True" FontFamily="Consolas" Margin="0,8,0,0" TextWrapping="NoWrap"
+                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

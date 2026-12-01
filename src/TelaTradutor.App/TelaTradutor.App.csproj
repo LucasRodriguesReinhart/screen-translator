@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>TelaTradutor</AssemblyName>
+    <RootNamespace>TelaTradutor.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <!-- Publicacao em um unico .exe independente. -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>embedded</DebugType>
+    <ModelsDir>..\..\models</ModelsDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TelaTradutor.Core\TelaTradutor.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Modelos de OCR embutidos no executavel (Apache-2.0, PaddlePaddle). -->
+    <EmbeddedResource Include="$(ModelsDir)\PP-OCRv6_small_det\inference.*;$(ModelsDir)\PP-OCRv6_medium_det\inference.*;$(ModelsDir)\PP-OCRv6_small_rec\inference.*;$(ModelsDir)\PP-OCRv6_medium_rec\inference.*;$(ModelsDir)\korean_*\inference.*;$(ModelsDir)\eslav_*\inference.*;$(ModelsDir)\arabic_*\inference.*"
+                      LogicalName="models/$([System.IO.Directory]::GetParent('%(FullPath)').Name)/%(Filename)%(Extension)" />
+    <Resource Include="app.ico" />
+  </ItemGroup>
+  <!-- Fora do pacote: a DirectML.Debug.dll nao e redistribuivel; pdb e lib nao sao usados. -->
+  <Target Name="RemoveDesnecessarios" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="'%(Filename)%(Extension)' == 'DirectML.Debug.dll' Or '%(Extension)' == '.pdb' Or '%(Extension)' == '.lib'" />
+    </ItemGroup>
+  </Target>
+</Project>

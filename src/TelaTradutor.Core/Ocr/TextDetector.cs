@@ -1,0 +1,64 @@
+namespace TelaTradutor.Core.Ocr;
+
+/// <summary>Localiza regioes com texto (modelo PP-OCR det).</summary>
+public sealed class TextDetector : IDisposable
+{
+    private static readonly float[] Mean = { 0.485f, 0.456f, 0.406f };
+    private static readonly float[] Std = { 0.229f, 0.224f, 0.225f };
+    private readonly OnnxModel _model;
+
+    public bool UsingGpu => _model.UsingGpu;
+    public string? GpuFailure => _model.GpuFailure;
+
+    public TextDetector(string modelDir, ComputeDevice device) =>
+        _model = new OnnxModel(Path.Combine(modelDir, "inference.onnx"), device);
+
+    /// <summary>Detecta texto dentro de <paramref name="roi"/>; devolve caixas em coordenadas da imagem.</summary>
+    public List<DetectedBox> Detect(PixelBuffer image, RectI roi, OcrOptions options)
+    {
+        roi = roi.Intersect(image.Bounds);
+        if (roi.W < 4 || roi.H < 4) return new();
+
+        float scale = options.DetectScale;
+        float longSide = Math.Max(roi.W, roi.H) * scale;
+        if (longSide > options.MaxDetectSide) scale *= options.MaxDetectSide / longSide;
+
+        // O modelo exige multiplos de 32. Arredondar para cima e completar com
+        // borda evita distorcer os caracteres.
+        int sw = Math.Max(1, (int)MathF.Round(roi.W * scale));
+        int sh = Math.Max(1, (int)MathF.Round(roi.H * scale));
+        int w = (sw + 31) / 32 * 32, h = (sh + 31) / 32 * 32;
+        w = Math.Max(w, 64); h = Math.Max(h, 64);
+
+        var input = new float[3 * w * h];
+        float inv = 1f / scale;
+        Parallel.For(0, h, y =>
+        {
+            float srcY = roi.Y + Math.Min((y + 0.5f) * inv - 0.5f, roi.H - 1);
+            for (int x = 0; x < w; x++)
+            {
+                if (x >= sw || y >= sh) continue; // preenchimento neutro (zero apos normalizar)
+                float srcX = roi.X + Math.Min((x + 0.5f) * inv - 0.5f, roi.W - 1);
+                for (int c = 0; c < 3; c++)
+                    input[c * w * h + y * w + x] = (image.Sample(srcX, srcY, c) / 255f - Mean[c]) / Std[c];
+            }
+        });
+
+        var (prob, shape) = _model.Run(input, new[] { 1, 3, h, w });
+        int ph = shape[^2], pw = shape[^1];
+        var boxes = DbPostProcessor.Extract(prob, pw, ph, options.DetThreshold, options.DetBoxThreshold, options.DetUnclipRatio);
+
+        float kx = (float)w / pw * inv, ky = (float)h / ph * inv;
+        var result = new List<DetectedBox>(boxes.Count);
+        foreach (var b in boxes)
+        {
+            var r = b.Box;
+            var mapped = new RotatedBox(roi.X + r.Cx * kx, roi.Y + r.Cy * ky, r.Width * kx, r.Height * ky, r.Angle);
+            if (mapped.Bounds.Intersect(roi).IsEmpty) continue;
+            result.Add(b with { Box = mapped });
+        }
+        return result;
+    }
+
+    public void Dispose() => _model.Dispose();
+}

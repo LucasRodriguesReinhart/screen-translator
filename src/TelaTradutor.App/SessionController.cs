@@ -1,0 +1,142 @@
+using System.Net.Http;
+using System.Windows.Threading;
+using TelaTradutor.App.Overlay;
+using TelaTradutor.Core;
+using TelaTradutor.Core.Pipeline;
+using TelaTradutor.Core.Translation;
+
+namespace TelaTradutor.App;
+
+/// <summary>Liga e desliga a traducao e leva os resultados para a camada e a janela.</summary>
+public sealed class SessionController : IAsyncDisposable
+{
+    private readonly Dispatcher _dispatcher;
+    private readonly SettingsService _settings;
+    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(12) };
+    private readonly LruCache<string, TranslationResult> _cache = new(8000);
+    private OcrHost? _ocr;
+    private LiveTranslator? _live;
+    private OverlayWindow? _overlay;
+    private AppSettings? _running;
+    private Task _closing = Task.CompletedTask;
+    private Snapshot? _latest;
+    private bool _renderQueued;
+    private int _generation;
+
+    public DiagnosticsService Diagnostics { get; }
+    public bool IsOn => _live != null;
+    public Snapshot Current { get; private set; } = Snapshot.Idle(EngineState.Off, "Pressione LIGAR para traduzir a tela.");
+    public event Action<Snapshot>? Changed;
+
+    public SessionController(Dispatcher dispatcher, SettingsService settings, DiagnosticsService diagnostics)
+    {
+        _dispatcher = dispatcher;
+        _settings = settings;
+        Diagnostics = diagnostics;
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("TelaTradutor/6.0");
+    }
+
+    public void TurnOn()
+    {
+        if (_live != null) return;
+        var settings = _settings.Current.Clone();
+        try
+        {
+            var provider = ProviderFactory.Create(settings.Provider, _http, settings.GetKey(settings.Provider), settings.AzureRegion);
+            _ocr ??= new OcrHost(ModelStore.Resolve, Diagnostics);
+            _overlay ??= new OverlayWindow();
+            if (!_overlay.ExcludedFromCapture)
+                throw new InvalidOperationException("O Windows não permitiu excluir as legendas da captura (exige Windows 10 versão 2004 ou mais nova).");
+
+            int generation = ++_generation;
+            var live = new LiveTranslator(settings, _ocr, provider, _cache, new WpfTextMeasurer(settings.TargetLanguage), Diagnostics);
+            live.Updated += snapshot => Receive(generation, snapshot);
+            _running = settings;
+            _live = live;
+            Set(Snapshot.Idle(EngineState.Starting, "Carregando o reconhecimento de texto..."));
+            live.Start();
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log("Não foi possível ligar", ex);
+            Set(Snapshot.Idle(EngineState.Error, ex.Message));
+        }
+    }
+
+    /// <summary>As legendas somem na hora; o encerramento dos servicos segue em segundo plano.</summary>
+    public void TurnOff()
+    {
+        var live = _live;
+        if (live == null) return;
+        _live = null;
+        _generation++;
+        _latest = null;
+        _overlay?.ClearNow();
+        Set(Snapshot.Idle(EngineState.Off, "Tradução desligada."));
+        _closing = Task.Run(async () =>
+        {
+            try { await live.DisposeAsync(); }
+            catch (Exception ex) { Diagnostics.Log("Falha ao encerrar", ex); }
+        });
+    }
+
+    public void Restart()
+    {
+        if (!IsOn) return;
+        TurnOff();
+        TurnOn();
+    }
+
+    private void Receive(int generation, Snapshot snapshot)
+    {
+        // Chamado pela thread de trabalho: agrupa atualizacoes e descarta as antigas.
+        _dispatcher.BeginInvoke(() =>
+        {
+            if (generation != _generation) return;
+            _latest = snapshot;
+            if (_renderQueued) return;
+            _renderQueued = true;
+            _dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
+            {
+                _renderQueued = false;
+                if (_latest is { } latest && _live != null) Apply(latest);
+            });
+        });
+    }
+
+    private void Apply(Snapshot snapshot)
+    {
+        try
+        {
+            if (snapshot.Captions.Count > 0 && snapshot.Monitor != null)
+            {
+                _overlay!.Cover(snapshot.Monitor.Bounds);
+                _overlay.Render(snapshot.Captions, _running!.BackgroundOpacity, _running.MatchColors, _running.TargetLanguage);
+            }
+            else _overlay?.ClearNow();
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log("Falha ao desenhar as legendas", ex);
+        }
+        Set(snapshot);
+    }
+
+    private void Set(Snapshot snapshot)
+    {
+        Current = snapshot;
+        Changed?.Invoke(snapshot);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        TurnOff();
+        _overlay?.Dispose();
+        _overlay = null;
+        try { await _closing.WaitAsync(TimeSpan.FromSeconds(12)).ConfigureAwait(false); }
+        catch (TimeoutException) { }
+        // So libera os modelos se nenhuma sessao ainda estiver usando.
+        if (_ocr != null && _ocr.Gate.Wait(TimeSpan.FromSeconds(2))) _ocr.Dispose();
+        _http.Dispose();
+    }
+}

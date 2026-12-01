@@ -1,0 +1,21 @@
+
+=== B. Fotos reais de placas japonesas, tela densa
+   linhas=104 trechos=94 traduzidos=54 exibidos=51 sem-espaco=3 rejeitados=40
+   cobertura das traducoes: 94%
+     sem espaco [144x13]: またダムに好ったぶを流すときは下空のとあり | Além disso, ao despejar o peixe favorito na represa, diz-se que ele está no céu abaixo.
+     sem espaco [77x20]: 3回 | Três vezes
+     sem espaco [33x14]: サイレン | sirene
+   evidencia: docs/evidencias/grade-japonesa.png
+RESULTADO: REPROVADO - muitas traducoes sem espaco
+
+=== Tempos medidos nesta execucao
+Etapa                    amostras  média   p50    p95  (ms)
+Captura                        8      19      5    116
+Detecção                       3     294    276    348
+Reconhecimento                 2    5296      6  10587
+Tradução (por lote)            4     289    304    304
+Posicionamento                 5     155     32    388
+Da mudança até exibir          2    5999    381  11618
+
+
+Cenarios reprovados: 1

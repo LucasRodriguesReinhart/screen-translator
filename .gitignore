@@ -1,0 +1,15 @@
+# Compilacao
+bin/
+obj/
+dist/
+*.user
+.vs/
+
+# SDK, pacotes e arquivos de trabalho locais (grandes ou de terceiros)
+.tools/
+
+# Modelos de OCR: baixe com tools\baixar-modelos.ps1
+models/
+
+# Evidencia montada sobre fotos de terceiros (busca de imagens): fica so local
+docs/evidencias/grade-japonesa.png
