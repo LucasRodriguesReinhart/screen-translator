@@ -54,6 +54,46 @@ public static class Kana
         return i < 0 ? c : Smalls[i];
     }
 
+    // Tabela gojuon: linha = consoante, posicao = vogal (a i u e o). '_' = nao existe.
+    private static readonly (char Consonant, string Hira, string Kata)[] Rows =
+    {
+        ('-', "あいうえお", "アイウエオ"), ('k', "かきくけこ", "カキクケコ"), ('g', "がぎぐげご", "ガギグゲゴ"),
+        ('s', "さしすせそ", "サシスセソ"), ('z', "ざじずぜぞ", "ザジズゼゾ"), ('t', "たちつてと", "タチツテト"),
+        ('d', "だぢづでど", "ダヂヅデド"), ('n', "なにぬねの", "ナニヌネノ"), ('h', "はひふへほ", "ハヒフヘホ"),
+        ('b', "ばびぶべぼ", "バビブベボ"), ('p', "ぱぴぷぺぽ", "パピプペポ"), ('m', "まみむめも", "マミムメモ"),
+        ('y', "や_ゆ_よ", "ヤ_ユ_ヨ"), ('r', "らりるれろ", "ラリルレロ"), ('w', "わ___を", "ワ___ヲ"),
+    };
+
+    /// <summary>Consoante e vogal (0-4) de uma letra kana; letras pequenas contam como a grande.</summary>
+    public static bool TryParts(char c, out char consonant, out int vowel)
+    {
+        int small = Smalls.IndexOf(c);
+        if (small >= 0) c = Bigs[small];
+        foreach (var (cons, hira, kata) in Rows)
+        {
+            int i = hira.IndexOf(c);
+            if (i < 0) i = kata.IndexOf(c);
+            if (i >= 0) { consonant = cons; vowel = i; return true; }
+        }
+        consonant = ' ';
+        vowel = -1;
+        return false;
+    }
+
+    /// <summary>Letra da tabela com a consoante e a vogal dadas (mesmo silabario e tamanho do modelo).</summary>
+    public static char? Compose(char consonant, int vowel, char like)
+    {
+        bool katakana = IsKatakana(like);
+        foreach (var (cons, hira, kata) in Rows)
+        {
+            if (cons != consonant) continue;
+            char c = (katakana ? kata : hira)[vowel];
+            if (c == '_') return null;
+            return Smalls.IndexOf(like) >= 0 ? ToSmall(c) : c;
+        }
+        return null;
+    }
+
     public static bool IsKana(char c) => Base.ContainsKey(c) || SmallTsu.IndexOf(c) >= 0;
 
     public static bool IsKanaOrMark(char c) => IsKana(c) || Marks.IndexOf(c) >= 0;

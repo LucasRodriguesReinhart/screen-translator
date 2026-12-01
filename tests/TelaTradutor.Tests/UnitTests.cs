@@ -234,6 +234,28 @@ public static class UnitTests
             Assert(icon.ReadingOnly && TextFilters.RejectReason(icon, 0.55f) != null, "icone lido como letra deve ser recusado");
         });
 
+        Test("grade: tabela de kana corrige ご lido como で, sem tocar no resto", () =>
+        {
+            // Bloco da direita da tela de nome: linhas = consoante, colunas = vogal.
+            string[] rows = { "がぎぐげで", "ざじすぜぞ", "だぢづでど", "ばびぶべぼ", "ぱぴぷぺぽ" };
+            var texts = new List<string>();
+            var positions = new List<(int, int)>();
+            for (int r = 0; r < rows.Length; r++)
+                for (int c = 0; c < 5; c++) { texts.Add(rows[r][c].ToString()); positions.Add((c, r)); }
+            var array = texts.ToArray();
+            KanaGrid.TableCorrection(array, positions.ToArray(), new double[] { 576, 630, 686, 741, 796 });
+            Equal("ご", array[4], "ご");
+            Equal("ず", array[7], "ず");
+            Equal(23, array.Zip(texts).Count(p => p.First == p.Second), "as outras 23 continuam iguais");
+
+            // Linha mista (っゃゅょゎ): sem maioria clara, nada muda.
+            var mixed = new[] { "っ", "ゃ", "ゅ", "ょ", "ゎ", "ま", "み", "む", "め", "も" };
+            var mixedPos = Enumerable.Range(0, 10).Select(i => (i % 5, i / 5)).ToArray();
+            var copy = (string[])mixed.Clone();
+            KanaGrid.TableCorrection(copy, mixedPos, new double[] { 576, 630, 686, 741, 796 });
+            Assert(copy.SequenceEqual(mixed), "trocou letra sem evidencia: " + string.Join("", copy));
+        });
+
         Test("grade: texto vertical comum nao e picado em letras", () =>
         {
             OcrLine Column(string t, int x) => new()

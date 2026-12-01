@@ -15,6 +15,25 @@ public sealed class LineImage
         Data = new float[3 * Height * width];
     }
 
+    /// <summary>Grava a linha como BMP (depuracao).</summary>
+    public void SaveBmp(string path)
+    {
+        int stride = (Width * 3 + 3) / 4 * 4;
+        using var f = File.Create(path);
+        using var w = new BinaryWriter(f);
+        w.Write((ushort)0x4D42); w.Write(54 + stride * Height); w.Write(0); w.Write(54);
+        w.Write(40); w.Write(Width); w.Write(Height); w.Write((ushort)1); w.Write((ushort)24);
+        w.Write(0); w.Write(stride * Height); w.Write(2835); w.Write(2835); w.Write(0); w.Write(0);
+        var row = new byte[stride];
+        for (int y = Height - 1; y >= 0; y--)
+        {
+            for (int x = 0; x < Width; x++)
+                for (int c = 0; c < 3; c++)
+                    row[x * 3 + c] = (byte)Math.Clamp((Data[c * Height * Width + y * Width + x] + 1f) * 127.5f, 0, 255);
+            w.Write(row);
+        }
+    }
+
     /// <summary>Amostra uma caixa (possivelmente inclinada) da imagem.</summary>
     public static LineImage FromBox(PixelBuffer image, RotatedBox box, int maxWidth = 3200)
     {

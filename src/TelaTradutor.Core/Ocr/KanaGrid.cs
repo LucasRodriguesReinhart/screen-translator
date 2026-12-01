@@ -83,10 +83,12 @@ public static class KanaGrid
         double crossSize = axisRuns.Count > 0 ? Median(axisRuns.Select(r => r.Cross)) : cell;
 
         var cells = new List<RectI>();
+        var lattice = new List<(int Cross, int Along)>();
         int regionStart = columns ? region.Y : region.X, regionEnd = columns ? region.Bottom : region.Right;
         int first = (int)Math.Floor((regionStart - phase) / step), last = (int)Math.Ceiling((regionEnd - phase) / step);
-        foreach (double crossCenter in crossCenters)
+        for (int ci = 0; ci < crossCenters.Count; ci++)
         {
+            double crossCenter = crossCenters[ci];
             for (int n = first; n <= last; n++)
             {
                 double along = phase + n * step;
@@ -98,26 +100,47 @@ public static class KanaGrid
                     : new RectI((int)(along - step / 2), (int)(crossCenter - crossSize / 2), (int)step, (int)crossSize);
                 if (anchors.Any(a => a.Bounds.IoU(c) > 0.4) || cells.Any(o => o.IoU(c) > 0.4)) continue;
                 cells.Add(c);
+                lattice.Add((ci, n));
             }
         }
 
         ct.ThrowIfCancellationRequested();
         // Cada casa e lida em tres recortes; vence a resposta com mais confianca somada.
-        var crops = new[] { 0.8, 0.95, 1.1 };
-        var images = cells.SelectMany(c => crops.Select(f => LineImage.FromBox(image, RotatedBox.FromRect(Square(c, f))))).ToList();
+        // Recortes centrados no desenho da letra (a casa da malha pode estar alguns pixels
+        // fora), com folga para os sinais ゛ e ゜ no canto de cima.
+        var crops = new[] { 1.0, 1.3, 1.5 };
+        var glyphs = cells.Select(c => GlyphBox(image, c)).ToArray();
+        var images = new List<LineImage>();
+        for (int i = 0; i < cells.Count; i++)
+            for (int k = 0; k < crops.Length; k++)
+            {
+                // Primeiro voto: a casa inteira. Os outros: centrados no desenho, com folga
+                // para ゛ e ゜, e pelo menos do tamanho da casa (letra pequena segue pequena).
+                var center = k == 0 ? cells[i] : glyphs[i];
+                double f = crops[k];
+                int side = k == 0 ? (int)(Math.Max(cells[i].W, cells[i].H) * f)
+                    : (int)Math.Max(Math.Max(glyphs[i].W, glyphs[i].H) * f, Math.Min(cells[i].W, cells[i].H) * 0.95);
+                var box = new RectI(center.CenterX - side / 2, center.CenterY - side / 2, side, side);
+                var line = LineImage.FromBox(image, RotatedBox.FromRect(box));
+                images.Add(line);
+            }
+        int perCell = crops.Length;
         var reads = recognizer.Recognize(images, ct, kanaMask);
-        var sizes = cells.Select(c => GlyphSize(image, c)).ToArray();
+        if (Environment.GetEnvironmentVariable("TT_GRID_DUMP") is { Length: > 0 } dump)
+            for (int i = 0; i < images.Count; i++) images[i].SaveBmp(Path.Combine(dump, $"casa_{cells[i / perCell].X}_{cells[i / perCell].Y}_{i % perCell}.bmp"));
+        var sizes = glyphs.Select((g, i) => g == cells[i] ? 0.0 : Math.Max(g.W, g.H)).ToArray();
         var normal = sizes.Where(v => v > 0).OrderBy(v => v).ToArray();
         double typical = normal.Length == 0 ? 0 : normal[(int)(normal.Length * 0.6)];
 
         var result = new List<OcrLine>(others);
         result.AddRange(anchors);
+        var accepted = new List<(int Index, string Text, float Confidence)>();
         for (int i = 0; i < cells.Count; i++)
         {
             var votes = new Dictionary<string, (float Sum, float Best)>();
-            for (int k = 0; k < crops.Length; k++)
+            for (int k = 0; k < perCell; k++)
             {
-                var r = reads[i * crops.Length + k];
+                var r = reads[i * perCell + k];
                 var t = r.Text.Trim();
                 if (t.Length == 0) continue;
                 var v = votes.GetValueOrDefault(t);
@@ -125,9 +148,10 @@ public static class KanaGrid
             }
             if (votes.Count == 0) continue;
             var (text, score) = votes.OrderByDescending(v => v.Value.Sum).Select(v => (v.Key, v.Value)).First();
-            float confidence = score.Sum / crops.Length;
+            float confidence = score.Sum / perCell;
             if (Environment.GetEnvironmentVariable("TT_GRID_DEBUG") == "1")
-                Console.WriteLine($"   casa [{cells[i].X},{cells[i].Y}] {confidence:F2} '{text}' tamanho {sizes[i]:F0}/{typical:F0}");
+                Console.WriteLine($"   casa [{cells[i].X},{cells[i].Y}] {confidence:F2} '{text}' tamanho {sizes[i]:F0}/{typical:F0} votos: " +
+                    string.Join(" ", Enumerable.Range(0, perCell).Select(k => $"{reads[i * perCell + k].Text}:{reads[i * perCell + k].Confidence:F2}")));
             // Casa vazia, icone ou leitura sem confianca: fica de fora.
             if (confidence < 0.45 && score.Best < 0.6) continue;
             // Botoes de 2-3 letras (ex.: "カナ") ficam inteiros; mais que isso e erro de recorte.
@@ -135,6 +159,18 @@ public static class KanaGrid
             // Letra desenhada bem menor que as outras: e a versao pequena (っ, ゃ, ぁ...).
             if (text.Length == 1 && typical > 0 && sizes[i] > 0 && sizes[i] < typical * 0.8)
                 text = Kana.ToSmall(text[0]).ToString();
+            accepted.Add((i, text, confidence));
+        }
+
+        // Tabela de kana: corrige leituras que contrariam a linha e a coluna.
+        var texts = accepted.Select(a => a.Text).ToArray();
+        var positions = accepted.Select(a => lattice[a.Index]).ToArray();
+        TableCorrection(texts, positions, crossCenters);
+        for (int k = 0; k < accepted.Count; k++)
+        {
+            int i = accepted[k].Index;
+            var text = texts[k];
+            float confidence = accepted[k].Confidence;
             result.Add(new OcrLine
             {
                 Bounds = cells[i],
@@ -149,13 +185,61 @@ public static class KanaGrid
     }
 
     /// <summary>
-    /// Tamanho do desenho da letra dentro da casa (maior lado da area com tinta), medido
-    /// pelo contraste com a cor da borda da casa.
+    /// Numa grade de kana as casas de uma mesma linha costumam ter a mesma consoante
+    /// (がぎぐげご) e as de uma coluna a mesma vogal (ごぞどぼぽ), ou o contrario. Se as
+    /// vizinhas de linha e de coluna concordam com folga (4 ou mais, 80%) e a casa
+    /// contraria as duas, ela recebe a letra que a tabela indica. Corrige erros do
+    /// modelo como ご lido como で e ず lido como す.
     /// </summary>
-    private static double GlyphSize(PixelBuffer image, RectI cell)
+    public static void TableCorrection(string[] texts, (int Cross, int Along)[] positions, IReadOnlyList<double> crossCenters)
+    {
+        // Blocos de colunas separados por um vao maior (duas tabelas lado a lado).
+        var block = new int[crossCenters.Count];
+        var gaps = crossCenters.Zip(crossCenters.Skip(1), (a, b) => b - a).ToList();
+        double typicalGap = gaps.Count == 0 ? 0 : gaps.OrderBy(g => g).ElementAt(gaps.Count / 2);
+        for (int i = 1; i < crossCenters.Count; i++)
+            block[i] = block[i - 1] + (gaps[i - 1] > typicalGap * 1.3 ? 1 : 0);
+
+        var parts = new (bool Ok, char C, int V)[texts.Length];
+        for (int i = 0; i < texts.Length; i++)
+            parts[i] = texts[i].Length == 1 && Kana.TryParts(texts[i][0], out var c, out var v) ? (true, c, v) : (false, ' ', -1);
+
+        (char? Consonant, int? Vowel) Dominant(IEnumerable<int> members)
+        {
+            var list = members.Where(m => parts[m].Ok).ToList();
+            if (list.Count < 4) return (null, null);
+            var c = list.GroupBy(m => parts[m].C).OrderByDescending(g => g.Count()).First();
+            var v = list.GroupBy(m => parts[m].V).OrderByDescending(g => g.Count()).First();
+            return (c.Count() >= list.Count * 0.8 ? c.Key : null, v.Count() >= list.Count * 0.8 ? v.Key : null);
+        }
+
+        var corrected = (string[])texts.Clone();
+        for (int i = 0; i < texts.Length; i++)
+        {
+            if (!parts[i].Ok) continue;
+            var (cross, along) = positions[i];
+            var a = Dominant(Enumerable.Range(0, texts.Length).Where(j => j != i && positions[j].Along == along && block[positions[j].Cross] == block[cross]));
+            var b = Dominant(Enumerable.Range(0, texts.Length).Where(j => j != i && positions[j].Cross == cross));
+            // Uma direcao precisa dar a consoante e a outra a vogal.
+            char? consonant; int? vowel;
+            if (a.Consonant != null && b.Vowel != null && b.Consonant == null) { consonant = a.Consonant; vowel = b.Vowel; }
+            else if (b.Consonant != null && a.Vowel != null && a.Consonant == null) { consonant = b.Consonant; vowel = a.Vowel; }
+            else continue;
+            if (parts[i].C == consonant && parts[i].V == vowel) continue;
+            if (Kana.Compose(consonant.Value, vowel.Value, texts[i][0]) is { } fixedChar)
+                corrected[i] = fixedChar.ToString();
+        }
+        Array.Copy(corrected, texts, texts.Length);
+    }
+
+    /// <summary>
+    /// Caixa do desenho da letra dentro da casa, achada pelo contraste com a cor da
+    /// borda da casa. Sem tinta visivel, devolve a propria casa.
+    /// </summary>
+    private static RectI GlyphBox(PixelBuffer image, RectI cell)
     {
         var c = cell.Inflate(-Math.Max(2, cell.W / 12), -Math.Max(2, cell.H / 12)).Intersect(image.Bounds);
-        if (c.W < 6 || c.H < 6) return 0;
+        if (c.W < 6 || c.H < 6) return cell;
         var ring = new List<int>();
         for (int x = c.X; x < c.Right; x++) { ring.Add(image.Luma(x, c.Y)); ring.Add(image.Luma(x, c.Bottom - 1)); }
         for (int y = c.Y; y < c.Bottom; y++) { ring.Add(image.Luma(c.X, y)); ring.Add(image.Luma(c.Right - 1, y)); }
@@ -171,7 +255,7 @@ public static class KanaGrid
                 if (y < top) top = y;
                 if (y > bottom) bottom = y;
             }
-        return right < 0 ? 0 : Math.Max(right - left + 1, bottom - top + 1);
+        return right < 0 ? cell : RectI.FromEdges(left, top, right + 1, bottom + 1);
     }
 
     /// <summary>Recorte quadrado centrado, com uma folga: uma letra por recorte.</summary>
