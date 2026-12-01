@@ -108,6 +108,7 @@ public static class KanaGrid
         // Cada casa e lida em tres recortes; vence a resposta com mais confianca somada.
         // Recortes centrados no desenho da letra (a casa da malha pode estar alguns pixels
         // fora), com folga para os sinais ゛ e ゜ no canto de cima.
+        // Medido: 2 recortes erram ぐ e ご; lotes maiores que 16 nao aceleram.
         var crops = new[] { 1.0, 1.3, 1.5 };
         var glyphs = cells.Select(c => GlyphBox(image, c)).ToArray();
         var images = new List<LineImage>();

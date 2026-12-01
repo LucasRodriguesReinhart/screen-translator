@@ -5,7 +5,7 @@
 # Os cenarios mostram uma janela de teste no canto superior esquerdo do monitor
 # principal: nao cubra essa janela enquanto rodam. Somente o texto dela e lido; nos
 # cenarios "japones" e "navegador" esse texto vai ao Google para traducao.
-param([switch]$Tela, [string[]]$Cenarios = @())
+param([switch]$Tela, [switch]$Simulado, [string[]]$Cenarios = @())
 $root = $PSScriptRoot
 $local = Join-Path $root '.tools\dotnet\dotnet.exe'
 $dotnet = if (Test-Path $local) { $local } else { 'dotnet' }
@@ -18,6 +18,11 @@ if (Test-Path $local) { $env:DOTNET_ROOT = Split-Path $local }
 & $dotnet build (Join-Path $root 'tests\TelaTradutor.Tests') -c Release
 if ($LASTEXITCODE -ne 0) { throw 'Falha na compilacao.' }
 $exe = Join-Path $root 'tests\TelaTradutor.Tests\bin\Release\net10.0-windows\TelaTradutor.Tests.exe'
+
+if ($Simulado) {
+    & $exe --offline
+    exit $LASTEXITCODE
+}
 
 if (-not $Tela) {
     & $exe

@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 
 namespace TelaTradutor.Tests;
 
@@ -15,6 +15,7 @@ public static class Program
     {
         if (args.Contains("--page")) return TestPageHost.Run();
         Console.OutputEncoding = Encoding.UTF8;
+        if (args.Contains("--offline")) return Offline.Run(args);
         if (args.Contains("--preview")) return ImagePreview.Run(args[^2], args[^1]);
         if (args.Contains("--render")) return RenderPreview.Run(args[^1]);
         if (args.Contains("--memory")) return MemoryProbe.Run(args);

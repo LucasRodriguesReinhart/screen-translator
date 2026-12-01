@@ -39,9 +39,16 @@ public sealed class LiveTranslator : IAsyncDisposable
 
     public event Action<Snapshot>? Updated;
 
+    /// <summary>Quadros simulados (testes sem tela): substitui a captura e a consulta ao Windows.</summary>
+    private readonly Func<PixelBuffer?>? _frameSource;
+    private readonly MonitorInfo? _testMonitor;
+
     public LiveTranslator(AppSettings settings, OcrHost ocrHost, ITranslationProvider provider,
-        LruCache<string, TranslationResult> translationCache, ITextMeasurer measurer, DiagnosticsService diagnostics)
+        LruCache<string, TranslationResult> translationCache, ITextMeasurer measurer, DiagnosticsService diagnostics,
+        Func<PixelBuffer?>? frameSource = null, MonitorInfo? testMonitor = null)
     {
+        _frameSource = frameSource;
+        _testMonitor = testMonitor;
         _settings = settings;
         _ocrHost = ocrHost;
         _measurer = measurer;
@@ -110,8 +117,21 @@ public sealed class LiveTranslator : IAsyncDisposable
         }
     }
 
+    private PixelBuffer? CaptureFrame() => _frameSource != null ? _frameSource() : _capture!.Capture();
+
     private void Prepare(CancellationToken ct)
     {
+        if (_frameSource != null)
+        {
+            _monitor = _testMonitor ?? new MonitorInfo("TESTE", new RectI(0, 0, 1280, 720), true, 1.0);
+            _engine = _ocrHost.Get(_settings.Profile, _settings.Device);
+            _engine.ClearCache();
+            _options = BuildOptions(_settings, _monitor);
+            if (!_engine.UsingGpu) _options = _options with { DenoiseDetect = false };
+            _ocrHost.Warmup(_monitor.Bounds.W, _monitor.Bounds.H, _options, ct);
+            _changes.Reset();
+            return;
+        }
         var monitors = DesktopInfo.Monitors();
         _monitor = monitors.FirstOrDefault(m => m.DeviceName == _settings.MonitorDevice) ?? monitors.FirstOrDefault(m => m.Primary) ?? monitors[0];
         if (_settings.CaptureMode == CaptureMode.Window && FindWindow() is { } window)
@@ -180,12 +200,12 @@ public sealed class LiveTranslator : IAsyncDisposable
         }
 
         var watch = Stopwatch.StartNew();
-        var fresh = _capture!.Capture();
+        var fresh = CaptureFrame();
         _diagnostics.Record(Stage.Capture, watch.Elapsed.TotalMilliseconds);
         if (fresh != null) _frame = fresh;
         if (_frame == null) return interval;
 
-        var change = _changes.Compare(_frame, _area, IsOwnWindow);
+        var change = _changes.Compare(_frame, _area, _frameSource == null ? IsOwnWindow : null);
         if (change.Any)
         {
             _changeStamp = Stopwatch.GetTimestamp();
@@ -247,7 +267,7 @@ public sealed class LiveTranslator : IAsyncDisposable
 
         // 3) A tela pode ter mudado durante a leitura: nada atrasado e exibido.
         //    O quadro novo fica guardado e sera comparado no proximo passo.
-        if (_capture!.Capture() is { } latest)
+        if (CaptureFrame() is { } latest)
         {
             _frame = latest;
             _blocks.RemoveAll(b => HasChanged(latest, b));
@@ -369,6 +389,7 @@ public sealed class LiveTranslator : IAsyncDisposable
     /// <summary>Respeita a janela escolhida e a lista de aplicativos excluidos.</summary>
     private void ApplyOwnership(TextBlock block)
     {
+        if (_frameSource != null) return;
         var (root, pid) = DesktopInfo.WindowAt(_monitor!.Bounds.X + block.Bounds.CenterX, _monitor.Bounds.Y + block.Bounds.CenterY);
         string? reason = null;
         if (pid == Environment.ProcessId) reason = OwnReason;
@@ -396,6 +417,7 @@ public sealed class LiveTranslator : IAsyncDisposable
 
     private string? SensitiveForeground()
     {
+        if (_frameSource != null) return null;
         var hwnd = Win32.GetForegroundWindow();
         if (hwnd == IntPtr.Zero) return null;
         Win32.GetWindowThreadProcessId(hwnd, out uint pid);
