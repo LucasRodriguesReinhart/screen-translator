@@ -18,6 +18,7 @@ public sealed class OcrEngine : IDisposable
     private readonly Dictionary<OcrScript, TextRecognizer> _extra = new();
     private readonly LruCache<ulong, (RecognizedText Text, OcrScript Script, bool Vertical)> _cache = new(4000);
     private string _cacheSignature = "";
+    private readonly LruCache<ulong, RecognizedText[]> _gridCache = new(2000);
 
     public OcrProfile Profile { get; }
     public bool UsingGpu => _detector.UsingGpu && _universal.UsingGpu;
@@ -106,7 +107,7 @@ public sealed class OcrEngine : IDisposable
     {
         if (!options.KanaGrids || options.ForcedScript is OcrScript.Korean or OcrScript.Cyrillic or OcrScript.Arabic) return lines.ToList();
         _kanaMask ??= _universal.MaskFor(Kana.IsGridSymbol);
-        return KanaGrid.Split(image, lines, _universal, _kanaMask, ct);
+        return KanaGrid.Split(image, lines, _universal, _kanaMask, ct, _gridCache);
     }
 
     public List<OcrLine> Read(PixelBuffer image, OcrOptions options, OcrTimings? timings = null, CancellationToken ct = default)
@@ -245,7 +246,11 @@ public sealed class OcrEngine : IDisposable
         return letters > 0 && hits * 2 >= letters;
     }
 
-    public void ClearCache() => _cache.Clear();
+    public void ClearCache()
+    {
+        _cache.Clear();
+        _gridCache.Clear();
+    }
 
     public void Dispose()
     {

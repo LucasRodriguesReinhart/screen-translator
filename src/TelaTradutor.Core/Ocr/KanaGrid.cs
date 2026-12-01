@@ -13,7 +13,7 @@ public static class KanaGrid
     private sealed record Run(OcrLine Line, bool Vertical, int Count, double Pitch, double Cross);
 
     public static List<OcrLine> Split(PixelBuffer image, IReadOnlyList<OcrLine> lines, TextRecognizer recognizer,
-        bool[] kanaMask, CancellationToken ct = default)
+        bool[] kanaMask, CancellationToken ct = default, LruCache<ulong, RecognizedText[]>? cache = null)
     {
         var anchors = lines.Where(l => l.GridCell).ToList();
         var runs = new List<Run>();
@@ -111,8 +111,21 @@ public static class KanaGrid
         // Medido: 2 recortes erram ぐ e ご; lotes maiores que 16 nao aceleram.
         var crops = new[] { 1.0, 1.3, 1.5 };
         var glyphs = cells.Select(c => GlyphBox(image, c)).ToArray();
-        var images = new List<LineImage>();
+        int perCell = crops.Length;
+        // Casa com os mesmos pixels de antes (cursor andando em outra casa): reaproveita
+        // a leitura. Sem isso, cada movimento do cursor relia a grade inteira.
+        // Chave pelo desenho da letra (achado nos pixels), e nao pela casa da malha: a malha
+        // e refeita a cada leitura e pode andar 1 px, o que mudaria todas as chaves.
+        var keys = cells.Select((c, i) => image.HashRegion(glyphs[i].Inflate(c.W / 6, c.H / 6))).ToArray();
+        var reads = new RecognizedText[cells.Count * perCell];
+        var fresh = new List<int>();
         for (int i = 0; i < cells.Count; i++)
+        {
+            if (cache != null && cache.TryGet(keys[i], out var known)) Array.Copy(known, 0, reads, i * perCell, perCell);
+            else fresh.Add(i);
+        }
+        var images = new List<LineImage>();
+        foreach (int i in fresh)
             for (int k = 0; k < crops.Length; k++)
             {
                 // Primeiro voto: a casa inteira. Os outros: centrados no desenho, com folga
@@ -125,10 +138,16 @@ public static class KanaGrid
                 var line = LineImage.FromBox(image, RotatedBox.FromRect(box));
                 images.Add(line);
             }
-        int perCell = crops.Length;
-        var reads = recognizer.Recognize(images, ct, kanaMask);
+        if (Environment.GetEnvironmentVariable("TT_GRID_DEBUG") == "1")
+            Console.WriteLine($"   grade: {cells.Count} casas, {fresh.Count} lidas agora, {anchors.Count} ja conhecidas");
+        var freshReads = recognizer.Recognize(images, ct, kanaMask);
+        for (int f = 0; f < fresh.Count; f++)
+        {
+            Array.Copy(freshReads, f * perCell, reads, fresh[f] * perCell, perCell);
+            cache?.Add(keys[fresh[f]], freshReads.AsSpan(f * perCell, perCell).ToArray());
+        }
         if (Environment.GetEnvironmentVariable("TT_GRID_DUMP") is { Length: > 0 } dump)
-            for (int i = 0; i < images.Count; i++) images[i].SaveBmp(Path.Combine(dump, $"casa_{cells[i / perCell].X}_{cells[i / perCell].Y}_{i % perCell}.bmp"));
+            for (int f = 0; f < images.Count; f++) images[f].SaveBmp(Path.Combine(dump, $"casa_{cells[fresh[f / perCell]].X}_{cells[fresh[f / perCell]].Y}_{f % perCell}.bmp"));
         var sizes = glyphs.Select((g, i) => g == cells[i] ? 0.0 : Math.Max(g.W, g.H)).ToArray();
         var normal = sizes.Where(v => v > 0).OrderBy(v => v).ToArray();
         double typical = normal.Length == 0 ? 0 : normal[(int)(normal.Length * 0.6)];

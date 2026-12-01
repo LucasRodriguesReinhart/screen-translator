@@ -252,14 +252,16 @@ public sealed class LiveTranslator : IAsyncDisposable
         }
         _diagnostics.Record(Stage.Detect, watch.Elapsed.TotalMilliseconds);
 
-        var kept = _lines.Where(l => !rois.Any(r => r.Intersects(l.Bounds))).ToList();
-        var pendingBoxes = boxes.Where(b => !kept.Any(l => l.Bounds.IoU(b.Box.Bounds) > 0.4)).ToList();
+        var kept = _lines.Where(l => !rois.Any(r => r.Intersects(Core(l.Bounds)))).ToList();
+        // Pedaco de uma linha mantida, cortado na borda da faixa, nao e linha nova.
+        var pendingBoxes = boxes.Where(b => !kept.Any(l => l.Bounds.IoU(b.Box.Bounds) > 0.4 ||
+            l.Bounds.Intersect(b.Box.Bounds).Area > b.Box.Bounds.Area * 0.5)).ToList();
         watch.Restart();
         var timings = new OcrTimings();
         var read = _engine!.Recognize(frame, pendingBoxes, _options, timings, ct);
-        _diagnostics.Record(Stage.Recognize, watch.Elapsed.TotalMilliseconds);
-
+        // A releitura das casas de grade de kana tambem e reconhecimento: entra na conta.
         _lines = _engine!.SplitGrids(frame, kept.Concat(read).ToList(), _options, ct);
+        _diagnostics.Record(Stage.Recognize, watch.Elapsed.TotalMilliseconds);
         Rebuild(frame, previous);
 
         // 3) A tela pode ter mudado durante a leitura: nada atrasado e exibido.
@@ -283,6 +285,13 @@ public sealed class LiveTranslator : IAsyncDisposable
         return true;
     }
 
+    /// <summary>
+    /// Metade central da altura de uma linha. Linhas vizinhas (casas de uma grade, por
+    /// exemplo) se tocam por 1 ou 2 px: sem isso, a faixa crescia de vizinha em vizinha
+    /// ate cobrir a tela inteira e cada passo do cursor relia tudo.
+    /// </summary>
+    private static RectI Core(RectI r) => r.Inflate(0, -r.H / 4);
+
     /// <summary>Faixas a reler, com alturas em degraus de 256 px (formatos estaveis na GPU).</summary>
     private List<RectI> PlanRegions(FrameChange change)
     {
@@ -298,7 +307,7 @@ public sealed class LiveTranslator : IAsyncDisposable
                 grew = false;
                 foreach (var line in _lines)
                 {
-                    if (!line.Bounds.Intersects(band) || (line.Bounds.Y >= band.Y && line.Bounds.Bottom <= band.Bottom)) continue;
+                    if (!Core(line.Bounds).Intersects(band) || (line.Bounds.Y >= band.Y && line.Bounds.Bottom <= band.Bottom)) continue;
                     band = RectI.FromEdges(band.X, Math.Min(band.Y, line.Bounds.Y - 8), band.Right, Math.Max(band.Bottom, line.Bounds.Bottom + 8));
                     grew = true;
                 }
