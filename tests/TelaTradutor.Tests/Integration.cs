@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -86,6 +86,7 @@ public static class Integration
             ("escala", "E. Conteudo ampliado 125% e 150% (simulado)", ScaleScenario),
             ("trocas", "G. Mudancas rapidas de pagina", RapidScenario),
             ("estabilidade", "H. Ligar e desligar repetidamente", StabilityScenario),
+            ("nome", "Tela de digitar nome (grade de letras japonesas)", NameEntryScenario),
             ("reserva", "Tradutor principal fora do ar: a reserva gratuita assume", BackupScenario),
             ("coberta", "Texto coberto pela metade por outra janela: nada some sem motivo", CoveredScenario),
             // Opcionais (so com --only): leem a tela inteira ou abrem o navegador.
@@ -586,6 +587,29 @@ public static class Integration
         Equal(0, errors.Count, "excecoes no registro");
     }
 
+    private static void NameEntryScenario()
+    {
+        var image = Path.Combine(_root, ".tools", "kana", "nome.png");
+        if (!File.Exists(image)) throw new Exception("captura de teste ausente: " + image);
+        Command("blank");
+        using var session = new Session(new GoogleWebProvider(Http));
+        session.Wait(s => s.State == EngineState.Running, 30000, "motor pronto");
+        var watch = Stopwatch.StartNew();
+        Command("image " + image);
+        var s = session.Wait(x => Settled(x) && x.Captions.Count(c => c.Badge) >= 70, 40000, "selos de leitura");
+        Log($"   pronto em {watch.ElapsedMilliseconds} ms");
+        Thread.Sleep(1500);
+        s = session.Latest;
+        int badges = s.Captions.Count(c => c.Badge);
+        var name = s.Regions.FirstOrDefault(r => r.Original == "キミ");
+        Log($"   selos de leitura: {badges}; legendas: {s.Captions.Count(c => !c.Badge)}; sem espaco: {s.NotShown}; rejeitados: {s.Rejected}");
+        Log($"   nome: {name?.Original} -> {name?.Translation}");
+        Assert(badges >= 75, "poucas letras com leitura");
+        Assert(name?.Translation?.Contains("kimi") == true, "nome sem leitura");
+        Assert(s.Captions.Where(c => c.Badge).All(c => c.Source.Contains(c.Box)), "selo fora da casa");
+        Evidence(s, "tela-de-nome");
+    }
+
     private sealed class BrokenProvider : ITranslationProvider
     {
         public string Name => "Principal (simulado fora do ar)";
@@ -657,6 +681,8 @@ public static class Integration
         try
         {
             using var session = new Session(new FakeProvider(), s => s.CaptureMode = CaptureMode.Monitor);
+            // Mede depois de o motor carregar (aquecimento pode levar alguns segundos).
+            session.Wait(x => x.State is EngineState.Running or EngineState.Processing && x.Device.Length > 0, 60000, "motor pronto");
             int rendered = 0;
             var watch = Stopwatch.StartNew();
             var cpu0 = process.TotalProcessorTime;

@@ -1,7 +1,7 @@
 
 === Captura DXGI e GDI
-   DXGI 1920x1080 em 78 ms (primeiro quadro)
-   GDI  1920x1080 em 31 ms
+   DXGI 1920x1080 em 123 ms (primeiro quadro)
+   GDI  1920x1080 em 54 ms
    janela de teste em [60,60 1280x720], escala do monitor 100%
    DXGI x GDI: 0,00% de amostras diferentes
 RESULTADO: aprovado
@@ -15,7 +15,7 @@ RESULTADO: aprovado
 RESULTADO: aprovado
 
 === B. Imagens com texto japones (OCR + traducao real + posicao)
--- ja_interface: primeira traducao completa em 1105 ms
+-- ja_interface: primeira traducao completa em 1862 ms
    linhas=16 trechos=16 traduzidos=16 exibidos=16 sem-espaco=0 rejeitados=0 falhas=0
    captura=DXGI Desktop Duplication GPU (DirectML), modelo preciso tradutor=Google (gratuito, não oficial)
    [98,90 111x17] Exibido: 今日はいい天気ですね | O tempo está bom hoje. -> [94,108 136x17] abaixo/acima
@@ -36,7 +36,7 @@ RESULTADO: aprovado
    [660,699 335x26] Exibido: 図書館で漢字の勉強をしている | estudando kanji na biblioteca -> [656,726 253x24] abaixo/acima
    gabarito: 16/16 textos localizados na posicao, 16/16 com legenda exibida
    evidencia: docs/evidencias/ja_interface.png
--- ja_imagem: primeira traducao completa em 563 ms
+-- ja_imagem: primeira traducao completa em 1063 ms
    linhas=6 trechos=6 traduzidos=6 exibidos=6 sem-espaco=0 rejeitados=0 falhas=0
    captura=DXGI Desktop Duplication GPU (DirectML), modelo preciso tradutor=Google (gratuito, não oficial)
    [116,117 510x62] Exibido: 伝説の勇者が目覚める | O lendário herói desperta -> [112,180 470x51] abaixo/acima
@@ -47,7 +47,7 @@ RESULTADO: aprovado
    [718,658 314x30] Exibido: 桜の季節がやってきました | Chegou a época das flores de cerejeira -> [714,689 284x52] abaixo/acima
    gabarito: 6/6 textos localizados na posicao, 6/6 com legenda exibida
    evidencia: docs/evidencias/ja_imagem.png
--- ja_vertical: primeira traducao completa em 1019 ms
+-- ja_vertical: primeira traducao completa em 2086 ms
    linhas=5 trechos=5 traduzidos=5 exibidos=5 sem-espaco=0 rejeitados=0 falhas=0
    captura=DXGI Desktop Duplication GPU (DirectML), modelo preciso tradutor=Google (gratuito, não oficial)
    [679,118 31x232] Exibido: 名前はまだ無い | Sem nome ainda -> [677,117 35x234] no lugar
@@ -57,7 +57,7 @@ RESULTADO: aprovado
    [359,124 24x172] Exibido: 夏目漱石の作品 | Obras de Natsume Soseki -> [357,123 64x174] no lugar
    gabarito: 5/5 textos localizados na posicao, 5/5 com legenda exibida
    evidencia: docs/evidencias/ja_vertical.png
--- latim: primeira traducao completa em 1059 ms
+-- latim: primeira traducao completa em 2431 ms
    linhas=22 trechos=19 traduzidos=18 exibidos=18 sem-espaco=0 rejeitados=1 falhas=0
    captura=DXGI Desktop Duplication GPU (DirectML), modelo preciso tradutor=Google (gratuito, não oficial)
    [98,80 186x16] Exibido: ¿Cuánto cuesta el billete de autobús? | Quanto custa a passagem de ônibus? -> [96,79 190x18] no lugar
@@ -81,7 +81,7 @@ RESULTADO: aprovado
    [857,590 287x60] Rejeitado: GAME OVER | A tradução é igual ao original
    gabarito: 22/22 textos localizados na posicao, 21/22 com legenda exibida
    evidencia: docs/evidencias/latim.png
--- outros: primeira traducao completa em 2527 ms
+-- outros: primeira traducao completa em 6823 ms
    linhas=8 trechos=8 traduzidos=8 exibidos=8 sem-espaco=0 rejeitados=0 falhas=0
    captura=DXGI Desktop Duplication GPU (DirectML), modelo preciso tradutor=Google (gratuito, não oficial)
    [98,103 342x31] Exibido: 今天天气很好，我们去公园吧 | O tempo está bom hoje, vamos ao parque -> [96,102 346x33] no lugar
@@ -97,7 +97,7 @@ RESULTADO: aprovado
 RESULTADO: aprovado
 
 === A. Textos em ingles (traducao real)
-   5 frases lidas, traduzidas e posicionadas em 560 ms apos a troca de conteudo
+   5 frases lidas, traduzidas e posicionadas em 811 ms apos a troca de conteudo
    linhas=5 trechos=5 traduzidos=5 exibidos=5 sem-espaco=0 rejeitados=0 falhas=0
    captura=DXGI Desktop Duplication GPU (DirectML), modelo preciso tradutor=Google (gratuito, não oficial)
    [117,111 365x24] Exibido: The quick brown fox jumps over the lazy dog. | A rápida raposa marrom salta sobre o cachorro preguiçoso. -> [113,136 354x42] abaixo/acima
@@ -107,11 +107,11 @@ RESULTADO: aprovado
    [117,431 375x24] Exibido: Download the latest version of the application. | Baixe a versão mais recente do aplicativo. -> [113,456 310x22] abaixo/acima
    3 s com a tela parada: 0 atualizacoes
    evidencia: docs/evidencias/ingles.png
-   legendas removidas 434 ms depois de o texto sumir
+   legendas removidas 632 ms depois de o texto sumir
 RESULTADO: aprovado
 
 === F. Tela com 100 textos
-   pronto em 1346 ms
+   pronto em 3558 ms
    linhas=100 trechos=100 traduzidos=100 exibidos=100 sem-espaco=0 rejeitados=0 falhas=0
    captura=DXGI Desktop Duplication GPU (DirectML), modelo preciso tradutor=Falso
    100 textos na tela; cobertura de exibicao = 100%
@@ -119,9 +119,9 @@ RESULTADO: aprovado
 RESULTADO: aprovado
 
 === C. Legendas que mudam sobre fundo em movimento
-   atraso ate a nova legenda (ms): mediana 625, maximo 891
-   amostras com legenda antiga: 0/459; sem a legenda atual apos aparecer: 0/459
-   CPU do programa durante video: 5,2% do total (12 threads); memoria 607 MB
+   atraso ate a nova legenda (ms): mediana 1203, maximo 1828
+   amostras com legenda antiga: 0/373; sem a legenda atual apos aparecer: 0/373
+   CPU do programa durante video: 4,7% do total (12 threads); memoria 550 MB
 RESULTADO: aprovado
 
 === D. Aplicativo grafico animado
@@ -148,14 +148,21 @@ RESULTADO: aprovado
 RESULTADO: aprovado
 
 === H. Ligar e desligar repetidamente
-   25 ciclos; memoria privada (MB): inicio 1925, meio 1926, fim 1962
-   handles do processo: inicio 1271, meio 1274, fim 1273
+   25 ciclos; memoria privada (MB): inicio 2002, meio 1973, fim 1993
+   handles do processo: inicio 1255, meio 1263, fim 1263
+RESULTADO: aprovado
+
+=== Tela de digitar nome (grade de letras japonesas)
+   pronto em 7910 ms
+   selos de leitura: 81; legendas: 1; sem espaco: 0; rejeitados: 8
+   nome: キミ -> Você (kimi)
+   evidencia: docs/evidencias/tela-de-nome.png
 RESULTADO: aprovado
 
 === Tradutor principal fora do ar: a reserva gratuita assume
    linhas=5 trechos=5 traduzidos=5 exibidos=5 sem-espaco=0 rejeitados=0 falhas=0
    captura=DXGI Desktop Duplication GPU (DirectML), modelo preciso tradutor=MyMemory (gratuito) (reserva de Principal (simulado fora do ar))
-   [117,111 365x24] Exibido: The quick brown fox jumps over the lazy dog. | A rápida raposa marrom salta sobre o cachorro preguiçoso. -> [113,136 354x42] abaixo/acima
+   [117,111 365x24] Exibido: The quick brown fox jumps over the lazy dog. | A rápida raposa marrom pula sobre o cachorro preguiçoso. -> [113,136 352x42] abaixo/acima
    [117,191 349x24] Exibido: Your changes have been saved successfully. | Suas alterações foram salvas com sucesso. -> [113,216 315x22] abaixo/acima
    [117,271 388x23] Exibido: Please restart the computer to finish the update. | Reinicie o computador para concluir a atualização. -> [113,295 372x22] abaixo/acima
    [117,351 434x24] Exibido: This website uses cookies to improve your experience. | Este site usa cookies para melhorar sua experiência. -> [113,376 382x22] abaixo/acima
@@ -181,29 +188,20 @@ RESULTADO: aprovado
 RESULTADO: aprovado
 
 === Tela inteira, sem envio para fora
-   linhas=80 trechos=70 traduzidos=51 exibidos=51 sem-espaco=0 rejeitados=19 falhas=0
-   GPU (DirectML), modelo preciso; frases da janela de teste exibidas: 5/5
+   linhas=0 trechos=0 traduzidos=0 exibidos=0 sem-espaco=0 rejeitados=0 falhas=0
+   ; frases da janela de teste exibidas: 0/5
    legendas relidas pelo OCR (realimentacao): 0; sobrepostas: 0; longe do original: 0
-   CPU media em 15 s: 8,6%; memoria em uso 527 MB
-RESULTADO: aprovado
-
-=== B. Fotos reais de placas japonesas, tela densa
-   linhas=104 trechos=94 traduzidos=55 exibidos=52 sem-espaco=3 rejeitados=39
-   cobertura das traducoes: 95%
-     sem espaco [131x21]: ダムに貯っ定水を活し、この川の水が急に増えることがありまずから注路して下さい。 | Por favor, aproveite a água constante armazenada na barragem e despeje-a no rio caso a água deste rio aumente repentinamente.
-     sem espaco [77x20]: 3回 | Três vezes
-     sem espaco [33x14]: サイレン | sirene
-   evidencia: docs/evidencias/grade-japonesa.png
-RESULTADO: REPROVADO - muitas traducoes sem espaco
+   CPU media em 15 s: 12,3%; memoria em uso 489 MB
+RESULTADO: REPROVADO - nada foi exibido
 
 === Tempos medidos nesta execucao
 Etapa                    amostras  média   p50    p95  (ms)
-Captura                      338       9      3     56
-Detecção                     212     179    200    210
-Reconhecimento               200     119      0    319
-Tradução (por lote)           68     197      0   1736
-Posicionamento               239       6      0     18
-Da mudança até exibir        189     331    205    574
+Captura                      240      24      8    104
+Detecção                     131     408    370    638
+Reconhecimento               115     280      0   1374
+Tradução (por lote)           42     114      0    609
+Posicionamento               145       3      1      7
+Da mudança até exibir        109     762    487   2310
 
 
 Cenarios reprovados: 1

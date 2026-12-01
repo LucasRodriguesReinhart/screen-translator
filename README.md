@@ -1,4 +1,4 @@
-﻿# TelaTradutor 6
+# TelaTradutor 6
 
 Tradutor visual para Windows: lê os pixels da tela (inclusive texto dentro de imagens, jogos e vídeos), traduz e desenha a tradução junto do original.
 
@@ -29,6 +29,12 @@ Em **O que analisar** dá para escolher um monitor, uma janela específica ou um
 | DeepL API Free (opcional) | sim, do plano Free | Só chaves gratuitas (terminam em `:fx`) são aceitas. Se a cota acabar, o Google assume. |
 
 Nenhuma opção cobra. As APIs pagas (Azure, Google Cloud) foram removidas; preferências antigas que as usavam voltam para o Google gratuito.
+
+## Letras soltas e telas de digitar nome
+
+Em jogos japoneses, a tela de escolher nome mostra uma grade de letras. Traduzir "あ" ou "き" sozinhos não faz sentido, então o programa reconhece a grade, lê cada casa separadamente (aceitando só kana) e mostra a **leitura** num selo laranja no canto de cada letra: "gi", "ji", "(tsu)" para a letra pequena. Nada disso vai para o tradutor.
+
+Palavras curtas só em kana (nomes, botões) mostram a tradução e a leitura: "キミ" vira "Você (kimi)". Dá para desligar em Configurações > Exibição.
 
 ## Idiomas reconhecidos
 

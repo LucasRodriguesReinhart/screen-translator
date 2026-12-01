@@ -43,6 +43,7 @@ Todo o estado das regiões pertence a uma única thread, o que evita condições
 | Pós-processamento do detector | Código próprio | Evita distribuir o OpenCV. |
 | Tradução | Google gratuito, com reserva automática MyMemory; DeepL Free opcional | Nada pode custar dinheiro. A reserva cobre as falhas do endpoint não oficial. |
 | Coerência | Frases quebradas em várias linhas são unidas antes de traduzir | Testado: o Google traduz cada linha isolada mesmo enviadas juntas; unir a frase é o que dá sentido. |
+| Grades de letras | `Ocr/KanaGrid.cs`: acha colunas/linhas de kana com passo regular, encaixa numa malha e relê cada casa em 3 recortes, só com kana permitido | Tela de nome de jogo: antes, colunas como "あかさたなはまやら" eram traduzidas como frases. Proteção: só vira grade se as vizinhas compartilham vogal ou consoante (tabela de kana), o que frases reais não fazem. |
 | Interface | Tema claro creme/laranja, janela sem moldura padrão, mascote em pixel-art | Mascote desenhado em código (`Mascot.cs`); o corpo é uma forma única para não abrir frestas ao animar. |
 
 ### Por que a camada não é uma janela WPF transparente

@@ -1,5 +1,23 @@
 # Relatório de testes
 
+## Tela de digitar nome — 30/11/2026
+
+Captura enviada pelo usuário: grade de 89 letras e o nome "キミ".
+
+| Medida | Antes | Agora |
+|---|---|---|
+| Casas lidas certas (gabarito de 87) | nenhuma: colunas lidas como frases ("あかさたなはまやら") | **82** |
+| Nome | "キ三" | **"キミ" → "Você (kimi)"** |
+| Letras com selo de leitura na tela | — | 81, nenhuma fora da casa |
+
+Erros que restam: "ご" lido como "で" e "ず" como "す" (o sinal ゛ some), e "ー", "・" e "ゔ" não lidos. O ícone de voltar, antes lido como "つ", agora é recusado como possível ícone.
+
+Etapas medidas no gabarito: dividir colunas em partes iguais deu 71/87; malha comum à grade inteira e confiança medida só entre kana, 71/87 com mais casas encontradas; votação em 3 recortes e tamanho da letra para achar as pequenas (っ, ゃ), 80; aceitar a melhor leitura confiável, 82.
+
+Cenários na tela: os 14 aprovados, incluindo o novo "tela de digitar nome" (ao vivo, com tradução real). Nesta rodada outro TelaTradutor do usuário estava aberto e dividindo a placa de vídeo; por isso a troca de legenda de vídeo mediu 1,2 s (0,6 s na rodada anterior, sem o outro programa).
+
+Testes de lógica: **43 de 43**.
+
 ## Versão 6.1 — 30/11/2026 (noite)
 
 Mudanças: leitura mais forte em imagens ruins, frases de várias linhas traduzidas juntas, somente tradutores gratuitos (com reserva automática), interface nova creme e laranja com mascote animado.
