@@ -42,7 +42,7 @@ public static class HardBench
                     string cat = page.Name.Contains('+') ? truth.Category : "limpa";
                     var s = scores.GetValueOrDefault(cat);
                     scores[cat] = (s.Acc + acc, s.Found + (found ? 1 : 0), s.Total + 1);
-                    if (errors && acc < 0.999 && name == "atual") Console.WriteLine($"   [{page.Name}] {acc:P0} '{truth.Text}' -> '{read}'");
+                    if (errors && acc < 0.999 && name == methods[0].Name) Console.WriteLine($"   [{page.Name}] {acc:P0} '{truth.Text}' -> '{read}'");
                 }
             }
             double total = scores.Values.Sum(s => s.Acc), count = scores.Values.Sum(s => s.Total);

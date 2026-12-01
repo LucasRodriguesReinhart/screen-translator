@@ -178,6 +178,38 @@ public sealed class TextRecognizer : IDisposable
     {
         _model = new OnnxModel(Path.Combine(modelDir, "inference.onnx"), device);
         _chars = CharDictionary.Load(Path.Combine(modelDir, "inference.yml"));
+        _notJapanese = NotJapanese(_chars);
+        _japanese = MaskFor(s => !(s.Length == 1 && _notJapanese.Contains(s[0])));
+    }
+
+    // O modelo le chines e japones juntos; em imagem borrada troca ideogramas japoneses
+    // por formas do chines simplificado (勉強 -> 勉强, 約 -> 约, 電話 -> 電话).
+    private readonly HashSet<char> _notJapanese;
+    private readonly bool[] _japanese;
+
+    private static bool IsIdeograph(char c) => c is >= '一' and <= '鿿' or >= '㐀' and <= '䶿';
+
+    /// <summary>Ideogramas fora do Shift-JIS (cp932): nao fazem parte da escrita japonesa comum.</summary>
+    private static HashSet<char> NotJapanese(List<string> chars)
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var sjis = Encoding.GetEncoding(932, new EncoderReplacementFallback("?"), new DecoderReplacementFallback("?"));
+        var set = new HashSet<char>();
+        foreach (var s in chars)
+            if (s.Length == 1 && IsIdeograph(s[0]) && sjis.GetString(sjis.GetBytes(s)) != s) set.Add(s[0]);
+        return set;
+    }
+
+    /// <summary>Linha com kana e algum ideograma que o japones nao usa: leitura chinesa por engano.</summary>
+    private bool LooksMixedJapanese(string text)
+    {
+        bool kana = false, foreign = false;
+        foreach (var c in text)
+        {
+            if (c is >= 'ぁ' and <= 'ゟ' or >= 'ァ' and <= 'ヺ') kana = true;
+            else if (_notJapanese.Contains(c)) foreign = true;
+        }
+        return kana && foreign;
     }
 
     private static int Bucket(int width)
@@ -238,7 +270,14 @@ public sealed class TextRecognizer : IDisposable
         var (data, shape) = _model.Run(input, new[] { n, 3, h, width });
         int steps = shape[1], classes = shape[2];
         for (int b = 0; b < indexes.Length; b++)
-            results[indexes[b]] = Decode(data, b * steps * classes, steps, classes, allowed);
+        {
+            var read = Decode(data, b * steps * classes, steps, classes, allowed);
+            // Japones lido com ideogramas chineses: decodifica de novo (sem rodar o modelo)
+            // so com caracteres japoneses; o modelo costuma ter o certo logo atras.
+            if (allowed == null && LooksMixedJapanese(read.Text))
+                read = Decode(data, b * steps * classes, steps, classes, _japanese);
+            results[indexes[b]] = read;
+        }
     }
 
     private RecognizedText Decode(float[] data, int offset, int steps, int classes, bool[]? allowed = null)
