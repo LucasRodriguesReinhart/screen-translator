@@ -291,6 +291,19 @@ public static class UnitTests
             }
         });
 
+        Test("texto limpo antes de traduzir", () =>
+        {
+            Equal("HP 120/300", TextFilters.CleanForTranslation("ＨＰ １２０／３００"));
+            Equal("カナ", TextFilters.CleanForTranslation("ｶﾅ"));
+            Equal("今日はいい天気", TextFilters.CleanForTranslation("今日は いい天気"));
+            Equal("Hello world", TextFilters.CleanForTranslation("Hello world"));
+            Equal("づぶぷ", TextFilters.CleanForTranslation("『づぶぷ"));
+            Equal("「こんにちは」", TextFilters.CleanForTranslation("「こんにちは」"));
+            Equal("こんにちは", TextFilters.CleanForTranslation("こんにちは」"));
+            Equal("(tsu)", TextFilters.CleanForTranslation("(tsu)"));
+            Equal("Settings were saved.", TextFilters.ForTranslation("Settings were saved."));
+        });
+
         Test("maiusculas de jogo vao em caixa de frase", () =>
         {
             Equal("Game over", TextFilters.ForTranslation("GAME OVER"));

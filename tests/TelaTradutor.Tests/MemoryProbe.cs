@@ -33,11 +33,13 @@ public static class MemoryProbe
 
         Console.WriteLine($"== {profile} {device} lado maximo {side}");
         Console.WriteLine($"inicio               {Mem()}");
+        var clock = Stopwatch.StartNew();
         using var engine = new OcrEngine(Path.Combine(root, "models"), profile, device);
         var options = new OcrOptions { MaxDetectSide = side, ExtraScripts = new[] { OcrScript.Korean, OcrScript.Cyrillic, OcrScript.Arabic } };
-        Console.WriteLine($"modelos carregados   {Mem()}  GPU={engine.UsingGpu}");
+        Console.WriteLine($"modelos carregados   {Mem()}  GPU={engine.UsingGpu}  {clock.ElapsedMilliseconds} ms");
+        clock.Restart();
         if (!args.Contains("nowarm")) engine.Warmup(1920, 1080, options);
-        Console.WriteLine($"aquecido             {Mem()}");
+        Console.WriteLine($"aquecido             {Mem()}  {clock.ElapsedMilliseconds} ms");
         var watch = new Stopwatch();
         List<DetectedBox> boxes = new();
         for (int i = 0; i < 3; i++) { watch.Restart(); boxes = engine.Detect(screen, screen.Bounds, options); }

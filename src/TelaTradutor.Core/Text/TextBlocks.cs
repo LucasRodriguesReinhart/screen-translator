@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using TelaTradutor.Core.Ocr;
 
 namespace TelaTradutor.Core.Text;
@@ -278,6 +278,7 @@ public static class TextFilters
     /// </summary>
     public static string ForTranslation(string text)
     {
+        text = CleanForTranslation(text);
         int upper = 0, lower = 0;
         foreach (var c in text)
         {
@@ -289,6 +290,38 @@ public static class TextFilters
         int first = Array.FindIndex(chars, char.IsLetter);
         if (first >= 0) chars[first] = char.ToUpperInvariant(chars[first]);
         return new string(chars);
+    }
+
+    private const string Openers = "「『（(【［[〈《“‘";
+    private const string Closers = "」』）)】］]〉》”’";
+
+    /// <summary>
+    /// Limpa o que o OCR deixa e atrapalha o tradutor: letras de largura dupla (ＨＰ,
+    /// ｶﾅ), espacos soltos entre letras japonesas e parenteses ou aspas sem par nas
+    /// pontas ("『づぶ"). Nao muda o sentido do texto.
+    /// </summary>
+    public static string CleanForTranslation(string text)
+    {
+        var t = text.Normalize(System.Text.NormalizationForm.FormKC).Trim();
+        // Espaco entre duas letras japonesas/chinesas nao existe na escrita real.
+        var sb = new StringBuilder(t.Length);
+        for (int i = 0; i < t.Length; i++)
+        {
+            if (t[i] == ' ' && i > 0 && i + 1 < t.Length && TextGrouper.IsCjk(t[i - 1]) && TextGrouper.IsCjk(t[i + 1])) continue;
+            sb.Append(t[i]);
+        }
+        t = sb.ToString();
+        // Abre sem fechar no inicio, ou fecha sem abrir no fim.
+        bool changed = true;
+        while (changed && t.Length > 1)
+        {
+            changed = false;
+            int open = Openers.IndexOf(t[0]);
+            if (open >= 0 && t.IndexOf(Closers[open]) < 0) { t = t[1..].TrimStart(); changed = true; continue; }
+            int close = Closers.IndexOf(t[^1]);
+            if (close >= 0 && t.IndexOf(Openers[close]) < 0) { t = t[..^1].TrimEnd(); changed = true; }
+        }
+        return t.Length == 0 ? text : t;
     }
 
     /// <summary>Palpite local pelo sistema de escrita; null quando nao da para saber.</summary>
