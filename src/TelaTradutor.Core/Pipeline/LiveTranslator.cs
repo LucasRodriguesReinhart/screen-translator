@@ -30,6 +30,8 @@ public sealed class LiveTranslator : IAsyncDisposable
     private PixelBuffer? _frame;
     private RectI _area;
     private List<OcrLine> _lines = new();
+    /// <summary>Quadro em que _lines foi lido (para saber quais casas de grade nao mudaram).</summary>
+    private PixelBuffer? _linesFrame;
     private List<TextBlock> _blocks = new();
     private OcrEngine? _engine;
     private OcrOptions _options = new();
@@ -252,7 +254,12 @@ public sealed class LiveTranslator : IAsyncDisposable
         }
         _diagnostics.Record(Stage.Detect, watch.Elapsed.TotalMilliseconds);
 
-        var kept = _lines.Where(l => !rois.Any(r => r.Intersects(Core(l.Bounds)))).ToList();
+        // Casa de grade com os mesmos pixels fica, mesmo dentro da faixa: so a casa sob o
+        // cursor e lida de novo (a grade usa as casas mantidas como ancoras).
+        var linesFrame = _linesFrame;
+        bool sameSize = linesFrame != null && linesFrame.Width == frame.Width && linesFrame.Height == frame.Height;
+        var kept = _lines.Where(l => !rois.Any(r => r.Intersects(Core(l.Bounds))) ||
+            (l.GridCell && sameSize && linesFrame!.HashRegion(l.Bounds) == frame.HashRegion(l.Bounds))).ToList();
         // Pedaco de uma linha mantida, cortado na borda da faixa, nao e linha nova.
         var pendingBoxes = boxes.Where(b => !kept.Any(l => l.Bounds.IoU(b.Box.Bounds) > 0.4 ||
             l.Bounds.Intersect(b.Box.Bounds).Area > b.Box.Bounds.Area * 0.5)).ToList();
@@ -261,6 +268,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         var read = _engine!.Recognize(frame, pendingBoxes, _options, timings, ct);
         // A releitura das casas de grade de kana tambem e reconhecimento: entra na conta.
         _lines = _engine!.SplitGrids(frame, kept.Concat(read).ToList(), _options, ct);
+        _linesFrame = frame;
         _diagnostics.Record(Stage.Recognize, watch.Elapsed.TotalMilliseconds);
         Rebuild(frame, previous);
 
@@ -555,6 +563,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         bool had = _blocks.Count > 0;
         _blocks = new();
         _lines = new();
+        _linesFrame = null;
         _changes.Reset();
         _translation.SetWanted(Array.Empty<string>());
         if (had) _lastPublished = "";

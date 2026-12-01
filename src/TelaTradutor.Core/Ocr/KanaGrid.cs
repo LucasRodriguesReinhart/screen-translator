@@ -116,7 +116,8 @@ public static class KanaGrid
         // a leitura. Sem isso, cada movimento do cursor relia a grade inteira.
         // Chave pelo desenho da letra (achado nos pixels), e nao pela casa da malha: a malha
         // e refeita a cada leitura e pode andar 1 px, o que mudaria todas as chaves.
-        var keys = cells.Select((c, i) => image.HashRegion(glyphs[i].Inflate(c.W / 6, c.H / 6))).ToArray();
+        // Margem fixa: o tamanho da casa muda conforme a leitura (tela inteira ou faixa).
+        var keys = cells.Select((c, i) => image.HashRegion(glyphs[i].Inflate(3, 3))).ToArray();
         var reads = new RecognizedText[cells.Count * perCell];
         var fresh = new List<int>();
         for (int i = 0; i < cells.Count; i++)
