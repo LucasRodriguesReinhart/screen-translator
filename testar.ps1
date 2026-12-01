@@ -1,5 +1,6 @@
 # Testes do TelaTradutor.
 #   .\testar.ps1                -> testes de logica (nao abrem janelas)
+#   .\testar.ps1 -Simulado      -> ciclo ao vivo com quadros simulados (nao abre janelas)
 #   .\testar.ps1 -Tela          -> todos os cenarios na tela (cerca de 3 minutos)
 #   .\testar.ps1 -Tela -Cenarios muitos,video,jogo,escala,trocas,estabilidade
 # Os cenarios mostram uma janela de teste no canto superior esquerdo do monitor

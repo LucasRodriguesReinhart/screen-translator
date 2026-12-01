@@ -1,5 +1,36 @@
 # Relatório de testes
 
+## Otimização — 01/12/2026
+
+Tudo medido fora da tela (imagens e quadros simulados); nenhuma janela foi aberta no monitor. Mesma máquina da versão 6.0.
+
+| Medida | Antes | Agora |
+|---|---|---|
+| Ler 45 linhas (página de teste, placa de vídeo) | 1,72 s | **cerca de 0,9 s** |
+| Detecção na tela cheia limpa | 484 ms | **200 ms** |
+| Detecção numa faixa de 256 px (legenda) | 98 ms | **43 ms** |
+| Páginas degradadas: tempo por página | 880 ms | **608 ms** |
+| Páginas degradadas: acerto médio | 80,2% | **80,0%** (uma linha de JPEG extremo a menos; japonês borrado melhorou) |
+| Grade da tela de nome (gabarito de 87) | 82 certas, 2 erradas | **83 certas, 0 erradas** |
+| Atraso até a nova legenda (ciclo ao vivo simulado) | — | mediana **201 ms**, máximo 387 ms |
+| Abrir os modelos + aquecer | — | 0,7 s + 0,86 s |
+| Testes de lógica | 43 | **45 de 45** |
+
+O que mudou:
+
+- **Lotes de leitura** por faixa de largura com orçamento de pixels; na placa de vídeo o lote é completado só até a próxima potência de 2.
+- **Passada suavizada da detecção** só quando a imagem tem granulado de verdade (medida de ruído: imagens limpas ficam abaixo de 1,5; com granulado, perto de 19). Em tela limpa essa passada dobrava o tempo sem ganho.
+- **Colunas verticais** lidas no mesmo lote das linhas.
+- **Grade de kana**: correção pela tabela (consoante pela linha, vogal pela coluna) corrigiu "ご" e "ず".
+- **Corte de confiança 0,70** em vez de 0,55, escolhido com o gabarito (`OcrBench --conf`): abaixo de 0,70 nenhuma das 47 linhas lidas estava certa, em nenhuma escrita. Na foto de placas sumiram traduções de lixo como "rotuubkilot" e "HCH". Preferências antigas com o padrão 0,55 migram sozinhas; um valor escolhido pelo usuário fica.
+- **Japonês lido com ideogramas chineses** (勉強 → 勉强, 冒険 → 冒换, 東京都 → 東京邮): quando a linha tem kana e algum ideograma fora do Shift-JIS, a mesma saída do modelo é decodificada de novo só com caracteres japoneses, sem rodar o modelo outra vez.
+- **Texto limpo antes de traduzir**: letras de largura dupla, espaços entre letras japonesas e parênteses sem par.
+- **Testes do ciclo ao vivo sem tela** (`.\testar.ps1 -Simulado`): legenda trocando com textos fixos, cursor andando na tela de nome e troca rápida de páginas, com tradutor falso.
+
+Testado e descartado (piorou ou não ganhou): votar com a imagem invertida, modelo de leitura pequeno, faixas de largura mais finas, juntar larguras diferentes no mesmo lote, 2 recortes na grade, lotes acima de 16, reler linhas fracas de uma cópia suavizada.
+
+Ainda faltam na grade: "ぃ", "ー", "・" e "ゔ". Imagens em JPEG muito comprimido continuam ruins (41%).
+
 ## Tela de digitar nome — 30/11/2026
 
 Captura enviada pelo usuário: grade de 89 letras e o nome "キミ".
@@ -153,6 +184,10 @@ Sobre as traduções vazias: o caso não se repetiu. A causa provável é o serv
 
 ```powershell
 .\testar.ps1
+```
+
+```powershell
+.\testar.ps1 -Simulado
 ```
 
 ```powershell

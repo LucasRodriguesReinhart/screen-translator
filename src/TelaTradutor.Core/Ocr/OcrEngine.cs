@@ -149,6 +149,8 @@ public sealed class OcrEngine : IDisposable
                 results[index] = (best, script, images.Count == 1 || best.Text.Length > 1);
             }
 
+            // Testado e descartado: reler linhas fracas de uma copia suavizada (granulado
+            // ficou igual, +34 ms por pagina). A suavizacao so ajuda na deteccao.
             if (options.ForcedScript == null && options.ExtraScripts.Count > 0)
                 TryOtherScripts(image, boxes, normal, results, options.ExtraScripts, ct);
 

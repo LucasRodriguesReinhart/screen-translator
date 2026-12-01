@@ -36,13 +36,15 @@ Todo o estado das regiões pertence a uma única thread, o que evita condições
 | Tema | Escolha | Motivo |
 |---|---|---|
 | Linguagem | C#/.NET + WPF | Acesso direto às APIs do Windows e um único `.exe` sem Python. |
-| OCR | PaddleOCR PP-OCRv6 medium (detecção e leitura) na GPU, com segunda detecção numa cópia suavizada; small na CPU | Medido em páginas degradadas: 73,4% com o detector small, 80,1% com medium + suavização. Apache-2.0. |
+| OCR | PaddleOCR PP-OCRv6 medium (detecção e leitura) na GPU, com segunda detecção numa cópia suavizada só quando a imagem tem granulado; small na CPU | Medido em páginas degradadas: 73,4% com o detector small, 80,1% com medium + suavização. Apache-2.0. |
 | Outras escritas | PP-OCRv5 coreano, eslavo e árabe, na CPU | O v6 não lê essas escritas; os extras só rodam em linhas duvidosas. |
 | Captura | DXGI Desktop Duplication, com retorno para GDI | No Windows 10, a Windows Graphics Capture desenha uma borda amarela que não pode ser desligada. |
 | Camada | Janela Win32 com cor-chave | Ver abaixo. |
 | Pós-processamento do detector | Código próprio | Evita distribuir o OpenCV. |
 | Tradução | Google gratuito, com reserva automática MyMemory; DeepL Free opcional | Nada pode custar dinheiro. A reserva cobre as falhas do endpoint não oficial. |
 | Coerência | Frases quebradas em várias linhas são unidas antes de traduzir | Testado: o Google traduz cada linha isolada mesmo enviadas juntas; unir a frase é o que dá sentido. |
+| Descarte por confiança | Linhas abaixo de 0,70 não são traduzidas (ajustável) | `OcrBench --conf`: nas páginas com gabarito nenhuma linha abaixo de 0,70 saiu certa; entre 0,70 e 0,80 metade erra e a legenda leva "(?)". |
+| Japonês x chinês | Linha com kana e ideograma fora do Shift-JIS é decodificada de novo só com caracteres japoneses | O modelo lê os dois idiomas e, em imagem borrada, troca 勉強 por 勉强. A nova decodificação usa a mesma saída do modelo (sem custo de tempo). |
 | Grades de letras | `Ocr/KanaGrid.cs`: acha colunas/linhas de kana com passo regular, encaixa numa malha e relê cada casa em 3 recortes, só com kana permitido | Tela de nome de jogo: antes, colunas como "あかさたなはまやら" eram traduzidas como frases. Proteção: só vira grade se as vizinhas compartilham vogal ou consoante (tabela de kana), o que frases reais não fazem. |
 | Interface | Tema claro creme/laranja, janela sem moldura padrão, mascote em pixel-art | Mascote desenhado em código (`Mascot.cs`); o corpo é uma forma única para não abrir frestas ao animar. |
 
@@ -92,6 +94,15 @@ As páginas de teste foram pioradas de quatro formas: borradas, JPEG forte, ruí
 Testados e descartados por não melhorarem: segunda detecção ampliada 2x para letras pequenas, releitura das linhas duvidosas com variações da imagem, segundo modelo de leitura e limiares de detecção menores. O custo da escolha: a detecção passou de cerca de 55 ms para 200 ms e a memória reservada para cerca de 1,8 GB.
 
 JPEG muito forte continua difícil (42%): a compressão destrói os traços dos caracteres.
+
+### Otimização de 01/12/2026
+
+| Método | Média | Borrado | JPEG | Ruído | Pequeno | Limpa | Tempo/página |
+|---|---|---|---|---|---|---|---|
+| 6.1 | 80,2% | 87% | 42% | 73% | 98% | 100% | 880 ms |
+| Lotes por largura + suavização só com granulado + japonês sem chinês | 80,0% | 88% | 41% | 73% | 98% | 100% | **608 ms** |
+
+Na tela limpa a detecção caiu de 484 ms para 200 ms (a passada suavizada não roda mais) e ler 45 linhas, de 1,72 s para cerca de 0,9 s. Também testados e descartados: modelo de leitura small (77,3%, só 25 ms mais rápido por página), reler linhas fracas de uma cópia suavizada (igual, +34 ms) e votar com a imagem invertida.
 
 ## Problemas da V5 e o que mudou
 

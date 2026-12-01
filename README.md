@@ -81,8 +81,14 @@ Pacotes: Microsoft.ML.OnnxRuntime.DirectML 1.24.4 (com Microsoft.AI.DirectML 1.1
 ```
 
 ```powershell
+.\testar.ps1 -Simulado
+```
+
+```powershell
 .\testar.ps1 -Tela
 ```
+
+Os dois primeiros não abrem janelas: `-Simulado` roda o ciclo ao vivo com quadros desenhados na memória e um tradutor falso. `-Tela` mostra uma janela de teste no monitor.
 
 ## Documentos
 
