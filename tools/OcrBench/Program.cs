@@ -76,6 +76,12 @@ if (args.Contains("--speed"))
     return;
 }
 
+if (args.Contains("--conf"))
+{
+    ConfBench.Run(models);
+    return;
+}
+
 if (args.Contains("--hard"))
 {
     HardBench.Run(models, args.Contains("--errors"));

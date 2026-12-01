@@ -253,7 +253,7 @@ public static class TextFilters
             if (c is >= '぀' and <= 'ヿ' or >= '가' and <= '힣') hangulKana++;
         }
         if (letters == 0) return "Somente números ou símbolos";
-        if (letters == 1 && cjk + hangulKana == 0) return "Uma única letra";
+        if (letters == 1 && cjk + hangulKana == 0) return text.Any(char.IsDigit) ? "Número ou medida" : "Uma única letra";
         if (text.Length < 400 && !text.Contains(' ') &&
             (text.StartsWith("http", StringComparison.OrdinalIgnoreCase) || text.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ||
              text.Contains("://") || (text.Contains('@') && text.Contains('.'))))

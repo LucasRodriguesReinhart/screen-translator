@@ -316,6 +316,7 @@ public static class UnitTests
             Assert(TextFilters.RejectReason(Block("12:45 / 100%", new(0, 0, 90, 20)), 0.5f) != null, "numeros");
             Assert(TextFilters.RejectReason(Block("https://exemplo.com/a", new(0, 0, 90, 20)), 0.5f) != null, "url");
             Assert(TextFilters.RejectReason(Block("出", new(0, 0, 20, 20)), 0.5f) == null, "kanji unico e traduzivel");
+            Equal("Número ou medida", TextFilters.RejectReason(Block("200m", new(0, 0, 40, 20)), 0.5f));
             Assert(TextFilters.IsUncertain(Block("出", new(0, 0, 20, 20))), "kanji unico e incerto");
             var weak = Block("abc", new(0, 0, 20, 20));
             weak.Confidence = 0.3f;
@@ -564,6 +565,13 @@ public static class UnitTests
             File.WriteAllText(path, "{ quebrado");
             var broken = new SettingsService(path);
             Assert(broken.LoadError != null && broken.Current.TargetLanguage == "pt-BR", "arquivo corrompido volta ao padrao");
+            // Preferencias da versao 1: o antigo padrao 0,55 sobe; valor escolhido fica.
+            File.WriteAllText(path, "{ \"MinConfidence\": 0.55 }");
+            Equal(0.7f, new SettingsService(path).Current.MinConfidence);
+            File.WriteAllText(path, "{ \"MinConfidence\": 0.4 }");
+            Equal(0.4f, new SettingsService(path).Current.MinConfidence);
+            File.WriteAllText(path, "{ \"Version\": 2, \"MinConfidence\": 0.55 }");
+            Equal(0.55f, new SettingsService(path).Current.MinConfidence);
             File.Delete(path);
         });
 

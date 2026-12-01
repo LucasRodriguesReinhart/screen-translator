@@ -37,7 +37,7 @@ public static class ImagePreview
         var toTranslate = new List<TextBlock>();
         foreach (var b in blocks)
         {
-            if (TextFilters.RejectReason(b, 0.55f) is { } reason) { b.State = BlockState.Rejected; b.Reason = reason; continue; }
+            if (TextFilters.RejectReason(b, new AppSettings().MinConfidence) is { } reason) { b.State = BlockState.Rejected; b.Reason = reason; continue; }
             if (b.ReadingOnly) { b.State = BlockState.Translated; b.Translation = TextFilters.Reading(b.Text); continue; }
             toTranslate.Add(b);
         }
@@ -71,7 +71,7 @@ public static class ImagePreview
         foreach (var b in blocks.OrderBy(b => b.Bounds.Y).ThenBy(b => b.Bounds.X))
         {
             var shown = layout.Captions.Any(c => c.BlockId == b.Id) ? "exibido" : layout.NotShown.GetValueOrDefault(b.Id) ?? b.Reason ?? b.State.ToString();
-            if (!b.ReadingOnly) Console.WriteLine($"  [{b.Bounds.X},{b.Bounds.Y}] {b.Text} -> {b.Translation} ({shown})");
+            if (!b.ReadingOnly) Console.WriteLine($"  [{b.Bounds.X},{b.Bounds.Y}] {b.Confidence:F2} {b.Text} -> {b.Translation} ({shown})");
         }
         Console.WriteLine($"letras com leitura: {blocks.Count(b => b.ReadingOnly)}, selos exibidos: {layout.Captions.Count(c => c.Badge)}, legendas: {layout.Captions.Count(c => !c.Badge)}, sem espaco: {layout.NotShown.Count}");
         return 0;

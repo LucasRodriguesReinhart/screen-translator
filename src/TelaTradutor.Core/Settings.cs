@@ -13,6 +13,10 @@ public enum PerformanceProfile { Automatic, Precision, Performance }
 
 public sealed class AppSettings
 {
+    /// <summary>Versao das preferencias salvas (para ajustar padroes antigos). Arquivo sem o campo = versao 1.</summary>
+    public int Version { get; set; } = 1;
+    public const int CurrentVersion = 2;
+
     // Captura
     public CaptureMode CaptureMode { get; set; } = CaptureMode.Monitor;
     public string MonitorDevice { get; set; } = "";
@@ -28,7 +32,9 @@ public sealed class AppSettings
     public ComputeDevice Device { get; set; } = ComputeDevice.Auto;
     public bool VerticalText { get; set; } = true;
     public bool ExtraScripts { get; set; } = true;
-    public float MinConfidence { get; set; } = 0.55f;
+    // Nas paginas com gabarito (OcrBench --conf) nenhuma linha abaixo de 0,70 saiu
+    // certa, em nenhuma escrita: abaixo disso o texto vira lixo traduzido.
+    public float MinConfidence { get; set; } = 0.7f;
     public float Sensitivity { get; set; } = 0.45f; // limiar da caixa do detector
 
     // Traducao
@@ -116,6 +122,8 @@ public sealed class SettingsService
         s.IntervalMs = Math.Clamp(s.IntervalMs, 50, 5000);
         s.FontScale = Math.Clamp(s.FontScale, 0.6f, 2f);
         s.BackgroundOpacity = Math.Clamp(s.BackgroundOpacity, 0.4f, 1f);
+        // Versao 1 tinha 0,55 como padrao: quem nunca mexeu passa ao novo padrao.
+        if (s.Version < 2 && Math.Abs(s.MinConfidence - 0.55f) < 0.001f) s.MinConfidence = 0.7f;
         s.MinConfidence = Math.Clamp(s.MinConfidence, 0.2f, 0.95f);
         s.Sensitivity = Math.Clamp(s.Sensitivity, 0.2f, 0.8f);
         s.MinFontSize = Math.Clamp(s.MinFontSize, 7f, 20f);
@@ -135,6 +143,7 @@ public sealed class SettingsService
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+                Current.Version = AppSettings.CurrentVersion;
                 var temp = _path + ".tmp";
                 File.WriteAllText(temp, JsonSerializer.Serialize(Current, Json));
                 File.Move(temp, _path, overwrite: true);
