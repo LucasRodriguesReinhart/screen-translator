@@ -29,7 +29,7 @@ O que mudou:
 
 Testado e descartado (piorou ou não ganhou): votar com a imagem invertida, modelo de leitura pequeno, faixas de largura mais finas, juntar larguras diferentes no mesmo lote, 2 recortes na grade, lotes acima de 16, reler linhas fracas de uma cópia suavizada.
 
-Ainda faltam na grade: "ぃ", "ー", "・" e "ゔ". Imagens em JPEG muito comprimido continuam ruins (41%).
+Ainda faltam na grade: "ぃ", "ー", "・" e "ゔ". Por quê: "ゔ" não existe no dicionário do modelo; o ponto "・" é pequeno demais para o detector; "ー" e "ぃ" isolados são lidos com confiança baixa (0,1 a 0,3) mesmo em recortes nítidos. Testado e descartado: recortes mais justos para letras pequenas (nenhuma casa a mais). Imagens em JPEG muito comprimido continuam ruins (41%).
 
 ## Tela de digitar nome — 30/11/2026
 
