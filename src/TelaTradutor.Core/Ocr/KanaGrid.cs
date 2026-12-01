@@ -10,6 +10,9 @@ namespace TelaTradutor.Core.Ocr;
 /// </summary>
 public static class KanaGrid
 {
+    /// <summary>Leitura da casa inteira acima disto dispensa os outros dois recortes.</summary>
+    public const float FirmRead = 0.95f;
+
     private sealed record Run(OcrLine Line, bool Vertical, int Count, double Pitch, double Cross);
 
     public static List<OcrLine> Split(PixelBuffer image, IReadOnlyList<OcrLine> lines, TextRecognizer recognizer,
@@ -125,30 +128,36 @@ public static class KanaGrid
             if (cache != null && cache.TryGet(keys[i], out var known)) Array.Copy(known, 0, reads, i * perCell, perCell);
             else fresh.Add(i);
         }
-        var images = new List<LineImage>();
-        foreach (int i in fresh)
-            for (int k = 0; k < crops.Length; k++)
-            {
-                // Primeiro voto: a casa inteira. Os outros: centrados no desenho, com folga
-                // para ゛ e ゜, e pelo menos do tamanho da casa (letra pequena segue pequena).
-                var center = k == 0 ? cells[i] : glyphs[i];
-                double f = crops[k];
-                int side = k == 0 ? (int)(Math.Max(cells[i].W, cells[i].H) * f)
-                    : (int)Math.Max(Math.Max(glyphs[i].W, glyphs[i].H) * f, Math.Min(cells[i].W, cells[i].H) * 0.95);
-                var box = new RectI(center.CenterX - side / 2, center.CenterY - side / 2, side, side);
-                var line = LineImage.FromBox(image, RotatedBox.FromRect(box));
-                images.Add(line);
-            }
+        LineImage Crop(int i, int k)
+        {
+            // Primeiro voto: a casa inteira. Os outros: centrados no desenho, com folga
+            // para ゛ e ゜, e pelo menos do tamanho da casa (letra pequena segue pequena).
+            var center = k == 0 ? cells[i] : glyphs[i];
+            double f = crops[k];
+            int side = k == 0 ? (int)(Math.Max(cells[i].W, cells[i].H) * f)
+                : (int)Math.Max(Math.Max(glyphs[i].W, glyphs[i].H) * f, Math.Min(cells[i].W, cells[i].H) * 0.95);
+            var box = new RectI(center.CenterX - side / 2, center.CenterY - side / 2, side, side);
+            return LineImage.FromBox(image, RotatedBox.FromRect(box));
+        }
+
+        // Duas etapas: a casa inteira primeiro; os outros recortes so onde a leitura
+        // ficou abaixo de 0,95. Leitura firme na primeira vale pelos tres votos.
+        var firstReads = recognizer.Recognize(fresh.Select(i => Crop(i, 0)).ToList(), ct, kanaMask);
+        var doubtful = Enumerable.Range(0, fresh.Count)
+            .Where(f => firstReads[f].Confidence < FirmRead || firstReads[f].Text.Trim().Length != 1).ToList();
+        var moreImages = doubtful.SelectMany(f => Enumerable.Range(1, perCell - 1).Select(k => Crop(fresh[f], k))).ToList();
+        var moreReads = recognizer.Recognize(moreImages, ct, kanaMask);
         if (Environment.GetEnvironmentVariable("TT_GRID_DEBUG") == "1")
-            Console.WriteLine($"   grade: {cells.Count} casas, {fresh.Count} lidas agora, {anchors.Count} ja conhecidas");
-        var freshReads = recognizer.Recognize(images, ct, kanaMask);
+            Console.WriteLine($"   grade: {cells.Count} casas, {fresh.Count} lidas agora ({doubtful.Count} com 3 recortes), {anchors.Count} ja conhecidas");
         for (int f = 0; f < fresh.Count; f++)
         {
-            Array.Copy(freshReads, f * perCell, reads, fresh[f] * perCell, perCell);
-            cache?.Add(keys[fresh[f]], freshReads.AsSpan(f * perCell, perCell).ToArray());
+            int at = fresh[f] * perCell;
+            for (int k = 0; k < perCell; k++) reads[at + k] = firstReads[f];
+            int d = doubtful.BinarySearch(f);
+            if (d >= 0)
+                for (int k = 1; k < perCell; k++) reads[at + k] = moreReads[d * (perCell - 1) + k - 1];
+            cache?.Add(keys[fresh[f]], reads.AsSpan(at, perCell).ToArray());
         }
-        if (Environment.GetEnvironmentVariable("TT_GRID_DUMP") is { Length: > 0 } dump)
-            for (int f = 0; f < images.Count; f++) images[f].SaveBmp(Path.Combine(dump, $"casa_{cells[fresh[f / perCell]].X}_{cells[fresh[f / perCell]].Y}_{f % perCell}.bmp"));
         var sizes = glyphs.Select((g, i) => g == cells[i] ? 0.0 : Math.Max(g.W, g.H)).ToArray();
         var normal = sizes.Where(v => v > 0).OrderBy(v => v).ToArray();
         double typical = normal.Length == 0 ? 0 : normal[(int)(normal.Length * 0.6)];
