@@ -54,6 +54,28 @@ if (imageDir != null)
     return;
 }
 
+if (args.Contains("--batch"))
+{
+    using var r = new TextRecognizer(Path.Combine(models, "PP-OCRv6_medium_rec"), ComputeDevice.Auto);
+    foreach (var w in new[] { 320, 640, 960, 1600 })
+        foreach (var n in new[] { 1, 4, 8, 16, 32 })
+        {
+            if ((long)w * n > 32 * 640) continue;
+            var batch = Enumerable.Range(0, n).Select(_ => new LineImage(w)).ToList();
+            r.Recognize(batch); r.Recognize(batch);
+            var t = Stopwatch.StartNew();
+            for (int k = 0; k < 3; k++) r.Recognize(batch);
+            Console.WriteLine($"largura {w,5} lote {n,2}: {t.Elapsed.TotalMilliseconds / 3,6:F0} ms  ({t.Elapsed.TotalMilliseconds / 3 / n,5:F1} ms/linha)");
+        }
+    return;
+}
+
+if (args.Contains("--speed"))
+{
+    SpeedBench.Run(models, Option("--speed"));
+    return;
+}
+
 if (args.Contains("--hard"))
 {
     HardBench.Run(models, args.Contains("--errors"));

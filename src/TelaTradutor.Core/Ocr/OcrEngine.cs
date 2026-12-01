@@ -23,13 +23,14 @@ public sealed class OcrEngine : IDisposable
     public bool UsingGpu => _detector.UsingGpu && _universal.UsingGpu;
     public string? GpuFailure => _detector.GpuFailure;
 
-    public OcrEngine(string modelsDir, OcrProfile profile, ComputeDevice device, string? detModel = null)
+    public OcrEngine(string modelsDir, OcrProfile profile, ComputeDevice device, string? detModel = null, string? recModel = null)
     {
         _modelsDir = modelsDir;
         _device = device;
         Profile = profile;
         var (det, rec) = ModelNames(profile);
         det = detModel ?? det;
+        rec = recModel ?? rec;
         _detector = new TextDetector(Path.Combine(modelsDir, det), device);
         _universal = new TextRecognizer(Path.Combine(modelsDir, rec), device);
     }
@@ -74,10 +75,14 @@ public sealed class OcrEngine : IDisposable
         }
     }
 
+    public const double NoiseThreshold = 3.0;
+
     public List<DetectedBox> Detect(PixelBuffer image, RectI roi, OcrOptions options)
     {
         var boxes = _detector.Detect(image, roi, options);
-        if (options.DenoiseDetect)
+        // A passada suavizada so ajuda com granulado (camera, video ruim). Medido: telas
+        // e imagens limpas ficam abaixo de 1,5; granuladas, perto de 19.
+        if (options.DenoiseDetect && image.NoiseLevel(roi) > NoiseThreshold)
         {
             foreach (var b in _detector.Detect(image.Smoothed(roi.Inflate(2, 2)), roi, options))
                 if (!boxes.Any(o => o.Box.Bounds.Intersect(b.Box.Bounds).Area > Math.Min(o.Box.Bounds.Area, b.Box.Bounds.Area) * 0.3))
@@ -128,11 +133,21 @@ public sealed class OcrEngine : IDisposable
             var columns = pending.Where(i => options.VerticalText && IsColumn(boxes[i].Box)).ToHashSet();
             var normal = pending.Where(i => !columns.Contains(i)).ToList();
 
+            // Linhas e candidatos das colunas verticais vao juntos: lotes cheios rendem
+            // muito mais que varias chamadas pequenas.
             var lineImages = normal.Select(i => LineImage.FromBox(image, boxes[i].Box)).ToList();
-            var texts = rec.Recognize(lineImages, ct);
+            var columnCandidates = columns.Select(i => (Index: i, Images: ColumnCandidates(image, boxes[i].Box))).ToList();
+            var all = lineImages.Concat(columnCandidates.SelectMany(c => c.Images)).ToList();
+            var texts = rec.Recognize(all, ct);
             for (int k = 0; k < normal.Count; k++) results[normal[k]] = (texts[k], script, false);
-
-            foreach (int i in columns) results[i] = ReadColumn(image, boxes[i].Box, rec, script, ct);
+            int offset = normal.Count;
+            foreach (var (index, images) in columnCandidates)
+            {
+                var reads = texts.Skip(offset).Take(images.Count).ToArray();
+                offset += images.Count;
+                var best = reads.OrderByDescending(r => r.Confidence * Math.Min(r.Text.Length + 2, 8)).First();
+                results[index] = (best, script, images.Count == 1 || best.Text.Length > 1);
+            }
 
             if (options.ForcedScript == null && options.ExtraScripts.Count > 0)
                 TryOtherScripts(image, boxes, normal, results, options.ExtraScripts, ct);
@@ -166,18 +181,15 @@ public sealed class OcrEngine : IDisposable
 
     private static bool IsColumn(RotatedBox b) => b.Height >= b.Width * 1.6f;
 
-    private static (RecognizedText, OcrScript, bool) ReadColumn(PixelBuffer image, RotatedBox box,
-        TextRecognizer rec, OcrScript script, CancellationToken ct)
+    /// <summary>Formas de ler uma coluna vertical; vence a leitura mais confiante.</summary>
+    private static List<LineImage> ColumnCandidates(PixelBuffer image, RotatedBox box)
     {
         var candidates = new List<LineImage> { LineImage.FromRotatedColumn(image, box) };
         var stacked = LineImage.FromStackedColumn(image, box);
         if (stacked != null) candidates.Add(stacked);
         // Um unico caractere alto (ex.: "1" ou "!") tambem pode ser lido em pe.
         if (box.Height < box.Width * 3f) candidates.Add(LineImage.FromBox(image, box));
-        var read = rec.Recognize(candidates, ct);
-        var best = read.OrderByDescending(r => r.Confidence * Math.Min(r.Text.Length + 2, 8)).First();
-        bool vertical = candidates.Count == 1 || best.Text.Length > 1;
-        return (best, script, vertical);
+        return candidates;
     }
 
     private void TryOtherScripts(PixelBuffer image, IReadOnlyList<DetectedBox> boxes, List<int> indexes,

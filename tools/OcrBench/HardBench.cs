@@ -15,16 +15,15 @@ public static class HardBench
     {
         var pages = HardPages.All().Concat(TestPages.All()).ToList();
         const string Med = "PP-OCRv6_medium_det";
-        var methods = new (string Name, string? Det, OcrOptions Options)[]
+        var methods = new (string Name, string? Det, OcrOptions Options, string? Rec)[]
         {
-            ("small (versao 6.0)", "PP-OCRv6_small_det", new OcrOptions { ExtraScripts = Extra }),
-            ("medium", null, new OcrOptions { ExtraScripts = Extra }),
-            ("medium+suavizada", null, new OcrOptions { ExtraScripts = Extra, DenoiseDetect = true }),
+            ("medium+suavizada", null, new OcrOptions { ExtraScripts = Extra, DenoiseDetect = true }, null),
+            ("det medium + rec small", null, new OcrOptions { ExtraScripts = Extra, DenoiseDetect = true }, "PP-OCRv6_small_rec"),
         };
         var summary = new StringBuilder();
-        foreach (var (name, det, options) in methods)
+        foreach (var (name, det, options, recModel) in methods)
         {
-            using var engine = new OcrEngine(models, OcrProfile.Accurate, ComputeDevice.Auto, det);
+            using var engine = new OcrEngine(models, OcrProfile.Accurate, ComputeDevice.Auto, det, recModel);
             engine.Warmup(1280, 720, options);
             var scores = new Dictionary<string, (double Acc, int Found, int Total)>();
             double ms = 0;

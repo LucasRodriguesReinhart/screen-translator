@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 
 namespace TelaTradutor.Core.Ocr;
 
@@ -148,6 +148,7 @@ public sealed class LineImage
 /// <summary>Reconhece caracteres (modelo PP-OCR rec, decodificacao CTC).</summary>
 public sealed class TextRecognizer : IDisposable
 {
+    // Testado: faixas mais finas pioram (mais execucoes, cada uma com ~40 ms fixos).
     private static readonly int[] WidthBuckets = { 160, 320, 480, 640, 960, 1280, 1920, 2560, 3200 };
     private readonly OnnxModel _model;
     private readonly List<string> _chars;
@@ -179,19 +180,21 @@ public sealed class TextRecognizer : IDisposable
         return mask;
     }
 
+    /// <summary>Medido: lotes de ate ~5000 colunas de pixels rendem bem na GPU.</summary>
+    private const int PixelBudget = 5120;
+
     public RecognizedText[] Recognize(IReadOnlyList<LineImage> lines, CancellationToken ct = default, bool[]? allowed = null)
     {
         var results = new RecognizedText[lines.Count];
-        var groups = Enumerable.Range(0, lines.Count).GroupBy(i => Bucket(lines[i].Width)).OrderBy(g => g.Key);
-        foreach (var group in groups)
+        // Lotes por faixa de largura. Testado e descartado: misturar larguras para encher
+        // lotes (mais lento e lia pior) e faixas mais finas (mais execucoes).
+        foreach (var group in Enumerable.Range(0, lines.Count).GroupBy(i => Bucket(lines[i].Width)))
         {
-            int width = group.Key;
-            // Linhas largas usam lotes menores para limitar a memoria de video.
-            int batchSize = Math.Clamp(3200 / width, 1, 8);
-            foreach (var batch in group.Chunk(batchSize))
+            int batchSize = Math.Clamp(PixelBudget / group.Key, 1, 16);
+            foreach (var chunk in group.Chunk(batchSize))
             {
                 ct.ThrowIfCancellationRequested();
-                RunBatch(lines, batch, width, batchSize, results, allowed);
+                RunBatch(lines, chunk, group.Key, batchSize, results, allowed);
             }
         }
         return results;
@@ -200,8 +203,9 @@ public sealed class TextRecognizer : IDisposable
     private void RunBatch(IReadOnlyList<LineImage> lines, int[] indexes, int width, int batchSize, RecognizedText[] results, bool[]? allowed)
     {
         const int h = LineImage.Height;
-        // Lote de tamanho fixo: formatos repetidos sao muito mais rapidos no DirectML.
-        int n = _model.UsingGpu ? batchSize : indexes.Length;
+        // Na GPU cada formato novo custa caro na primeira vez: o lote e completado ate a
+        // proxima potencia de 2 (1, 2, 4, 8, 16), e nao sempre ate o maximo.
+        int n = _model.UsingGpu ? Math.Min(batchSize, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)indexes.Length)) : indexes.Length;
         var input = new float[n * 3 * h * width];
         for (int b = 0; b < indexes.Length; b++)
         {

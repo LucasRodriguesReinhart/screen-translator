@@ -28,6 +28,31 @@ public sealed class PixelBuffer
         return dst;
     }
 
+    /// <summary>
+    /// Nivel de ruido (granulado de camera, blocos de JPEG): media do desvio de cada
+    /// pixel em relacao aos 4 vizinhos, so nos pontos "planos" (sem borda forte).
+    /// Telas de programas dao perto de 0; fotos e videos comprimidos, bem mais.
+    /// </summary>
+    public double NoiseLevel(RectI area)
+    {
+        area = area.Intersect(Bounds).Inflate(-1, -1);
+        if (area.W < 8 || area.H < 8) return 0;
+        long sum = 0;
+        int count = 0;
+        for (int y = area.Y; y < area.Bottom; y += 3)
+            for (int x = area.X; x < area.Right; x += 3)
+            {
+                int c = Luma(x, y);
+                int l = Luma(x - 1, y), r = Luma(x + 1, y), u = Luma(x, y - 1), d = Luma(x, y + 1);
+                int lap = Math.Abs(4 * c - l - r - u - d);
+                // Borda de letra ou desenho: ignora (nao e ruido).
+                if (Math.Abs(l - r) > 40 || Math.Abs(u - d) > 40) continue;
+                sum += lap;
+                count++;
+            }
+        return count == 0 ? 0 : (double)sum / count / 4;
+    }
+
     /// <summary>Copia suavizada (media 3x3) de uma regiao; fora dela, os pixels originais.</summary>
     public PixelBuffer Smoothed(RectI area)
     {
