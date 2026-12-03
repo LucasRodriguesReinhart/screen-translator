@@ -1,5 +1,14 @@
 # Relatório de testes
 
+## Teste na tela com o programa publicado — 02/12/2026
+
+Feito com autorização, no monitor do usuário, com `dist\TelaTradutor.exe`.
+
+- **Cenários de integração** (`.\testar.ps1 -Tela`): 13 aprovados, 0 reprovados. Resultado completo em `docs/evidencias/resultado-integracao.txt`. Da mudança na tela até a legenda: mediana 129 ms, p95 1,1 s. A primeira tradução completa das imagens em japonês levou 2,4 a 3,5 s; na execução anterior foi 1,1 a 1,9 s. A diferença vem do tradutor on-line, não da leitura.
+- **Programa aberto de verdade**: o botão ligar/desligar responde ao clique do mouse, inclusive com outra janela na frente. O botão Diagnóstico abre a janela. Um texto em inglês no Bloco de Notas foi traduzido certo e posicionado.
+- **Linhas não exibidas no Diagnóstico**: 23 de 68 foram rejeitadas, todas com motivo correto. São títulos de janela e nomes da barra de tarefas, em que a tradução sai igual ao original, e um "20" lido com 46% de confiança.
+- Um falso alarme: os cliques da ferramenta de automação usada no teste não chegavam à janela. Com cliques reais do sistema o botão funciona, então não houve mudança no código.
+
 ## Otimização — 01/12/2026
 
 Tudo medido fora da tela (imagens e quadros simulados); nenhuma janela foi aberta no monitor. Mesma máquina da versão 6.0.
