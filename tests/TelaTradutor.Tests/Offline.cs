@@ -35,6 +35,9 @@ public static class Offline
             ("nome", "Tela de nome com o cursor andando", NameScreen),
             ("paginas", "Troca rapida de paginas", Pages),
             ("precarga", "Ligar depois da carga feita ao abrir o programa", Preloaded),
+            ("digitado", "Dialogo de jogo digitado letra a letra", Typed),
+            ("parado", "Tela parada: custo de ficar ligado", Idle),
+            ("animado", "Fundo animado com textos fixos", Animated),
         })
         {
             if (only != null && !only.Contains(id)) continue;
@@ -53,15 +56,24 @@ public static class Offline
         private readonly object _gate = new();
         private Snapshot _latest = Snapshot.Idle(EngineState.Off, "");
         public volatile PixelBuffer? Frame;
+        public readonly List<Snapshot> History = new();
 
-        public Session(PixelBuffer first, FakeProvider? provider = null, OcrHost? host = null)
+        public Session(PixelBuffer first, FakeProvider? provider = null, OcrHost? host = null, int interval = 150, bool likeDxgi = false, string source = "auto")
         {
             Frame = first;
-            var settings = new AppSettings { PauseOnSensitive = false, IntervalMs = 150 };
+            PixelBuffer? delivered = null;
+            // Como a captura real: sem quadro novo, devolve null.
+            PixelBuffer? Next()
+            {
+                var current = Frame;
+                if (likeDxgi && ReferenceEquals(current, delivered)) return null;
+                return delivered = current;
+            }
+            var settings = new AppSettings { PauseOnSensitive = false, IntervalMs = interval, SourceLanguage = source };
             var monitor = new MonitorInfo("TESTE", new RectI(0, 0, first.Width, first.Height), true, 1.0);
             _live = new LiveTranslator(settings, host ?? _ocr, provider ?? new FakeProvider(), new(4000), new WpfTextMeasurer("pt-BR"),
-                _diagnostics, () => Frame, monitor);
-            _live.Updated += s => { lock (_gate) _latest = s; };
+                _diagnostics, Next, monitor);
+            _live.Updated += s => { lock (_gate) _latest = s; lock (History) History.Add(s); };
             _live.Start();
         }
 
@@ -195,6 +207,110 @@ public static class Offline
         long first = watch.ElapsedMilliseconds;
         Console.WriteLine($"   do ligar ate as legendas: {first} ms");
         Assert(first < 2000, $"ligar depois da carga ainda demora {first} ms");
+    }
+
+    private static PixelBuffer DialogueFrame(string name, string text) => Draw(1280, 720, g =>
+    {
+        g.Clear(Color.FromArgb(36, 44, 64));
+        using var box = new SolidBrush(Color.FromArgb(14, 16, 30));
+        g.FillRectangle(box, 40, 500, 1200, 190);
+        Text(g, name, 26, Color.Gold, 70, 515, "Yu Gothic UI");
+        // Quebra como um RPG: 24 letras por linha.
+        for (int i = 0; i * 24 < text.Length; i++)
+            Text(g, text.Substring(i * 24, Math.Min(24, text.Length - i * 24)), 34, Color.White, 70, 560 + i * 52, "Yu Gothic UI");
+    });
+
+    /// <summary>Falas que aparecem letra a letra: so a fala completa deve ir ao tradutor.</summary>
+    private static void Typed()
+    {
+        var provider = new FakeProvider { DelayMs = 250 };
+        using var run = new Session(DialogueFrame("ユウタ", ""), provider, interval: 100, likeDxgi: true);
+        run.Wait(s => s.State is EngineState.Running, 60000, "motor");
+        Thread.Sleep(600);
+        var speeches = new[]
+        {
+            "昨日の夜、あの森で不思議な光を見たんだ。君も一緒に行ってみないか？",
+            "もちろん行くよ。でも危ないから、先生には内緒にしておこう。",
+            "わかった。じゃあ明日の朝、駅の前で待っているね。",
+        };
+        int partial = 0, requests = 0, flashes = 0;
+        var delays = new List<long>();
+        foreach (var speech in speeches)
+        {
+            lock (provider.Batches) provider.Batches.Clear();
+            lock (run.History) run.History.Clear();
+            for (int n = 1; n <= speech.Length; n++)
+            {
+                run.Frame = DialogueFrame("ユウタ", speech[..n]);
+                Thread.Sleep(45);
+            }
+            var watch = Stopwatch.StartNew();
+            string ending = speech[^6..^1];
+            run.Wait(s => s.Captions.Any(c => c.Text.Contains(ending)), 8000, "fala completa");
+            delays.Add(watch.ElapsedMilliseconds);
+            Thread.Sleep(500);
+            List<string> sent;
+            lock (provider.Batches) sent = provider.Batches.SelectMany(b => b).Where(t => t != "ユウタ").ToList();
+            requests += sent.Count;
+            partial += sent.Count(t => !t.Contains(ending));
+            List<Snapshot> seen;
+            lock (run.History) seen = run.History.ToList();
+            var shown = seen.SelectMany(s => s.Captions).Select(c => c.Text).Where(t => !t.Contains("ユウタ")).Distinct().ToList();
+            flashes += shown.Count(t => !t.Contains(ending));
+        }
+        delays.Sort();
+        Console.WriteLine($"   {speeches.Length} falas: {requests} pedidos ao tradutor, {partial} de falas pela metade; {flashes} legendas pela metade na tela");
+        Console.WriteLine($"   da ultima letra ate a legenda completa: mediana {delays[delays.Count / 2]} ms, maximo {delays[^1]} ms");
+    }
+
+    private static double CpuPercent(int milliseconds, Action? during = null)
+    {
+        using var p = Process.GetCurrentProcess();
+        var before = p.TotalProcessorTime;
+        var watch = Stopwatch.StartNew();
+        if (during != null) during(); else Thread.Sleep(milliseconds);
+        p.Refresh();
+        return (p.TotalProcessorTime - before).TotalMilliseconds / watch.Elapsed.TotalMilliseconds * 100;
+    }
+
+    private static PixelBuffer Wide(int offset) => Draw(1920, 1080, g =>
+    {
+        g.Clear(Color.FromArgb(18, 24, 38));
+        using var b = new SolidBrush(Color.FromArgb(60, 90, 140));
+        if (offset >= 0)
+            for (int i = 0; i < 6; i++) g.FillEllipse(b, (offset * 9 + i * 330) % 1900, 300 + i * 70, 60, 60);
+        Text(g, "Quest: find the lost sword", 28, Color.Gold, 40, 40);
+        Text(g, "Press E to open the door", 26, Color.White, 1400, 900);
+        Text(g, Lines[0], 34, Color.White, 500, 940);
+    });
+
+    private static void Idle()
+    {
+        using var run = new Session(Wide(-1), interval: 100, likeDxgi: true);
+        run.Wait(s => s.Displayed >= 3 && s.Pending == 0, 60000, "primeira tela");
+        Thread.Sleep(1500);
+        double cpu = CpuPercent(5000);
+        Console.WriteLine($"   CPU com a tela parada: {cpu:F1}% de um nucleo");
+    }
+
+    private static void Animated()
+    {
+        foreach (var source in new[] { "auto", "en" }) Animated(source);
+    }
+
+    private static void Animated(string source)
+    {
+        var frames = Enumerable.Range(0, 60).Select(Wide).ToList();
+        using var run = new Session(frames[0], interval: 100, likeDxgi: true, source: source);
+        run.Wait(s => s.Displayed >= 3 && s.Pending == 0, 60000, "primeira tela");
+        int before = _diagnostics.Counted(Stage.Detect);
+        int minimum = int.MaxValue;
+        double cpu = CpuPercent(0, () =>
+        {
+            for (int i = 0; i < 240; i++) { run.Frame = frames[i % 60]; Thread.Sleep(33); minimum = Math.Min(minimum, run.Latest.Displayed); }
+        });
+        Console.WriteLine($"   CPU com fundo animado (idioma {source}): {cpu:F1}% de um nucleo; {_diagnostics.Counted(Stage.Detect) - before} leituras em 8 s; minimo de legendas {minimum}");
+        Assert(minimum >= 3, "legendas fixas piscaram");
     }
 
     private static void Pages()

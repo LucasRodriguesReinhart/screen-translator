@@ -47,6 +47,10 @@ public sealed class OnnxModel : IDisposable
             try
             {
                 using var o = Options();
+                // Na placa de video a CPU so prepara os dados: sem isto, as threads do ONNX
+                // ficavam girando em vazio entre uma leitura e outra, disputando CPU com o jogo.
+                o.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
+                o.IntraOpNumThreads = 2;
                 o.EnableMemoryPattern = false;
                 o.AppendExecutionProvider_DML(0);
                 _session = new InferenceSession(path, o);
@@ -74,6 +78,7 @@ public sealed class OnnxModel : IDisposable
         o.EnableCpuMemArena = false;
         // Deixa nucleos livres para o jogo/aplicativo em uso.
         o.IntraOpNumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
+        o.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
         return new InferenceSession(_path, o);
     }
 

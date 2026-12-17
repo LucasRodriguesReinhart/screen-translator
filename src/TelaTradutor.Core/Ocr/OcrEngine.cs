@@ -160,10 +160,13 @@ public sealed class OcrEngine : IDisposable
 
             // Testado e descartado: reler linhas fracas de uma copia suavizada (granulado
             // ficou igual, +34 ms por pagina). A suavizacao so ajuda na deteccao.
+            var deferred = new HashSet<int>();
             if (options.ForcedScript == null && options.ExtraScripts.Count > 0)
-                TryOtherScripts(image, boxes, normal, results, options.ExtraScripts, ct);
+                deferred = TryOtherScripts(image, boxes, normal, results, options, ct);
 
-            foreach (int i in pending) _cache.Add(keys[i], results[i]!.Value);
+            // Linha que ainda deve uma consulta aos modelos extras nao entra no cache.
+            foreach (int i in pending)
+                if (!deferred.Contains(i)) _cache.Add(keys[i], results[i]!.Value);
         }
 
         var lines = new List<OcrLine>(boxes.Count);
@@ -203,12 +206,33 @@ public sealed class OcrEngine : IDisposable
         return candidates;
     }
 
-    private void TryOtherScripts(PixelBuffer image, IReadOnlyList<DetectedBox> boxes, List<int> indexes,
-        (RecognizedText Text, OcrScript Script, bool Vertical)?[] results, IReadOnlyList<OcrScript> scripts, CancellationToken ct)
+    /// <summary>Linhas duvidosas seguidas em que nenhum modelo extra ajudou.</summary>
+    private int _extraMisses;
+    private long _extraRanAt;
+    private const int ExtraPatience = 24, ExtraProbeMs = 1500;
+
+    /// <summary>Alguma linha foi lida sem consultar os modelos extras: vale reler com a tela calma.</summary>
+    public bool ExtrasDeferred { get; private set; }
+
+    /// <summary>Devolve as linhas cuja consulta ficou para depois.</summary>
+    private HashSet<int> TryOtherScripts(PixelBuffer image, IReadOnlyList<DetectedBox> boxes, List<int> indexes,
+        (RecognizedText Text, OcrScript Script, bool Vertical)?[] results, OcrOptions options, CancellationToken ct)
     {
-        var doubtful = indexes.Where(i => results[i]!.Value.Text.Confidence < 0.85f ||
-            !results[i]!.Value.Text.Text.Any(char.IsLetter)).ToList();
-        if (doubtful.Count == 0) return;
+        var scripts = options.ExtraScripts;
+        // Numero ou simbolo lido com folga ("120 / 300", "→") nao e duvida.
+        var doubtful = indexes.Where(i => results[i]!.Value.Text.Confidence < 0.85f).ToList();
+        if (doubtful.Count == 0) return new();
+        // Desenhos animados parecem letras e passavam pelos tres modelos a cada quadro
+        // (medido: 70% de um nucleo). Depois de muitas tentativas em vao, uma por vez basta.
+        long now = Environment.TickCount64;
+        if (options.ThrottleExtras && _extraMisses >= ExtraPatience && now - _extraRanAt < ExtraProbeMs)
+        {
+            ExtrasDeferred = true;
+            return doubtful.ToHashSet();
+        }
+        ExtrasDeferred = false;
+        _extraRanAt = now;
+        bool helped = false;
         var images = doubtful.Select(i => LineImage.FromBox(image, boxes[i].Box)).ToList();
         foreach (var script in scripts)
         {
@@ -222,9 +246,15 @@ public sealed class OcrEngine : IDisposable
                 var current = results[i]!.Value.Text;
                 float needed = current.Text.Any(char.IsLetter) ? current.Confidence + 0.08f : 0.6f;
                 if (texts[k].Confidence > needed && ContainsScript(texts[k].Text, script))
+                {
                     results[i] = (texts[k], script, false);
+                    // Um circulo tambem e lido como "О" russo: uma letra so nao prova nada.
+                    helped |= texts[k].Text.Count(char.IsLetter) >= 2;
+                }
             }
         }
+        _extraMisses = helped ? 0 : Math.Min(_extraMisses + doubtful.Count, 10_000);
+        return new();
     }
 
     public static bool ContainsScript(string text, OcrScript script)
@@ -250,6 +280,8 @@ public sealed class OcrEngine : IDisposable
     {
         _cache.Clear();
         _gridCache.Clear();
+        _extraMisses = 0;
+        ExtrasDeferred = false;
     }
 
     public void Dispose()

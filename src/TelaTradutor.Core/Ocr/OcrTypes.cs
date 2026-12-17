@@ -24,6 +24,11 @@ public sealed record OcrOptions
 {
     /// <summary>Fator aplicado antes da deteccao (1 = resolucao nativa).</summary>
     public float DetectScale { get; init; } = 1.0f;
+    /// <summary>
+    /// Ao vivo: quando coreano, cirilico e arabe nao aparecem, os modelos extras (CPU) sao
+    /// consultados so de tempos em tempos. Ver OcrEngine.ExtrasDeferred.
+    /// </summary>
+    public bool ThrottleExtras { get; init; }
     public int MaxDetectSide { get; init; } = 2560;
     public float DetThreshold { get; init; } = 0.2f;
     public float DetBoxThreshold { get; init; } = 0.45f;

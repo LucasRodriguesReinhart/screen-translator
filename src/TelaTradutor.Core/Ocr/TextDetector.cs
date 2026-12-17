@@ -32,7 +32,10 @@ public sealed class TextDetector : IDisposable
 
         var input = new float[3 * w * h];
         float inv = 1f / scale;
-        Parallel.For(0, h, y =>
+        // Sem reducao (monitores ate 2560 px) cada pixel da entrada e um pixel da tela: a
+        // conversao vira uma consulta a tabela, com o mesmo resultado da interpolacao.
+        if (scale == 1f) CopyExact(image, roi, input, w, h);
+        else Parallel.For(0, h, y =>
         {
             float srcY = roi.Y + Math.Min((y + 0.5f) * inv - 0.5f, roi.H - 1);
             for (int x = 0; x < w; x++)
@@ -58,6 +61,29 @@ public sealed class TextDetector : IDisposable
             result.Add(b with { Box = mapped });
         }
         return result;
+    }
+
+    /// <summary>Valor normalizado de cada nivel (0..255) em cada canal.</summary>
+    private static readonly float[][] Levels = Enumerable.Range(0, 3)
+        .Select(c => Enumerable.Range(0, 256).Select(v => (v / 255f - Mean[c]) / Std[c]).ToArray()).ToArray();
+
+    private static void CopyExact(PixelBuffer image, RectI roi, float[] input, int w, int h)
+    {
+        float[] blue = Levels[0], green = Levels[1], red = Levels[2];
+        int plane = w * h;
+        for (int y = 0; y < roi.H; y++)
+        {
+            var row = image.Data.AsSpan(((roi.Y + y) * image.Width + roi.X) * 4, roi.W * 4);
+            var b = input.AsSpan(y * w, roi.W);
+            var g = input.AsSpan(plane + y * w, roi.W);
+            var r = input.AsSpan(2 * plane + y * w, roi.W);
+            for (int x = 0; x < b.Length; x++)
+            {
+                b[x] = blue[row[x * 4]];
+                g[x] = green[row[x * 4 + 1]];
+                r[x] = red[row[x * 4 + 2]];
+            }
+        }
     }
 
     public void Dispose() => _model.Dispose();

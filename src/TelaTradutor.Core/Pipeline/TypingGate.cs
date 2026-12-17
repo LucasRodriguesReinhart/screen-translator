@@ -1,0 +1,51 @@
+using TelaTradutor.Core.Text;
+
+namespace TelaTradutor.Core.Pipeline;
+
+/// <summary>
+/// Falas de jogo aparecem letra a letra. Sem isto, cada pedaco ("Ontem a", "Ontem a noi")
+/// ia ao tradutor e piscava na tela. O trecho que esta crescendo espera parar de crescer.
+/// </summary>
+public static class TypingGate
+{
+    /// <summary>Quanto tempo sem letra nova ate considerar a fala completa.</summary>
+    public const int SettleMs = 320;
+    /// <summary>Com pontuacao final a fala provavelmente acabou: espera bem menos.</summary>
+    public const int SettleAfterPeriodMs = 140;
+    /// <summary>Texto que nunca para de crescer (creditos, registro): traduz mesmo assim.</summary>
+    public const int MaxHoldMs = 6000;
+
+    /// <summary>O texto novo e o antigo com mais letras no fim, no mesmo lugar?</summary>
+    public static bool IsGrowth(TextBlock old, TextBlock now)
+    {
+        if (old.Vertical != now.Vertical || now.ReadingOnly) return false;
+        string a = Normalize(old.Text), b = Normalize(now.Text);
+        if (b.Length <= a.Length || a.Length == 0) return false;
+        // Mesmo canto inicial (em coluna vertical, o canto direito).
+        int near = Math.Max(old.LineHeight, now.LineHeight) * 3 / 4 + 4;
+        int dx = now.Vertical ? now.Bounds.Right - old.Bounds.Right : now.Bounds.X - old.Bounds.X;
+        if (Math.Abs(dx) > near || Math.Abs(now.Bounds.Y - old.Bounds.Y) > near) return false;
+        // A ultima letra pode ter sido lida pela metade (ou fundida com a seguinte).
+        int tail = a.Length <= 2 ? a.Length : Math.Max(2, a.Length / 6);
+        int same = 0;
+        while (same < a.Length && a[same] == b[same]) same++;
+        return same >= a.Length - tail && (same > 0 || a.Length <= 2);
+    }
+
+    private static string Normalize(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c)));
+
+    public static bool EndsSentence(string text)
+    {
+        var t = text.TrimEnd(' ', '"', '\'', ')', '」', '』', '）', '”');
+        return t.Length > 0 && ".!?…。！？♪".Contains(t[^1]);
+    }
+
+    /// <summary>Milissegundos que faltam para liberar o trecho (0 = pode traduzir).</summary>
+    public static int Remaining(TextBlock block, long nowMs)
+    {
+        if (block.GrewAt == 0) return 0;
+        if (nowMs - block.GrowingSince >= MaxHoldMs) return 0;
+        int settle = EndsSentence(block.Text) ? SettleAfterPeriodMs : SettleMs;
+        return (int)Math.Max(0, settle - (nowMs - block.GrewAt));
+    }
+}

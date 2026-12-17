@@ -14,11 +14,16 @@ public sealed class ChangeDetector
 
     public void Reset() => _previous = null;
 
+    /// <summary>Ja existe um quadro de referencia?</summary>
+    public bool HasReference => _previous != null;
+    public static readonly FrameChange None = new(0, new());
+
     /// <summary>
     /// Devolve faixas horizontais (largura total) onde houve mudanca. Faixas de
     /// largura total evitam cortar linhas de texto ao meio.
     /// </summary>
-    public FrameChange Compare(PixelBuffer frame, RectI area, Func<RectI, bool>? ignore = null)
+    /// <param name="holes">Retangulos que nao contam (janelas do proprio programa).</param>
+    public FrameChange Compare(PixelBuffer frame, RectI area, IReadOnlyList<RectI>? holes = null)
     {
         area = area.Intersect(frame.Bounds);
         int cols = (area.W + Tile - 1) / Tile, rows = (area.H + Tile - 1) / Tile;
@@ -26,7 +31,14 @@ public sealed class ChangeDetector
         Parallel.For(0, rows, r =>
         {
             for (int c = 0; c < cols; c++)
-                hashes[r * cols + c] = frame.HashRegion(new RectI(area.X + c * Tile, area.Y + r * Tile, Tile, Tile).Intersect(area));
+            {
+                var tile = new RectI(area.X + c * Tile, area.Y + r * Tile, Tile, Tile).Intersect(area);
+                RectI hole = default;
+                if (holes != null)
+                    foreach (var h in holes)
+                        if (h.Intersects(tile)) { hole = h; break; }
+                hashes[r * cols + c] = hole.IsEmpty ? frame.HashRegion(tile) : frame.HashRegion(tile, hole);
+            }
         });
 
         bool full = _previous == null || _previous.Length != hashes.Length || _width != area.W || _height != area.H;
@@ -36,7 +48,6 @@ public sealed class ChangeDetector
             for (int c = 0; c < cols; c++)
             {
                 if (!full && _previous![r * cols + c] == hashes[r * cols + c]) continue;
-                if (!full && ignore != null && ignore(new RectI(area.X + c * Tile, area.Y + r * Tile, Tile, Tile).Intersect(area))) continue;
                 dirtyRows[r] = true;
                 changed++;
             }

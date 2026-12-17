@@ -582,6 +582,64 @@ public static class UnitTests
             Assert(LiveTranslator.ContainsWord("Digite sua senha", "senha"), "senha");
         });
 
+        Test("digitacao: so o texto que cresce no mesmo lugar espera", () =>
+        {
+            var a = Block("昨日の夜、あの", new RectI(70, 560, 240, 40));
+            var b = Block("昨日の夜、あの森で不", new RectI(70, 560, 340, 40));
+            Assert(TypingGate.IsGrowth(a, b), "cresceu");
+            Assert(!TypingGate.IsGrowth(b, a), "encolheu");
+            Assert(TypingGate.IsGrowth(Block("昨日の夜、あσ", a.Bounds), b), "ultima letra lida pela metade");
+            Assert(!TypingGate.IsGrowth(a, Block("もちろん行くよ。でも危ない", b.Bounds)), "fala nova");
+            Assert(!TypingGate.IsGrowth(a, Block("昨日の夜、あの森で不", new RectI(70, 300, 340, 40))), "outro lugar");
+            Assert(TypingGate.IsGrowth(Block("I will never", new RectI(20, 20, 200, 30)), Block("I will never give up", new RectI(20, 20, 320, 60), lineHeight: 30)), "segunda linha");
+        });
+
+        Test("digitacao: libera depois de parar, antes se terminou a frase", () =>
+        {
+            var b = Block("昨日の夜、あの森で", new RectI(70, 560, 340, 40));
+            Equal(0, TypingGate.Remaining(b, 1000), "nao estava crescendo");
+            b.GrewAt = 1000; b.GrowingSince = 1000;
+            Equal(TypingGate.SettleMs, TypingGate.Remaining(b, 1000));
+            Equal(0, TypingGate.Remaining(b, 1000 + TypingGate.SettleMs));
+            b.Text += "見た。」";
+            Equal(TypingGate.SettleAfterPeriodMs, TypingGate.Remaining(b, 1000));
+            b.Text += "a"; b.GrewAt = 1000 + TypingGate.MaxHoldMs;
+            Equal(0, TypingGate.Remaining(b, 1000 + TypingGate.MaxHoldMs), "nao espera para sempre");
+        });
+
+        Test("memoria de traducoes: guarda criptografado e volta igual", () =>
+        {
+            var path = Path.Combine(Path.GetTempPath(), "tt-" + Guid.NewGuid() + ".dat");
+            var memory = new TranslationMemory(path);
+            var cache = new LruCache<string, TranslationResult>(10);
+            Equal(0, memory.Load(cache), "arquivo ausente");
+            cache.Add("k1", new TranslationResult("texto secreto", "ja"));
+            cache.Add("k2", new TranslationResult("outro", null));
+            memory.Save(cache);
+            Assert(!System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(path)).Contains("secreto"), "texto puro no disco");
+            var again = new LruCache<string, TranslationResult>(10);
+            Equal(2, memory.Load(again));
+            Assert(again.TryGet("k1", out var hit) && hit.Text == "texto secreto" && hit.DetectedLanguage == "ja", "conteudo");
+            File.WriteAllText(path, "quebrado");
+            Equal(0, memory.Load(again), "arquivo corrompido");
+            memory.Delete();
+            Assert(!File.Exists(path), "apagar");
+        });
+
+        Test("mudancas: pixels da propria janela nao contam", () =>
+        {
+            var frame = new PixelBuffer(300, 200);
+            var detector = new ChangeDetector();
+            var own = new[] { new RectI(60, 60, 100, 50) };
+            detector.Compare(frame, frame.Bounds, own);
+            var moved = new PixelBuffer(300, 200);
+            for (int x = 70; x < 150; x++) moved.Data[(80 * 300 + x) * 4] = 200;
+            Assert(!detector.Compare(moved, moved.Bounds, own).Any, "animacao da propria janela");
+            moved = new PixelBuffer(300, 200, (byte[])moved.Data.Clone());
+            moved.Data[(58 * 300 + 70) * 4] = 200; // mesmo bloco, fora da janela
+            Assert(detector.Compare(moved, moved.Bounds, own).Any, "vizinho da janela");
+        });
+
         Test("diagnostico: percentis", () =>
         {
             var sorted = Enumerable.Range(1, 100).Select(i => (double)i).ToArray();

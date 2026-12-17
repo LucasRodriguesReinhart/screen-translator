@@ -15,6 +15,8 @@ public sealed class SessionController : IAsyncDisposable
     private readonly SettingsService _settings;
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(12) };
     private readonly LruCache<string, TranslationResult> _cache = new(8000);
+    private readonly TranslationMemory _memory = new();
+    private bool _remembered;
     private OcrHost? _ocr;
     private LiveTranslator? _live;
     private OverlayWindow? _overlay;
@@ -75,6 +77,7 @@ public sealed class SessionController : IAsyncDisposable
             if (!_overlay.ExcludedFromCapture)
                 throw new InvalidOperationException("O Windows não permitiu excluir as legendas da captura (exige Windows 10 versão 2004 ou mais nova).");
 
+            Remember(settings.RememberTranslations);
             int generation = ++_generation;
             var live = new LiveTranslator(settings, _ocr, provider, _cache, new WpfTextMeasurer(settings.TargetLanguage), Diagnostics);
             live.Updated += snapshot => Receive(generation, snapshot);
@@ -88,6 +91,21 @@ public sealed class SessionController : IAsyncDisposable
             Diagnostics.Log("Não foi possível ligar", ex);
             Set(Snapshot.Idle(EngineState.Error, ex.Message));
         }
+    }
+
+    /// <summary>Le as traducoes guardadas na primeira vez; desligada a opcao, apaga o arquivo.</summary>
+    private void Remember(bool enabled)
+    {
+        if (enabled && !_remembered) Diagnostics.Log($"Traduções guardadas: {_memory.Load(_cache)} carregadas.");
+        else if (!enabled) _memory.Delete();
+        _remembered = enabled;
+    }
+
+    /// <summary>Apaga as traducoes guardadas no disco e na memoria.</summary>
+    public void Forget()
+    {
+        _memory.Delete();
+        _cache.Clear();
     }
 
     /// <summary>As legendas somem na hora; o encerramento dos servicos segue em segundo plano.</summary>
@@ -165,6 +183,11 @@ public sealed class SessionController : IAsyncDisposable
         _overlay = null;
         try { await _closing.WaitAsync(TimeSpan.FromSeconds(12)).ConfigureAwait(false); }
         catch (TimeoutException) { }
+        if (_remembered && _settings.Current.RememberTranslations)
+        {
+            try { _memory.Save(_cache); }
+            catch (Exception ex) { Diagnostics.Log("Não foi possível guardar as traduções", ex); }
+        }
         // So libera os modelos se nenhuma sessao ainda estiver usando.
         if (_ocr != null && _ocr.Gate.Wait(TimeSpan.FromSeconds(2))) _ocr.Dispose();
         _http.Dispose();

@@ -38,6 +38,13 @@ public sealed class LiveTranslator : IAsyncDisposable
     private bool _dirty;
     private string _lastPublished = "";
     private long _changeStamp;
+    /// <summary>O quadro guardado ainda nao passou pela comparacao.</summary>
+    private bool _unseen;
+    private long _frameAt, _quietSince;
+    /// <summary>Leituras seguidas em que os textos nao mudaram (fundo animado).</summary>
+    private int _calmReads;
+    /// <summary>Milissegundos ate algum trecho que esta sendo digitado ficar pronto.</summary>
+    private int _typingWait;
 
     public event Action<Snapshot>? Updated;
 
@@ -167,6 +174,7 @@ public sealed class LiveTranslator : IAsyncDisposable
             VerticalText = s.VerticalText,
             MaxDetectSide = s.Profile == PerformanceProfile.Performance ? 1600 : 2560,
             ForcedScript = forced,
+            ThrottleExtras = true,
             ExtraScripts = forced == null && s.ExtraScripts
                 ? new[] { OcrScript.Korean, OcrScript.Cyrillic, OcrScript.Arabic }
                 : Array.Empty<OcrScript>(),
@@ -201,14 +209,27 @@ public sealed class LiveTranslator : IAsyncDisposable
         var watch = Stopwatch.StartNew();
         var fresh = CaptureFrame();
         _diagnostics.Record(Stage.Capture, watch.Elapsed.TotalMilliseconds);
-        if (fresh != null) _frame = fresh;
+        if (fresh != null) { _frame = fresh; _unseen = true; _frameAt = Environment.TickCount64; }
         if (_frame == null) return interval;
 
-        var change = _changes.Compare(_frame, _area, _frameSource == null ? IsOwnWindow : null);
+        // Tela parada: a captura nao entrega quadro novo e nao ha o que comparar.
+        var change = _unseen || !_changes.HasReference
+            ? _changes.Compare(_frame, _area, _frameSource == null ? OwnWindows() : null)
+            : ChangeDetector.None;
+        _unseen = false;
+        if (change.Any) _quietSince = Environment.TickCount64;
+        else if (_engine!.ExtrasDeferred && Environment.TickCount64 - _quietSince > 1600)
+        {
+            // A tela parou e sobrou texto sem passar pelos modelos de outras escritas: rele uma vez.
+            _quietSince = Environment.TickCount64;
+            change = new FrameChange(1, new List<RectI> { _area });
+        }
         if (change.Any)
         {
             _changeStamp = Stopwatch.GetTimestamp();
+            var before = _blocks.Select(b => b.Text).ToHashSet();
             ReadChanges(change, ct);
+            _calmReads = before.SetEquals(_blocks.Select(b => b.Text)) ? _calmReads + 1 : 0;
         }
 
         UpdateTranslations();
@@ -227,9 +248,13 @@ public sealed class LiveTranslator : IAsyncDisposable
         {
             ArrangeAndPublish(onlyIfStatusChanged: true);
         }
-        // Enquanto a tela esta mudando, olha com mais frequencia.
-        return change.Any ? Math.Min(interval, 100) : interval;
+        // Enquanto a tela esta mudando, olha com mais frequencia. Se so o fundo se mexe e os
+        // textos continuam os mesmos, da um respiro para a placa de video e o jogo.
+        int next = change.Any ? (_calmReads >= CalmAfter ? Math.Max(interval, CalmDelayMs) : Math.Min(interval, 100)) : interval;
+        return _typingWait > 0 ? Math.Min(next, _typingWait) : next;
     }
+
+    private const int CalmAfter = 4, CalmDelayMs = 220;
 
     private void ReadChanges(FrameChange change, CancellationToken ct)
     {
@@ -274,9 +299,15 @@ public sealed class LiveTranslator : IAsyncDisposable
 
         // 3) A tela pode ter mudado durante a leitura: nada atrasado e exibido.
         //    O quadro novo fica guardado e sera comparado no proximo passo.
-        if (CaptureFrame() is { } latest)
+        var latest = CaptureFrame();
+        foreach (var b in _blocks)
+            // Nada novo ao lado enquanto lia: a fala ja estava parada desde que o quadro foi capturado.
+            if (b.GrewAt != 0 && b.GrewAt >= _frameAt && (latest == null || !GrewSince(frame, latest, b))) b.GrewAt = _frameAt;
+        if (latest != null)
         {
             _frame = latest;
+            _unseen = true;
+            _frameAt = Environment.TickCount64;
             _blocks.RemoveAll(b => HasChanged(latest, b));
         }
     }
@@ -284,13 +315,32 @@ public sealed class LiveTranslator : IAsyncDisposable
     private static bool HasChanged(PixelBuffer frame, TextBlock block) =>
         PixelBuffer.ThumbDifference(block.Thumbprint, frame.Thumbprint(block.Bounds)) > 0.12;
 
-    /// <summary>Animacoes do proprio TelaTradutor nao contam como mudanca de tela.</summary>
-    private bool IsOwnWindow(RectI tile)
+    /// <summary>Apareceram letras depois do fim do trecho (a direita ou na linha de baixo)?</summary>
+    private static bool GrewSince(PixelBuffer before, PixelBuffer now, TextBlock b)
     {
+        if (before.Width != now.Width || before.Height != now.Height) return true;
+        int h = Math.Max(8, b.LineHeight);
+        var around = RectI.FromEdges(b.Bounds.X, b.Bounds.Y, b.Bounds.Right + h * 3, b.Bounds.Bottom + h * 2);
+        if (b.Vertical) around = RectI.FromEdges(b.Bounds.X - h * 2, b.Bounds.Y, b.Bounds.Right, b.Bounds.Bottom + h * 3);
+        return before.HashRegion(around) != now.HashRegion(around);
+    }
+
+    /// <summary>
+    /// Animacoes do proprio TelaTradutor nao contam como mudanca de tela. So valem as
+    /// janelas que estao mesmo por cima: com um jogo na frente, a area volta a contar.
+    /// </summary>
+    private List<RectI> OwnWindows()
+    {
+        var list = new List<RectI>();
         int ox = _monitor!.Bounds.X, oy = _monitor.Bounds.Y;
-        foreach (var (x, y) in new[] { (tile.CenterX, tile.CenterY), (tile.X, tile.Y), (tile.Right - 1, tile.Bottom - 1) })
-            if (DesktopInfo.WindowAt(ox + x, oy + y).ProcessId != Environment.ProcessId) return false;
-        return true;
+        foreach (var r in DesktopInfo.OwnWindows())
+        {
+            var inner = r.Inflate(-r.W / 8, -r.H / 4);
+            bool onTop = new[] { (r.CenterX, r.CenterY), (inner.X, inner.Y), (inner.Right - 1, inner.Bottom - 1) }
+                .All(p => DesktopInfo.WindowAt(p.Item1, p.Item2).ProcessId == Environment.ProcessId);
+            if (onTop) list.Add(r.Offset(-ox, -oy));
+        }
+        return list;
     }
 
     /// <summary>
@@ -380,6 +430,12 @@ public sealed class LiveTranslator : IAsyncDisposable
                     }
                     else Reject(block, "Letra solta (leitura desligada nas configurações)");
                 }
+                if (_settings.WaitForTyping && block.State != BlockState.Rejected &&
+                    old.FirstOrDefault(o => !used.Contains(o.Id) && TypingGate.IsGrowth(o, block)) is { } shorter)
+                {
+                    block.GrewAt = Environment.TickCount64;
+                    block.GrowingSince = shorter.GrowingSince != 0 ? shorter.GrowingSince : block.GrewAt;
+                }
             }
             item.Thumbprint = frame.Thumbprint(item.Bounds);
             (item.Background, item.Foreground) = SampleColors(frame, item.Bounds, _settings.MatchColors);
@@ -396,6 +452,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         block.Reason = reason;
     }
 
+    private const string TypingReason = "Esperando a fala terminar de aparecer";
     private const string CoveredReason = "Fora da janela escolhida";
     private const string OwnReason = "Janela do próprio TelaTradutor";
     private const string ExcludedReason = "Aplicativo excluído pela privacidade";
@@ -513,9 +570,18 @@ public sealed class LiveTranslator : IAsyncDisposable
     private void UpdateTranslations()
     {
         var wanted = new List<(string Text, double Priority)>();
+        _typingWait = 0;
+        long now = Environment.TickCount64;
         foreach (var block in _blocks)
         {
             if (block.State is BlockState.Rejected or BlockState.Translated) continue;
+            if (TypingGate.Remaining(block, now) is > 0 and var left)
+            {
+                _typingWait = _typingWait == 0 ? left : Math.Min(_typingWait, left);
+                if (block.Reason != TypingReason) { block.Reason = TypingReason; _dirty = true; }
+                continue;
+            }
+            if (block.Reason == TypingReason) { block.Reason = null; _dirty = true; }
             var text = TextFilters.ForTranslation(block.Text);
             if (_translation.TryGetCached(text, out var result))
             {

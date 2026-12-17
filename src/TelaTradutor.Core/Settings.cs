@@ -44,6 +44,10 @@ public sealed class AppSettings
     /// <summary>Chaves protegidas por DPAPI (so este usuario do Windows consegue ler).</summary>
     public Dictionary<string, string> ProtectedKeys { get; set; } = new();
     public bool OnlineConsent { get; set; }
+    /// <summary>Espera falas digitadas letra a letra ficarem completas antes de traduzir.</summary>
+    public bool WaitForTyping { get; set; } = true;
+    /// <summary>Guarda as traducoes entre sessoes (arquivo criptografado para este usuario).</summary>
+    public bool RememberTranslations { get; set; }
 
     // Exibicao
     public DisplayMode Display { get; set; } = DisplayMode.Auto;

@@ -33,6 +33,10 @@ public sealed class TextBlock
     /// <summary>Letra solta (casa de grade, tecla): mostra a leitura, nao vai ao tradutor.</summary>
     public bool ReadingOnly { get; set; }
 
+    /// <summary>Ultima vez que ganhou letras (0 = nao esta sendo digitado). Ver TypingGate.</summary>
+    public long GrewAt { get; set; }
+    public long GrowingSince { get; set; }
+
     /// <summary>Miniatura dos pixels, para perceber quando o original muda.</summary>
     public byte[] Thumbprint { get; set; } = Array.Empty<byte>();
     /// <summary>Cores amostradas ao redor do texto (0xRRGGBB).</summary>

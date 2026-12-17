@@ -112,6 +112,22 @@ public sealed class PixelBuffer
         return h;
     }
 
+    /// <summary>Hash de uma regiao ignorando os pixels de <paramref name="hole"/>.</summary>
+    public ulong HashRegion(RectI r, RectI hole)
+    {
+        r = r.Intersect(Bounds);
+        hole = hole.Intersect(r);
+        if (hole.IsEmpty) return HashRegion(r);
+        ulong h = 1469598103934665603UL;
+        foreach (var part in new[]
+        {
+            RectI.FromEdges(r.X, r.Y, r.Right, hole.Y), RectI.FromEdges(r.X, hole.Bottom, r.Right, r.Bottom),
+            RectI.FromEdges(r.X, hole.Y, hole.X, hole.Bottom), RectI.FromEdges(hole.Right, hole.Y, r.Right, hole.Bottom),
+        })
+            if (part.W > 0 && part.H > 0) h = (h ^ HashRegion(part)) * 1099511628211UL;
+        return h;
+    }
+
     /// <summary>Miniatura em tons de cinza de uma regiao, para comparar conteudo com tolerancia.</summary>
     public byte[] Thumbprint(RectI r, int cols = 24, int rows = 6)
     {

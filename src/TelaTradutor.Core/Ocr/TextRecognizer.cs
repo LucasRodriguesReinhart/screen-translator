@@ -287,9 +287,7 @@ public sealed class TextRecognizer : IDisposable
         for (int t = 0; t < steps; t++)
         {
             var row = data.AsSpan(offset + t * classes, classes);
-            int best = 0;
-            for (int k = 1; k < row.Length; k++)
-                if (row[k] > row[best]) best = k;
+            int best = System.Numerics.Tensors.TensorPrimitives.IndexOfMax(row);
             // Com mascara: se o mais provavel e um caractere proibido, fica o melhor permitido.
             if (allowed != null && best != 0 && !(best < allowed.Length && allowed[best]))
             {

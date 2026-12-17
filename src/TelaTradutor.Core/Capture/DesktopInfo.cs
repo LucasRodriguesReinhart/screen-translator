@@ -51,6 +51,20 @@ public static class DesktopInfo
         return list;
     }
 
+    private static readonly HashSet<IntPtr> Own = new();
+
+    /// <summary>O programa registra as proprias janelas para nao reagir as animacoes delas.</summary>
+    public static void RegisterOwn(IntPtr hwnd) { lock (Own) Own.Add(hwnd); }
+    public static void UnregisterOwn(IntPtr hwnd) { lock (Own) Own.Remove(hwnd); }
+
+    /// <summary>Limites (pixels da area de trabalho) das janelas do programa que estao visiveis.</summary>
+    public static List<RectI> OwnWindows()
+    {
+        IntPtr[] handles;
+        lock (Own) handles = Own.ToArray();
+        return handles.Where(h => Win32.IsWindowVisible(h) && !Win32.IsIconic(h)).Select(Win32.VisibleBounds).Where(r => !r.IsEmpty).ToList();
+    }
+
     private static readonly Dictionary<uint, (string Name, long Stamp)> Names = new();
 
     public static string ProcessName(uint pid)

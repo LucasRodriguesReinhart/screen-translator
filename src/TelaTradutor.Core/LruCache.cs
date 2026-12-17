@@ -43,6 +43,12 @@ public sealed class LruCache<TKey, TValue> where TKey : notnull
         }
     }
 
+    /// <summary>Copia do conteudo, do mais antigo ao mais recente.</summary>
+    public List<(TKey Key, TValue Value)> Export()
+    {
+        lock (_gate) return _order.Reverse().ToList();
+    }
+
     public void Clear()
     {
         lock (_gate) { _map.Clear(); _order.Clear(); }

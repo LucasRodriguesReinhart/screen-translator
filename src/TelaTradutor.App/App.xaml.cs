@@ -35,6 +35,17 @@ public partial class App : Application
             args.SetObserved();
         };
 
+        // As janelas do programa nao contam como mudanca de tela (as animacoes dele fariam
+        // o leitor trabalhar a toa).
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((sender, _) =>
+        {
+            if (sender is not Window window) return;
+            var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+            if (handle == IntPtr.Zero) return;
+            TelaTradutor.Core.Capture.DesktopInfo.RegisterOwn(handle);
+            window.Closed += (_, _) => TelaTradutor.Core.Capture.DesktopInfo.UnregisterOwn(handle);
+        }));
+
         var settings = new SettingsService();
         if (settings.LoadError != null) _diagnostics.Log(settings.LoadError);
         MainWindow = new MainWindow(settings, _diagnostics);

@@ -14,6 +14,7 @@ public sealed class DiagnosticsService
 {
     private const int Window = 400;
     private readonly Dictionary<Stage, Queue<double>> _samples = new();
+    private readonly Dictionary<Stage, int> _counted = new();
     private readonly Queue<string> _recent = new();
     private readonly object _gate = new();
     private readonly string _logPath;
@@ -59,8 +60,15 @@ public sealed class DiagnosticsService
         {
             if (!_samples.TryGetValue(stage, out var q)) _samples[stage] = q = new Queue<double>();
             q.Enqueue(milliseconds);
+            _counted[stage] = _counted.GetValueOrDefault(stage) + 1;
             while (q.Count > Window) q.Dequeue();
         }
+    }
+
+    /// <summary>Quantas vezes a etapa rodou desde o inicio (as amostras guardadas sao limitadas).</summary>
+    public int Counted(Stage stage)
+    {
+        lock (_gate) return _counted.GetValueOrDefault(stage);
     }
 
     public StageStats? Stats(Stage stage)
