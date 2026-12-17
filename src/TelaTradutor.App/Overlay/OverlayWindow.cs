@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using TelaTradutor.Core;
 using TelaTradutor.Core.Layout;
 
@@ -43,6 +44,13 @@ public static class OverlayText
     }
 }
 
+/// <param name="Dark">Legendas que nao copiam o fundo: escuras em vez de creme.</param>
+public readonly record struct CaptionStyle(double Opacity, bool MatchColors = true, bool RightToLeft = false, bool Dark = false)
+{
+    public static CaptionStyle From(AppSettings s) =>
+        new(s.BackgroundOpacity, s.MatchColors, OverlayText.IsRightToLeft(s.TargetLanguage), s.CaptionTheme == CaptionTheme.Dark);
+}
+
 /// <summary>
 /// Camada de legendas sobre um monitor: ignora o mouse, nunca recebe foco e fica
 /// fora das capturas de tela (senao o programa leria as proprias legendas).
@@ -53,18 +61,48 @@ public sealed class OverlayWindow : IDisposable
     private readonly LayeredWindow _window;
     private readonly Dictionary<Caption, int[]> _rendered = new();
     private List<Caption> _shown = new();
-    private (double Opacity, bool Match, bool Rtl) _style = (-1, false, false);
+    private CaptionStyle _style = new(-1);
     private RectI _bounds;
+
+    // Legendas novas se abrem da esquerda para a direita, no sentido da leitura.
+    private const double RevealMs = 150;
+    private const int RevealLimit = 12; // pagina inteira nova aparece de uma vez
+    private readonly List<(int[] Pixels, RectI Box)> _opening = new();
+    private readonly System.Diagnostics.Stopwatch _clock = new();
+    private readonly DispatcherTimer _timer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(15) };
 
     public bool ExcludedFromCapture => _window.ExcludedFromCapture;
     public IntPtr Handle => _window.Handle;
+    internal int PixelAt(int x, int y) => _window.PixelAt(x, y);
 
-    public OverlayWindow(bool excludeFromCapture = true) => _window = new LayeredWindow(excludeFromCapture);
+    public OverlayWindow(bool excludeFromCapture = true)
+    {
+        _window = new LayeredWindow(excludeFromCapture);
+        _timer.Tick += (_, _) => Open(_clock.Elapsed.TotalMilliseconds / RevealMs);
+    }
+
+    /// <summary>Avanca a abertura das legendas novas (1 = completas).</summary>
+    private void Open(double progress)
+    {
+        bool done = progress >= 1;
+        double eased = done ? 1 : 1 - Math.Pow(1 - progress, 3);
+        foreach (var (pixels, box) in _opening)
+        {
+            var part = box with { W = Math.Max(1, (int)Math.Ceiling(box.W * eased)) };
+            if (_style.RightToLeft) part = part with { X = box.Right - part.W };
+            _window.Copy(pixels, box, part);
+            _window.Invalidate(part);
+        }
+        if (!done) return;
+        _opening.Clear();
+        _timer.Stop();
+    }
 
     public void Cover(RectI monitorBounds)
     {
         if (monitorBounds != _bounds)
         {
+            _opening.Clear();
             _shown = new();
             _rendered.Clear();
         }
@@ -73,14 +111,14 @@ public sealed class OverlayWindow : IDisposable
     }
 
     /// <summary>Redesenha somente as legendas que mudaram, para nao piscar nem gastar CPU.</summary>
-    public void Render(IReadOnlyList<Caption> captions, double opacity, bool matchColors, string targetLanguage)
+    public void Render(IReadOnlyList<Caption> captions, CaptionStyle style, bool animate = false)
     {
-        var style = (opacity, matchColors, OverlayText.IsRightToLeft(targetLanguage));
+        if (_opening.Count > 0) Open(1);
         bool restyle = style != _style;
         _style = style;
         if (restyle)
         {
-            _window.SetOpacity(opacity);
+            _window.SetOpacity(style.Opacity);
             _rendered.Clear();
         }
 
@@ -92,17 +130,31 @@ public sealed class OverlayWindow : IDisposable
             _window.Invalidate(c.Box);
             _rendered.Remove(c);
         }
+        animate &= captions.Count(c => !_rendered.ContainsKey(c)) <= RevealLimit;
         foreach (var c in captions)
         {
             if (c.Box.IsEmpty) continue;
             bool fresh = !_rendered.TryGetValue(c, out var pixels);
-            if (fresh) _rendered[c] = pixels = Rasterize(c, matchColors, style.Item3);
+            if (fresh) _rendered[c] = pixels = Rasterize(c, style);
             // Recompoe tambem as que ficam por baixo de uma area que acabou de ser apagada.
-            if (!fresh && !removed.Any(r => r.Box.Intersects(c.Box))) continue;
+            bool uncovered = removed.Any(r => r.Box.Intersects(c.Box));
+            if (!fresh && !uncovered) continue;
+            // Texto que so mudou no mesmo lugar troca direto: abrir de novo pareceria piscar.
+            if (fresh && animate && !uncovered && !c.Badge)
+            {
+                _opening.Add((pixels!, c.Box));
+                continue;
+            }
             _window.Copy(pixels!, c.Box);
             _window.Invalidate(c.Box);
         }
         _shown = captions.ToList();
+        if (_opening.Count > 0)
+        {
+            _clock.Restart();
+            Open(0.12);
+            _timer.Start();
+        }
         if (_shown.Count > 0) _window.Show(); else _window.Hide();
     }
 
@@ -116,14 +168,15 @@ public sealed class OverlayWindow : IDisposable
     }
 
     /// <summary>Desenha uma legenda opaca e devolve os pixels 0x00RRGGBB.</summary>
-    private static int[] Rasterize(Caption c, bool matchColors, bool rightToLeft)
+    internal static int[] Rasterize(Caption c, CaptionStyle style)
     {
         int w = c.Box.W, h = c.Box.H;
+        bool rightToLeft = style.RightToLeft;
         var visual = new DrawingVisual();
         TextOptions.SetTextRenderingMode(visual, TextRenderingMode.Grayscale);
         using (var dc = visual.RenderOpen())
         {
-            bool sampled = c.Replaces && matchColors;
+            bool sampled = c.Replaces && style.MatchColors;
             if (c.Badge)
             {
                 // Selo de leitura: laranja com letra branca.
@@ -133,9 +186,9 @@ public sealed class OverlayWindow : IDisposable
                 dc.DrawText(label, new Point(2, Math.Max(0, Math.Floor((h - label.Height) / 2))));
                 goto done;
             }
-            // Legendas no tema do programa: creme, texto escuro e a barra laranja.
-            var back = sampled ? Rgb(c.Background) : Color.FromRgb(0xFA, 0xF9, 0xF5);
-            var fore = sampled ? Rgb(c.Foreground) : Color.FromRgb(0x1F, 0x1E, 0x1B);
+            // Legendas no tema do programa: creme (ou quase preto) e a barra laranja.
+            var back = sampled ? Rgb(c.Background) : style.Dark ? Color.FromRgb(0x22, 0x1E, 0x1A) : Color.FromRgb(0xFB, 0xFA, 0xF7);
+            var fore = sampled ? Rgb(c.Foreground) : style.Dark ? Color.FromRgb(0xF6, 0xF1, 0xE9) : Color.FromRgb(0x1F, 0x1E, 0x1B);
             dc.DrawRectangle(Frozen(back), null, new Rect(0, 0, w, h));
             if (!c.Replaces)
                 dc.DrawRectangle(Frozen(Color.FromRgb(0xD9, 0x77, 0x57)), null, new Rect(0, 0, 3, h));
@@ -159,11 +212,25 @@ public sealed class OverlayWindow : IDisposable
             // Nenhum pixel da legenda pode coincidir com a cor transparente.
             pixels[i] = rgb == LayeredWindow.KeyColor ? 0 : rgb;
         }
+        if (!c.Replaces && !c.Badge && w > 12 && h > 12) RoundCorners(pixels, w, h);
         return pixels;
+    }
+
+    // Quantos pixels cortar em cada linha do canto (curva de 5 px).
+    private static readonly int[] Corner = { 4, 2, 1, 1 };
+
+    private static void RoundCorners(int[] pixels, int w, int h)
+    {
+        for (int y = 0; y < Corner.Length; y++)
+            for (int x = 0; x < Corner[y]; x++)
+                foreach (int row in new[] { y, h - 1 - y })
+                    pixels[row * w + x] = pixels[row * w + w - 1 - x] = LayeredWindow.KeyColor;
     }
 
     public void ClearNow()
     {
+        _opening.Clear();
+        _timer.Stop();
         if (_shown.Count > 0)
         {
             foreach (var c in _shown)
@@ -177,5 +244,9 @@ public sealed class OverlayWindow : IDisposable
         _window.Hide();
     }
 
-    public void Dispose() => _window.Dispose();
+    public void Dispose()
+    {
+        _timer.Stop();
+        _window.Dispose();
+    }
 }

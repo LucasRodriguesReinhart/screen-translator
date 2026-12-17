@@ -30,6 +30,21 @@ public sealed class SessionController : IAsyncDisposable
 
     public DiagnosticsService Diagnostics { get; }
     public bool IsOn => _live != null;
+    private bool _captionsHidden;
+
+    /// <summary>Esconde so as legendas: a leitura continua e elas voltam na hora.</summary>
+    public bool CaptionsHidden
+    {
+        get => _captionsHidden;
+        set
+        {
+            if (value == _captionsHidden) return;
+            _captionsHidden = value;
+            if (value) _overlay?.ClearNow();
+            else if (_live != null) Apply(Current);
+        }
+    }
+
     public Snapshot Current { get; private set; } = Snapshot.Idle(EngineState.Off, "Pressione LIGAR para traduzir a tela.");
     public event Action<Snapshot>? Changed;
 
@@ -38,7 +53,7 @@ public sealed class SessionController : IAsyncDisposable
         _dispatcher = dispatcher;
         _settings = settings;
         Diagnostics = diagnostics;
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("TelaTradutor/6.0");
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("TelaTradutor/7.0");
     }
 
     /// <summary>
@@ -153,10 +168,10 @@ public sealed class SessionController : IAsyncDisposable
     {
         try
         {
-            if (snapshot.Captions.Count > 0 && snapshot.Monitor != null)
+            if (snapshot.Captions.Count > 0 && snapshot.Monitor != null && !_captionsHidden)
             {
                 _overlay!.Cover(snapshot.Monitor.Bounds);
-                _overlay.Render(snapshot.Captions, _running!.BackgroundOpacity, _running.MatchColors, _running.TargetLanguage);
+                _overlay.Render(snapshot.Captions, CaptionStyle.From(_running!), _running!.AnimateCaptions && Motion.Enabled);
             }
             else _overlay?.ClearNow();
         }

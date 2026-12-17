@@ -1,4 +1,5 @@
 using System.Text.Json;
+using TelaTradutor.App;
 using TelaTradutor.App.Overlay;
 using TelaTradutor.Core;
 using TelaTradutor.Core.Layout;
@@ -638,6 +639,61 @@ public static class UnitTests
             moved = new PixelBuffer(300, 200, (byte[])moved.Data.Clone());
             moved.Data[(58 * 300 + 70) * 4] = 200; // mesmo bloco, fora da janela
             Assert(detector.Compare(moved, moved.Bounds, own).Any, "vizinho da janela");
+        });
+
+        Test("historico: guarda o que aparece, sem repetir o que continua na tela", () =>
+        {
+            static RegionReport Seen(string original, string? translation) => new(1, default, original, translation, "Exibido", null, 1, "ja");
+            var log = new HistoryLog();
+            var now = new DateTime(2026, 1, 1, 22, 30, 0);
+            Equal("Novo jogo", log.Add(new[] { Seen("はじめから", "Novo jogo"), Seen("120", "120"), Seen("あ", "a"), Seen("lendo", null) }, now)!.Translation);
+            Equal(1, log.Entries.Count, "numeros, letras soltas e textos sem traducao ficam de fora");
+            Assert(log.Add(new[] { Seen("はじめから", "Novo jogo") }, now) == null, "continua na tela");
+            log.Add(new[] { Seen("昨日の夜", "Ontem") }, now);
+            log.Add(new[] { Seen("昨日の夜、光を見た。", "Ontem vi uma luz.") }, now);
+            Equal(2, log.Entries.Count, "a fala que cresceu substitui o pedaco");
+            log.Add(new[] { Seen("はじめから", "Novo jogo") }, now);
+            Equal(2, log.Entries.Count, "texto repetido sobe em vez de duplicar");
+            Equal("はじめから", log.Entries[0].Original);
+            Assert(HistoryLog.AsText(log.Entries).StartsWith("[22:30] 昨日の夜、光を見た。"), "copia na ordem em que aconteceu");
+            for (int i = 0; i < HistoryLog.Limit + 20; i++) log.Add(new[] { Seen("texto " + i, "t" + i) }, now);
+            Equal(HistoryLog.Limit, log.Entries.Count, "limite");
+        });
+
+        Test("legenda: tema escuro, cantos arredondados e cores do original", () =>
+        {
+            var box = new RectI(0, 0, 200, 30);
+            var below = new Caption(1, box, "Ola", 16, false, box, 0x203040, 0xFFFFFF, false);
+            var light = OverlayWindow.Rasterize(below, new CaptionStyle(1));
+            var dark = OverlayWindow.Rasterize(below, new CaptionStyle(1, Dark: true));
+            int middle = 15 * 200 + 150;
+            Assert((light[middle] >> 16 & 0xFF) > 220 && (dark[middle] >> 16 & 0xFF) < 60, $"fundo {light[middle]:X6} / {dark[middle]:X6}");
+            Equal(LayeredWindow.KeyColor, dark[0], "canto transparente");
+            Assert(dark[10] != LayeredWindow.KeyColor && dark[10 * 200] != LayeredWindow.KeyColor, "bordas continuam cheias");
+            var replace = OverlayWindow.Rasterize(below with { Replaces = true }, new CaptionStyle(1, Dark: true));
+            Equal(0x203040, replace[middle], "no lugar do texto, a cor e a do original");
+            Assert(replace[0] != LayeredWindow.KeyColor, "quem cobre o original nao pode deixar canto a mostra");
+        });
+
+        Test("legenda: a nova se abre, a que so mudou troca direto", () =>
+        {
+            // Longe de qualquer monitor: nada aparece para quem esta usando o computador.
+            using var overlay = new OverlayWindow();
+            overlay.Cover(new RectI(-30000, -30000, 400, 200));
+            var style = new CaptionStyle(1);
+            var a = new Caption(1, new RectI(10, 10, 300, 30), "Primeira", 16, false, default, 0, 0, false);
+            overlay.Render(new[] { a }, style, animate: true);
+            Assert(overlay.PixelAt(20, 25) != LayeredWindow.KeyColor, "o comeco ja aparece");
+            Equal(LayeredWindow.KeyColor, overlay.PixelAt(300, 25), "o fim ainda nao");
+            var b = a with { Text = "Primeira fala" };
+            overlay.Render(new[] { b }, style, animate: true);
+            Assert(overlay.PixelAt(300, 25) != LayeredWindow.KeyColor, "troca no mesmo lugar e imediata");
+            var c = new Caption(2, new RectI(10, 100, 300, 30), "Outra", 16, false, default, 0, 0, false);
+            overlay.Render(new[] { b, c }, style, animate: true);
+            overlay.Render(new[] { b, c }, style, animate: true);
+            Assert(overlay.PixelAt(300, 115) != LayeredWindow.KeyColor, "nova leitura termina a abertura pendente");
+            overlay.Render(new[] { b }, style, animate: true);
+            Equal(LayeredWindow.KeyColor, overlay.PixelAt(20, 115), "a que saiu some por inteiro");
         });
 
         Test("diagnostico: percentis", () =>

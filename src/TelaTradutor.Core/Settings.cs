@@ -10,6 +10,9 @@ namespace TelaTradutor.Core;
 
 public enum CaptureMode { Monitor, Window, Region }
 public enum PerformanceProfile { Automatic, Precision, Performance }
+public enum AppTheme { Light, Dark, System }
+/// <summary>Cores das legendas que nao copiam o fundo do original.</summary>
+public enum CaptionTheme { Light, Dark }
 
 public sealed class AppSettings
 {
@@ -60,6 +63,16 @@ public sealed class AppSettings
     public bool ShowReading { get; set; } = true;
     /// <summary>Menor fonte permitida (pontos logicos): menor = mais legendas cabem.</summary>
     public float MinFontSize { get; set; } = 10f;
+
+    /// <summary>Legendas novas se abrem da esquerda para a direita.</summary>
+    public bool AnimateCaptions { get; set; } = true;
+    public CaptionTheme CaptionTheme { get; set; } = CaptionTheme.Light;
+
+    // Aparencia
+    public AppTheme Theme { get; set; } = AppTheme.Light;
+    public bool ReduceMotion { get; set; }
+    /// <summary>Canto da barra compacta (pontos logicos da area de trabalho).</summary>
+    public double[]? CompactPosition { get; set; }
 
     // Privacidade
     public List<string> ExcludedProcesses { get; set; } = new() { "KeePass", "KeePassXC", "1Password", "Bitwarden" };
@@ -137,6 +150,7 @@ public sealed class SettingsService
         s.ExcludedProcesses ??= new();
         s.SensitiveTitles ??= new();
         if (s.Region is { Length: not 4 }) s.Region = null;
+        if (s.CompactPosition is { Length: not 2 }) s.CompactPosition = null;
         return s;
     }
 

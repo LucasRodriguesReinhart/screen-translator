@@ -144,14 +144,20 @@ public sealed class LayeredWindow : IDisposable
     }
 
     /// <summary>Copia um bloco ja composto (0x00RRGGBB por pixel) para o quadro.</summary>
-    public unsafe void Copy(int[] pixels, RectI area)
+    public void Copy(int[] pixels, RectI area) => Copy(pixels, area, area);
+
+    /// <summary>Copia so a parte do bloco que cai dentro de <paramref name="part"/>.</summary>
+    public unsafe void Copy(int[] pixels, RectI area, RectI part)
     {
         if (_bits == IntPtr.Zero) return;
-        var clipped = area.Intersect(new RectI(0, 0, _bounds.W, _bounds.H));
+        var clipped = area.Intersect(part).Intersect(new RectI(0, 0, _bounds.W, _bounds.H));
         for (int y = clipped.Y; y < clipped.Bottom; y++)
             pixels.AsSpan((y - area.Y) * area.W + (clipped.X - area.X), clipped.W)
                 .CopyTo(new Span<int>((void*)(_bits + (nint)(y * _bounds.W + clipped.X) * 4), clipped.W));
     }
+
+    /// <summary>Le o quadro (para os testes).</summary>
+    internal unsafe int PixelAt(int x, int y) => ((int*)_bits)[y * _bounds.W + x];
 
     public void Invalidate(RectI area)
     {

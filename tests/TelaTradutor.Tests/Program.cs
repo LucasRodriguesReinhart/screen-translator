@@ -3,7 +3,8 @@ using System.Text;
 namespace TelaTradutor.Tests;
 
 /// <summary>
-/// Uso: (sem argumentos) testes de logica; --integration cenarios na tela real;
+/// Uso: (sem argumentos) testes de logica; --janelas abre as janelas fora da area visivel;
+/// --offline ciclo completo com imagens; --integration cenarios na tela real;
 /// --page modo interno que exibe a janela de teste em outro processo.
 /// </summary>
 public static class Program
@@ -17,10 +18,10 @@ public static class Program
         Console.OutputEncoding = Encoding.UTF8;
         if (args.Contains("--offline")) return Offline.Run(args);
         if (args.Contains("--preview")) return ImagePreview.Run(args[^2], args[^1]);
-        if (args.Contains("--render")) return RenderPreview.Run(args[^1]);
+        if (args.Contains("--render")) return RenderPreview.Run(args[Array.IndexOf(args, "--render") + 1], args.Contains("filme"));
         if (args.Contains("--memory")) return MemoryProbe.Run(args);
         if (args.Contains("--integration")) return Integration.Run(args);
-        UnitTests.Run();
+        if (args.Contains("--janelas")) HiddenWindows.Run(); else UnitTests.Run();
         Console.WriteLine($"\n{_passed} aprovados, {_failed} reprovados");
         return _failed == 0 ? 0 : 1;
     }

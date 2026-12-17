@@ -1,35 +1,54 @@
 <Window x:Class="TelaTradutor.App.DiagnosticsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Style="{StaticResource AppWindow}" Title="Diagnóstico" Icon="app.ico"
-        Width="940" Height="620" MinWidth="640" MinHeight="420" WindowStartupLocation="CenterScreen">
-    <DockPanel Margin="14">
-        <TextBlock x:Name="Summary" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,10"/>
-        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" LastChildFill="False">
+        xmlns:app="clr-namespace:TelaTradutor.App"
+        Style="{StaticResource DialogWindow}" Title="Diagnóstico" Icon="app.ico"
+        Width="940" Height="640" MinWidth="700" MinHeight="460" WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <Style TargetType="TextBlock" x:Key="Number" BasedOn="{StaticResource Heading}">
+            <Setter Property="FontSize" Value="24"/>
+        </Style>
+        <Style TargetType="TextBlock" x:Key="Caption" BasedOn="{StaticResource Label}">
+            <Setter Property="Margin" Value="0,1,0,0"/>
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel>
+        <app:TitleBar DockPanel.Dock="Top" Title="Diagnóstico"/>
+        <StackPanel DockPanel.Dock="Top" Margin="20,4,20,14">
+            <UniformGrid Rows="1">
+                <StackPanel><TextBlock x:Name="Blocks" Style="{StaticResource Number}" Text="0"/><TextBlock Style="{StaticResource Caption}" Text="textos lidos"/></StackPanel>
+                <StackPanel><TextBlock x:Name="Translated" Style="{StaticResource Number}" Text="0"/><TextBlock Style="{StaticResource Caption}" Text="traduzidos"/></StackPanel>
+                <StackPanel><TextBlock x:Name="Displayed" Style="{StaticResource Number}" Text="0" Foreground="{DynamicResource AccentText}"/><TextBlock Style="{StaticResource Caption}" Text="na tela"/></StackPanel>
+                <StackPanel><TextBlock x:Name="Hidden_" Style="{StaticResource Number}" Text="0"/><TextBlock Style="{StaticResource Caption}" Text="sem exibir"/></StackPanel>
+                <StackPanel><TextBlock x:Name="Cpu" Style="{StaticResource Number}" Text="-"/><TextBlock Style="{StaticResource Caption}" Text="do processador"/></StackPanel>
+                <StackPanel><TextBlock x:Name="Memory" Style="{StaticResource Number}" Text="-"/><TextBlock Style="{StaticResource Caption}" Text="de memória"/></StackPanel>
+            </UniformGrid>
+            <TextBlock x:Name="Details" Style="{StaticResource Label}" Margin="0,10,0,0"/>
+        </StackPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="20,12,20,16" LastChildFill="False">
             <CheckBox x:Name="Freeze" Content="Congelar a lista" DockPanel.Dock="Left" VerticalAlignment="Center"/>
-            <Button Content="Copiar relatório" DockPanel.Dock="Right" Click="OnCopy"/>
+            <Button Content="Copiar relatório" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Click="OnCopy" ToolTip="Não inclui os textos da sua tela"/>
             <Button Content="Abrir pasta de registros" DockPanel.Dock="Right" Click="OnOpenLogs" Margin="0,0,8,0"/>
         </DockPanel>
-        <TabControl>
-            <TabItem Header="Textos na tela">
-                <DataGrid x:Name="Regions" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" Margin="0,8,0,0">
+        <app:Segmented x:Name="Tabs" DockPanel.Dock="Top" Height="38" Width="380" HorizontalAlignment="Left" Margin="20,0,20,10" Items="Textos na tela|Desempenho|Registro"/>
+        <Border Style="{StaticResource CardBorder}" Margin="20,0" Padding="6,4">
+            <Grid x:Name="Pages">
+                <DataGrid x:Name="Regions" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Situação" Binding="{Binding Status}" Width="90"/>
+                        <DataGridTextColumn Header="Situação" Binding="{Binding Status}" Width="96"/>
                         <DataGridTextColumn Header="Original" Binding="{Binding Original}" Width="2*"/>
                         <DataGridTextColumn Header="Tradução" Binding="{Binding Translation}" Width="2*"/>
                         <DataGridTextColumn Header="Motivo" Binding="{Binding Reason}" Width="1.5*"/>
-                        <DataGridTextColumn Header="Conf." Binding="{Binding Confidence, StringFormat={}{0:P0}}" Width="55"/>
-                        <DataGridTextColumn Header="Idioma" Binding="{Binding Language}" Width="55"/>
+                        <DataGridTextColumn Header="Certeza" Binding="{Binding Confidence, StringFormat={}{0:P0}}" Width="64"/>
+                        <DataGridTextColumn Header="Idioma" Binding="{Binding Language}" Width="60"/>
                     </DataGrid.Columns>
                 </DataGrid>
-            </TabItem>
-            <TabItem Header="Desempenho">
-                <TextBox x:Name="Performance" IsReadOnly="True" FontFamily="Consolas" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto"/>
-            </TabItem>
-            <TabItem Header="Registro">
-                <TextBox x:Name="Log" IsReadOnly="True" FontFamily="Consolas" Margin="0,8,0,0" TextWrapping="NoWrap"
-                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
-            </TabItem>
-        </TabControl>
+                <TextBox x:Name="Performance" IsReadOnly="True" FontFamily="Consolas" Background="Transparent" BorderThickness="0" BorderBrush="Transparent"
+                         VerticalScrollBarVisibility="Auto" Visibility="Collapsed"/>
+                <TextBox x:Name="Log" IsReadOnly="True" FontFamily="Consolas" Background="Transparent" BorderBrush="Transparent" TextWrapping="NoWrap"
+                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Visibility="Collapsed"/>
+            </Grid>
+        </Border>
     </DockPanel>
 </Window>

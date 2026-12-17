@@ -17,6 +17,6 @@ public sealed record LangOption(string Code, string Name)
     public static readonly LangOption[] Sources = Targets
         .Where(t => t.Code != "hi")
         .Select(t => t.Code == "pt-BR" ? new LangOption("pt", "Português") : t)
-        .Prepend(new LangOption("auto", "Detectar automaticamente"))
+        .Prepend(new LangOption("auto", "Detectar idioma"))
         .ToArray();
 }

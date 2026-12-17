@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -239,7 +239,7 @@ public static class Integration
         {
             overlay = new OverlayWindow(excludeFromCapture: false);
             overlay.Cover(Primary.Bounds);
-            overlay.Render(s.Captions, 1, true, "pt-BR");
+            overlay.Render(s.Captions, new CaptionStyle(1));
         });
         Thread.Sleep(500);
         Save(Screen().Crop(PageArea()), Path.Combine(_shots, name + ".png"));
@@ -290,7 +290,7 @@ public static class Integration
         {
             overlay = new OverlayWindow();
             overlay.Cover(Primary.Bounds);
-            overlay.Render(new[] { new Caption(1, box, "LEGENDA DE TESTE", 24, true, box, 0xC00000, 0xFFFFFF, false) }, 1, true, "pt-BR");
+            overlay.Render(new[] { new Caption(1, box, "LEGENDA DE TESTE", 24, true, box, 0xC00000, 0xFFFFFF, false) }, new CaptionStyle(1));
         });
         try
         {
@@ -324,7 +324,7 @@ public static class Integration
                 overlay!.ClearNow();
                 visible = new OverlayWindow(excludeFromCapture: false);
                 visible.Cover(Primary.Bounds);
-                visible.Render(new[] { new Caption(1, box, "LEGENDA DE TESTE", 24, true, box, 0xC00000, 0xFFFFFF, false) }, 1, true, "pt-BR");
+                visible.Render(new[] { new Caption(1, box, "LEGENDA DE TESTE", 24, true, box, 0xC00000, 0xFFFFFF, false) }, new CaptionStyle(1));
             });
             Thread.Sleep(500);
             var control = Screen();
@@ -696,7 +696,7 @@ public static class Integration
                     _app.Dispatcher.Invoke(() =>
                     {
                         overlay!.Cover(Primary.Bounds);
-                        overlay.Render(captions, 1, true, "pt-BR");
+                        overlay.Render(captions, new CaptionStyle(1));
                     });
                     rendered++;
                 }

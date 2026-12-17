@@ -62,6 +62,18 @@ Consequência: a opacidade vale para a legenda inteira (texto incluído) e os ca
 
 O Windows 10 traz um `DirectML.dll` antigo. Se ele for carregado, a GPU falha com `887A0004`. O programa carrega a versão empacotada pelo caminho completo antes de criar a sessão.
 
+### Interface (7.0)
+
+- **Paletas.** `Palette.Light.xaml` e `Palette.Dark.xaml` têm as mesmas chaves; `ThemeManager` troca a primeira da lista com o programa aberto. Nenhuma cor de tema fica escrita nas janelas.
+- **Movimento.** Todas as animações passam por `Motion`, que tem poucas curvas e respeita "Reduzir animações" e a opção do Windows. Enfeites contínuos só rodam com a janela em uso e a 30 quadros por segundo: durante o jogo, o programa fica parado.
+- **As animações não custam leitura.** As janelas do próprio programa são registradas em `DesktopInfo.RegisterOwn` e deixam de contar como mudança de tela.
+- **Legendas novas** se abrem em 150 ms, no sentido da leitura. Texto que só mudou no mesmo lugar troca direto, e uma página inteira nova aparece de uma vez.
+- **Barra compacta.** `WS_EX_NOACTIVATE`: clicar nela não tira o foco do jogo.
+
+### Diálogo digitado letra a letra (7.0)
+
+`TypingGate` percebe que o texto cresceu no mesmo lugar e segura o envio até ele parar por 320 ms (140 ms se a frase terminou com pontuação), por no máximo 6 s.
+
 ## Comparação de OCR
 
 Páginas sintéticas com gabarito (57 textos), Ryzen 5 5500 e Radeon RX 6600. Tempos médios por página. Saída completa em [comparacao-ocr.txt](evidencias/comparacao-ocr.txt).

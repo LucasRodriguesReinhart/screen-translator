@@ -1,0 +1,69 @@
+using System.Collections.ObjectModel;
+using System.Text;
+using TelaTradutor.Core.Pipeline;
+
+namespace TelaTradutor.App;
+
+public sealed record HistoryEntry(DateTime At, string Original, string Translation, string? Language)
+{
+    public string Time => At.ToString("HH:mm");
+}
+
+/// <summary>
+/// O que ja foi traduzido nesta sessao, do mais novo ao mais antigo. Fica so na memoria:
+/// fechar o programa apaga tudo.
+/// </summary>
+public sealed class HistoryLog
+{
+    public const int Limit = 500;
+    private readonly HashSet<string> _visible = new(StringComparer.Ordinal);
+
+    public ObservableCollection<HistoryEntry> Entries { get; } = new();
+
+    /// <summary>Guarda as traducoes que acabaram de aparecer; devolve a principal delas.</summary>
+    public HistoryEntry? Add(Snapshot snapshot) => Add(snapshot.Regions, DateTime.Now);
+
+    public HistoryEntry? Add(IReadOnlyList<RegionReport> regions, DateTime now)
+    {
+        HistoryEntry? main = null;
+        var visible = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var r in regions.OrderBy(r => r.Bounds.Y).ThenBy(r => r.Bounds.X))
+        {
+            if (r.Translation is not { Length: > 0 } translation || !IsWorthKeeping(r.Original) ||
+                string.Equals(translation, r.Original, StringComparison.OrdinalIgnoreCase)) continue;
+            visible.Add(r.Original);
+            if (_visible.Contains(r.Original)) continue; // continua na tela desde a leitura anterior
+            var entry = new HistoryEntry(now, r.Original, translation, r.Language);
+            // O mesmo texto volta muito (menus): sobe para o topo em vez de repetir. Fala que
+            // cresceu substitui o pedaco anterior.
+            for (int i = 0; i < Math.Min(Entries.Count, 40); i++)
+                if (Entries[i].Original == r.Original || i < 4 && r.Original.StartsWith(Entries[i].Original, StringComparison.Ordinal))
+                {
+                    Entries.RemoveAt(i);
+                    break;
+                }
+            Entries.Insert(0, entry);
+            if (main == null || entry.Original.Length >= main.Original.Length) main = entry;
+        }
+        _visible.Clear();
+        _visible.UnionWith(visible);
+        while (Entries.Count > Limit) Entries.RemoveAt(Entries.Count - 1);
+        return main;
+    }
+
+    /// <summary>Letras soltas e numeros nao valem uma linha no historico.</summary>
+    private static bool IsWorthKeeping(string text) => text.Count(char.IsLetter) >= 2;
+
+    public void Clear()
+    {
+        Entries.Clear();
+        _visible.Clear();
+    }
+
+    public static string AsText(IEnumerable<HistoryEntry> entries)
+    {
+        var sb = new StringBuilder();
+        foreach (var e in entries.Reverse()) sb.Append('[').Append(e.Time).Append("] ").AppendLine(e.Original).AppendLine(e.Translation).AppendLine();
+        return sb.ToString().TrimEnd();
+    }
+}

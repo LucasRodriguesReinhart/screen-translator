@@ -54,13 +54,12 @@ public static class ImagePreview
         foreach (var b in blocks) b.Uncertain = TextFilters.IsUncertain(b);
 
         var layout = LayoutEngine.Arrange(buffer.Bounds, blocks, new WpfTextMeasurer("pt-BR"), new LayoutOptions());
-        var rasterize = typeof(OverlayWindow).GetMethod("Rasterize", BindingFlags.Static | BindingFlags.NonPublic)!;
         var canvas = new WriteableBitmap(source);
         foreach (var c in layout.Captions)
         {
             var box = c.Box.Intersect(buffer.Bounds);
             if (box != c.Box) continue;
-            var pixels = (int[])rasterize.Invoke(null, new object[] { c, false, false })!;
+            var pixels = OverlayWindow.Rasterize(c, new CaptionStyle(1, MatchColors: false));
             for (int i = 0; i < pixels.Length; i++) pixels[i] |= unchecked((int)0xFF000000);
             canvas.WritePixels(new Int32Rect(c.Box.X, c.Box.Y, c.Box.W, c.Box.H), pixels, c.Box.W * 4, 0);
         }

@@ -1,6 +1,8 @@
-# TelaTradutor 6
+# TelaTradutor 7
 
 Tradutor visual para Windows: lê os pixels da tela (inclusive texto dentro de imagens, jogos e vídeos), traduz e desenha a tradução junto do original.
+
+![Ligar, traduzir e desligar](docs/evidencias/interface-animada.gif)
 
 **Estado desta entrega:** o `.exe` e o motor foram testados em um PC com Windows 10, um monitor a 100% e placa Radeon. Escala real de 125% e 150%, vários monitores, Windows 11 e as APIs pagas não foram testados. Veja [o relatório de testes](docs/RELATORIO_DE_TESTES.md).
 
@@ -12,7 +14,29 @@ Tradutor visual para Windows: lê os pixels da tela (inclusive texto dentro de i
 4. Clique em **LIGAR** (ou `Ctrl+Alt+T`). Na primeira vez ele pede permissão para enviar os textos ao tradutor.
 5. **DESLIGAR** remove as legendas na hora.
 
-Em **O que analisar** dá para escolher um monitor, uma janela específica ou uma região.
+Em **Tela / Janela / Região** você escolhe o que será lido: um monitor, uma janela específica ou uma área marcada com o mouse.
+
+### Durante o jogo
+
+| Atalho | O que faz |
+|---|---|
+| `Ctrl+Alt+T` | Liga ou desliga a tradução |
+| `Ctrl+Alt+H` | Esconde ou mostra as legendas, para conferir o original |
+| `Ctrl+Alt+M` | Troca a janela pela **barra compacta** e vice-versa |
+
+A barra compacta fica por cima do jogo, não rouba o foco, lembra onde você a deixou e fica translúcida quando ninguém mexe nela.
+
+![Barra compacta](docs/evidencias/interface-compacta.png)
+
+**Histórico** guarda tudo o que foi traduzido desde que o programa abriu, com busca e cópia. Fica só na memória: fechar o programa apaga.
+
+Em jogos que escrevem a fala letra a letra, o programa espera a frase ficar pronta antes de traduzir. Dá para desligar em Configurações > Tradução.
+
+### Aparência
+
+Tema claro, escuro ou igual ao do Windows, legendas claras ou escuras e animações que podem ser reduzidas. A página **Legendas** mostra uma prévia com o mesmo desenho usado na tela.
+
+![Configurações](docs/evidencias/interface-configuracoes.png)
 
 ## Requisitos
 
@@ -34,7 +58,7 @@ Nenhuma opção cobra. As APIs pagas (Azure, Google Cloud) foram removidas; pref
 
 Em jogos japoneses, a tela de escolher nome mostra uma grade de letras. Traduzir "あ" ou "き" sozinhos não faz sentido, então o programa reconhece a grade, lê cada casa separadamente (aceitando só kana) e mostra a **leitura** num selo laranja no canto de cada letra: "gi", "ji", "(tsu)" para a letra pequena. Nada disso vai para o tradutor.
 
-Palavras curtas só em kana (nomes, botões) mostram a tradução e a leitura: "キミ" vira "Você (kimi)". Dá para desligar em Configurações > Exibição.
+Palavras curtas só em kana (nomes, botões) mostram a tradução e a leitura: "キミ" vira "Você (kimi)". Dá para desligar em Configurações > Legendas.
 
 ## Idiomas reconhecidos
 
@@ -45,12 +69,13 @@ Japonês, chinês (simplificado e tradicional), inglês e línguas de alfabeto l
 - Capturas de tela não são salvas nem enviadas.
 - Só o texto reconhecido vai para o serviço escolhido.
 - Há lista de aplicativos nunca traduzidos e pausa quando o título da janela em foco contém palavras como "senha" ou "banco".
+- "Lembrar traduções entre sessões" vem desligado. Ligado, guarda os textos num arquivo criptografado para o seu usuário do Windows; desligar ou clicar em "Apagar traduções guardadas" remove o arquivo.
 - O registro de erros não contém os textos lidos. As chaves de API ficam criptografadas para o seu usuário do Windows.
 
 ## Se algo não funcionar
 
-- **Diagnóstico** (botão na janela principal) mostra cada texto: reconhecido, traduzido, exibido ou rejeitado, com o motivo, além dos tempos e do registro de erros.
-- O rodapé mostra se a leitura usa **GPU (DirectML)** ou **CPU**.
+- **Diagnóstico** (clique no rodapé da janela principal) mostra cada texto: reconhecido, traduzido, exibido ou rejeitado, com o motivo, além dos tempos e do registro de erros.
+- O Diagnóstico também diz se a leitura usa **GPU (DirectML)** ou **CPU**. No rodapé, cada ponto colorido é uma etapa: captura, leitura e tradutor.
 - Tela preta em um jogo: use o modo "janela sem bordas". Tela cheia exclusiva e conteúdo com DRM não podem ser capturados.
 - Configurações: `%APPDATA%\TelaTradutor\settings.json`. Registro: `%LOCALAPPDATA%\TelaTradutor\logs`.
 
@@ -88,7 +113,7 @@ Pacotes: Microsoft.ML.OnnxRuntime.DirectML 1.24.4 (com Microsoft.AI.DirectML 1.1
 .\testar.ps1 -Tela
 ```
 
-Os dois primeiros não abrem janelas: `-Simulado` roda o ciclo ao vivo com quadros desenhados na memória e um tradutor falso. `-Tela` mostra uma janela de teste no monitor.
+Os dois primeiros não mostram nada na tela: `-Simulado` roda o ciclo ao vivo com quadros desenhados na memória e um tradutor falso. O programa de testes aceita ainda `--janelas` (abre as janelas fora da área visível) e `--render pasta` (desenha todas em imagens). `-Tela` mostra uma janela de teste no monitor.
 
 ## Documentos
 

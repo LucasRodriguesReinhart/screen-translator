@@ -1,5 +1,33 @@
 # Relatório de testes
 
+## Versão 7.0 — 17/12/2026
+
+Medido com quadros simulados na memória, na mesma máquina da 6.1, com o Roblox Studio aberto. **O programa publicado ainda não foi usado num jogo real nesta versão.**
+
+| Medida | Antes | 7.0 |
+|---|---|---|
+| CPU com a tela parada | 11,6% de um núcleo | 0 a 0,3% |
+| CPU com fundo animado, idioma automático | 274,8% | 50 a 70% |
+| CPU com fundo animado, idioma fixo em inglês | não medido | 29 a 33% |
+| 3 falas digitadas: pedidos ao tradutor | 22 | 5 a 7 |
+| Da última letra até a legenda completa (mediana) | 652 ms | 530 a 670 ms na maioria; 785 e 1049 ms em duas rodadas |
+| Legenda trocando (mediana) | 245 ms | 120 a 230 ms |
+
+As faixas são de rodadas diferentes: o tempo oscila com o que mais estiver usando a placa de vídeo.
+
+A precisão da leitura não mudou: páginas limpas 89,4% (modelo médio) e 89,3% (pequeno).
+
+| Verificação | Resultado |
+|---|---|
+| Lógica (`.\testar.ps1`) | 52 de 52 |
+| Ciclo simulado (`.\testar.ps1 -Simulado`) | 7 de 7 cenários |
+| Janelas abertas fora da área visível (`--janelas`) | 5 de 5 |
+| Todas as janelas desenhadas em claro e escuro (`--render`) | conferidas por imagem |
+
+Defeito encontrado nos próprios testes: criar `App.App` num teste faz o WPF chamar `OnStartup` sozinho, o que abria a janela real na tela. Os testes agora usam `QuietApp`, que só carrega os estilos e interrompe tudo se uma janela aparecer.
+
+Não testado: a barra compacta por cima de um jogo em execução, arrastar para marcar região, os três atalhos com um jogo em primeiro plano e a abertura animada das legendas na tela.
+
 ## Teste na tela com o programa publicado — 02/12/2026
 
 Feito com autorização, no monitor do usuário, com `dist\TelaTradutor.exe`.

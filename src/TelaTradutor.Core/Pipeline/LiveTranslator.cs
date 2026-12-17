@@ -656,7 +656,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         var layout = LayoutEngine.Arrange(_area, _blocks, _measurer, options);
         _diagnostics.Record(Stage.Layout, watch.Elapsed.TotalMilliseconds);
 
-        var message = _translation.LastError ?? (_blocks.Count == 0 ? "Procurando textos na tela..." : "Traduzindo o que aparece na tela.");
+        var message = _translation.LastError ?? (_blocks.Count == 0 ? "Procurando textos na tela..." : "Cada texto que aparecer ganha uma legenda.");
         _lastPublished = StatusKey();
         Publish(Compose(_translation.Pending > 0 ? EngineState.Processing : EngineState.Running, message, layout.Captions, layout.NotShown));
     }
