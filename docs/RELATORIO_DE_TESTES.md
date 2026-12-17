@@ -19,14 +19,33 @@ A precisão da leitura não mudou: páginas limpas 89,4% (modelo médio) e 89,3%
 
 | Verificação | Resultado |
 |---|---|
-| Lógica (`.\testar.ps1`) | 52 de 52 |
+| Lógica (`.\testar.ps1`) | 53 de 53 |
 | Ciclo simulado (`.\testar.ps1 -Simulado`) | 7 de 7 cenários |
 | Janelas abertas fora da área visível (`--janelas`) | 5 de 5 |
 | Todas as janelas desenhadas em claro e escuro (`--render`) | conferidas por imagem |
 
 Defeito encontrado nos próprios testes: criar `App.App` num teste faz o WPF chamar `OnStartup` sozinho, o que abria a janela real na tela. Os testes agora usam `QuietApp`, que só carrega os estilos e interrompe tudo se uma janela aparecer.
 
-Não testado: a barra compacta por cima de um jogo em execução, arrastar para marcar região, os três atalhos com um jogo em primeiro plano e a abertura animada das legendas na tela.
+### Na tela, com o programa publicado — 17/12/2026
+
+Feito com autorização, no monitor do usuário, com `dist\TelaTradutor.exe` e um jogo de mentira (`TelaTradutor.Tests.exe --jogo`: cena com movimento e falas em japonês escritas letra a letra).
+
+| O que foi feito | Resultado |
+|---|---|
+| Ligar e desligar pelo botão, pela barra compacta e por Ctrl+Alt+T | funciona |
+| Ctrl+Alt+H e Ctrl+Alt+M com o jogo em primeiro plano | funciona, o jogo continua com o foco |
+| Barra compacta: os três botões, arrastar por cima do jogo, lembrar a posição, fechar pela barra de tarefas | funciona, o jogo continua com o foco |
+| Modos Janela e Região (marcar arrastando) | funciona; na região, só a fala de dentro foi traduzida |
+| Histórico com busca, as seis páginas de configurações, tema escuro salvo entre aberturas | funciona |
+
+Corrigido depois desse teste:
+
+- A lista de janelas abertas ficava mais larga que a caixa e ganhava uma barra de rolagem horizontal. Agora tem a mesma largura, e títulos longos terminam em reticências.
+- Com a barra compacta cobrindo metade de uma palavra, o programa traduzia só o pedaço visível ("する" de "セーブする"). Agora ele espera a palavra ficar inteira. Frases compridas continuam sendo traduzidas com o que dá para ver.
+- As animações da barra compacta contavam como mudança na tela.
+- O título dizia "Traduzindo a tela" também nos modos Janela e Região.
+
+Não testado: jogo de verdade (só o de mentira) e a aparência das legendas na tela, porque elas ficam fora de qualquer captura; o programa informou que foram exibidas.
 
 ## Teste na tela com o programa publicado — 02/12/2026
 

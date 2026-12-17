@@ -641,6 +641,19 @@ public static class UnitTests
             Assert(detector.Compare(moved, moved.Bounds, own).Any, "vizinho da janela");
         });
 
+        Test("palavra curta cortada por uma janela do programa", () =>
+        {
+            TextBlock Block(int w, int lines = 1, bool vertical = false) => new()
+            {
+                Bounds = vertical ? new RectI(100, 50, 30, w) : new RectI(100, 50, w, 30), Text = "する", Confidence = 1, Vertical = vertical,
+                Lines = Enumerable.Repeat(Line("する", 100, 50, w, 30), lines).ToList(),
+            };
+            Assert(TextFilters.CutProbes(Block(60)).SequenceEqual(new[] { (90, 65), (170, 65) }), "dos lados da palavra");
+            Assert(TextFilters.CutProbes(Block(60, vertical: true)).SequenceEqual(new[] { (115, 40), (115, 120) }), "vertical: em cima e embaixo");
+            Equal(0, TextFilters.CutProbes(Block(400)).Count, "frase comprida continua sendo traduzida");
+            Equal(0, TextFilters.CutProbes(Block(60, lines: 2)).Count, "paragrafo tambem");
+        });
+
         Test("historico: guarda o que aparece, sem repetir o que continua na tela", () =>
         {
             static RegionReport Seen(string original, string? translation) => new(1, default, original, translation, "Exibido", null, 1, "ja");

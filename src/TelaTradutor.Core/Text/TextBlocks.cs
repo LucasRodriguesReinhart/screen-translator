@@ -277,6 +277,22 @@ public static class TextFilters
         !block.ReadingOnly && (block.Confidence < 0.75f || block.Text.Count(char.IsLetter) == 1);
 
     /// <summary>
+    /// Pontos logo antes e logo depois de uma palavra curta. Com uma janela do programa em
+    /// algum deles, o que se leu e so o pedaco que sobrou ("する" de "セーブする") e a traducao
+    /// sairia errada. Frase comprida fica de fora: vale mais traduzir o que da para ver.
+    /// </summary>
+    public static IReadOnlyList<(int X, int Y)> CutProbes(TextBlock block)
+    {
+        var b = block.Bounds;
+        var (length, size) = block.Vertical ? (b.H, b.W) : (b.W, b.H);
+        if (block.Lines.Count != 1 || length > size * 10) return Array.Empty<(int, int)>();
+        int gap = Math.Max(4, size / 3);
+        return block.Vertical
+            ? new[] { (b.CenterX, b.Y - gap), (b.CenterX, b.Bottom + gap) }
+            : new[] { (b.X - gap, b.CenterY), (b.Right + gap, b.CenterY) };
+    }
+
+    /// <summary>
     /// Texto TODO EM MAIUSCULAS (comum em jogos) costuma voltar sem traducao:
     /// envia em caixa de frase.
     /// </summary>

@@ -113,7 +113,7 @@ Pacotes: Microsoft.ML.OnnxRuntime.DirectML 1.24.4 (com Microsoft.AI.DirectML 1.1
 .\testar.ps1 -Tela
 ```
 
-Os dois primeiros não mostram nada na tela: `-Simulado` roda o ciclo ao vivo com quadros desenhados na memória e um tradutor falso. O programa de testes aceita ainda `--janelas` (abre as janelas fora da área visível) e `--render pasta` (desenha todas em imagens). `-Tela` mostra uma janela de teste no monitor.
+Os dois primeiros não mostram nada na tela: `-Simulado` roda o ciclo ao vivo com quadros desenhados na memória e um tradutor falso. O programa de testes aceita ainda `--janelas` (abre as janelas fora da área visível) e `--render pasta` (desenha todas em imagens). `-Tela` mostra uma janela de teste no monitor, e `--jogo` abre um jogo de mentira com falas em japonês para testar à mão.
 
 ## Documentos
 

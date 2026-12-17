@@ -285,7 +285,12 @@ public partial class MainWindow : Window
             VisualMode.Problem when translatorDown => ("Tradutor fora do ar", s.TranslatorError ?? s.Message),
             VisualMode.Problem => ("Algo deu errado", s.Message),
             _ when _session.CaptionsHidden => ("Legendas escondidas", "Ctrl+Alt+H mostra de novo."),
-            _ => ("Traduzindo a tela", s.Message),
+            _ => (Current.CaptureMode switch
+            {
+                CaptureMode.Window => "Traduzindo a janela",
+                CaptureMode.Region => "Traduzindo a região",
+                _ => "Traduzindo a tela",
+            }, s.Message),
         };
         Motion.Swap(Headline, headline, 10);
         if (MessageText.Text != message) MessageText.Text = message;

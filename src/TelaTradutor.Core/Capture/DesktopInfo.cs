@@ -57,12 +57,14 @@ public static class DesktopInfo
     public static void RegisterOwn(IntPtr hwnd) { lock (Own) Own.Add(hwnd); }
     public static void UnregisterOwn(IntPtr hwnd) { lock (Own) Own.Remove(hwnd); }
 
-    /// <summary>Limites (pixels da area de trabalho) das janelas do programa que estao visiveis.</summary>
-    public static List<RectI> OwnWindows()
+    /// <summary>Limites (pixels da area de trabalho) das janelas do programa que estao visiveis, e se ficam sempre no topo.</summary>
+    public static List<(RectI Bounds, bool Topmost)> OwnWindows()
     {
         IntPtr[] handles;
         lock (Own) handles = Own.ToArray();
-        return handles.Where(h => Win32.IsWindowVisible(h) && !Win32.IsIconic(h)).Select(Win32.VisibleBounds).Where(r => !r.IsEmpty).ToList();
+        return handles.Where(h => Win32.IsWindowVisible(h) && !Win32.IsIconic(h))
+            .Select(h => (Bounds: Win32.VisibleBounds(h), Topmost: (Win32.GetWindowLong(h, Win32.GWL_EXSTYLE) & Win32.WS_EX_TOPMOST) != 0))
+            .Where(w => !w.Bounds.IsEmpty).ToList();
     }
 
     private static readonly Dictionary<uint, (string Name, long Stamp)> Names = new();

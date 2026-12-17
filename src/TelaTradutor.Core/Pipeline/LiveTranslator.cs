@@ -333,11 +333,12 @@ public sealed class LiveTranslator : IAsyncDisposable
     {
         var list = new List<RectI>();
         int ox = _monitor!.Bounds.X, oy = _monitor.Bounds.Y;
-        foreach (var r in DesktopInfo.OwnWindows())
+        foreach (var (r, topmost) in DesktopInfo.OwnWindows())
         {
+            // A barra compacta fica sempre no topo e tem cantos transparentes: basta o centro.
             var inner = r.Inflate(-r.W / 8, -r.H / 4);
-            bool onTop = new[] { (r.CenterX, r.CenterY), (inner.X, inner.Y), (inner.Right - 1, inner.Bottom - 1) }
-                .All(p => DesktopInfo.WindowAt(p.Item1, p.Item2).ProcessId == Environment.ProcessId);
+            bool onTop = IsOwn(r.CenterX, r.CenterY) &&
+                (topmost || IsOwn(inner.X, inner.Y) && IsOwn(inner.Right - 1, inner.Bottom - 1));
             if (onTop) list.Add(r.Offset(-ox, -oy));
         }
         return list;
@@ -452,10 +453,13 @@ public sealed class LiveTranslator : IAsyncDisposable
         block.Reason = reason;
     }
 
+    private static bool IsOwn(int x, int y) => DesktopInfo.WindowAt(x, y).ProcessId == Environment.ProcessId;
+
     private const string TypingReason = "Esperando a fala terminar de aparecer";
     private const string CoveredReason = "Fora da janela escolhida";
     private const string OwnReason = "Janela do próprio TelaTradutor";
     private const string ExcludedReason = "Aplicativo excluído pela privacidade";
+    private const string CutReason = "Cortado pela janela do TelaTradutor";
 
     /// <summary>Respeita a janela escolhida e a lista de aplicativos excluidos.</summary>
     private void ApplyOwnership(TextBlock block)
@@ -466,13 +470,14 @@ public sealed class LiveTranslator : IAsyncDisposable
         if (pid == Environment.ProcessId) reason = OwnReason;
         else if (pid != 0 && _settings.ExcludedProcesses.Any(p => Matches(DesktopInfo.ProcessName(pid), p))) reason = ExcludedReason;
         else if (_settings.CaptureMode == CaptureMode.Window && root != FindWindow()) reason = CoveredReason;
+        else if (TextFilters.CutProbes(block).Any(p => IsOwn(_monitor.Bounds.X + p.X, _monitor.Bounds.Y + p.Y))) reason = CutReason;
 
         if (reason != null)
         {
             Reject(block, reason);
             block.Translation = null;
         }
-        else if (block.Reason is CoveredReason or OwnReason or ExcludedReason)
+        else if (block.Reason is CoveredReason or OwnReason or ExcludedReason or CutReason)
         {
             block.State = BlockState.Recognized;
             block.Reason = null;

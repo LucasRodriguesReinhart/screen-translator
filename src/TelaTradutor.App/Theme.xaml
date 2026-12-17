@@ -363,8 +363,8 @@
                                IsOpen="{TemplateBinding IsDropDownOpen}" PopupAnimation="Slide">
                             <Border Background="{DynamicResource Card}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1"
                                     CornerRadius="11" Padding="4" Margin="0,4,10,12" MinWidth="{TemplateBinding ActualWidth}"
-                                    MaxWidth="430" MaxHeight="{TemplateBinding MaxDropDownHeight}" Effect="{DynamicResource SoftShadow}">
-                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    MaxWidth="370" MaxHeight="{TemplateBinding MaxDropDownHeight}" Effect="{DynamicResource SoftShadow}">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                     <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
                                 </ScrollViewer>
                             </Border>
