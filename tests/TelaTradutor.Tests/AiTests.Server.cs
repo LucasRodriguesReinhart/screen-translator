@@ -182,6 +182,12 @@ public static partial class AiTests
             run.WaitState(AiServerState.Ready);
             var rounds = File.ReadAllLines(run.LogPath).Count(l => l.Contains("aquecimento "));
             Assert(rounds >= 5, "pedidos de aquecimento: " + rounds);
+
+            // Placa ocupada: a fala longa passa do limite e a curta nao. Ainda serve.
+            using var busy = new ServerRun("lento-na-longa", o => o with { WarmupLimit = TimeSpan.FromSeconds(3) });
+            busy.Server.Start();
+            busy.WaitState(AiServerState.Ready);
+            Equal("Starting Warming Ready", busy.States());
         });
 
         Test("ia servidor: queda depois de muito tempo pronto recomeca a contagem de tentativas", () =>
@@ -237,22 +243,37 @@ public static partial class AiTests
 
         Test("ia servidor: parar nao trava ninguem nem roda os ouvintes em quem chamou", () =>
         {
-            using var run = new ServerRun("normal");
-            run.Server.Start();
-            run.WaitState(AiServerState.Ready);
-            int listener = 0;
-            bool free = false;
-            run.Server.StatusChanged += _ =>
+            // Pronto e em espera: o vigia esta parado em esperas diferentes.
+            foreach (var state in new[] { AiServerState.Ready, AiServerState.Waiting })
             {
-                listener = Environment.CurrentManagedThreadId;
-                // Outra thread (a interface) mexe no servidor enquanto o aviso esta no ar.
-                free = Task.Run(() => run.Server.Start()).Wait(2000);
-            };
-            int caller = 0;
-            var stopping = Task.Run(() => { caller = Environment.CurrentManagedThreadId; var s = run.Server.StopAsync(); Thread.Sleep(300); return s; });
-            stopping.GetAwaiter().GetResult();
-            Assert(free, "Start ficou parado na trava");
-            Assert(listener != 0 && listener != caller, "o ouvinte rodou na thread de quem chamou");
+                using var run = new ServerRun("normal", o => o with { FreeVideoMemory = () => state == AiServerState.Waiting ? 0 : null });
+                run.Server.Start();
+                run.WaitState(state);
+                int listener = 0, caller = 0;
+                bool free = false;
+                run.Server.StatusChanged += _ =>
+                {
+                    listener = Environment.CurrentManagedThreadId;
+                    // Outra thread (a interface) mexe no servidor enquanto o aviso esta no ar.
+                    free = TouchesLock(run.Server);
+                };
+                Task.Run(() =>
+                {
+                    caller = Environment.CurrentManagedThreadId;
+                    var stopped = run.Server.StopAsync();
+                    Thread.Sleep(300);
+                    return stopped;
+                }).GetAwaiter().GetResult();
+                Assert(free, state + ": a trava ficou presa");
+                Assert(listener != 0 && listener != caller, state + ": o ouvinte rodou na thread de quem chamou");
+            }
+
+            static bool TouchesLock(LocalAiServer server)
+            {
+                var other = new Thread(() => server.StopAsync()) { IsBackground = true };
+                other.Start();
+                return other.Join(2000);
+            }
         });
 
         Test("ia servidor: Start e StopAsync valem de dentro do aviso da falha final", () =>

@@ -49,7 +49,7 @@ public static class AiModes
             var reply = FakeReply.Json("""{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"Olá."}}]}""");
             // Placa que ainda monta os programas dela nos primeiros pedidos, e placa que nunca da conta.
             if (mode == "aquece-aos-poucos" && Interlocked.Increment(ref asked) <= 3) reply.DelayMs = 700;
-            if (mode == "lento") reply.DelayMs = 1100;
+            if (mode == "lento" || (mode == "lento-na-longa" && request.Body.Contains("traveler"))) reply.DelayMs = 1100;
             return reply;
         }, port);
         Thread.Sleep(Timeout.Infinite);
