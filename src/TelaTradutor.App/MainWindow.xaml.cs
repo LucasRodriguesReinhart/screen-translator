@@ -347,7 +347,7 @@ public partial class MainWindow : Window
             RunSpark();
         }
 
-        _history.Add(s);
+        _history.Add(s, _session.Game.Current?.Key);
         // Na barra compacta ou minimizada ninguem ve a pagina: ela so se atualiza ao voltar.
         if (_compact == null && WindowState != WindowState.Minimized) _pages[_page].Update(s);
         _compact?.Update(reading, word, whole, hidden);

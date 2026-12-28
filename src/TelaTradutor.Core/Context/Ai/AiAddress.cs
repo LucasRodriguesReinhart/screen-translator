@@ -6,6 +6,15 @@ namespace TelaTradutor.Core.Context.Ai;
 /// <summary>Endereco do servidor da propria pessoa: as falas viajam ate ele, entao so vale com https ou sem sair da rede de casa.</summary>
 public static class AiAddress
 {
+    public const string NoModel = "Escreva o nome do modelo, como o servidor o chama.";
+
+    /// <summary>O que falta nas preferencias para usar o servidor proprio, em uma frase para mostrar; null = nada.</summary>
+    public static string? Missing(AppSettings s) =>
+        Problem(s.ContextAiBaseUrl)
+        ?? (string.IsNullOrWhiteSpace(s.ContextAiModelName) ? NoModel : null)
+        // A permissao de enviar textos pela internet vale tambem para o servidor da pessoa.
+        ?? (s.OnlineConsent ? null : "Permita o envio dos textos em Ajustes para usar um servidor próprio.");
+
     /// <summary>null = serve; senao, a frase a mostrar.</summary>
     public static string? Problem(string? address)
     {

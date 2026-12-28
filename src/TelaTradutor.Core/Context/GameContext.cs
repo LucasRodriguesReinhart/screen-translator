@@ -14,7 +14,11 @@ namespace TelaTradutor.Core.Context;
 ///   Corrections        traducoes corrigidas pela pessoa; Correct guarda, RemoveCorrection tira
 ///   DefaultSpeaker     genero de quem fala quando a fala nao tem rotulo
 ///   Note               "Sobre o jogo", que so a IA le
+///   Problem            as mudancas deste jogo nao estao indo para o disco: a frase a mostrar no topo da pagina
 ///   Changed            algo acima mudou: leia tudo de novo
+/// Com a traducao ligada o jogo em foco troca sozinho. Por isso todo metodo que muda algo aceita game:
+/// passe o Key do jogo que esta na tela da pagina (ou da linha do historico), e a mudanca vai para o
+/// perfil dele, mesmo que outro jogo ja esteja em uso. Sem game, vale o jogo em uso.
 /// As listas devolvidas sao copias prontas. Qualquer metodo pode ser chamado de qualquer thread;
 /// Changed chega pelo SynchronizationContext dado no construtor (o da interface). Mudancas valem na
 /// hora: a legenda que esta na tela e refeita sem piscar. Os metodos que recebem texto da pessoa
@@ -29,6 +33,7 @@ public sealed class GameContext
     {
         public required GameInfo Info;
         public required GameProfile Profile;
+        public string? Problem;
         public readonly NameLearner Names = new();
         /// <summary>Textos ja contados: a mesma fala na tela por muitos ciclos e uma vez so.</summary>
         public readonly HashSet<string> Seen = new(StringComparer.Ordinal);
@@ -58,6 +63,9 @@ public sealed class GameContext
 
     public GameInfo? Current { get { lock (_gate) return _game.Info.Key.Length == 0 ? null : _game.Info; } }
 
+    /// <summary>Por que o que mudou neste jogo ainda nao foi para o disco (vale nesta sessao); null se foi.</summary>
+    public string? Problem { get { lock (_gate) return _game.Problem; } }
+
     public IReadOnlyList<GameInfo> SavedGames() => _store?.List() ?? Array.Empty<GameInfo>();
 
     /// <summary>O jogo ja foi usado nesta sessao ou tem perfil guardado?</summary>
@@ -75,18 +83,23 @@ public sealed class GameContext
         lock (_gate)
         {
             if (_game.Info.Key == key) return;
-            if (!_games.TryGetValue(key, out var game))
-            {
-                var name = process.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? process[..^4] : process;
-                var profile = _store?.Load(key, name) ?? new GameProfile { Game = name };
-                _games[key] = game = new Game { Info = new(key, profile.Game), Profile = profile };
-            }
-            _game = game;
+            _game = Get(key, process);
             Refresh();
         }
         Dialogue.Clear();
         Notify();
     }
+
+    private Game Get(string key, string process)
+    {
+        if (_games.TryGetValue(key, out var game)) return game;
+        var name = process.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? process[..^4] : process;
+        var profile = _store?.Load(key, name) ?? new GameProfile { Game = name };
+        return _games[key] = new Game { Info = new(key, profile.Game), Profile = profile };
+    }
+
+    /// <summary>O jogo desta chave; sem chave, o que esta em uso.</summary>
+    private Game Of(string? key) => key == null || key == _game.Info.Key ? _game : Get(ProfileStore.KeyFor(key), key);
 
     // ---------------------------------------------------------------- termos
 
@@ -96,7 +109,7 @@ public sealed class GameContext
     /// Inclui o termo, ou altera o que tem o mesmo texto do jogo. replacing: o texto do jogo que o
     /// termo tinha antes, quando a pessoa editou essa coluna.
     /// </summary>
-    public string? SaveTerm(Term term, string? replacing = null)
+    public string? SaveTerm(Term term, string? replacing = null, string? game = null)
     {
         var source = Clean(term.Source);
         var target = term.Target.Trim();
@@ -120,14 +133,14 @@ public sealed class GameContext
             else terms.Add(saved);
             profile.Dismissed.RemoveAll(d => SameText(d, source));
             return null;
-        });
+        }, game);
     }
 
-    public string? RemoveTerm(string source) => Change(profile =>
+    public string? RemoveTerm(string source, string? game = null) => Change(profile =>
     {
         profile.Terms.RemoveAll(t => SameText(t.Source, Clean(source)));
         return null;
-    });
+    }, game);
 
     // ---------------------------------------------------------------- sugestoes
 
@@ -138,28 +151,36 @@ public sealed class GameContext
     }
 
     /// <summary>Guarda a sugestao como termo, com a proposta ou com a grafia que a pessoa escreveu.</summary>
-    public string? Accept(string source, string? target = null, Gender gender = Gender.None)
+    public string? Accept(string source, string? target = null, Gender gender = Gender.None, string? game = null)
     {
-        if (string.IsNullOrWhiteSpace(target)) target = Suggestions.FirstOrDefault(s => s.Source == source)?.Proposal;
-        return target == null ? "Esta sugestão não está mais na lista." : SaveTerm(new Term(source, target, gender));
+        if (string.IsNullOrWhiteSpace(target))
+            lock (_gate) target = Of(game).Names.Suggestions().FirstOrDefault(s => s.Source == source)?.Proposal;
+        return target == null ? "Esta sugestão não está mais na lista." : SaveTerm(new Term(source, target, gender), game: game);
     }
 
     /// <summary>Tira a sugestao: ela nao volta, nem nas proximas sessoes, e a grafia aprendida deixa de valer.</summary>
-    public string? Dismiss(string source) => Change(profile =>
+    public string? Dismiss(string source, string? game = null) => Change(profile =>
     {
         if (!profile.Dismissed.Contains(source)) profile.Dismissed.Add(source);
         return null;
-    });
+    }, game);
 
     // ---------------------------------------------------------------- correcoes
 
     public IReadOnlyList<Correction> Corrections { get { lock (_gate) return _game.Profile.Corrections.ToList(); } }
 
+    /// <summary>A traducao deste texto do historico, neste jogo e neste idioma, e a que a pessoa escreveu?</summary>
+    public bool IsCorrected(string original, string target, string? game = null)
+    {
+        var text = TextFilters.ForTranslation(original);
+        lock (_gate) return Of(game).Profile.Corrections.Any(c => c.Original == text && c.Target == target);
+    }
+
     /// <summary>
     /// Daqui em diante este texto, neste jogo e neste idioma, tem esta traducao. original e o texto
     /// do historico (RegionReport.Original); target, o idioma de destino (Snapshot.Target).
     /// </summary>
-    public string? Correct(string original, string translation, string target)
+    public string? Correct(string original, string translation, string target, string? game = null)
     {
         var text = TextFilters.ForTranslation(original);
         translation = translation.Trim();
@@ -174,24 +195,24 @@ public sealed class GameContext
             else if (list.Count >= MaxCorrections) return $"As correções deste jogo chegaram ao limite de {MaxCorrections}.";
             else list.Add(new(text, translation, target));
             return null;
-        });
+        }, game);
     }
 
-    public string? RemoveCorrection(string original, string target) => Change(profile =>
+    public string? RemoveCorrection(string original, string target, string? game = null) => Change(profile =>
     {
         profile.Corrections.RemoveAll(c => c.Original == TextFilters.ForTranslation(original) && c.Target == target);
         return null;
-    });
+    }, game);
 
     // ---------------------------------------------------------------- quem fala
 
     public Gender DefaultSpeaker { get { lock (_gate) return _game.Profile.DefaultSpeaker; } }
 
-    public string? SetDefaultSpeaker(Gender gender) => Change(profile =>
+    public string? SetDefaultSpeaker(Gender gender, string? game = null) => Change(profile =>
     {
         profile.DefaultSpeaker = gender;
         return null;
-    });
+    }, game);
 
     // ---------------------------------------------------------------- sobre o jogo
 
@@ -218,7 +239,7 @@ public sealed class GameContext
         lock (_gate)
         {
             foreach (var key in _games.Keys.Where(k => k != _game.Info.Key).ToList()) _games.Remove(key);
-            _game = new Game { Info = _game.Info, Profile = _game.Profile };
+            _game = new Game { Info = _game.Info, Profile = _game.Profile, Problem = _game.Problem };
             if (_game.Info.Key.Length > 0) _games[_game.Info.Key] = _game;
             Refresh();
         }
@@ -288,15 +309,16 @@ public sealed class GameContext
     }
 
     /// <summary>Muda o perfil, poe em uso e grava, tudo no mesmo jogo mesmo que ele troque no meio.</summary>
-    private string? Change(Func<GameProfile, string?> edit)
+    private string? Change(Func<GameProfile, string?> edit, string? key = null)
     {
         string? problem;
         lock (_gate)
         {
-            if (_game.Info.Key.Length == 0) return NoGame;
-            if (edit(_game.Profile) is { } refused) return refused;
-            Refresh();
-            problem = _store?.Save(_game.Info.Key, _game.Profile);
+            var game = Of(key);
+            if (game.Info.Key.Length == 0) return NoGame;
+            if (edit(game.Profile) is { } refused) return refused;
+            if (game == _game) Refresh();
+            game.Problem = problem = _store?.Save(game.Info.Key, game.Profile);
         }
         Notify();
         return problem;

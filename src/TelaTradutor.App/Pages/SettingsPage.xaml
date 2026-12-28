@@ -200,13 +200,17 @@
                             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
                             <StackPanel>
                                 <TextBlock Style="{StaticResource Label}" Text="Modelo"/>
-                                <TextBox x:Name="AiModel" MaxLength="200" AutomationProperties.Name="Modelo do servidor próprio"/>
+                                <TextBox x:Name="AiModel" MaxLength="200" LostKeyboardFocus="OnAiModelLeft" AutomationProperties.Name="Modelo do servidor próprio"/>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                                 <TextBlock Style="{StaticResource Label}" Text="Chave"/>
                                 <PasswordBox x:Name="AiKey" app:Icon.Glyph="chave-api" AutomationProperties.Name="Chave do servidor próprio"/>
                             </StackPanel>
                         </Grid>
+                        <DockPanel x:Name="AiModelProblem" Margin="0,7,0,0" Visibility="Collapsed">
+                            <app:StateMark DockPanel.Dock="Left" Kind="Problem" Style="{StaticResource NoteMark}"/>
+                            <TextBlock x:Name="AiModelProblemText" Style="{StaticResource Note}"/>
+                        </DockPanel>
                         <TextBlock Style="{StaticResource Hint}" Text="A chave é opcional e fica guardada criptografada."/>
                     </StackPanel>
                 </StackPanel>

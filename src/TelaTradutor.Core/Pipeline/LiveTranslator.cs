@@ -606,8 +606,14 @@ public sealed class LiveTranslator : IAsyncDisposable
     private void WatchGame(long now)
     {
         if (_frameSource != null) return;
-        if (_settings.CaptureMode == CaptureMode.Window) { _game.Open(_settings.WindowProcess); return; }
         Win32.GetWindowThreadProcessId(Win32.GetForegroundWindow(), out uint pid);
+        if (_settings.CaptureMode == CaptureMode.Window)
+        {
+            // Com o proprio programa na frente a pessoa pode ter aberto outro perfil para editar: nao o troca.
+            if (pid == Environment.ProcessId && _game.Current != null) return;
+            _game.Open(_settings.WindowProcess);
+            return;
+        }
         var process = pid == 0 || pid == Environment.ProcessId ? "" : DesktopInfo.ProcessName(pid);
         _watcher.See(_settings.ExcludedProcesses.Any(p => Matches(process, p)) ? "" : process, now);
     }

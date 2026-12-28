@@ -183,6 +183,7 @@ public partial class SettingsPage : UserControl, IShellPage
         RememberTranslations.IsChecked = s.RememberTranslations;
         (AiUrl.Text, AiModel.Text, AiKey.Password) = (s.ContextAiBaseUrl, s.ContextAiModelName, s.ContextAiKey ?? "");
         ShowUrlProblem();
+        ShowModelProblem();
 
         Confidence.Value = s.MinConfidence;
         Sensitivity.Value = s.Sensitivity;
@@ -232,7 +233,8 @@ public partial class SettingsPage : UserControl, IShellPage
         UpdatePreview();
         // Quem conserta o endereco ve o erro sumir na hora; um erro novo espera a pessoa sair do campo.
         if (AiUrlProblem.Visibility == Visibility.Visible) ShowUrlProblem();
-        bool pending = Dirty, savable = pending && UrlProblem == null;
+        if (AiModelProblem.Visibility == Visibility.Visible) ShowModelProblem();
+        bool pending = Dirty, savable = pending && UrlProblem == null && ModelProblem == null;
         Pending.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
         Save.IsEnabled = savable;
         if (pending == _pending && savable == _savable) return;
@@ -277,6 +279,7 @@ public partial class SettingsPage : UserControl, IShellPage
     // ---- servidor proprio de IA ----
 
     private string? UrlProblem => AiUrl.Text.Trim().Length == 0 ? null : AiAddress.Problem(AiUrl.Text);
+    private string? ModelProblem => AiUrl.Text.Trim().Length > 0 && AiModel.Text.Trim().Length == 0 ? AiAddress.NoModel : null;
 
     private void OnOwnServer(object sender, RoutedEventArgs e)
     {
@@ -288,16 +291,25 @@ public partial class SettingsPage : UserControl, IShellPage
         OwnServerPanel.BringIntoView();
     }
 
-    private void OnAiUrlLeft(object sender, KeyboardFocusChangedEventArgs e) => ShowUrlProblem();
-
-    private void ShowUrlProblem()
+    private void OnAiUrlLeft(object sender, KeyboardFocusChangedEventArgs e)
     {
-        var problem = UrlProblem;
-        AiUrlProblem.Visibility = problem == null ? Visibility.Collapsed : Visibility.Visible;
-        if (problem == null) AiUrl.ClearValue(BorderBrushProperty);
-        else AiUrl.SetResourceReference(BorderBrushProperty, "Problema");
-        if (problem != null && problem != AiUrlProblemText.Text) Aloud.Say(AiUrlProblemText, problem);
-        else if (problem == null) AiUrlProblemText.Text = "";
+        ShowUrlProblem();
+        // Quem vai agora escrever o modelo nao precisa ouvir que ele falta.
+        if (e.NewFocus != AiModel) ShowModelProblem();
+    }
+
+    private void OnAiModelLeft(object sender, KeyboardFocusChangedEventArgs e) => ShowModelProblem();
+
+    private void ShowUrlProblem() => ShowProblem(AiUrl, AiUrlProblem, AiUrlProblemText, UrlProblem);
+    private void ShowModelProblem() => ShowProblem(AiModel, AiModelProblem, AiModelProblemText, ModelProblem);
+
+    private static void ShowProblem(TextBox field, FrameworkElement line, TextBlock block, string? problem)
+    {
+        line.Visibility = problem == null ? Visibility.Collapsed : Visibility.Visible;
+        if (problem == null) field.ClearValue(BorderBrushProperty);
+        else field.SetResourceReference(BorderBrushProperty, "Problema");
+        if (problem != null && problem != block.Text) Aloud.Say(block, problem);
+        else if (problem == null) block.Text = "";
     }
 
     private void OnForget(object sender, RoutedEventArgs e)

@@ -8,7 +8,6 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using TelaTradutor.Core.Context;
 using TelaTradutor.Core.Pipeline;
-using TelaTradutor.Core.Text;
 using TelaTradutor.Core.Translation;
 using TextBlock = System.Windows.Controls.TextBlock;
 
@@ -69,11 +68,9 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
 
     private void Tell(string? property) => PropertyChanged?.Invoke(this, new(property));
 
-    private static bool SameText(HistoryEntry a, HistoryEntry b) => a.Original == b.Original && a.Target == b.Target;
-
     private void ShowChosen()
     {
-        _corrected = _chosen is { } entry && _game is { } game && game.Corrections.Any(c => c.Target == entry.Target && c.Original == TextFilters.ForTranslation(entry.Original));
+        _corrected = _chosen is { } entry && _game?.IsCorrected(entry.Original, entry.Target, entry.Game) == true;
         Tell(null);
     }
 
@@ -81,7 +78,7 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
     {
         if (List.SelectedItem is HistoryEntry entry)
         {
-            if (_editing && !SameText(entry, _chosen!)) Store(leaving: true);
+            if (_editing && !entry.Same(_chosen!)) Store(leaving: true);
             _chosen = entry;
         }
         // Uma linha refeita tambem perde a escolha: Follow a devolve. Fora isso foi a pessoa (ou a busca).
@@ -97,7 +94,7 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
     private void Follow(NotifyCollectionChangedEventArgs e)
     {
         if (_chosen == null || List.SelectedItem != null) return;
-        if (e.NewItems?[0] is HistoryEntry entry && SameText(entry, _chosen)) List.SelectedItem = entry;
+        if (e.NewItems?[0] is HistoryEntry entry && entry.Same(_chosen)) List.SelectedItem = entry;
         else if (e.Action == NotifyCollectionChangedAction.Reset) (_chosen, _editing) = (null, false);
         ShowChosen();
     }
@@ -155,7 +152,7 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
         ShowChosen();
     }
 
-    /// <summary>Guarda a correcao no perfil do jogo. Se nao der, a linha continua aberta com o motivo embaixo; quem saiu do campo sem texto desistiu.</summary>
+    /// <summary>Guarda a correcao no perfil do jogo em que a fala apareceu. Se nao der, a linha continua aberta com o motivo embaixo; quem saiu do campo sem texto desistiu.</summary>
     private void Store(bool leaving)
     {
         var (entry, text) = (_chosen!, Draft.Trim());
@@ -164,7 +161,7 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
             StopEditing();
             return;
         }
-        if (_game!.Correct(entry.Original, text, entry.Target) is { } problem)
+        if (_game!.Correct(entry.Original, text, entry.Target, entry.Game) is { } problem)
         {
             Notice(problem);
             if (leaving) StopEditing();
@@ -179,7 +176,7 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
     private void OnUncorrect(object sender, RoutedEventArgs e)
     {
         if (_chosen is not { } entry) return;
-        if (_game!.RemoveCorrection(entry.Original, entry.Target) is { } problem)
+        if (_game!.RemoveCorrection(entry.Original, entry.Target, entry.Game) is { } problem)
         {
             Notice(problem);
             return;
@@ -208,7 +205,8 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
         {
             string? translation = await _translate(entry.Original);
             if (translation != null) _history.Rewrite(entry, translation, null);
-            done = translation == null ? "Ligue a tradução para traduzir de novo." : translation == entry.Translation ? "O tradutor deu a mesma tradução." : "Traduzido de novo.";
+            // Sem resposta e porque a traducao foi desligada no meio ou porque ela veio vazia.
+            done = translation == null ? (_on ? "O tradutor não devolveu uma tradução. Tente de novo." : "Ligue a tradução para traduzir de novo.") : translation == entry.Translation ? "O tradutor deu a mesma tradução." : "Traduzido de novo.";
         }
         catch (TranslationException ex) { done = ex.Message; }
         catch (OperationCanceledException) { done = "A tradução foi desligada antes da resposta."; }
