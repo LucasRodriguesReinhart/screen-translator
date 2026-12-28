@@ -128,7 +128,7 @@ public partial class MainWindow : Window
             ConsentTitle.SetResourceReference(StyleProperty, e.NewSize.Width < NarrowWidth ? "Title34" : "Title40");
             Show(_shown);
         };
-        Consent.SizeChanged += (_, _) => CutConsent(enter: false);
+        Consent.SizeChanged += (_, _) => { if (Asking) CutConsent(); };
         // Depois que a janela aparece: carrega o reconhecimento enquanto o usuario olha, sem
         // disputar a placa de video com o primeiro desenho.
         if (!quiet) ContentRendered += async (_, _) =>
@@ -180,9 +180,11 @@ public partial class MainWindow : Window
         if (Host.Content != null && page == _page) return;
         // Sair da pagina com a pergunta aberta e responder "Agora nao".
         CloseConsent(false);
+        Consent.Visibility = Visibility.Collapsed;
+        int before = (int)_page;
         _page = page;
         ((RadioButton)Menu.Children[(int)page]).IsChecked = true;
-        Motion.To(MenuLight, TranslateTransform.YProperty, (int)page * 45, 250, Motion.Vai);
+        Motion.To(MenuLight, TranslateTransform.YProperty, (int)page * 45, 250, Motion.Vai, from: before * 45);
         var view = Page(page);
         Host.Content = view;
         Cut.Reveal(Host, 280);
@@ -276,8 +278,9 @@ public partial class MainWindow : Window
         // A pagina fica atras do painel: nem o mouse nem o teclado a alcancam.
         Host.IsEnabled = false;
         Consent.Visibility = Visibility.Visible;
+        Consent.IsHitTestVisible = true;
         Consent.UpdateLayout();
-        CutConsent(enter: true);
+        Motion.To(CutConsent(), TranslateTransform.XProperty, Consent.ActualWidth - ConsentCorner, 320, Motion.Vai, from: -Cut.Slope * Consent.ActualHeight);
         ConsentYes.Focus();
         ShowPower();
         return _consent.Task;
@@ -287,7 +290,12 @@ public partial class MainWindow : Window
     {
         if (_consent is not { } pending) return;
         _consent = null;
-        Consent.Visibility = Visibility.Collapsed;
+        // O painel sai pela mesma diagonal. A resposta ja vale e a pagina ja esta em uso enquanto ele sai.
+        Consent.IsHitTestVisible = false;
+        Motion.To(CutConsent(), TranslateTransform.XProperty, -Cut.Slope * Consent.ActualHeight, 200, Motion.Sai, done: () =>
+        {
+            if (!Asking) Consent.Visibility = Visibility.Collapsed;
+        });
         Host.IsEnabled = true;
         ShowPower();
         pending.TrySetResult(answer);
@@ -296,13 +304,13 @@ public partial class MainWindow : Window
     private void OnConsentYes(object sender, RoutedEventArgs e) => CloseConsent(true);
     private void OnConsentNo(object sender, RoutedEventArgs e) => CloseConsent(false);
 
-    /// <summary>O recorte do painel: a diagonal do N, parada a 176 px do canto; ao entrar, ela vem da esquerda.</summary>
-    private void CutConsent(bool enter)
+    /// <summary>O recorte do painel: a diagonal do N, parada a 176 px do canto. Devolve o que a move: ela vem da esquerda e volta para la.</summary>
+    private TranslateTransform CutConsent()
     {
         double width = Consent.ActualWidth, height = Consent.ActualHeight;
         var move = new TranslateTransform(width - ConsentCorner, 0);
         Consent.Clip = Cut.Edge(width, height, move);
-        if (enter) Motion.To(move, TranslateTransform.XProperty, width - ConsentCorner, 280, Motion.Vai, from: -Cut.Slope * height);
+        return move;
     }
 
     private static string ProviderName(ProviderKind kind) => kind switch
@@ -450,7 +458,7 @@ public partial class MainWindow : Window
     {
         if (!Motion.Enabled || Foot.ActualWidth <= 0) return;
         Spark.Visibility = Visibility.Visible;
-        Motion.To(SparkShift, TranslateTransform.XProperty, Foot.ActualWidth, 700, Motion.Vai, from: -Spark.Width,
+        Motion.To(SparkShift, TranslateTransform.XProperty, Foot.ActualWidth, 450, Motion.Vai, from: -Spark.Width,
             done: () => Spark.Visibility = Visibility.Collapsed);
     }
 

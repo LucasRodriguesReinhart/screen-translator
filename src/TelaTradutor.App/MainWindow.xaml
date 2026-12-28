@@ -140,7 +140,7 @@
                 </DockPanel>
             </DockPanel>
             <!-- Ao ligar, uma linha acesa corre uma vez pela borda de cima do pe. -->
-            <Rectangle x:Name="Spark" Width="160" Height="3" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{DynamicResource Luz}" Visibility="Collapsed" IsHitTestVisible="False">
+            <Rectangle x:Name="Spark" Width="160" Height="2" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{DynamicResource Luz}" Visibility="Collapsed" IsHitTestVisible="False">
                 <Rectangle.RenderTransform><TranslateTransform x:Name="SparkShift"/></Rectangle.RenderTransform>
             </Rectangle>
         </Grid>

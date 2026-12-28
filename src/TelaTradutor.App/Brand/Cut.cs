@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace TelaTradutor.App;
 
@@ -25,7 +26,7 @@ public static class Cut
         };
     }
 
-    public static void Reveal(FrameworkElement element, double ms = 280)
+    public static void Reveal(FrameworkElement element, double ms = 280, IEasingFunction? ease = null)
     {
         // Quem acabou de mudar de conteudo ou de aparecer ainda nao tem o tamanho novo.
         element.UpdateLayout();
@@ -39,7 +40,7 @@ public static class Cut
         var move = new TranslateTransform(-Slope * height, 0);
         var clip = Edge(width, height, move);
         element.Clip = clip;
-        Motion.To(move, TranslateTransform.XProperty, width, ms, Motion.Vai, done: () =>
+        Motion.To(move, TranslateTransform.XProperty, width, ms, ease ?? Motion.Vai, done: () =>
         {
             if (element.Clip == clip) element.Clip = null;
         });

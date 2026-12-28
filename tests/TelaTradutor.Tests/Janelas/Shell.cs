@@ -150,12 +150,21 @@ internal static class ShellScenarios
             Assert(yes.IsDefault && Find<Button>(panel).Single(b => b != yes).IsCancel, "Enter aceita e Esc recusa");
             window.CloseConsent(false);
             Equal(false, answer.GetAwaiter().GetResult());
+            Assert(power.IsEnabled && compact.IsEnabled && Host().IsEnabled, "tudo volta na hora");
+            Assert(!panel.IsHitTestVisible, "o painel que sai nao pega o mouse");
+            // Perguntar de novo com o painel ainda saindo: ele volta e fica.
+            var again = window.AskConsent();
+            Pump(500);
+            Assert(panel.Visibility == Visibility.Visible && panel.IsHitTestVisible && !again.IsCompleted, "a pergunta nova fica");
+            Assert(panel.InputHitTest(new Point(100, panel.ActualHeight / 2)) != null, "inteira, sem o corte no meio");
+            window.CloseConsent(false);
+            Pump(400);
             Equal(Visibility.Collapsed, panel.Visibility, "a pergunta some");
-            Assert(power.IsEnabled && compact.IsEnabled && Host().IsEnabled, "tudo volta");
 
             var second = window.AskConsent();
             Pump(100);
             window.Navigate(ShellPage.History);
+            Equal(Visibility.Collapsed, panel.Visibility, "trocar de pagina tira o painel na hora");
             Pump(100);
             Assert(second.IsCompleted && !second.Result, "sair da pagina vale como Agora nao");
             Equal(Visibility.Collapsed, panel.Visibility, "o painel so existe na pagina Traduzir");
