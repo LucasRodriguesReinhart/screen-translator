@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using TelaTradutor.Core.Context.Ai;
 using TelaTradutor.Core.Layout;
 using TelaTradutor.Core.Ocr;
 using TelaTradutor.Core.Translation;
@@ -15,6 +16,8 @@ public enum AppTheme { Light, Dark, System }
 public enum CaptionTheme { Light, Dark }
 /// <summary>A luz da interface: a unica cor que acende (as seis da marca LN STUDIOS).</summary>
 public enum AccentColor { Blue, Coral, Pink, Violet, Sky, Copper }
+/// <summary>Quem rele a fala com o contexto da conversa: ninguem, a IA deste computador ou o servidor da propria pessoa.</summary>
+public enum ContextAiMode { Off, Local, Custom }
 
 public sealed class AppSettings
 {
@@ -54,6 +57,14 @@ public sealed class AppSettings
     /// <summary>Guarda as traducoes entre sessoes (arquivo criptografado para este usuario).</summary>
     public bool RememberTranslations { get; set; }
 
+    // Contexto da conversa (experimental)
+    public ContextAiMode ContextAi { get; set; } = ContextAiMode.Off;
+    /// <summary>Servidor proprio: sem endereco, nao e usado. So vale o que OwnServer.Accepts aceita.</summary>
+    public string ContextAiBaseUrl { get; set; } = "";
+    public string ContextAiModelName { get; set; } = "";
+    /// <summary>Protegida por DPAPI, como as outras chaves.</summary>
+    public string ContextAiKey { get; set; } = "";
+
     // Exibicao
     public DisplayMode Display { get; set; } = DisplayMode.Auto;
     public float FontScale { get; set; } = 1f;
@@ -85,21 +96,31 @@ public sealed class AppSettings
     public List<string> SensitiveTitles { get; set; } = new() { "senha", "password", "banco", "bank", "cofre" };
     public bool PauseOnSensitive { get; set; } = true;
 
-    public string? GetKey(ProviderKind provider)
+    /// <summary>Liga ou desliga o contexto da conversa. Ligado, um servidor proprio com endereco vale no lugar da IA local.</summary>
+    public void UseContextAi(bool on) => ContextAi = !on ? ContextAiMode.Off : ContextAiBaseUrl.Length > 0 ? ContextAiMode.Custom : ContextAiMode.Local;
+
+    public string? GetKey(ProviderKind provider) => Unprotect(ProtectedKeys.GetValueOrDefault(provider.ToString()));
+
+    public void SetKey(ProviderKind provider, string? key)
     {
-        if (!ProtectedKeys.TryGetValue(provider.ToString(), out var value) || value.Length == 0) return null;
+        if (string.IsNullOrWhiteSpace(key)) ProtectedKeys.Remove(provider.ToString());
+        else ProtectedKeys[provider.ToString()] = Protect(key);
+    }
+
+    public string? GetContextAiKey() => Unprotect(ContextAiKey);
+    public void SetContextAiKey(string? key) => ContextAiKey = string.IsNullOrWhiteSpace(key) ? "" : Protect(key);
+
+    private static string Protect(string key) =>
+        Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(key.Trim()), null, DataProtectionScope.CurrentUser));
+
+    private static string? Unprotect(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return null;
         try
         {
             return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(value), null, DataProtectionScope.CurrentUser));
         }
         catch (Exception ex) when (ex is CryptographicException or FormatException) { return null; }
-    }
-
-    public void SetKey(ProviderKind provider, string? key)
-    {
-        if (string.IsNullOrWhiteSpace(key)) ProtectedKeys.Remove(provider.ToString());
-        else ProtectedKeys[provider.ToString()] = Convert.ToBase64String(
-            ProtectedData.Protect(Encoding.UTF8.GetBytes(key.Trim()), null, DataProtectionScope.CurrentUser));
     }
 
     public AppSettings Clone() => JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(this, SettingsService.Json), SettingsService.Json)!;
@@ -119,6 +140,8 @@ public sealed class SettingsService
 
     public AppSettings Current { get; private set; }
     public string? LoadError { get; private set; }
+    /// <summary>A pasta das preferencias: os perfis dos jogos ficam ao lado delas.</summary>
+    public string Folder => Path.GetDirectoryName(_path)!;
 
     public SettingsService(string? path = null)
     {
@@ -154,6 +177,10 @@ public sealed class SettingsService
         s.Sensitivity = Math.Clamp(s.Sensitivity, 0.25f, 0.7f);
         s.MinFontSize = Math.Clamp(s.MinFontSize, 7f, 16f);
         s.ProtectedKeys ??= new();
+        if (!Enum.IsDefined(s.ContextAi)) s.ContextAi = ContextAiMode.Off;
+        (s.ContextAiBaseUrl, s.ContextAiModelName, s.ContextAiKey) = (s.ContextAiBaseUrl ?? "", s.ContextAiModelName ?? "", s.ContextAiKey ?? "");
+        if (!OwnServer.Accepts(s.ContextAiBaseUrl)) s.ContextAiBaseUrl = "";
+        s.UseContextAi(s.ContextAi != ContextAiMode.Off);
         // Versoes anteriores aceitavam servicos pagos.
         if (s.Provider is ProviderKind.Azure or ProviderKind.GoogleCloud) s.Provider = ProviderKind.GoogleWeb;
         s.ExcludedProcesses ??= new();

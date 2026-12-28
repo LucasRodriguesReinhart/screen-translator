@@ -1,9 +1,11 @@
+using System.IO;
 using System.Net.Http;
 using System.Windows.Threading;
 using TelaTradutor.App.Overlay;
 using TelaTradutor.Core;
 using TelaTradutor.Core.Capture;
 using TelaTradutor.Core.Context;
+using TelaTradutor.Core.Context.Ai;
 using TelaTradutor.Core.Pipeline;
 using TelaTradutor.Core.Translation;
 
@@ -36,6 +38,9 @@ public sealed class SessionController : IAsyncDisposable
     /// <summary>Perfil do jogo, nomes e correcoes; Changed chega na thread da interface.</summary>
     public GameContext Game { get; }
 
+    /// <summary>A IA que rele a fala com o contexto; Changed chega na thread da interface.</summary>
+    public IAiControl Ai { get; }
+
     public DiagnosticsService Diagnostics { get; }
     public bool IsOn => _live != null;
     private bool _captionsHidden;
@@ -60,13 +65,14 @@ public sealed class SessionController : IAsyncDisposable
     public ProviderKind? Provider => IsOn ? _running!.Provider : null;
 
     /// <summary>Com "start" os testes trocam o motor de verdade (captura, modelos, internet) por um de mentira.</summary>
-    internal SessionController(Dispatcher dispatcher, SettingsService settings, DiagnosticsService diagnostics, EngineStart? start = null)
+    internal SessionController(Dispatcher dispatcher, SettingsService settings, DiagnosticsService diagnostics, EngineStart? start = null, IAiControl? ai = null)
     {
         _start = start ?? StartEngine;
         _dispatcher = dispatcher;
         _settings = settings;
         Diagnostics = diagnostics;
-        Game = new GameContext(new ProfileStore(), new DispatcherSynchronizationContext(dispatcher));
+        Ai = ai ?? new NoAi();
+        Game = new GameContext(new ProfileStore(Path.Combine(settings.Folder, "perfis")), new DispatcherSynchronizationContext(dispatcher));
     }
 
     /// <summary>

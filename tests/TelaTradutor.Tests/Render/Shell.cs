@@ -9,7 +9,7 @@ using static TelaTradutor.Tests.RenderPreview;
 
 namespace TelaTradutor.Tests.Render;
 
-/// <summary>A janela inteira na pagina Traduzir, em cada estado, e a pagina Nomes e contexto.</summary>
+/// <summary>A janela inteira na pagina Traduzir, em cada estado.</summary>
 internal static class ShellRender
 {
     public static void Run(Sheet sheet)
@@ -41,10 +41,6 @@ internal static class ShellRender
             sheet.Shot(accent == AccentColor.Coral ? "principal-8" : "luz-" + accent.ToString().ToLowerInvariant(), host);
         }
         ThemeManager.Apply(sheet.Theme, AccentColor.Blue);
-
-        window.Navigate(ShellPage.Context);
-        Pump(500);
-        sheet.Shot("contexto-1", host);
 
         // Ao vivo, lendo uma janela de jogo do japones para o portugues.
         var (live, liveHost) = sheet.Open(Game);

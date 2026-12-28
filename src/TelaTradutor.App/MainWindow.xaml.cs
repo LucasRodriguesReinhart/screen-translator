@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using TelaTradutor.Core;
+using TelaTradutor.Core.Context.Ai;
 using TelaTradutor.Core.Native;
 using TelaTradutor.Core.Pipeline;
 using TelaTradutor.Core.Translation;
@@ -89,9 +90,9 @@ public partial class MainWindow : Window
     /// <summary>
     /// Com quiet a janela nao registra os atalhos globais, nao carrega o reconhecimento ao abrir, nao
     /// toma o foco nem mostra a barra compacta: e como os testes a criam, para nao mexer no computador
-    /// de quem os roda. "start" troca o motor de verdade por um de mentira.
+    /// de quem os roda. "start" troca o motor de verdade por um de mentira e "ai", a IA.
     /// </summary>
-    internal MainWindow(SettingsService settings, DiagnosticsService diagnostics, bool quiet, EngineStart? start = null)
+    internal MainWindow(SettingsService settings, DiagnosticsService diagnostics, bool quiet, EngineStart? start = null, IAiControl? ai = null)
     {
         InitializeComponent();
         _settings = settings;
@@ -102,7 +103,7 @@ public partial class MainWindow : Window
         ThemeManager.Changed += Dress;
         // A dica e uma placa Noite nos dois temas: as teclas dentro dela usam os tons da placa.
         ThemeManager.Dress(CompactTip, plate: true);
-        _session = new SessionController(Dispatcher, settings, diagnostics, start);
+        _session = new SessionController(Dispatcher, settings, diagnostics, start, ai);
         _session.Changed += Show;
         _shown = _session.Current;
         _hotkeys = new[]
@@ -134,6 +135,7 @@ public partial class MainWindow : Window
     }
 
     private AppSettings Current => _settings.Current;
+    internal SessionController Session => _session;
 
     /// <summary>A haste, o pe e o painel de permissao usam os tons da moldura, que mudam com o tema.</summary>
     private void Dress()
@@ -181,7 +183,11 @@ public partial class MainWindow : Window
                 created = new HistoryPage(_history);
                 break;
             case ShellPage.Context:
-                created = new ContextPage();
+                var context = new ContextPage(_settings, _session);
+                context.NavigateRequested += Navigate;
+                context.LitChanged += ShowPower;
+                context.ContextSwitched += _session.Restart;
+                created = context;
                 break;
             case ShellPage.Settings:
                 var settings = new SettingsPage(_settings, _session);
@@ -384,12 +390,12 @@ public partial class MainWindow : Window
     /// <summary>
     /// O botao de ligar. Desligado, e a unica coisa acesa da vista; ligado, a luz passa para o que esta
     /// sendo lido. Tambem perde a luz enquanto outro botao aceso esta a vista: "Salvar", nos Ajustes
-    /// com mudanca por salvar, e "Permitir e ligar", na pergunta (ai ele e a barra compacta esperam).
+    /// com mudanca por salvar, o que resolve a IA em Nomes e contexto, e "Permitir e ligar", na pergunta (ai ele e a barra compacta esperam).
     /// </summary>
     private void ShowPower()
     {
         var reading = Reading.Of(_session, _shown);
-        bool lit = !reading.Running && !(_page == ShellPage.Settings && _pages[_page] is SettingsPage { Dirty: true });
+        bool lit = !reading.Running && !(_pages.GetValueOrDefault(_page) is SettingsPage { Dirty: true } or ContextPage { Lit: true });
         if (lit != _powerLit)
         {
             _powerLit = lit;

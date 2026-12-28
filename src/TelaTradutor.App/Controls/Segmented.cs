@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Shapes;
 
 namespace TelaTradutor.App;
@@ -16,7 +17,10 @@ public sealed class Segmented : Grid
     private readonly List<RadioButton> _buttons = new();
     private readonly string _group = "seg" + _groups++;
     private string _items = "";
-    private int _selected;
+    private bool _applying;
+
+    public static readonly DependencyProperty SelectedProperty = DependencyProperty.Register(nameof(Selected), typeof(int), typeof(Segmented),
+        new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, (o, _) => ((Segmented)o).Apply()));
 
     /// <summary>A pessoa escolheu outra opcao (nao dispara ao definir por codigo).</summary>
     public event Action<int>? Picked;
@@ -25,6 +29,15 @@ public sealed class Segmented : Grid
 
     /// <summary>Cada opcao com a largura do seu texto, em vez de dividir a largura toda por igual.</summary>
     public bool Fit { get; set; }
+
+    /// <summary>
+    /// O tamanho de dentro de uma linha: opcoes de 44 x 36, com o anel do teclado por dentro. O Tab para
+    /// uma vez no conjunto e as setas andam entre as opcoes, para uma lista comprida nao virar tres paradas por linha.
+    /// </summary>
+    public bool Small { get; set; }
+
+    /// <summary>O que o leitor de tela diz de cada opcao, quando o texto dela sozinho nao diz (um traco).</summary>
+    public string? Spoken { get; set; }
 
     /// <summary>Opcoes separadas por "|". Um icone da marca pode vir antes do texto: "tela:Tela".</summary>
     public string Items
@@ -37,14 +50,14 @@ public sealed class Segmented : Grid
         }
     }
 
-    public int Selected
+    public int Selected { get => (int)GetValue(SelectedProperty); set => SetValue(SelectedProperty, value); }
+
+    private void Apply()
     {
-        get => _selected;
-        set
-        {
-            _selected = value;
-            if (value >= 0 && value < _buttons.Count) _buttons[value].IsChecked = true;
-        }
+        if (Selected < 0 || Selected >= _buttons.Count) return;
+        _applying = true;
+        _buttons[Selected].IsChecked = true;
+        _applying = false;
     }
 
     protected override void OnInitialized(EventArgs e)
@@ -62,6 +75,12 @@ public sealed class Segmented : Grid
         _buttons.Clear();
         var row = new Grid { HorizontalAlignment = Fit ? HorizontalAlignment.Left : HorizontalAlignment.Stretch };
         var items = _items.Split('|');
+        var spoken = Spoken?.Split('|');
+        if (Small)
+        {
+            KeyboardNavigation.SetTabNavigation(row, KeyboardNavigationMode.Once);
+            KeyboardNavigation.SetDirectionalNavigation(row, KeyboardNavigationMode.Contained);
+        }
         for (int i = 0; i < items.Length; i++)
         {
             int index = i;
@@ -70,11 +89,16 @@ public sealed class Segmented : Grid
             button.SetResourceReference(StyleProperty, Tabs ? "Tab" : "Segment");
             if (parts.Length == 2) Icon.SetGlyph(button, parts[0]);
             if (!Tabs && i > 0) button.BorderThickness = new Thickness(1.5, 0, 0, 0);
-            AutomationProperties.SetName(button, parts[^1]);
+            if (Small)
+            {
+                (button.Width, button.MinHeight, button.FontSize, button.Padding) = (44, 36, 14.5, new Thickness(0));
+                button.SetResourceReference(FocusVisualStyleProperty, "FocusFrameInside");
+            }
+            AutomationProperties.SetName(button, spoken?[i] ?? parts[^1]);
             button.Checked += (_, _) =>
             {
-                if (_selected == index) return;
-                _selected = index;
+                if (_applying || Selected == index) return;
+                SetCurrentValue(SelectedProperty, index);
                 Picked?.Invoke(index);
             };
             // Entre as abas, um espaco de 26 px que so encolhe quando a janela aperta.
@@ -101,6 +125,6 @@ public sealed class Segmented : Grid
             if (Fit) outline.SetBinding(WidthProperty, new System.Windows.Data.Binding(nameof(ActualWidth)) { Source = row });
             Children.Add(outline);
         }
-        Selected = Math.Clamp(_selected, 0, _buttons.Count - 1);
+        Apply();
     }
 }

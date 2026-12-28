@@ -23,7 +23,7 @@ public static class Program
         if (args.Contains("--offline")) return Offline.Run(args);
         if (args.Contains("--rede")) return NetworkCheck.Run(args);
         if (args.Contains("--preview")) return ImagePreview.Run(args[^2], args[^1]);
-        if (args.Contains("--render")) return RenderPreview.Run(args[Array.IndexOf(args, "--render") + 1]);
+        if (args.Contains("--render")) return RenderPreview.Run(args[Array.IndexOf(args, "--render") + 1], args.ElementAtOrDefault(Array.IndexOf(args, "--render") + 2));
         if (args.Contains("--memory")) return MemoryProbe.Run(args);
         if (args.Contains("--integration")) return Integration.Run(args);
         if (args.Contains("--janelas")) HiddenWindows.Run(); else { if (!args.Contains("--so-ia")) UnitTests.Run(); AiTests.Run(); }
