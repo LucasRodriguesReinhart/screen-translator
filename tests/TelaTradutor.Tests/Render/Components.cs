@@ -12,7 +12,10 @@ namespace TelaTradutor.Tests.Render;
 internal static class ComponentRender
 {
     private static readonly DependencyPropertyKey Over = Key(typeof(UIElement), "IsMouseOverPropertyKey"), Down = Key(typeof(ButtonBase), "IsPressedPropertyKey"),
-        Highlighted = Key(typeof(ComboBoxItem), "IsHighlightedPropertyKey");
+        HighlightedKey = Key(typeof(ComboBoxItem), "IsHighlightedPropertyKey");
+
+    internal static DependencyPropertyKey Highlighted => HighlightedKey;
+    internal static DependencyPropertyKey MouseOver => Over;
 
     /// <summary>O WPF so deixa o proprio mouse mudar estes estados; para a foto parada, a chave interna.</summary>
     private static DependencyPropertyKey Key(Type owner, string name)

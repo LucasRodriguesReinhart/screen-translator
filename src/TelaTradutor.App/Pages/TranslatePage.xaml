@@ -2,25 +2,41 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:app="clr-namespace:TelaTradutor.App">
+    <UserControl.Resources>
+        <!-- O nome inteiro ou com reticencias e, se a janela lembrada nao esta aberta, "(fechada)" sempre a vista. -->
+        <DataTemplate x:Key="WindowName">
+            <DockPanel HorizontalAlignment="Left">
+                <TextBlock x:Name="Closed" DockPanel.Dock="Right" Text="(fechada)" FontWeight="Normal" Foreground="{DynamicResource Apagado}" Margin="6,0,0,0" Visibility="Collapsed"/>
+                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" app:Tips.Whole="True"/>
+            </DockPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Closed}" Value="True"><Setter TargetName="Closed" Property="Visibility" Value="Visible"/></DataTrigger>
+                <!-- Na lista o item escolhido e cheio de Tinta: o Apagado nao se leria. -->
+                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ComboBoxItem}, FallbackValue=False}" Value="True">
+                    <Setter TargetName="Closed" Property="Foreground" Value="{DynamicResource Fundo}"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </UserControl.Resources>
     <Grid Margin="36,4,32,28">
         <Grid.ColumnDefinitions>
-            <!-- Coluna esquerda de 432 px presa embaixo; coluna direita presa em cima e a direita, com ate 256 px
-                 (208 na janela padrao); o vao entre elas tem 20 px ou mais. Na janela estreita a direita fica
-                 com 168 px e a esquerda com o resto. -->
-            <ColumnDefinition x:Name="LeftColumn" Width="432"/>
-            <ColumnDefinition x:Name="GapColumn" Width="*" MinWidth="20"/>
-            <ColumnDefinition x:Name="RightColumn" Width="100000*" MaxWidth="256"/>
+            <!-- Coluna esquerda de 348 px presa embaixo; coluna direita presa em cima, com o que sobra, de 168 a
+                 480 px. Numa janela larga as duas ficam a esquerda e o resto e vazio. Na estreita a direita tem
+                 168 px e a esquerda o que sobra. -->
+            <ColumnDefinition x:Name="LeftColumn" Width="348"/>
+            <ColumnDefinition x:Name="GapColumn" Width="36"/>
+            <ColumnDefinition x:Name="RightColumn" Width="276"/>
         </Grid.ColumnDefinitions>
 
         <!-- Texto e controles comecam embaixo e a esquerda: o que fica embaixo do titulo tem sempre a mesma
              altura, e ele nao sai do lugar quando o modo ou o estado mudam. -->
         <StackPanel VerticalAlignment="Bottom">
             <TextBlock x:Name="TitleText" Style="{StaticResource Title40}"/>
-            <!-- A frase de apoio ou a mensagem do motor, com lugar para duas linhas de ate 326 px. Um erro ganha o
-                 quadrado Coral, a cor Tinta e a largura toda da coluna. -->
-            <DockPanel x:Name="SentenceRow" Height="48" MaxWidth="326" Margin="0,18,0,0" HorizontalAlignment="Left">
+            <!-- A frase de apoio ou a mensagem de erro (com o quadrado Coral e a cor Tinta), com lugar para tres
+                 linhas, duas na janela estreita. O que passar termina em reticencias e a dica traz inteiro. -->
+            <DockPanel x:Name="SentenceRow" Height="72" Margin="0,18,0,0">
                 <app:StateMark x:Name="ProblemMark" DockPanel.Dock="Left" Kind="Problem" Margin="0,6,11,0" VerticalAlignment="Top" Visibility="Collapsed"/>
-                <TextBlock x:Name="Sentence" Style="{StaticResource Paragraph}" Foreground="{DynamicResource Apagado}" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="Sentence" Style="{StaticResource Paragraph}" Foreground="{DynamicResource Apagado}" TextTrimming="CharacterEllipsis" ToolTipOpening="OnSentenceTip"/>
             </DockPanel>
 
             <TextBlock x:Name="ModeLabel" Style="{StaticResource FieldLabel}" Text="O que ler" Margin="0,18,0,7"/>
@@ -29,40 +45,41 @@
             <Grid Height="44" Margin="0,7,0,0">
                 <TextBlock x:Name="MonitorText" Style="{StaticResource Support}" VerticalAlignment="Center"/>
                 <ComboBox x:Name="MonitorBox" SelectionChanged="OnCaptureChanged" DropDownOpened="OnMonitorsOpened" AutomationProperties.Name="Tela a traduzir"/>
-                <ComboBox x:Name="WindowBox" app:Field.Example="Escolha uma janela" SelectionChanged="OnCaptureChanged" DropDownOpened="OnWindowsOpened" DropDownClosed="OnWindowsClosed"
+                <ComboBox x:Name="WindowBox" app:Field.Example="Escolha uma janela" ItemTemplate="{StaticResource WindowName}" SelectionChanged="OnCaptureChanged" DropDownOpened="OnWindowsOpened" DropDownClosed="OnWindowsClosed"
                           AutomationProperties.Name="Janela a traduzir"/>
                 <DockPanel x:Name="RegionRow">
-                    <Button DockPanel.Dock="Right" Content="Marcar de novo" Margin="8,0,0,0" Click="OnPickRegion"/>
-                    <Border Background="{DynamicResource Suave}" Padding="14,0">
-                        <TextBlock x:Name="RegionText" FontSize="15.5" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <Button x:Name="RegionButton" DockPanel.Dock="Right" Padding="14,0" Margin="8,0,0,0" Click="OnPickRegion"/>
+                    <Border Background="{DynamicResource Suave}" Padding="12,0">
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="RegionText" Style="{StaticResource Caption}" FontSize="15.5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
+                            <TextBlock x:Name="RegionMonitor" Style="{StaticResource Caption}"/>
+                        </StackPanel>
                     </Border>
                 </DockPanel>
             </Grid>
 
             <TextBlock x:Name="LanguageLabel" Style="{StaticResource FieldLabel}" Text="Idiomas" Margin="0,18,0,7"/>
-            <!-- Duas listas iguais com a seta no meio; na janela estreita, uma embaixo da outra e a seta dentro da segunda. -->
-            <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <ComboBox x:Name="SourceBox" app:Field.OpensUp="True" SelectionChanged="OnSourceChanged" ToolTip="Idioma do texto na tela" AutomationProperties.Name="Idioma de origem"/>
-                <ComboBox x:Name="TargetBox" app:Field.OpensUp="True" Grid.Column="2" SelectionChanged="OnTargetChanged" ToolTip="Traduzir para" AutomationProperties.Name="Idioma de destino"/>
-                <app:Icon x:Name="Arrow" Grid.Column="1" Kind="seta-direita" Foreground="{DynamicResource Apagado}" Margin="6,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+            <!-- Uma lista embaixo da outra, com a seta no comeco da segunda: deste idioma para este. -->
+            <ComboBox x:Name="SourceBox" app:Field.OpensUp="True" SelectionChanged="OnSourceChanged" ToolTip="Idioma do texto na tela" AutomationProperties.Name="Idioma de origem"/>
+            <Grid Margin="0,8,0,0">
+                <ComboBox x:Name="TargetBox" app:Field.OpensUp="True" Padding="44,0,12,0" SelectionChanged="OnTargetChanged" ToolTip="Traduzir para" AutomationProperties.Name="Idioma de destino"/>
+                <app:Icon Kind="seta-direita" Foreground="{DynamicResource Apagado}" Margin="14,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
             </Grid>
         </StackPanel>
 
         <!-- O lado direito de cima e da imagem: a previa e, embaixo dela, as ultimas falas. -->
         <DockPanel Grid.Column="2">
             <app:RatioBox DockPanel.Dock="Top">
-                <Border Background="{DynamicResource PadraoFundo}" BorderBrush="{DynamicResource Linha}" BorderThickness="1">
-                    <Grid>
-                        <app:Trilha x:Name="Pattern"/>
-                        <app:RegionMap x:Name="Map"/>
-                    </Grid>
-                </Border>
+                <!-- O contorno por cima: o padrao e o mapa vao ate a borda. -->
+                <Grid x:Name="Frame">
+                    <app:Trilha x:Name="Pattern"/>
+                    <app:RegionMap x:Name="Map"/>
+                    <Border BorderBrush="{DynamicResource Linha}" BorderThickness="1"/>
+                </Grid>
             </app:RatioBox>
-            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Support}" LineHeight="20" FontWeight="SemiBold" Foreground="{DynamicResource Tinta}" Text="Prévia" Margin="0,10,0,0"/>
-            <TextBlock x:Name="PreviewText" DockPanel.Dock="Top" Style="{StaticResource Support}" LineHeight="20"/>
-            <!-- Cabecalho de 40 px entre duas divisorias, com o atalho para o historico a direita. -->
+            <TextBlock x:Name="PreviewTitle" DockPanel.Dock="Top" Style="{StaticResource Caption}" FontWeight="SemiBold" Foreground="{DynamicResource Tinta}" Margin="0,10,0,0"/>
+            <TextBlock x:Name="PreviewText" DockPanel.Dock="Top" Style="{StaticResource Caption}"/>
+            <!-- Cabecalho de 41 px com a divisoria em cima, com o atalho para o historico a direita. -->
             <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Linha}" BorderThickness="0,1,0,0" Height="41" Margin="0,14,0,0">
                 <DockPanel>
                     <Button x:Name="HistoryLink" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" MinHeight="40" Content="Ver histórico"

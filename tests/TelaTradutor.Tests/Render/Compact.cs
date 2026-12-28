@@ -26,8 +26,14 @@ internal static class CompactRender
         for (int i = 0; i < states.Length; i++)
         {
             compact.Update(states[i].Reading, "titulo", "mensagem", states[i].Hidden);
+            // Nos esbocos o mouse esta no botao das legendas do terceiro.
+            ((System.Windows.Controls.Button)compact.FindName("HideButton")).SetValue(ComponentRender.MouseOver, i == 2);
             Pump(200);
             sheet.Shot($"compacta-{i + 1}", bar);
         }
+        // Sem ninguem mexer.
+        compact.Update(states[2].Reading, "titulo", "mensagem", false);
+        Pump(4600);
+        sheet.Shot("compacta-8", bar);
     }
 }

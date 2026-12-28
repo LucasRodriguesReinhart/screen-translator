@@ -69,7 +69,7 @@ public partial class MainWindow : Window
     /// <summary>O painel de permissao deixa livre um triangulo no canto de cima a direita: 176 px no topo, com a inclinacao do N.</summary>
     private const double ConsentCorner = 176;
 
-    private const string PowerKeys = "Ctrl+Alt+T", CaptionKeys = "Ctrl+Alt+H", CompactKeys = "Ctrl+Alt+M";
+    internal const string PowerKeys = "Ctrl+Alt+T", CaptionKeys = "Ctrl+Alt+H", CompactKeys = "Ctrl+Alt+M";
 
     private static readonly CultureInfo Portuguese = CultureInfo.GetCultureInfo("pt-BR");
 
@@ -139,12 +139,11 @@ public partial class MainWindow : Window
 
     private AppSettings Current => _settings.Current;
 
-    /// <summary>A haste, o pe e o painel de permissao usam os tons da moldura, que mudam com o tema.</summary>
+    /// <summary>A haste e o pe usam os tons da moldura, que mudam com o tema.</summary>
     private void Dress()
     {
         ThemeManager.Dress(Stem);
         ThemeManager.Dress(Foot);
-        ThemeManager.Dress(Consent);
     }
 
     // ---- paginas ----
@@ -181,6 +180,7 @@ public partial class MainWindow : Window
             case ShellPage.Translate:
                 var translate = new TranslatePage(_settings, _session, _history);
                 translate.NavigateRequested += Navigate;
+                translate.Changed += () => Show(_session.Current);
                 created = translate;
                 break;
             case ShellPage.History:
@@ -237,7 +237,13 @@ public partial class MainWindow : Window
 
     private async void TogglePower()
     {
-        if (_closing || Asking || !_session.IsOn && AreaMissing) return;
+        if (_closing || Asking) return;
+        if (!_session.IsOn && AreaMissing)
+        {
+            // Quem marca a area e a pagina: da barra compacta, a janela volta com o botao aceso.
+            if (_compact != null) ToggleCompact();
+            return;
+        }
         if (_session.IsOn)
         {
             // Com a sessao aberta e parada num erro o botao diz "Tentar de novo": desliga e liga.
@@ -301,13 +307,17 @@ public partial class MainWindow : Window
         double width = Consent.ActualWidth, height = Consent.ActualHeight;
         var move = new TranslateTransform(width - ConsentCorner, 0);
         Consent.Clip = Cut.Edge(width, height, move);
+        // A borda cortada: uma tira de Tinta de 1,5 px que acompanha a diagonal por dentro do recorte.
+        double lean = Cut.Slope * height;
+        ConsentEdge.Points = new PointCollection { new(-1.9, 0), new(0, 0), new(lean, height), new(lean - 1.9, height) };
+        ConsentEdge.RenderTransform = move;
         return move;
     }
 
     private static string ProviderName(ProviderKind kind) => kind switch
     {
         ProviderKind.DeepL => "DeepL API Free",
-        _ => "Google Tradutor (com reserva MyMemory)",
+        _ => "Google Tradutor (se ele falhar, MyMemory)",
     };
 
     // ---- estado ----
@@ -507,7 +517,7 @@ public partial class MainWindow : Window
             Show(_session.Current);
             return;
         }
-        var compact = _compact = new CompactWindow(Current.CompactPosition);
+        var compact = _compact = new CompactWindow(Current.CompactPosition, _busyHotkeys);
         // Fechada pela barra de tarefas: a janela principal esta oculta, entao encerra o programa.
         compact.Closed += (_, _) => { if (_compact == compact) Close(); };
         compact.PowerClicked += TogglePower;
@@ -591,6 +601,7 @@ public partial class MainWindow : Window
     {
         _busyHotkeys.Add(hotkey);
         if (_pages.GetValueOrDefault(ShellPage.Settings) is SettingsPage settings) settings.ShowShortcuts(_busyHotkeys);
+        Translate.CaptionKeysWork = Works(CaptionKeys);
         Show(_shown);
     }
 

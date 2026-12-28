@@ -73,7 +73,7 @@
         <Setter Property="FontSize" Value="34"/>
         <Setter Property="LineHeight" Value="35"/>
         <Setter Property="Margin" Value="-2,0,0,0"/>
-        <Setter Property="RenderTransform"><Setter.Value><TranslateTransform Y="3"/></Setter.Value></Setter>
+        <Setter Property="RenderTransform"><Setter.Value><TranslateTransform Y="2"/></Setter.Value></Setter>
     </Style>
     <Style x:Key="Title28" TargetType="TextBlock" BasedOn="{StaticResource Title}">
         <Setter Property="FontSize" Value="28"/>
@@ -130,6 +130,11 @@
     </Style>
 
     <!-- Nota curta: um quadrado de 8 px e a frase, na cor Tinta. -->
+    <!-- Legendas de duas linhas, juntas: 20 px por linha. -->
+    <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource Support}">
+        <Setter Property="LineHeight" Value="20"/>
+        <Setter Property="RenderTransform"><Setter.Value><TranslateTransform Y="-1"/></Setter.Value></Setter>
+    </Style>
     <Style x:Key="Note" TargetType="TextBlock" BasedOn="{StaticResource Support}">
         <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
     </Style>

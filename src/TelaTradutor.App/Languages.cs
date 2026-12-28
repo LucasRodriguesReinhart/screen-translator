@@ -16,10 +16,14 @@ public sealed record LangOption(string Code, string Name)
         new("vi", "Vietnamita"), new("id", "Indonésio"), new("hi", "Híndi"),
     };
 
+    /// <summary>As linguas de jogo mais lidas vem antes das outras na lista de origem.</summary>
+    private static readonly string[] First = { "ja", "en", "zh-CN", "zh-TW", "ko" };
+
     /// <summary>Idiomas que os modelos de OCR conseguem ler (híndi não está incluído).</summary>
     public static readonly LangOption[] Sources = Targets
         .Where(t => t.Code != "hi")
         .Select(t => t.Code == "pt-BR" ? new LangOption("pt", "Português") : t)
+        .OrderBy(t => Array.IndexOf(First, t.Code) is var at and >= 0 ? at : First.Length)
         .Prepend(new LangOption("auto", "Detectar idioma"))
         .ToArray();
 }

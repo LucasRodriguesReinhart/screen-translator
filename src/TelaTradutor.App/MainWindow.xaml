@@ -72,21 +72,27 @@
                 <ContentControl x:Name="Host" Focusable="False" KeyboardNavigation.TabNavigation="Local" TabIndex="1"/>
             </DockPanel>
 
-            <!-- Pedido de permissao: da cor da moldura, cobre o vazio menos o triangulo do canto de cima a
-                 direita (onde ficam os botoes da janela). Entra com o corte do N e para com ele a vista. -->
-            <Border x:Name="Consent" Background="{DynamicResource Moldura}" TextElement.Foreground="{DynamicResource Tinta}" Padding="36,0,36,28" Visibility="Collapsed"
-                    KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
-                <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Left" MaxWidth="540">
+            <!-- Pedido de permissao: uma placa de PadraoFundo que cobre o vazio menos o triangulo do canto de cima
+                 a direita (onde ficam os botoes da janela). Entra com o corte do N e para com ele a vista, com a
+                 borda cortada em Tinta. -->
+            <Grid x:Name="Consent" Background="{DynamicResource PadraoFundo}" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
+                <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Left" MaxWidth="540" Margin="36,0,36,28">
                     <TextBlock x:Name="ConsentTitle" Style="{StaticResource Title40}" Text="ANTES DE LIGAR" Margin="-2,0,0,18"/>
                     <TextBlock x:Name="ConsentService" Style="{StaticResource Paragraph}"/>
                     <TextBlock Style="{StaticResource Paragraph}" Margin="0,12,0,0" Text="As imagens da tela são analisadas só no seu computador e não são salvas."/>
-                    <TextBlock Style="{StaticResource Paragraph}" Margin="0,12,0,0" Text="Você pode excluir aplicativos e janelas em Ajustes &gt; Privacidade."/>
+                    <TextBlock Style="{StaticResource Paragraph}" Margin="0,12,0,0" Text="Em Ajustes &gt; Privacidade você muda essa permissão e escolhe programas que nunca são lidos."/>
                     <StackPanel Orientation="Horizontal" Margin="0,26,0,0">
-                        <Button Content="Agora não" IsCancel="True" Click="OnConsentNo"/>
-                        <Button x:Name="ConsentYes" Style="{StaticResource MainButton}" Content="Permitir e ligar" IsDefault="True" Margin="12,0,0,0" Click="OnConsentYes"/>
+                        <Button Content="Agora não" IsCancel="True" Click="OnConsentNo">
+                            <Button.ToolTip><app:KeyTip Text="Agora não" Combo="Esc"/></Button.ToolTip>
+                        </Button>
+                        <Button x:Name="ConsentYes" Style="{StaticResource MainButton}" Content="Permitir e ligar" IsDefault="True" Margin="12,0,0,0" Click="OnConsentYes">
+                            <Button.ToolTip><app:KeyTip Text="Permitir e ligar" Combo="Enter"/></Button.ToolTip>
+                        </Button>
                     </StackPanel>
                 </StackPanel>
-            </Border>
+                <!-- Num Canvas a tira, da altura do painel, nao o segura quando a janela encolhe. -->
+                <Canvas IsHitTestVisible="False"><Polygon x:Name="ConsentEdge" Fill="{DynamicResource Tinta}"/></Canvas>
+            </Grid>
         </Grid>
 
         <!-- A haste do L: nome do produto, menu e a saude das etapas no canto. -->

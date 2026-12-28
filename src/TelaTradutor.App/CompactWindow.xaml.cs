@@ -23,12 +23,17 @@ public partial class CompactWindow : Window
 
     private readonly DispatcherTimer _rest = new() { Interval = TimeSpan.FromSeconds(4) };
     private Point? _grab;
+    /// <summary>Em pausa ou com problema a barra fica inteira a vista: ha algo para a pessoa saber.</summary>
+    private bool _alert;
 
     public event Action? PowerClicked, CaptionsClicked, ExpandClicked;
 
-    public CompactWindow(double[]? position)
+    /// <summary>"busy": os atalhos que outro programa tomou. As dicas nao os mostram.</summary>
+    public CompactWindow(double[]? position, IReadOnlyCollection<string>? busy = null)
     {
         InitializeComponent();
+        if (busy != null) (PowerTip.Works, HideTip.Works, ExpandTip.Works) =
+            (!busy.Contains(MainWindow.PowerKeys), !busy.Contains(MainWindow.CaptionKeys), !busy.Contains(MainWindow.CompactKeys));
         ThemeManager.Dress(Root, plate: true);
 
         var area = SystemParameters.WorkArea;
@@ -46,15 +51,23 @@ public partial class CompactWindow : Window
         _rest.Tick += (_, _) =>
         {
             _rest.Stop();
-            if (!IsMouseOver) Motion.To(Root, OpacityProperty, RestOpacity, 400, Motion.Sai);
+            if (!IsMouseOver && !_alert) Motion.To(Root, OpacityProperty, RestOpacity, 400, Motion.Sai);
         };
-        MouseEnter += (_, _) => { _rest.Stop(); Motion.To(Root, OpacityProperty, 1, 120, Motion.Sai); };
+        MouseEnter += (_, _) => Wake();
         MouseLeave += (_, _) => _rest.Start();
         _rest.Start();
 
         Root.MouseLeftButtonDown += OnGrab;
         Root.MouseMove += OnDrag;
         Root.MouseLeftButtonUp += (_, _) => { _grab = null; Root.ReleaseMouseCapture(); };
+    }
+
+    /// <summary>Volta a aparecer inteira e conta o descanso de novo.</summary>
+    private void Wake()
+    {
+        _rest.Stop();
+        Motion.To(Root, OpacityProperty, 1, 120, Motion.Sai);
+        if (!IsMouseOver) _rest.Start();
     }
 
     /// <summary>A posicao salva pode ser de um monitor que nao esta mais ligado.</summary>
@@ -87,7 +100,8 @@ public partial class CompactWindow : Window
     internal void Update(MainWindow.Reading reading, string headline, string message, bool captionsHidden)
     {
         Mark.Kind = reading.Mark;
-        StateText.Text = reading.Mode switch
+        _alert = reading.Mode is MainWindow.VisualMode.Paused or MainWindow.VisualMode.Problem;
+        string word = reading.Mode switch
         {
             MainWindow.VisualMode.Off => "Desligado",
             MainWindow.VisualMode.Starting => "Preparando",
@@ -96,13 +110,18 @@ public partial class CompactWindow : Window
             _ when captionsHidden => "Escondidas",
             _ => "Ao vivo",
         };
+        // Os textos lidos chegam a toda hora; so uma mudanca de estado acende a barra que descansava.
+        if (word != StateText.Text) Wake();
+        StateText.Text = word;
         TipTitle.Text = headline;
         TipMessage.Text = message;
         TipMessage.Visibility = message.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         // Desligado, ou parado num erro, o botao de ligar e a unica coisa acesa.
-        BrandIcon.SetGlyph(PowerButton, reading.Running ? "pausar" : "jogar");
+        bool starting = reading.Mode == MainWindow.VisualMode.Starting;
+        BrandIcon.SetGlyph(PowerButton, !reading.Running ? "jogar" : starting ? "fechar" : "pausar");
+        BrandIcon.SetGlyphSize(PowerButton, starting ? 16 : 20);
         Field.SetLit(PowerButton, !reading.Running);
-        PowerTip.Text = reading.Failed ? "Tentar de novo" : !reading.On ? "Ligar" : reading.Mode == MainWindow.VisualMode.Starting ? "Cancelar" : "Desligar";
+        PowerTip.Text = reading.Failed ? "Tentar de novo" : !reading.On ? "Ligar" : starting ? "Cancelar" : "Desligar";
         BrandIcon.SetGlyph(HideButton, captionsHidden ? "olho-cortado" : "olho");
         Field.SetMarked(HideButton, captionsHidden);
         HideButton.IsEnabled = reading.Captioning;
