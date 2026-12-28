@@ -235,7 +235,7 @@ public static class ContextTests
             WithService(provider, game, (service, _) =>
             {
                 var all = Enumerable.Range(0, 8).Select(i => Ask(service, "ユウタは" + new string('歩', i + 1) + "いた。")).ToList();
-                Assert(all.All(t => t.StartsWith("Yuta ") || t.StartsWith("YUTA ") || t.StartsWith("Yūta ")), string.Join('|', all));
+                Assert(all.All(t => t.StartsWith("Yuta ")), string.Join('|', all));
                 Equal(8, provider.Log.Count, "nenhum pedido a mais");
             });
         });

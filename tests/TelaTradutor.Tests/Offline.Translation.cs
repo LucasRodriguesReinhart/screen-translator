@@ -85,6 +85,107 @@ public static partial class Offline
         Equal(0, seen.Count(s => s.Displayed < 2), "quadros em que alguma legenda sumiu");
     }
 
+    private const string Holding = "Esperando a fala";
+
+    /// <summary>O placar que ganha um digito (99 e 100) ou muda depressa nao pode ser tomado por fala sendo digitada.</summary>
+    private static void FastCounters()
+    {
+        static PixelBuffer Frame(int score) => Draw(1280, 720, g =>
+        {
+            g.Clear(Color.FromArgb(18, 24, 38));
+            Text(g, "Quest: find the lost sword", 24, Color.Gold, 30, 30);
+            Text(g, $"SCORE {score}", 30, Color.White, 60, 520);
+        });
+        foreach (var (from, every, count) in new[] { (95, 1000, 12), (101, 150, 40) })
+        {
+            using var run = new Session(Frame(from), new FakeProvider { DelayMs = 250 }, interval: 100, likeDxgi: true);
+            run.Wait(s => s.Displayed >= 2 && s.Pending == 0, 60000, "primeira tela");
+            lock (run.History) run.History.Clear();
+            for (int i = 1; i <= count; i++) { run.Frame = Frame(from + i); Thread.Sleep(every); }
+            List<RegionReport> read;
+            lock (run.History) read = run.History.SelectMany(s => s.Regions).Where(r => r.Original.StartsWith("SCORE")).ToList();
+            int empty = read.Count(r => r.Translation == null);
+            Console.WriteLine($"   {from} a {from + count}, um valor a cada {every} ms: contador lido {read.Count} vezes, {empty} sem legenda");
+            Assert(read.Count > 0, "contador nao foi lido");
+            Equal(0, empty, "contador sem legenda");
+        }
+    }
+
+    /// <summary>
+    /// Legendas que surgem inteiras e sem ponto final, com o cenario andando atras: esperar por letras
+    /// que nao vem atrasava cada uma em perto de um segundo. A comparacao e com a espera desligada: o
+    /// movimento em si ja custa releituras, e isso nao e da espera.
+    /// </summary>
+    private static void MovingScenery()
+    {
+        string[] lines =
+        {
+            "We should leave before dawn", "The bridge has fallen again", "Nobody opened that door", "Bring the lantern with you", "They crossed the frozen lake",
+            "Every tower burned last night", "Hide behind the old wagon", "Your brother sent this letter", "Stay close and keep quiet", "The captain wants an answer",
+        };
+        var medians = new List<long>();
+        foreach (var (moving, wait) in new[] { (false, true), (true, false), (true, true) })
+        {
+            int tick = 0;
+            string current = "";
+            PixelBuffer Frame() => Draw(1280, 720, g =>
+            {
+                g.Clear(Color.FromArgb(24, 40, 60));
+                if (moving)
+                    for (int k = 0; k < 24; k++)
+                    {
+                        using var b = new SolidBrush(Color.FromArgb(30 + k * 2, 60, 80));
+                        g.FillRectangle(b, (k * 60 + tick * 7) % 1300, 480 + k * 9 % 200, 26, 40);
+                    }
+                if (current.Length > 0) Text(g, current, 34, Color.White, 200, 590);
+            });
+            using var run = new Session(Frame(), new FakeProvider { DelayMs = 100 }, interval: 100, likeDxgi: true, waitForTyping: wait);
+            run.Wait(s => s.State is EngineState.Running, 60000, "motor");
+            Thread.Sleep(800);
+            var delays = new List<long>();
+            int held = 0;
+            foreach (var line in lines)
+            {
+                current = line;
+                long shown = -1;
+                lock (run.History) run.History.Clear();
+                var watch = Stopwatch.StartNew();
+                while (watch.ElapsedMilliseconds < 2000)
+                {
+                    tick++;
+                    run.Frame = Frame();
+                    if (shown < 0 && run.Latest.Captions.Any(c => c.Text.Contains(line[^9..]))) shown = watch.ElapsedMilliseconds;
+                    Thread.Sleep(20);
+                }
+                Assert(shown >= 0, "sem legenda: " + line);
+                delays.Add(shown);
+                lock (run.History) if (run.History.Any(s => s.Regions.Any(r => r.Reason?.StartsWith(Holding) == true))) held++;
+            }
+            delays.Sort();
+            medians.Add(delays[delays.Count / 2]);
+            Console.WriteLine($"   fundo {(moving ? "em movimento" : "parado")}, espera {(wait ? "ligada" : "desligada")}: ate a legenda, mediana {medians[^1]} ms, maximo {delays[^1]} ms; seguradas a toa: {held} de {lines.Length}");
+            Equal(0, held, "legendas inteiras seguradas como se fossem digitadas");
+        }
+        Assert(medians[2] <= medians[1] + 150, "a espera pela digitacao atrasa legendas inteiras");
+    }
+
+    private static void Nameplates()
+    {
+        foreach (var name in new[] { "ユイ", "さくら" })
+            foreach (var (small, big, below) in new[] { (20, 36, 26), (20, 34, 22), (18, 34, 24), (22, 38, 30), (18, 32, 28), (20, 36, 34) })
+            {
+                using var run = new Session(Draw(1280, 720, g =>
+                {
+                    g.Clear(Color.FromArgb(36, 44, 64));
+                    Text(g, name, small, Color.Gold, 74, 540, "Yu Gothic UI");
+                    Text(g, "明日は雨が降るらしいよ。", big, Color.White, 70, 540 + below, "Yu Gothic UI");
+                }), new FakeProvider { DelayMs = 50 }, interval: 100, likeDxgi: true);
+                var seen = run.Wait(s => s.Displayed > 0 && s.Pending == 0, 60000, "placa");
+                Assert(seen.Regions.Any(r => r.Original == name), $"{name} ({small} px sobre {big} px, distancia {below}) sumiu: {string.Join(" | ", seen.Regions.Select(r => $"{r.Original} {r.Bounds}"))}");
+            }
+        Console.WriteLine("   12 disposicoes de nome pequeno sobre a fala: nenhum nome sumiu");
+    }
+
     private static bool IsCounter(string text) => text.StartsWith("Score") || text.StartsWith("HP");
 
     /// <summary>

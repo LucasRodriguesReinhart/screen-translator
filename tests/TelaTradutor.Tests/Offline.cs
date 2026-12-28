@@ -39,6 +39,9 @@ public static partial class Offline
             ("precarga", "Ligar depois da carga feita ao abrir o programa", Preloaded),
             ("digitado", "Dialogo de jogo digitado letra a letra", Typed),
             ("contador", "Placar e vida mudando de valor", Counters),
+            ("ritmo", "Contador rapido e contador que ganha um digito", FastCounters),
+            ("movel", "Legendas inteiras sobre cenario em movimento", MovingScenery),
+            ("placa", "Nome em letra pequena sobre a fala", Nameplates),
             ("rotulo", "Nome e fala com a mesma altura de letra", Speakers),
             ("nomes", "Termo novo com a fala na tela", LiveTerm),
             ("parado", "Tela parada: custo de ficar ligado", Idle),
@@ -63,7 +66,7 @@ public static partial class Offline
         public volatile PixelBuffer? Frame;
         public readonly List<Snapshot> History = new();
 
-        public Session(PixelBuffer first, ITranslationProvider? provider = null, OcrHost? host = null, int interval = 150, bool likeDxgi = false, string source = "auto", GameContext? game = null)
+        public Session(PixelBuffer first, ITranslationProvider? provider = null, OcrHost? host = null, int interval = 150, bool likeDxgi = false, string source = "auto", GameContext? game = null, bool waitForTyping = true)
         {
             Frame = first;
             PixelBuffer? delivered = null;
@@ -74,7 +77,7 @@ public static partial class Offline
                 if (likeDxgi && ReferenceEquals(current, delivered)) return null;
                 return delivered = current;
             }
-            var settings = new AppSettings { PauseOnSensitive = false, IntervalMs = interval, SourceLanguage = source };
+            var settings = new AppSettings { PauseOnSensitive = false, IntervalMs = interval, SourceLanguage = source, WaitForTyping = waitForTyping };
             var monitor = new MonitorInfo("TESTE", new RectI(0, 0, first.Width, first.Height), true, 1.0);
             _live = new LiveTranslator(settings, host ?? _ocr, provider ?? new FakeProvider(), new(4000), new WpfTextMeasurer("pt-BR"),
                 _diagnostics, Next, monitor, game);
