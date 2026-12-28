@@ -394,7 +394,7 @@ public partial class MainWindow : Window
     private void ShowPower()
     {
         var reading = Reading.Of(_session, _shown);
-        bool lit = !reading.Running && !(_pages.GetValueOrDefault(_page) is SettingsPage { Dirty: true } or ContextPage { Lit: true });
+        bool lit = !reading.Running && !(_pages.GetValueOrDefault(_page) is SettingsPage { Savable: true } or ContextPage { Lit: true });
         if (lit != _powerLit)
         {
             _powerLit = lit;

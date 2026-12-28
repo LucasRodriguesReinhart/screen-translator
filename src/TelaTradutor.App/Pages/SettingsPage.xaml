@@ -55,6 +55,39 @@
             <Setter Property="Padding" Value="0,11,0,0"/>
             <Setter Property="Margin" Value="0,16,0,0"/>
         </Style>
+        <!-- Secao que abre: a linha inteira do titulo e o botao, com a seta depois do texto. -->
+        <Style x:Key="Opener" TargetType="ToggleButton">
+            <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
+            <Setter Property="FontSize" Value="15.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Height" Value="44"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrame}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border Background="Transparent">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Grid>
+                                    <TextBlock Text="{TemplateBinding Content}"/>
+                                    <Rectangle x:Name="Under" Height="1.5" Margin="0,0,0,-2.5" VerticalAlignment="Bottom" Fill="{DynamicResource Tinta}" Visibility="Collapsed"/>
+                                </Grid>
+                                <app:Icon x:Name="Arrow" Kind="v-baixo" Size="16" Foreground="{DynamicResource Apagado}" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Under" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Arrow" Property="Kind" Value="v-cima"/>
+                                <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource Tinta}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="Area" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="MinHeight" Value="68"/>
@@ -74,7 +107,7 @@
                 <Button DockPanel.Dock="Left" Style="{StaticResource LinkButton}" Content="Restaurar padrões" VerticalAlignment="Center" Click="OnDefaults">
                     <Button.ToolTip>
                         <ToolTip CustomPopupPlacementCallback="{x:Static app:Tips.Above}" VerticalOffset="4" MaxWidth="324"
-                                 Content="Volta todas as opções ao padrão. Suas chaves e a permissão de envio ficam como estão."/>
+                                 Content="Volta todas as opções ao padrão. Suas chaves, o servidor próprio e a permissão de envio ficam como estão."/>
                     </Button.ToolTip>
                 </Button>
                 <StackPanel x:Name="Pending" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed">
@@ -153,6 +186,29 @@
                         <Button x:Name="ForgetButton" Style="{StaticResource LinkButton}" Content="Apagar traduções guardadas" app:Icon.Glyph="lixeira" Click="OnForget"/>
                         <TextBlock x:Name="Forgotten" FontSize="14.5" FontWeight="SemiBold" Text="Apagadas" VerticalAlignment="Center" Visibility="Collapsed"/>
                     </Grid>
+                    <ToggleButton x:Name="OwnServer" Style="{StaticResource Opener}" Content="Servidor próprio de IA (avançado)" Margin="0,16,0,0" Click="OnOwnServer"/>
+                    <StackPanel x:Name="OwnServerPanel" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource Hint}"
+                                   Text="Usa um servidor seu, compatível com OpenAI, no lugar da IA de tradução. As falas lidas vão para ele. Sem endereço, não é usado. Liga e desliga em Nomes e contexto."/>
+                        <TextBlock Style="{StaticResource Label}" Text="Endereço"/>
+                        <TextBox x:Name="AiUrl" MaxLength="300" LostKeyboardFocus="OnAiUrlLeft" AutomationProperties.Name="Endereço do servidor próprio"/>
+                        <DockPanel x:Name="AiUrlProblem" Margin="0,7,0,0" Visibility="Collapsed">
+                            <app:StateMark DockPanel.Dock="Left" Kind="Problem" Style="{StaticResource NoteMark}"/>
+                            <TextBlock x:Name="AiUrlProblemText" Style="{StaticResource Note}"/>
+                        </DockPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Label}" Text="Modelo"/>
+                                <TextBox x:Name="AiModel" MaxLength="200" AutomationProperties.Name="Modelo do servidor próprio"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Style="{StaticResource Label}" Text="Chave"/>
+                                <PasswordBox x:Name="AiKey" app:Icon.Glyph="chave-api" AutomationProperties.Name="Chave do servidor próprio"/>
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock Style="{StaticResource Hint}" Text="A chave é opcional e fica guardada criptografada."/>
+                    </StackPanel>
                 </StackPanel>
             </ScrollViewer>
 

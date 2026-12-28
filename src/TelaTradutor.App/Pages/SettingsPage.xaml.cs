@@ -3,9 +3,11 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using TelaTradutor.App.Overlay;
 using TelaTradutor.Core;
+using TelaTradutor.Core.Context.Ai;
 using TelaTradutor.Core.Layout;
 using TelaTradutor.Core.Ocr;
 using TelaTradutor.Core.Pipeline;
@@ -38,11 +40,11 @@ public partial class SettingsPage : UserControl, IShellPage
     private AccentColor _accent;
     private bool _savedConsent;
     private bool _ready;
-    private bool _pending;
+    private bool _pending, _savable;
 
     /// <summary>As preferencias foram gravadas.</summary>
     public event Action? Saved;
-    /// <summary>Passou a haver, ou deixou de haver, mudanca por salvar.</summary>
+    /// <summary>Passou a haver, ou deixou de haver, mudanca por salvar (ou como salva-la).</summary>
     public event Action? PendingChanged;
 
     public SettingsPage(SettingsService settings, SessionController? session = null)
@@ -79,6 +81,9 @@ public partial class SettingsPage : UserControl, IShellPage
 
     /// <summary>O rascunho difere do que esta gravado.</summary>
     internal bool Dirty => JsonSerializer.Serialize(Store(Current.Clone())) != JsonSerializer.Serialize(Current);
+
+    /// <summary>Ha o que salvar e nada impede: o botao Salvar esta aceso.</summary>
+    internal bool Savable => _savable;
 
     public void Enter()
     {
@@ -176,6 +181,8 @@ public partial class SettingsPage : UserControl, IShellPage
 
         WaitForTyping.IsChecked = s.WaitForTyping;
         RememberTranslations.IsChecked = s.RememberTranslations;
+        (AiUrl.Text, AiModel.Text, AiKey.Password) = (s.ContextAiBaseUrl, s.ContextAiModelName, s.ContextAiKey ?? "");
+        ShowUrlProblem();
 
         Confidence.Value = s.MinConfidence;
         Sensitivity.Value = s.Sensitivity;
@@ -223,10 +230,13 @@ public partial class SettingsPage : UserControl, IShellPage
         IntervalValue.Text = $"{Interval.Value:F0} ms";
         ProviderNote.Visibility = Value<ProviderKind>(Provider) == Current.Provider ? Visibility.Collapsed : Visibility.Visible;
         UpdatePreview();
-        bool pending = Dirty;
+        // Quem conserta o endereco ve o erro sumir na hora; um erro novo espera a pessoa sair do campo.
+        if (AiUrlProblem.Visibility == Visibility.Visible) ShowUrlProblem();
+        bool pending = Dirty, savable = pending && UrlProblem == null;
         Pending.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
-        if (pending == _pending) return;
-        _pending = pending;
+        Save.IsEnabled = savable;
+        if (pending == _pending && savable == _savable) return;
+        (_pending, _savable) = (pending, savable);
         PendingChanged?.Invoke();
     }
 
@@ -264,6 +274,32 @@ public partial class SettingsPage : UserControl, IShellPage
         };
     }
 
+    // ---- servidor proprio de IA ----
+
+    private string? UrlProblem => AiUrl.Text.Trim().Length == 0 ? null : AiAddress.Problem(AiUrl.Text);
+
+    private void OnOwnServer(object sender, RoutedEventArgs e)
+    {
+        bool open = OwnServer.IsChecked == true;
+        OwnServerPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        if (!open) return;
+        // A secao fica no fim da aba: sem rolar, ela abriria fora da vista.
+        OwnServerPanel.UpdateLayout();
+        OwnServerPanel.BringIntoView();
+    }
+
+    private void OnAiUrlLeft(object sender, KeyboardFocusChangedEventArgs e) => ShowUrlProblem();
+
+    private void ShowUrlProblem()
+    {
+        var problem = UrlProblem;
+        AiUrlProblem.Visibility = problem == null ? Visibility.Collapsed : Visibility.Visible;
+        if (problem == null) AiUrl.ClearValue(BorderBrushProperty);
+        else AiUrl.SetResourceReference(BorderBrushProperty, "Problema");
+        if (problem != null && problem != AiUrlProblemText.Text) Aloud.Say(AiUrlProblemText, problem);
+        else if (problem == null) AiUrlProblemText.Text = "";
+    }
+
     private void OnForget(object sender, RoutedEventArgs e)
     {
         _session?.Forget();
@@ -273,7 +309,7 @@ public partial class SettingsPage : UserControl, IShellPage
 
     private void OnDefaults(object sender, RoutedEventArgs e)
     {
-        Fill(new AppSettings { OnlineConsent = Current.OnlineConsent, Provider = Current.Provider });
+        Fill(new AppSettings { OnlineConsent = Current.OnlineConsent, Provider = Current.Provider, ContextAiBaseUrl = AiUrl.Text, ContextAiModelName = AiModel.Text, ContextAiKey = AiKey.Password });
         Touched();
     }
 
@@ -333,6 +369,10 @@ public partial class SettingsPage : UserControl, IShellPage
         // A chave so e regravada quando muda: cada gravacao a cifra de um jeito diferente.
         foreach (var (kind, key) in _keys)
             if ((s.GetKey(kind) ?? "") != key.Trim()) s.SetKey(kind, key);
+        (s.ContextAiBaseUrl, s.ContextAiModelName) = (AiUrl.Text.Trim(), AiModel.Text.Trim());
+        if ((s.ContextAiKey ?? "") != AiKey.Password.Trim()) s.ContextAiKey = AiKey.Password;
+        // Com a funcao ligada, por ou tirar o endereco troca quem a faz.
+        s.UseContextAi(s.ContextAi != ContextAiMode.Off);
         s.PauseOnSensitive = PauseSensitive.IsChecked == true;
         s.SensitiveTitles = Split(SensitiveTitles.Text);
         s.ExcludedProcesses = Split(Excluded.Text);

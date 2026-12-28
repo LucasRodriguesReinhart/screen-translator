@@ -1,5 +1,7 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using TelaTradutor.Core;
 using TelaTradutor.Tests.Janelas;
@@ -68,6 +70,43 @@ public static class HiddenWindows
     }
 
     public static void Click(ButtonBase button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+    /// <summary>Clica numa secao que abre, como a pessoa.</summary>
+    public static void Open(ToggleButton section, bool open)
+    {
+        section.IsChecked = open;
+        Click(section);
+    }
+
+    /// <summary>Escreve no campo e sai dele. Sem foco de verdade (a janela nunca o toma), o teste avisa a saida.</summary>
+    public static void TypeAndLeave(TextBox field, string text)
+    {
+        field.Text = text;
+        Leave(field);
+    }
+
+    public static void Leave(UIElement field) =>
+        field.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, 0, field, null) { RoutedEvent = Keyboard.LostKeyboardFocusEvent });
+
+    /// <summary>Aperta uma tecla num elemento, primeiro na ida (Preview) e depois na volta.</summary>
+    public static void Press(UIElement element, Key key)
+    {
+        var source = PresentationSource.FromVisual(element) ?? new NoSource();
+        foreach (var route in new[] { Keyboard.PreviewKeyDownEvent, Keyboard.KeyDownEvent })
+        {
+            var args = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = route };
+            element.RaiseEvent(args);
+            if (args.Handled) return;
+        }
+    }
+
+    /// <summary>A origem de uma tecla quando a pagina esta sendo so desenhada, sem janela nenhuma.</summary>
+    private sealed class NoSource : PresentationSource
+    {
+        public override Visual RootVisual { get; set; } = null!;
+        public override bool IsDisposed => false;
+        protected override CompositionTarget GetCompositionTargetCore() => null!;
+    }
 
     public static void Run()
     {

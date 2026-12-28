@@ -116,7 +116,7 @@ internal static class ContextRender
 
         // Nomes compridos e a lista de perfis.
         var wide = Open(sheet, true, ready, game: "Um jogo com o nome bem comprido para ver onde ele quebra - edição definitiva", names: 3, width: 800, height: 540);
-        wide.Window.Session.Game.SaveTerm(new Term("アレクサンドリア・フォン・ヴァイセンベルク三世陛下", "Sua Majestade Alexandria von Weissenberg, a Terceira do Norte", Gender.Feminine));
+        wide.Window.Session.Game.SaveTerm(new Term("アレクサンドリア・フォン・ヴァイセンベルク三世陛下", "Sua Majestade Alexandria von Weissenberg, Terceira do Norte", Gender.Feminine));
         wide.Page.Enter();
         Pump(200);
         Scroll(wide.Page, wide.Host, 0);
@@ -168,7 +168,7 @@ internal static class ContextRender
         var paper = new Border { Child = stack };
         paper.SetResourceReference(Border.BackgroundProperty, "Fundo");
         var window = new Window { Content = paper, Style = (Style)Application.Current.FindResource("BrandWindow") };
-        var host = Detach(window, 724, 1900);
+        var host = Detach(window, 724, 1960);
         Pump(300);
         Layout(host);
         sheet.Shot("contexto-8", host);
