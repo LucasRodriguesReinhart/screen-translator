@@ -1,8 +1,10 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using TelaTradutor.App;
 using TelaTradutor.Core;
+using TelaTradutor.Core.Capture;
 using TelaTradutor.Core.Pipeline;
 using static TelaTradutor.Tests.HiddenWindows;
 using static TelaTradutor.Tests.Program;
@@ -28,6 +30,137 @@ internal static class TranslateScenarios
             Equal("ko > es", service.Current.SourceLanguage + " > " + service.Current.TargetLanguage, "em uso");
             var stored = new SettingsService(file).Current;
             Equal("ko > es", stored.SourceLanguage + " > " + stored.TargetLanguage, "no arquivo");
+            window.Close();
+            bench.NoErrors();
+        });
+
+        Test("traduzir: as medidas da pagina nas tres larguras, e nada anda quando o modo muda", () =>
+        {
+            var service = new SettingsService(Path.Combine(bench.Temp, "medidas.json"));
+            var (page, window) = Open(bench, service);
+            // Sem a borda de redimensionar, a pagina tem o tamanho pedido.
+            window.ResizeMode = ResizeMode.NoResize;
+            window.Show();
+            // Largura e altura da janela inteira; coluna esquerda, onde comeca a direita, previa e titulo.
+            foreach (var (width, height, expected) in new[] { (940.0, 600.0, "348|420|276x172|40"), (800, 540, "332|388|168x105|34"), (1280, 800, "348|420|480x300|40") })
+            {
+                (window.Width, window.Height) = (width - 212, height - 104);
+                Pump(60);
+                var preview = Named<FrameworkElement>(page, "Frame");
+                Equal(expected, FormattableString.Invariant($"{Named<FrameworkElement>(page, "ModeBox").ActualWidth}|{preview.TranslatePoint(new Point(0, 0), page).X}|{preview.ActualWidth}x{preview.ActualHeight}|{Named<TextBlock>(page, "TitleText").FontSize}"), "janela de " + width);
+                var places = new List<string>();
+                foreach (var mode in new[] { CaptureMode.Monitor, CaptureMode.Region })
+                {
+                    service.Current.CaptureMode = mode;
+                    page.Enter();
+                    page.Update(Snapshot.Idle(EngineState.Off, ""));
+                    page.UpdateLayout();
+                    places.Add(string.Join("|", new[] { "TitleText", "Sentence", "ModeBox", "SourceBox", "TargetBox" }.Select(name => Named<FrameworkElement>(page, name).TranslatePoint(new Point(0, 0), page).Y)));
+                }
+                Equal(places[0], places[1], "nada anda, janela de " + width);
+                var (source, target) = (Named<ComboBox>(page, "SourceBox"), Named<ComboBox>(page, "TargetBox"));
+                Equal("0,52", FormattableString.Invariant($"{target.TranslatePoint(new Point(0, 0), source).X},{target.TranslatePoint(new Point(0, 0), source).Y}"), "um idioma embaixo do outro, 8 px");
+            }
+            service.Current.CaptureMode = CaptureMode.Monitor;
+            window.Close();
+            bench.NoErrors();
+        });
+
+        Test("traduzir: a regiao sem area marcada vale como modo e pede a area no lugar do Ligar", () =>
+        {
+            var service = new SettingsService(Path.Combine(bench.Temp, "area.json"));
+            var (page, window) = Open(bench, service);
+            bool Accent() => ReferenceEquals(Named<Button>(page, "RegionButton").Style, Application.Current.FindResource("MainButton"));
+            Find<RadioButton>(Named<Segmented>(page, "ModeBox")).ElementAt((int)CaptureMode.Region).IsChecked = true;
+            Pump(40);
+            Equal(CaptureMode.Region, service.Current.CaptureMode, "o modo fica gravado");
+            Equal("Nenhuma área|Marcar a área|Marque a área para começar.", Named<TextBlock>(page, "RegionText").Text + "|" + Named<Button>(page, "RegionButton").Content + "|" + Named<TextBlock>(page, "PreviewText").Text);
+            Equal("TRADUZIR\nA REGIÃO", Named<TextBlock>(page, "TitleText").Text);
+            Assert(Accent(), "o botao que resolve e o que acende");
+            service.Current.Region = new[] { 10, 20, 640, 360 };
+            page.Enter();
+            Equal("640 × 360 px|Marcar de novo", Named<TextBlock>(page, "RegionText").Text + "|" + Named<Button>(page, "RegionButton").Content);
+            Equal(Visibility.Visible, Named<TextBlock>(page, "RegionMonitor").Visibility, "com o monitor dela");
+            Assert(!Accent(), "marcada, o botao apaga");
+            window.Close();
+            bench.NoErrors();
+        });
+
+        Test("traduzir: a janela lembrada que esta fechada continua na lista, marcada como fechada", () =>
+        {
+            TranslatePage.Windows = () => new() { new(1, "Jogo de teste", "jogodeteste") };
+            TranslatePage.Monitors = () => new() { new(@"\\.\DISPLAY1", new RectI(0, 0, 1920, 1080), true, 1), new(@"\\.\DISPLAY2", new RectI(1920, 0, 2560, 1440), false, 1.25) };
+            try
+            {
+                var service = new SettingsService(Path.Combine(bench.Temp, "fechada.json"));
+                (service.Current.WindowTitle, service.Current.WindowProcess, service.Current.MonitorDevice) = ("Jogo antigo", "jogoantigo", @"\\.\DISPLAY2");
+                var (page, window) = Open(bench, service);
+                Equal("Monitor 1 · 1920 × 1080|Monitor 2 · 2560 × 1440 · 125%", string.Join("|", Named<ComboBox>(page, "MonitorBox").Items.Cast<object>()), "dois monitores: a lista");
+                Equal("Monitor 2 · 2560 × 1440 · 125%", Named<ComboBox>(page, "MonitorBox").SelectedItem.ToString());
+                var list = Named<ComboBox>(page, "WindowBox");
+                Find<RadioButton>(Named<Segmented>(page, "ModeBox")).ElementAt((int)CaptureMode.Window).IsChecked = true;
+                Equal("Jogo de teste [jogodeteste]|Jogo antigo [jogoantigo] (fechada)", string.Join("|", list.Items.Cast<object>()));
+                Assert(list.SelectedItem == null, "de outro modo, nenhuma esta escolhida");
+                Equal("TRADUZIR\nA JANELA", Named<TextBlock>(page, "TitleText").Text, "o titulo acompanha o que se escolhe");
+                page.OnWindowsClosed(null, EventArgs.Empty);
+                Equal("TRADUZIR\nA TELA", Named<TextBlock>(page, "TitleText").Text, "fechou sem escolher");
+                service.Current.CaptureMode = CaptureMode.Window;
+                page.Enter();
+                Equal("Jogo antigo [jogoantigo] (fechada)", list.SelectedItem!.ToString(), "no modo janela, ela e a escolhida");
+                page.UpdateLayout();
+                Equal("(fechada)|Jogo antigo [jogoantigo]", string.Join("|", Find<TextBlock>(list).Where(t => t.Visibility == Visibility.Visible && t.Text.Length > 0).Select(t => t.Text)), "o campo mostra o nome e que ela esta fechada");
+                window.Close();
+                bench.NoErrors();
+            }
+            finally { (TranslatePage.Windows, TranslatePage.Monitors) = (DesktopInfo.Windows, DesktopInfo.Monitors); }
+        });
+
+        Test("traduzir: 5 s lendo sem achar texto mudam a frase, ate o primeiro texto", () =>
+        {
+            var (page, window) = Open(bench, new SettingsService(Path.Combine(bench.Temp, "vazio.json")));
+            window.Show();
+            string Sentence() => Named<TextBlock>(page, "Sentence").Text;
+            var found = RenderPreview.Live(4);
+            var nothing = found with { Regions = Array.Empty<RegionReport>(), Blocks = 0, Displayed = 0 };
+            const string usual = "Cada texto que aparecer ganha uma legenda.";
+            page.Update(nothing);
+            Equal(usual + "|Nenhum texto agora", Sentence() + "|" + Named<TextBlock>(page, "PreviewText").Text, "acabou de comecar");
+            Pump(5300);
+            Equal("Nenhum texto achado ainda. Se o jogo está em tela cheia, use o modo janela sem bordas.", Sentence());
+            page.Update(found);
+            Equal(usual, Sentence(), "achou");
+            page.Update(nothing);
+            Pump(5300);
+            Equal(usual, Sentence(), "o texto saiu da tela: ja se sabe que a leitura funciona");
+            window.Close();
+            bench.NoErrors();
+        });
+
+        Test("traduzir: os erros do motor dizem o que nao deu certo", () =>
+        {
+            Equal("Não foi possível iniciar: o modelo não abriu.", TranslatePage.Failure("Não foi possível iniciar: o modelo não abriu."));
+            Equal("Falha ao ler a tela: acesso negado.", TranslatePage.Failure("Falha ao ler a tela: acesso negado."));
+            Equal("Não foi possível iniciar: o Windows não permitiu.", TranslatePage.Failure("O Windows não permitiu."), "so a causa");
+            Equal("Não foi possível iniciar: GPU ocupada.", TranslatePage.Failure("GPU ocupada."), "a sigla fica como e");
+        });
+
+        Test("traduzir: as ultimas falas aparecem inteiras, duas na janela padrao e mais numa alta", () =>
+        {
+            var service = new SettingsService(Path.Combine(bench.Temp, "falas.json"));
+            var history = new HistoryLog();
+            for (int i = 0; i < 6; i++) history.Add(new[] { new RegionReport(i, new RectI(0, 0, 10, 10), "台詞" + i, "Fala número " + i, "Exibido", null, 1, "ja") }, DateTime.Now);
+            var (page, window) = Open(bench, service, history);
+            window.Show();
+            var lines = Named<FitPanel>(page, "Lines");
+            int Whole() => lines.Children.Cast<FrameworkElement>().Count(line => LayoutInformation.GetLayoutSlot(line).Height > 0);
+            Pump(60);
+            Equal(2, Whole(), "940 x 600");
+            window.Height = 900;
+            Pump(60);
+            Assert(Whole() >= 4, "numa janela alta cabem mais");
+            var original = Find<TextBlock>(lines).First();
+            Equal("ja", original.Language.IetfLanguageTag, "o original leva o idioma dele");
+            Assert(original.FontFamily.Source.Contains("Yu Gothic UI"), "e a letra japonesa");
             window.Close();
             bench.NoErrors();
         });
@@ -59,7 +192,8 @@ internal static class TranslateScenarios
         Test("traduzir: o mapa desenha um retangulo por texto e contorna os que tem legenda", () =>
         {
             var service = new SettingsService(Path.Combine(bench.Temp, "mapa.json"));
-            var (page, window) = Open(bench, service);
+            var session = new SessionController(bench.App.Dispatcher, service, bench.Diagnostics);
+            var (page, window) = Open(bench, service, session: session);
             window.Show();
             var map = Named<RegionMap>(page, "Map");
             int Shapes()
@@ -69,6 +203,12 @@ internal static class TranslateScenarios
             }
             page.Update(RenderPreview.Live(4));
             Equal(7 + 4, Shapes(), "sete textos, quatro com legenda na tela");
+            Equal("Onde há texto|11 de 12 na tela", Named<TextBlock>(page, "PreviewTitle").Text + "|" + Named<TextBlock>(page, "PreviewText").Text);
+            session.CaptionsHidden = true;
+            page.Update(RenderPreview.Live(4));
+            Equal(7, Shapes(), "escondidas, nenhuma legenda esta na tela");
+            Equal("0 de 12 na tela", Named<TextBlock>(page, "PreviewText").Text);
+            session.CaptionsHidden = false;
             page.Update(RenderPreview.Live(4) with { State = EngineState.Paused });
             Equal(0, Shapes(), "em pausa nada e lido");
             page.Update(RenderPreview.Live(4) with { State = EngineState.Error });
@@ -79,9 +219,12 @@ internal static class TranslateScenarios
         });
     }
 
-    private static (TranslatePage Page, Window Window) Open(Bench bench, SettingsService service)
+    private static (TranslatePage Page, Window Window) Open(Bench bench, SettingsService service, HistoryLog? history = null, SessionController? session = null)
     {
-        var page = new TranslatePage(service, new SessionController(bench.App.Dispatcher, service, bench.Diagnostics), new HistoryLog());
+        session ??= new SessionController(bench.App.Dispatcher, service, bench.Diagnostics);
+        var page = new TranslatePage(service, session, history ?? new HistoryLog());
+        // Como a janela faz: uma escolha nova mostra o estado de novo.
+        page.Changed += () => page.Update(session.Current);
         var window = Host(page);
         page.Measure(new Size(window.Width, window.Height));
         page.Arrange(new Rect(0, 0, window.Width, window.Height));

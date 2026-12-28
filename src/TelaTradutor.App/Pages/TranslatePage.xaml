@@ -26,6 +26,8 @@
             <ColumnDefinition x:Name="LeftColumn" Width="348"/>
             <ColumnDefinition x:Name="GapColumn" Width="36"/>
             <ColumnDefinition x:Name="RightColumn" Width="276"/>
+            <!-- O resto. Sem ele o Grid, ao arredondar, dava 1 px da sobra a cada coluna. -->
+            <ColumnDefinition x:Name="RestColumn"/>
         </Grid.ColumnDefinitions>
 
         <!-- Texto e controles comecam embaixo e a esquerda: o que fica embaixo do titulo tem sempre a mesma
@@ -45,7 +47,8 @@
             <Grid Height="44" Margin="0,7,0,0">
                 <TextBlock x:Name="MonitorText" Style="{StaticResource Support}" VerticalAlignment="Center"/>
                 <ComboBox x:Name="MonitorBox" SelectionChanged="OnCaptureChanged" DropDownOpened="OnMonitorsOpened" AutomationProperties.Name="Tela a traduzir"/>
-                <ComboBox x:Name="WindowBox" app:Field.Example="Escolha uma janela" ItemTemplate="{StaticResource WindowName}" SelectionChanged="OnCaptureChanged" DropDownOpened="OnWindowsOpened" DropDownClosed="OnWindowsClosed"
+                <ComboBox x:Name="WindowBox" app:Field.Example="Escolha uma janela" ItemTemplate="{StaticResource WindowName}" ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}" ToolTipOpening="OnWindowTip"
+                          SelectionChanged="OnCaptureChanged" DropDownOpened="OnWindowsOpened" DropDownClosed="OnWindowsClosed"
                           AutomationProperties.Name="Janela a traduzir"/>
                 <DockPanel x:Name="RegionRow">
                     <Button x:Name="RegionButton" DockPanel.Dock="Right" Padding="14,0" Margin="8,0,0,0" Click="OnPickRegion"/>

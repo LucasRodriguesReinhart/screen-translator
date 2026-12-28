@@ -29,7 +29,7 @@ internal static class CompactScenarios
             var mark = (StateMark)bar.FindName("Mark");
             var power = (Button)bar.FindName("PowerButton");
             var hide = (Button)bar.FindName("HideButton");
-            string Tip(string name) => ((TextBlock)bar.FindName(name)).Text;
+            string Tip(string name) => bar.FindName(name) is KeyTip tip ? tip.Text : ((TextBlock)bar.FindName(name)).Text;
             // Em cada modo: a palavra, o quadrado e o que o botao de ligar faz. No modo Busy as legendas estao escondidas.
             var expected = new Dictionary<MainWindow.VisualMode, (string Word, MarkKind Mark, string Power)>
             {
@@ -47,7 +47,7 @@ internal static class CompactScenarios
                 Equal(expected[mode].Word, word.Text, mode.ToString());
                 Equal(expected[mode].Mark, mark.Kind, "quadrado em " + mode);
                 Equal("titulo|mensagem inteira", Tip("TipTitle") + "|" + Tip("TipMessage"), "a dica da palavra traz o titulo e a mensagem inteiros");
-                Equal(on ? "pausar" : "jogar", Icon.GetGlyph(power), "botao de ligar em " + mode);
+                Equal(!on ? "jogar 20" : mode == MainWindow.VisualMode.Starting ? "fechar 16" : "pausar 20", Icon.GetGlyph(power) + " " + Icon.GetGlyphSize(power), "botao de ligar em " + mode);
                 Equal(!on, Field.GetLit(power), "so o Ligar acende, em " + mode);
                 Equal(expected[mode].Power, Tip("PowerTip"), "dica do botao de ligar em " + mode);
                 Equal(hidden ? "olho-cortado" : "olho", Icon.GetGlyph(hide), "botao das legendas em " + mode);
@@ -66,6 +66,9 @@ internal static class CompactScenarios
             Equal(Visibility.Collapsed, ((TextBlock)bar.FindName("TipMessage")).Visibility, "sem mensagem, a dica so tem o titulo");
             var plate = (FrameworkElement)bar.FindName("Root");
             Equal("336 x 44", plate.Width + " x " + plate.Height, "largura fixa: os botoes nao andam quando a palavra muda");
+            Equal("44x44|44x44|44x44", string.Join("|", Find<Button>((DependencyObject)bar.Content).Select(b => b.Width + "x" + b.Height)), "alvos inteiros");
+            Equal("Abrir a janela", Tip("ExpandTip"));
+            Assert(((KeyTip)bar.FindName("PowerTip")).Works && ((KeyTip)bar.FindName("ExpandTip")).Works, "as dicas trazem as teclas");
             int clicks = 0;
             bar.PowerClicked += () => clicks++;
             bar.CaptionsClicked += () => clicks += 10;
@@ -75,6 +78,34 @@ internal static class CompactScenarios
             Pump(60);
             bar.Close();
             bench.NoErrors();
+        });
+
+        Test("barra compacta: descansa a 55%, menos em pausa e com problema, e acorda quando o estado muda", () =>
+        {
+            var bar = new CompactWindow(new[] { -30000.0, -30000.0 });
+            var plate = (FrameworkElement)bar.FindName("Root");
+            void Say(MainWindow.VisualMode mode) => bar.Update(new MainWindow.Reading(mode, true, mode == MainWindow.VisualMode.Problem), "titulo", "", false);
+            Say(MainWindow.VisualMode.On);
+            Pump(4600);
+            Equal(0.55, Math.Round(plate.Opacity, 2), "4 s sem o mouse");
+            Say(MainWindow.VisualMode.Busy);
+            Pump(200);
+            Equal(0.55, Math.Round(plate.Opacity, 2), "um texto novo nao e mudanca de estado");
+            Say(MainWindow.VisualMode.Paused);
+            Pump(4600);
+            Equal(1.0, plate.Opacity, "em pausa ela volta e fica");
+            Say(MainWindow.VisualMode.Problem);
+            Pump(4600);
+            Equal(1.0, plate.Opacity, "com problema tambem");
+            bar.Close();
+            bench.NoErrors();
+        });
+
+        Test("barra compacta: a dica nao mostra um atalho que outro programa tomou", () =>
+        {
+            var bar = new CompactWindow(new[] { -30000.0, -30000.0 }, new[] { "Ctrl+Alt+H" });
+            Equal("True|False|True", string.Join("|", new[] { "PowerTip", "HideTip", "ExpandTip" }.Select(name => ((KeyTip)bar.FindName(name)).Works)));
+            bar.Close();
         });
 
         Test("barra compacta: a posicao salva fora dos monitores volta para dentro", () =>

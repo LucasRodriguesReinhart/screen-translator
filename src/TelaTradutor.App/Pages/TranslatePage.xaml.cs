@@ -84,8 +84,9 @@ public partial class TranslatePage : UserControl, IShellPage
     {
         bool narrow = width < MainWindow.NarrowWidth - Stem;
         // Em pixels, e nao com asterisco e maximo: com o arredondamento o Grid passaria a sobra para as outras colunas.
-        // 452 = as margens (36 e 32), a coluna esquerda (348) e o vao (36).
+        // Na estreita quem estica e a esquerda, e a coluna do resto some. 452 = as margens (36 e 32), a coluna esquerda (348) e o vao (36).
         RightColumn.Width = new GridLength(narrow ? 168 : Math.Clamp(width - 452, 168, 480));
+        RestColumn.Width = new GridLength(narrow ? 0 : 1, narrow ? GridUnitType.Pixel : GridUnitType.Star);
         if (narrow == _narrow) return;
         _narrow = narrow;
         LeftColumn.Width = narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(348);
@@ -382,6 +383,19 @@ public partial class TranslatePage : UserControl, IShellPage
 
     /// <summary>A dica da frase so abre quando ela nao coube.</summary>
     private void OnSentenceTip(object sender, ToolTipEventArgs e) => e.Handled = !IsLong(Sentence);
+
+    /// <summary>A dica do campo traz o nome inteiro da janela, se ele nao coube.</summary>
+    private void OnWindowTip(object sender, ToolTipEventArgs e) => e.Handled = WindowBox.SelectedItem is not CaptureChoice choice || !IsCut(WindowBox, choice.Label);
+
+    private static bool IsCut(DependencyObject root, string label)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is TextBlock text ? text.Text == label && Tips.IsCut(text) : IsCut(child, label)) return true;
+        }
+        return false;
+    }
 
     /// <summary>O texto precisa de mais linhas do que o lugar dele tem.</summary>
     internal static bool IsLong(TextBlock text)

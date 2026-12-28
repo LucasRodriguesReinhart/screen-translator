@@ -179,7 +179,19 @@ internal static class ShellScenarios
             Equal(Visibility.Visible, panel.Visibility, "a pergunta aparece por cima da pagina");
             Assert(!power.IsEnabled && !compact.IsEnabled, "com a pergunta aberta, o Ligar e a barra compacta esperam");
             Assert(!Host().IsEnabled, "a pagina atras do painel nao responde");
-            Assert(Named<TextBlock>(window, "ConsentService").Text.Contains("Google Tradutor"), "diz para onde os textos vao");
+            Assert(Named<TextBlock>(window, "ConsentService").Text.Contains("Google Tradutor (se ele falhar, MyMemory)"), "diz para onde os textos vao");
+            Equal(((SolidColorBrush)window.FindResource("PadraoFundo")).Color, ((SolidColorBrush)((Panel)panel).Background).Color, "placa do tema, nao da moldura");
+            Equal("Agora não|Permitir e ligar", string.Join("|", Find<Button>(panel).Select(b => ((KeyTip)b.ToolTip).Text)), "as dicas trazem as teclas");
+            // A borda cortada: uma tira por dentro do recorte, no prumo da diagonal.
+            var strip = Named<System.Windows.Shapes.Polygon>(window, "ConsentEdge");
+            double shift = strip.RenderTransform.Value.OffsetX;
+            foreach (double y in new[] { 1.0, 100, 228 })
+            {
+                double edge = shift + Cut.Slope * y;
+                Assert(strip.RenderedGeometry.FillContains(new Point(edge - 1 - shift, y)), "a tira acompanha a diagonal em " + y);
+                Assert(panel.Clip!.FillContains(new Point(edge - .5, y)) && !panel.Clip.FillContains(new Point(edge + .5, y)), "o painel acaba nela em " + y);
+            }
+            Equal(panel.ActualWidth - 176, shift, "e para a 176 px do canto");
             Assert(yes.IsDefault && Find<Button>(panel).Single(b => b != yes).IsCancel, "Enter aceita e Esc recusa");
             window.CloseConsent(false);
             Equal(false, answer.GetAwaiter().GetResult());
@@ -507,7 +519,7 @@ internal static class ShellScenarios
             Equal("Cancelar", PowerText());
             Assert(!Lit(), "ligado, o botao principal nao fica aceso");
             Equal("PREPARANDO", Title());
-            Equal("Carregando os modelos de leitura.", Sentence());
+            Equal("Carregando o reconhecimento de texto.", Sentence());
             Equal(MarkKind.Off, Mark("StateSquare"), "preparando: o quadrado ainda e contorno");
             Equal(Visibility.Visible, Named<FrameworkElement>(page, "Pattern").Visibility, "preparando: o padrao fica");
             Equal("A leitura já vai começar.", Named<TextBlock>(page, "PreviewText").Text);
@@ -560,6 +572,8 @@ internal static class ShellScenarios
             Equal("Uma janela sensível está aberta", Detail(), "o motivo, sem repetir a palavra do estado");
             Equal("Pausado: janela sensível em foco (Banco). A tradução volta quando ela sair.", Tip("StateBlock"), "a mensagem inteira fica na dica");
             Equal("EM PAUSA", Title());
+            Equal("Uma janela sensível está na frente. A tradução volta quando ela sair.", Sentence());
+            Equal("Em pausa, nada é lido.", Named<TextBlock>(page, "PreviewText").Text);
             Equal("Desligar", PowerText());
             Equal(MarkKind.Attention, Mark("StateSquare"), "quadrado meio cheio");
 
@@ -573,13 +587,15 @@ internal static class ShellScenarios
             Equal("Tradutor: fora do ar", Tip("TranslatorRow"));
             Equal("Captura|Leitura|Tradutor · fora do ar", HealthWords());
             Equal("TRADUZINDO\nA TELA", Title(), "a leitura continua");
-            Equal("Google: sem conexão. Verifique a internet.", Sentence(), "o erro vai para a pagina");
+            Equal("Google: sem conexão. Verifique a internet. O programa tenta de novo sozinho.", Sentence(), "o erro vai para a pagina, com o que acontece agora");
             Equal(Visibility.Visible, Named<FrameworkElement>(page, "ProblemMark").Visibility, "com o quadrado Coral");
             Equal("Desligar", PowerText());
             window.Show(reading with { Translator = ServiceHealth.RateLimited });
             Equal("Limite de uso atingido", Detail());
             window.Show(reading with { Translator = ServiceHealth.BadCredentials });
             Equal("Chave de API recusada", Detail());
+            window.Show(reading with { Translator = ServiceHealth.BadCredentials, TranslatorError = "DeepL: chave de API recusada." });
+            Equal("DeepL: chave de API recusada. Confira a chave em Ajustes > Tradução.", Sentence(), "a chave so a pessoa conserta");
 
             window.Show(Snapshot.Idle(EngineState.Error, "Não foi possível capturar a tela. Tente o modo janela."));
             Pump(60);
@@ -646,6 +662,12 @@ internal static class ShellScenarios
             Click(power);
             Pump(60);
             Equal(before, engine.Started.Count, "nem pelo atalho global");
+            // Na barra compacta nao ha o que marque a area: a janela volta, com o botao aceso.
+            Click(Named<Button>(window, "CompactButton"));
+            Pump(60);
+            Click((Button)window.Compact!.FindName("PowerButton"));
+            Pump(60);
+            Assert(window.Compact == null && window.IsVisible && engine.Started.Count == before, "a barra devolve a janela, sem ligar");
             service.Current.Region = new[] { 10, 10, 640, 360 };
             window.Show(Snapshot.Idle(EngineState.Off, ""));
             Assert(power.IsEnabled && Detail() == "Ctrl+Alt+T liga e desliga", "marcada, volta ao normal");
@@ -713,6 +735,7 @@ internal static class ShellScenarios
             Click(Named<Button>(window, "Captions"));
             window.Show(reading);
             Equal("Legendas escondidas", Detail());
+            Equal("Legendas escondidas. O botão Legendas mostra de novo.", Named<TextBlock>((TranslatePage)Host().Content, "Sentence").Text, "nem a frase da pagina");
             Assert(!Named<KeyTip>(window, "CaptionsTip").Works, "nem a das legendas");
             Click(Named<Button>(window, "Captions"));
             window.Show(Snapshot.Idle(EngineState.Off, ""));
