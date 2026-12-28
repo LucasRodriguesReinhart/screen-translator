@@ -180,7 +180,7 @@ public partial class MainWindow : Window
                 created = translate;
                 break;
             case ShellPage.History:
-                created = new HistoryPage(_history);
+                created = new HistoryPage(_history, _session.Game, _session.RetranslateAsync);
                 break;
             case ShellPage.Context:
                 var context = new ContextPage(_settings, _session);
