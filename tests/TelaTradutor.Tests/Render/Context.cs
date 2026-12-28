@@ -78,7 +78,7 @@ internal static class ContextRender
         sheet.Shot("contexto-4", host);
 
         // Editando um nome, um repetido na linha de adicionar e um removido.
-        Scroll(page, host, 0.22);
+        Scroll(page, host, 0.38);
         HiddenWindows.Click(HiddenWindows.Find<Button>(page).First(b => b.Tag as string == "source" && b.DataContext is TermRow { Source: "ヒカリ" }));
         ((TextBox)page.FindName("NewSource")).Text = "アリア";
         ((TextBox)page.FindName("NewTarget")).Text = "Aria";

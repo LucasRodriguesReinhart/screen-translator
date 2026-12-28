@@ -267,6 +267,36 @@ internal static class ContextScenarios
             Equal(ContextAiMode.Custom, s.Settings.Current.ContextAi, "com endereco guardado, liga o servidor proprio");
         }));
 
+        Test("contexto: com a IA de verdade, ligar a chave mostra que falta instalar, numa pasta que nao e a da pessoa", () =>
+        {
+            var folder = Path.Combine(bench.Temp, "contexto-real");
+            var settings = new SettingsService(Path.Combine(folder, "settings.json"));
+            Equal(folder, settings.LocalFolder, "os arquivos da IA ficam ao lado das preferencias de teste");
+            var session = new SessionController(Dispatcher.CurrentDispatcher, settings, bench.Diagnostics, (_, _) => throw new InvalidOperationException("nada liga aqui"));
+            session.Game.Open("Jogo de teste");
+            var page = new ContextPage(settings, session);
+            var window = Host(page);
+            window.Show();
+            Pump(80);
+            var (key, block, note) = ((CheckBox)page.FindName("UseContext"), (AiBlock)page.FindName("Ai"), (TextBox)page.FindName("Note"));
+            Assert(!Seen(block), "desligada");
+            key.IsChecked = true;
+            Click(key);
+            Pump(80);
+            Equal(AiPhase.NotInstalled, session.Ai.View.Phase);
+            Assert(Seen(block) && page.Lit, "falta instalar");
+            note.Text = "RPG de fantasia";
+            Leave(note);
+            Equal("RPG de fantasia", session.Game.Note, "sobre o jogo fica no perfil");
+            key.IsChecked = false;
+            Click(key);
+            Pump(80);
+            Assert(!Seen(block) && !page.Lit, "desligada de novo");
+            window.Close();
+            _ = session.DisposeAsync();
+            bench.NoErrors();
+        });
+
         Test("contexto: a placa da IA em cada estado: o que diz, o que oferece e quando acende", () => With(bench, s =>
         {
             const long total = 1_379_632_072;
