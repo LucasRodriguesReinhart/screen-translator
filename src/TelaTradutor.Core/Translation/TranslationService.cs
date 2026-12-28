@@ -89,9 +89,10 @@ public sealed class TranslationService : IAsyncDisposable
 
     /// <summary>
     /// A primeira legenda deste texto ja sai com os nomes do jogo escritos nele. A IA so entra depois disso: foi sobre
-    /// uma legenda assim que ela foi medida.
+    /// uma legenda assim que ela foi medida. A reserva recebe so os textos: a legenda dela nao conta.
     /// </summary>
-    public bool WritesNames(string text) => _provider.AppliesTerms || _game?.Active.Find(text) == null;
+    public bool WritesNames(string text) => _game?.Active.Find(text) == null ||
+        _provider.AppliesTerms && !(Lookup(text, RequestFor(text), out var result) ? result.FromBackup : _provider.UsingBackup);
 
     private Request RequestFor(string text)
     {

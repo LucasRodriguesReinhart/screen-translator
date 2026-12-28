@@ -37,10 +37,14 @@ public sealed class ContextRefiner
         public required string? Speaker;
         public required long Order;
         public Step Step;
-        public long Pass, CaptionAt, AnsweredAt;
+        public long Pass, CaptionAt;
         public AiRequest? Request;
-        /// <summary>Chave da resposta no cache; Terms e a parte dela que a pessoa pode mudar com a fala na tela.</summary>
-        public string Key = "", Terms = "";
+        /// <summary>Chave da resposta no cache, e quem ia responder.</summary>
+        public string Key = "", Model = "";
+        /// <summary>O que foi no pedido e a pessoa pode mudar com a fala na tela, e a versao do jogo em que isso foi conferido.</summary>
+        public IReadOnlyList<Term> Terms = [];
+        public Gender Gender;
+        public int Version;
         public string? Answer, Shown;
         public CancellationTokenSource? Cancel;
     }
@@ -135,13 +139,23 @@ public sealed class ContextRefiner
                     speech = true;
                 }
                 line.Pass = _pass;
+                if (line.Request != null && IsOutdated(line, block))
+                {
+                    // A pessoa acabou de mudar um nome: ela espera ver a troca, e o prazo conta dai.
+                    Withdraw(line);
+                    line.CaptionAt = 0;
+                }
+                else if (line.Step is Step.Asking or Step.Answered && !IsWelcome(line, block)) Withdraw(line);
                 if (block.State == BlockState.Translated)
                 {
                     if (line.CaptionAt == 0) line.CaptionAt = now;
                     if (TextFilters.GuessLanguage(block.Text) == null) _detected = block.SourceLanguage ?? _detected;
                 }
                 if (line.Step == Step.Waiting) Prepare(line, block, blocks, now);
-                if (line.Step == Step.Answered && Settle(line, block) is { } text) (ready ??= new()).Add((block, text));
+                if (line.Step != Step.Answered || Settle(line, block, now) is not { } text) continue;
+                (ready ??= new()).Add((block, text));
+                // Ja na conversa: a fala de baixo, nesta mesma passada, tem esta como contexto.
+                _game.Dialogue.Add(block, text, _game.Current?.Key, now);
             }
             foreach (var (id, line) in _lines.Where(l => l.Value.Pass != _pass).ToList())
                 Remove(id, line);
@@ -157,24 +171,62 @@ public sealed class ContextRefiner
 
     /// <summary>
     /// A legenda da IA que esta fala ja tem, quando o ciclo confere de novo o que esta na tela; null se ela nao tem, ou se
-    /// o que mudou (nomes, genero, "Sobre o jogo") pede outra: ai vale a do tradutor, e a IA e perguntada de novo.
+    /// a pessoa mudou o que pede outra (nomes, genero, "Sobre o jogo"): ai vale a do tradutor, e a IA e perguntada de novo.
     /// </summary>
     public string? Kept(TextBlock block)
     {
         lock (_gate)
         {
-            if (!_lines.TryGetValue(block.Id, out var line) || line.Request == null) return null;
-            if (!_chosen.Contains(TextFilters.ForTranslation(block.Text)) && line.Terms == TermsOf(TermsFor(line.Request), block.Speaker)) return line.Shown;
-            Remove(block.Id, line);
-            return null;
+            return _lines.TryGetValue(block.Id, out var line) && line.Shown != null && !_chosen.Contains(TextFilters.ForTranslation(block.Text)) &&
+                   !IsOutdated(line, block) ? line.Shown : null;
         }
+    }
+
+    /// <summary>
+    /// A pessoa mudou algo que foi no pedido desta fala. Nome que o programa aprendeu sozinho depois nao conta: a legenda
+    /// trocaria sem ninguem ter mexido em nada.
+    /// </summary>
+    private bool IsOutdated(Line line, TextBlock block)
+    {
+        int version = _game.Version;
+        if (line.Version == version) return false;
+        var terms = TermsFor(line.Request!);
+        if (line.Gender != _game.GenderOf(block.Speaker) || line.Request!.Game != _game.Note || line.Terms.Except(terms).Any() ||
+            terms.Except(line.Terms).Intersect(_game.Terms).Any()) return true;
+        line.Version = version;
+        return false;
+    }
+
+    /// <summary>A resposta que esta a caminho (ou acabou de chegar) ainda pode ir para a tela.</summary>
+    private bool IsWelcome(Line line, TextBlock block)
+    {
+        var text = TextFilters.ForTranslation(block.Text);
+        return line.Model == _model() && !IsDecided(text) && (block.State != BlockState.Translated || _writesNames(text));
+    }
+
+    /// <summary>A legenda deste texto ja foi escolhida pela pessoa, ou sai dos nomes que ela escreveu.</summary>
+    private bool IsDecided(string text) =>
+        _chosen.Contains(text) || _game.Active.Corrected(text, _target) != null || _game.Active.NamesOnly(text) != null;
+
+    /// <summary>Desiste do pedido e da resposta; a fala volta a ser olhada do zero.</summary>
+    private static void Withdraw(Line line)
+    {
+        // CancelAsync: Cancel seguiria com a fila aqui mesmo, na thread do ciclo e com a trava na mao.
+        _ = line.Cancel?.CancelAsync();
+        (line.Step, line.Request, line.Cancel, line.Answer, line.Shown) = (Step.Waiting, null, null, null, null);
     }
 
     private void Remove(long id, Line line)
     {
-        // CancelAsync: Cancel seguiria com a fila aqui mesmo, na thread do ciclo e com a trava na mao.
-        _ = line.Cancel?.CancelAsync();
+        Withdraw(line);
         _lines.Remove(id);
+    }
+
+    /// <summary>Quem atende mudou, ou ninguem mais atende: o que foi pedido ao anterior e cancelado ja, sem esperar o ciclo.</summary>
+    public void ModelChanged()
+    {
+        lock (_gate)
+            foreach (var line in _lines.Values.Where(l => l.Step is Step.Asking or Step.Answered && l.Model != _model())) Withdraw(line);
     }
 
     /// <summary>A pessoa pediu outra traducao deste texto: a IA nao mexe mais nele.</summary>
@@ -225,6 +277,8 @@ public sealed class ContextRefiner
         if (blocks.Any(b => b != block && b.State is BlockState.Recognized or BlockState.Translating && b.Bounds.Y < block.Bounds.Y &&
                             block.Bounds.Y - b.Bounds.Y <= block.LineHeight * 5 && DialogueMemory.IsDialogue(b))) return;
 
+        // Lida antes dos nomes: se um mudar no meio, a proxima passada confere de novo.
+        int version = _game.Version;
         var text = TextFilters.ForTranslation(block.Text);
         var previous = _game.Dialogue.Before(block, _game.Current?.Key, now);
         var language = Language(block, text, previous);
@@ -234,9 +288,10 @@ public sealed class ContextRefiner
             return;
         }
         int letters = text.Count(char.IsLetter);
-        if (letters < (language == "en" ? 5 : 3) || text.Length > _limits.LongestText ||
+        if (!AiLanguages.IsMeasured(AiLanguages.Source(language), AiLanguages.Target(_target)) ||
+            letters < (language == "en" ? 5 : 3) || text.Length > _limits.LongestText ||
             previous.Count == 0 && (block.Speaker == null || _game.GenderOf(block.Speaker) == Gender.None) ||
-            _chosen.Contains(text) || _game.Active.Corrected(text, _target) != null || _game.Active.NamesOnly(text) != null || !_writesNames(text))
+            IsDecided(text) || !_writesNames(text))
         {
             line.Step = Step.Done;
             return;
@@ -247,13 +302,16 @@ public sealed class ContextRefiner
             block.State == BlockState.Translated ? block.Plain ?? block.Translation : null);
         var terms = TermsFor(request);
         line.Request = request with { Terms = terms.Select(t => new AiTerm(t.Source, t.Target, (AiGender)(int)t.Gender)).ToList() };
-        line.Terms = TermsOf(terms, block.Speaker);
-        line.Key = string.Join('\u0001', new[] { model, language, _target, request.Text, request.Speaker, line.Terms }
-            .Concat(request.Previous.SelectMany(p => new[] { p.Speaker, p.Source, p.Shown })));
+        (line.Model, line.Terms, line.Gender, line.Version) = (model, terms, _game.GenderOf(block.Speaker), version);
+        // As legendas das falas anteriores ficam fora da chave: com elas, a caixa que some e volta era pedida de novo e
+        // trocava de legenda outra vez, so porque a de cima tinha ganhado a dela no meio.
+        line.Key = string.Join('\u0001', new[] { model, language, _target, request.Text, request.Speaker, line.Gender.ToString(), request.Game }
+            .Concat(terms.Select(t => $"{t.Source}\u0002{t.Target}\u0002{t.Gender}")).Append("\u0003")
+            .Concat(request.Previous.SelectMany(p => new[] { p.Speaker, p.Source })));
         if (!_answers.TryGet(line.Key, out var known)) return;
         _diagnostics.Ai.Add(AiCount.Remembered);
         if (known.Length == 0) line.Step = Step.Done;
-        else (line.Step, line.Answer, line.AnsweredAt) = (Step.Answered, known, now);
+        else (line.Step, line.Answer) = (Step.Answered, known);
     }
 
     private static string? Named(string? speaker) => string.IsNullOrWhiteSpace(speaker) ? null : speaker.Trim();
@@ -282,18 +340,14 @@ public sealed class ContextRefiner
     private IReadOnlyList<Term> TermsFor(AiRequest r) => _game.Active.In(
         r.Previous.Select(p => p.Source).Append(r.Text).Concat(r.Previous.Select(p => p.Speaker).Append(r.Speaker).OfType<string>()));
 
-    /// <summary>O que a pessoa pode mudar e que muda a resposta: os nomes que aparecem, o genero de quem fala e "Sobre o jogo".</summary>
-    private string TermsOf(IReadOnlyList<Term> terms, string? speaker) =>
-        string.Join('\u0003', terms.Select(t => $"{t.Source}\u0004{t.Target}\u0004{t.Gender}").Append(_game.GenderOf(speaker).ToString()).Append(_game.Note));
-
     // ---------------------------------------------------------------- quando trocar
 
     /// <summary>A resposta chegou: devolve a legenda nova, ou null se fica a que esta.</summary>
-    private string? Settle(Line line, TextBlock block)
+    private string? Settle(Line line, TextBlock block, long now)
     {
         line.Step = Step.Done;
         var caption = block.State == BlockState.Translated ? block.Plain ?? block.Translation : null;
-        if (caption != null && line.AnsweredAt - line.CaptionAt > _limits.Total.TotalMilliseconds)
+        if (caption != null && now - line.CaptionAt > _limits.Total.TotalMilliseconds)
         {
             _diagnostics.Ai.Add(AiCount.Late);
             return null;
@@ -316,13 +370,15 @@ public sealed class ContextRefiner
     // ---------------------------------------------------------------- fila
 
     private Line? Next() => Environment.TickCount64 < _pausedUntil || _model() == null ? null
-        : _lines.Values.Where(l => l.Step == Step.Waiting && l.Request != null).MaxBy(l => l.Order);
+        : _lines.Values.Where(l => l.Step == Step.Waiting && l.Request != null && l.Model == _model()).MaxBy(l => l.Order);
 
     private async Task AskAsync()
     {
         while (true)
         {
             Line line;
+            AiRequest request;
+            string key;
             CancellationTokenSource cancel;
             lock (_gate)
             {
@@ -331,12 +387,12 @@ public sealed class ContextRefiner
                     _asking = false;
                     return;
                 }
-                line = next;
+                (line, request, key) = (next, next.Request!, next.Key);
                 line.Step = Step.Asking;
                 line.Cancel = cancel = new CancellationTokenSource();
             }
             AiResult result;
-            try { result = await _ai.TranslateAsync(line.Request!, cancel.Token).ConfigureAwait(false); }
+            try { result = await _ai.TranslateAsync(request, cancel.Token).ConfigureAwait(false); }
             catch (Exception ex)
             {
                 // Defeito nosso, nunca da fala: o tipo basta no registro.
@@ -346,11 +402,12 @@ public sealed class ContextRefiner
             bool restart, state;
             lock (_gate)
             {
-                line.Cancel = null;
                 (state, restart) = Count(result);
-                if (result.Accepted) _answers.Add(line.Key, result.Text!);
-                else if (result.Rejection is >= AiRejection.Truncated and <= AiRejection.Misread) _answers.Add(line.Key, "");
-                (line.Step, line.Answer, line.AnsweredAt) = result.Accepted ? (Step.Answered, result.Text, Environment.TickCount64) : (Step.Done, null, 0);
+                if (result.Accepted) _answers.Add(key, result.Text!);
+                else if (result.Rejection is >= AiRejection.Truncated and <= AiRejection.Misread) _answers.Add(key, "");
+                // Outro (ou nenhum) quando se desistiu deste pedido: a fala ja esta noutra.
+                if (line.Cancel == cancel)
+                    (line.Cancel, line.Step, line.Answer) = (null, result.Accepted ? Step.Answered : Step.Done, result.Accepted ? result.Text : null);
             }
             if (restart && !_restart()) Pause(_limits.Pauses[^1]);
             if (result.Accepted) Changed?.Invoke();

@@ -620,14 +620,10 @@ public sealed class LiveTranslator : IAsyncDisposable
         (block.State == BlockState.Translated || block.Reason is EmptyReason or SameReason ||
          block.Reason == TargetReason && TextFilters.GuessLanguage(block.Text) != BaseLanguage(_settings.TargetLanguage));
 
-    /// <summary>A legenda sem a leitura: a da IA, se a fala ja tem uma que continua valendo, ou a do tradutor.</summary>
-    private string Plain(TextBlock block, TranslationResult result)
-    {
-        if (result.Pinned) return result.Text;
-        if (_refiner?.Kept(block) is { } kept) return kept;
-        return BaseLanguage(_settings.TargetLanguage) == "pt" && _game.GenderOf(block.Speaker) == Gender.Feminine
+    /// <summary>A legenda do tradutor, sem a leitura.</summary>
+    private string Plain(TextBlock block, TranslationResult result) =>
+        !result.Pinned && BaseLanguage(_settings.TargetLanguage) == "pt" && _game.GenderOf(block.Speaker) == Gender.Feminine
             ? SpeakerGender.Feminine(result.Text) : result.Text;
-    }
 
     /// <summary>Poe a legenda na fala, como a pessoa vai ver, e na conversa.</summary>
     private void Show(TextBlock block, string plain, bool pinned, long now)
@@ -702,7 +698,10 @@ public sealed class LiveTranslator : IAsyncDisposable
             if (_translation.TryGetCached(text, out var result))
             {
                 block.Recheck = false;
-                if (string.IsNullOrWhiteSpace(result.Text))
+                if (!result.Pinned && block.State == BlockState.Translated && _refiner?.Kept(block) is { } kept)
+                    // A legenda ja e a da IA: nem a resposta do tradutor nem a falta dela a derrubam.
+                    Show(block, kept, pinned: false, now);
+                else if (string.IsNullOrWhiteSpace(result.Text))
                 {
                     _diagnostics.Log($"O tradutor devolveu resposta vazia para um trecho de {text.Length} caracteres.");
                     Reject(block, EmptyReason);

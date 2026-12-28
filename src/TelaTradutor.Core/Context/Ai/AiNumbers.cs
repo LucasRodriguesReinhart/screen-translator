@@ -12,7 +12,7 @@ public enum AiCount
     Same,
     /// <summary>Resposta boa que passou do prazo da fala, ou fala que nem chegou a vez.</summary>
     Late,
-    /// <summary>A fala saiu da tela antes da resposta.</summary>
+    /// <summary>Pedido cancelado: a fala saiu da tela, ou a pessoa mudou algo, antes da resposta.</summary>
     Gone,
     /// <summary>Respostas que ja estavam guardadas, sem pedido novo.</summary>
     Remembered,
@@ -41,7 +41,7 @@ public sealed class AiNumbers
     {
         if (Summary == null && Refused == 0) return null;
         var text = $"IA: {Of(this[AiCount.Asked], "pedido", "pedidos")}; legendas trocadas {this[AiCount.Swapped]}, nascidas da IA {this[AiCount.First]}, " +
-                   $"iguais à que já estava {this[AiCount.Same]}, fora do prazo {this[AiCount.Late]}, fala que saiu da tela {this[AiCount.Gone]}, " +
+                   $"iguais à que já estava {this[AiCount.Same]}, fora do prazo {this[AiCount.Late]}, pedidos cancelados {this[AiCount.Gone]}, " +
                    $"respostas já guardadas {this[AiCount.Remembered]}";
         var refused = Enum.GetValues<AiRejection>().Where(why => this[why] > 0).OrderByDescending(why => this[why]).Select(why => $"{Name(why)} {this[why]}").ToList();
         return refused.Count == 0 ? text : $"{text}{Environment.NewLine}IA, recusas: {string.Join(", ", refused)}";

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 
 namespace TelaTradutor.Core.Context.Ai;
@@ -22,10 +23,22 @@ public static class AiAddress
     private static bool IsNear(Uri uri)
     {
         if (uri.IsLoopback) return true;
-        if (!IPAddress.TryParse(uri.Host.Trim('[', ']'), out var ip)) return !uri.Host.Contains('.') || uri.Host.EndsWith(".local", StringComparison.OrdinalIgnoreCase);
+        // IdnHost e o nome que vai ser procurado: nele o ponto largo do teclado japones ja virou ponto.
+        string host = uri.IdnHost.Trim('[', ']');
+        if (!IPAddress.TryParse(host, out var ip)) return !host.Contains('.') || host.EndsWith(".local", StringComparison.OrdinalIgnoreCase);
         if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
         if (ip.AddressFamily == AddressFamily.InterNetworkV6) return ip.IsIPv6LinkLocal || ip.IsIPv6UniqueLocal;
         var b = ip.GetAddressBytes();
         return b[0] == 10 || b[0] == 192 && b[1] == 168 || b[0] == 172 && b[1] is >= 16 and <= 31 || b[0] == 169 && b[1] == 254;
+    }
+
+    /// <summary>O proxy do Windows, so para https: com http o endereco e da rede de casa, e o proxy levaria as falas e a chave abertas para fora dela.</summary>
+    public static IWebProxy Proxy { get; } = new SecureOnly();
+
+    private sealed class SecureOnly : IWebProxy
+    {
+        public ICredentials? Credentials { get => HttpClient.DefaultProxy.Credentials; set { } }
+        public Uri? GetProxy(Uri destination) => IsBypassed(destination) ? null : HttpClient.DefaultProxy.GetProxy(destination);
+        public bool IsBypassed(Uri host) => host.Scheme != "https" || HttpClient.DefaultProxy.IsBypassed(host);
     }
 }

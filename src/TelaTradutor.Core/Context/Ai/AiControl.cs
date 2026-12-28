@@ -38,7 +38,7 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
     private readonly DiagnosticsService _diagnostics;
     private readonly AiControlOptions _options;
     private readonly LocalAiInstaller _installer;
-    private readonly HttpClient _customHttp = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(4) });
+    private readonly HttpClient _customHttp = new(new SocketsHttpHandler { Proxy = AiAddress.Proxy, AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(4) });
     private readonly ChatCompletionsTranslator _local, _custom;
     private readonly Timer _timer;
 
@@ -50,6 +50,8 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
     private bool _wanted;
     private bool _on, _testing, _removing, _disposed;
     private volatile bool _asleep;
+    /// <summary>Quando alguem pediu a IA por ultimo (ligar, testar, instalar...): a espera por falas conta dai.</summary>
+    private long _wokenAt;
     private AiInstallation? _installed;
     private CancellationTokenSource? _installing;
     private AiView? _progress, _installProblem;
@@ -87,7 +89,12 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
     /// <summary>A traducao ligou: com a IA local, o servidor sobe em segundo plano.</summary>
     public void TranslationOn()
     {
-        lock (_gate) (_on, _asleep) = (true, false);
+        lock (_gate)
+        {
+            // O motivo de um teste antigo nao vale para esta vez.
+            (_on, _note) = (true, null);
+            KeepAwake();
+        }
         _timer.Change(_options.Tick, _options.Tick);
         Follow();
     }
@@ -100,6 +107,9 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
         Follow();
     }
 
+    /// <summary>Com a trava na mao.</summary>
+    private void KeepAwake() => (_asleep, _wokenAt) = (false, Environment.TickCount64);
+
     private void OnSaved()
     {
         var choice = Read();
@@ -107,8 +117,10 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
         {
             if (choice == _choice) return;
             if (choice.Mode != _choice.Mode || choice.Model != _choice.Model) _installProblem = null;
-            (_choice, _note, _asleep) = (choice, null, false);
+            (_choice, _note) = (choice, null);
+            KeepAwake();
         }
+        Refiner.ModelChanged();
         Refiner.Resume();
         Follow();
     }
@@ -142,15 +154,20 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
         };
     }
 
-    Task<AiResult> IContextTranslator.TranslateAsync(AiRequest request, CancellationToken ct) =>
-        (_choice.Mode == ContextAiMode.Custom ? _custom : _local).TranslateAsync(request, ct);
-
-    private bool PairFits(Choice c)
+    async Task<AiResult> IContextTranslator.TranslateAsync(AiRequest request, CancellationToken ct)
     {
-        var source = c.Source == "auto" ? "ja" : c.Source;
-        var protocol = c.Mode == ContextAiMode.Custom ? c.Custom?.Protocol : ChatProtocols.For(c.Model.File.Name);
-        return protocol == null || protocol.Supports(new AiRequest(source, c.Target, "a", null, [], [], null));
+        var result = await (_choice.Mode == ContextAiMode.Custom ? _custom : _local).TranslateAsync(request, ct).ConfigureAwait(false);
+        if (result.Accepted)
+        {
+            // Respondeu: o motivo do ultimo teste que falhou ja passou.
+            lock (_gate) _note = null;
+            Publish();
+        }
+        return result;
     }
+
+    /// <summary>So nos pares medidos, tambem com o servidor da pessoa.</summary>
+    private static bool PairFits(Choice c) => AiLanguages.IsMeasured(AiLanguages.Source(c.Source == "auto" ? "ja" : c.Source), AiLanguages.Target(c.Target));
 
     private AiInstallation Installed => _installed ??= _installer.Probe(_options.Root);
 
@@ -193,6 +210,7 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
     {
         if (status.State == AiServerState.Failed) _diagnostics.Log($"IA local: {status.Failure}{(status.ExitCode is { } code ? $", saída 0x{code:X8}" : "")}.");
         if (status.Failure == AiServerFailure.MissingFiles) lock (_gate) _installed = null;
+        if (status.State == AiServerState.Ready) lock (_gate) _note = null;
         Publish();
     }
 
@@ -213,7 +231,8 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
     {
         lock (_gate)
         {
-            if (!_on || _asleep || Environment.TickCount64 - Refiner.LastSpeechAt < _options.SleepAfter.TotalMilliseconds) return;
+            if (!_on || _asleep || _testing || _installing != null ||
+                Environment.TickCount64 - Math.Max(Refiner.LastSpeechAt, _wokenAt) < _options.SleepAfter.TotalMilliseconds) return;
             _asleep = true;
         }
         Follow();
@@ -260,6 +279,7 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
         lock (_gate)
         {
             (_installing, _progress, _installed) = (null, null, null);
+            KeepAwake();
             if (message != null && result.Error != AiInstallError.Canceled)
                 _installProblem = new AiView(result.Error is AiInstallError.WrongFile or AiInstallError.BadArchive ? AiPhase.Damaged : AiPhase.Failed, message);
         }
@@ -336,8 +356,9 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
     {
         lock (_gate)
         {
-            if (_testing || _disposed || _installing != null || _removing || _choice.Mode == ContextAiMode.Off) return null;
-            (_testing, _asleep, _note) = (true, false, null);
+            if (_testing || _disposed || _installing != null || _removing || _choice.Mode == ContextAiMode.Off || !PairFits(_choice)) return null;
+            (_testing, _note) = (true, null);
+            KeepAwake();
         }
         Follow();
         try
@@ -354,14 +375,17 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
                     AiRejection.Timeout => "A IA não respondeu a tempo: a placa pode estar ocupada.",
                     AiRejection.Unreachable => "O servidor da IA não respondeu.",
                     AiRejection.Http => HttpProblem(result.HttpStatus),
-                    AiRejection.Unsupported => "A IA não atende este idioma de destino.",
                     _ => "A resposta da IA não serviu para uma legenda.",
                 };
             return null;
         }
         finally
         {
-            lock (_gate) _testing = false;
+            lock (_gate)
+            {
+                _testing = false;
+                KeepAwake();
+            }
             Follow();
         }
     }
@@ -392,7 +416,8 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
     {
         lock (_gate)
         {
-            (_note, _installProblem, _installed, _asleep) = (null, null, null, false);
+            (_note, _installProblem, _installed) = (null, null, null);
+            KeepAwake();
             if (_wanted) _server?.Start();
         }
         Refiner.Resume();
