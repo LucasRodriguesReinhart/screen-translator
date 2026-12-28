@@ -14,6 +14,7 @@ public static partial class AiTests
         Protocols();
         Checks();
         Client();
+        Installer();
     }
 
     private static void Protocols()
