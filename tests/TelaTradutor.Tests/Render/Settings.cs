@@ -1,0 +1,74 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using TelaTradutor.App;
+using TelaTradutor.Core;
+using static TelaTradutor.Tests.RenderPreview;
+
+namespace TelaTradutor.Tests.Render;
+
+/// <summary>Cada aba do alto ate o fim, com e sem mudanca por salvar.</summary>
+internal static class SettingsRender
+{
+    public static void Run(Sheet sheet)
+    {
+        var (window, host) = sheet.Open();
+        var page = Open(window);
+        var discard = (Button)page.FindName("Discard");
+
+        void Shot(string name, int tab, double scroll = 0)
+        {
+            page.OpenPage(tab);
+            var panel = (ScrollViewer)((Panel)page.FindName("Panels")).Children[tab];
+            panel.UpdateLayout();
+            Pump(tab == 0 && scroll == 0 ? 500 : 200);
+            Layout(host);
+            panel.ScrollToVerticalOffset(scroll * panel.ScrollableHeight);
+            Pump(60);
+            sheet.Shot(name, host);
+        }
+
+        Shot("ajustes-1", 0);
+        page.ShowShortcuts(new[] { "Ctrl+Alt+M" });
+        Shot("ajustes-4", 0, scroll: 1);
+        page.ShowShortcuts(Array.Empty<string>());
+        ((RadioButton)((Panel)page.FindName("Lights")).Children[(int)AccentColor.Coral]).IsChecked = true;
+        ((CheckBox)page.FindName("ReduceMotion")).IsChecked = true;
+        Shot("ajustes-3", 0);
+        discard.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+        Shot("ajustes-5", 1);
+        Shot("ajustes-8", 1, scroll: 0.6);
+        Shot("ajustes-9", 1, scroll: 1);
+        HiddenWindows.Find<RadioButton>((Segmented)page.FindName("CaptionThemeBox")).ElementAt(1).IsChecked = true;
+        ((CheckBox)page.FindName("MatchColors")).IsChecked = false;
+        Shot("ajustes-6", 1);
+        discard.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+        Shot("ajustes-10", 2);
+        Shot("ajustes-13", 2, scroll: 1);
+        // O servico que pede chave.
+        ((ComboBox)page.FindName("Provider")).SelectedIndex = 1;
+        ((PasswordBox)page.FindName("ApiKey")).Password = "chave-inventada:fx";
+        Shot("ajustes-12", 2);
+        discard.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+        Shot("ajustes-16", 3);
+        Shot("ajustes-17", 3, scroll: 1);
+        Shot("ajustes-18", 4);
+        Shot("ajustes-19", 5);
+        Shot("ajustes-20", 5, scroll: 1);
+
+        // A menor janela permitida: as seis abas tem de caber.
+        var (small, smallHost) = sheet.Open(null, 800, 540);
+        Open(small);
+        Pump(500);
+        sheet.Shot("ajustes-21", smallHost);
+    }
+
+    private static SettingsPage Open(MainWindow window)
+    {
+        window.Navigate(ShellPage.Settings);
+        return (SettingsPage)((ContentControl)window.FindName("Host")).Content;
+    }
+}

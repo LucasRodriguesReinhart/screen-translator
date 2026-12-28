@@ -1,0 +1,207 @@
+<UserControl x:Class="TelaTradutor.App.SettingsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:TelaTradutor.App">
+    <UserControl.Resources>
+        <!-- Cada aba e uma coluna de 468 px que rola; a barra de rolagem fica encostada na borda direita da
+             janela. Os grupos ficam a 16 px um do outro (as margens de cada peca ja contam isso). -->
+        <Style x:Key="Panel" TargetType="ScrollViewer" BasedOn="{StaticResource {x:Type ScrollViewer}}">
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+        </Style>
+        <Style x:Key="Column" TargetType="StackPanel">
+            <Setter Property="Width" Value="468"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Margin" Value="36,21,0,28"/>
+        </Style>
+        <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource FieldLabel}">
+            <Setter Property="Margin" Value="0,19,0,10"/>
+        </Style>
+        <!-- O valor escolhido vai escrito no rotulo, na cor Tinta. -->
+        <Style x:Key="Value" TargetType="Run">
+            <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+        </Style>
+        <!-- Frase de apoio de um controle: ate 404 px, cerca de 62 letras por linha. -->
+        <Style x:Key="Hint" TargetType="TextBlock" BasedOn="{StaticResource Support}">
+            <Setter Property="MaxWidth" Value="404"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Margin" Value="0,7,0,0"/>
+        </Style>
+        <!-- Deslizante: o alvo de 44 px sobe 7 px por baixo do rotulo e a frase de apoio sobe 4. -->
+        <Style x:Key="SliderLabel" TargetType="TextBlock" BasedOn="{StaticResource FieldLabel}">
+            <Setter Property="Margin" Value="0,19,0,3"/>
+        </Style>
+        <Style TargetType="Slider" BasedOn="{StaticResource {x:Type Slider}}">
+            <Setter Property="Margin" Value="0,-7,0,0"/>
+        </Style>
+        <Style x:Key="SliderHint" TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+            <Setter Property="Margin" Value="0,-4,0,0"/>
+        </Style>
+        <!-- Aviso curto dentro de um grupo: um marcador de 8 px e a frase. -->
+        <Style x:Key="NoteMark" TargetType="app:StateMark" BasedOn="{StaticResource {x:Type app:StateMark}}">
+            <Setter Property="Width" Value="8"/>
+            <Setter Property="Height" Value="8"/>
+            <Setter Property="Margin" Value="0,7,10,0"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+        </Style>
+        <Style x:Key="Note" TargetType="TextBlock" BasedOn="{StaticResource Support}">
+            <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
+        </Style>
+        <!-- Rodape da aba (uma observacao que vale para a aba toda, ou a versao do programa): uma divisoria
+             na largura da coluna e, 12 px abaixo, a frase no desenho das frases de apoio. -->
+        <Style x:Key="Footer" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{DynamicResource Linha}"/>
+            <Setter Property="BorderThickness" Value="0,1,0,0"/>
+            <Setter Property="Padding" Value="0,11,0,0"/>
+            <Setter Property="Margin" Value="0,16,0,0"/>
+        </Style>
+        <Style x:Key="Area" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="MinHeight" Value="68"/>
+            <Setter Property="Padding" Value="10,6,10,10"/>
+            <Setter Property="VerticalContentAlignment" Value="Top"/>
+            <Setter Property="TextBlock.LineHeight" Value="24"/>
+            <Setter Property="TextBlock.LineStackingStrategy" Value="BlockLineHeight"/>
+        </Style>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <!-- Barra fixa embaixo do vazio: descartar e salvar so aparecem com mudanca por salvar. No teclado ela
+             vem depois das abas e das opcoes (TabIndex delas). -->
+        <Border DockPanel.Dock="Bottom" Height="64" BorderBrush="{DynamicResource Linha}" BorderThickness="0,1,0,0" Padding="36,0,32,0">
+            <DockPanel>
+                <!-- A dica abre em cima do botao (embaixo fica o pe da janela), com largura para a frase caber em duas linhas. -->
+                <Button DockPanel.Dock="Left" Style="{StaticResource LinkButton}" Content="Restaurar padrões" VerticalAlignment="Center" Click="OnDefaults">
+                    <Button.ToolTip>
+                        <ToolTip CustomPopupPlacementCallback="{x:Static app:Tips.Above}" VerticalOffset="4" MaxWidth="324"
+                                 Content="Volta todas as opções ao padrão. Suas chaves e a permissão de envio ficam como estão."/>
+                    </Button.ToolTip>
+                </Button>
+                <StackPanel x:Name="Pending" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed">
+                    <Button x:Name="Discard" Content="Descartar" Click="OnDiscard"/>
+                    <Button x:Name="Save" Style="{StaticResource MainButton}" Content="Salvar" Margin="12,0,0,0" Click="OnSave"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Title28}" Text="AJUSTES" Margin="35,4,32,12"/>
+        <app:Segmented x:Name="Tabs" DockPanel.Dock="Top" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0" Tabs="True" Items="Aparência|Legendas|Tradução|Leitura|Captura|Privacidade" Margin="36,0,32,0"/>
+
+        <Grid x:Name="Panels" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
+            <ScrollViewer Style="{StaticResource Panel}">
+                <StackPanel Style="{StaticResource Column}">
+                    <TextBlock Style="{StaticResource Label}" Text="Tema" Margin="0,3,0,10"/>
+                    <app:Segmented x:Name="ThemeBox" Fit="True" Items="Dia|Noite|Igual ao Windows" AutomationProperties.Name="Tema"/>
+                    <TextBlock Style="{StaticResource Label}">Luz: <Run x:Name="LightName" Style="{StaticResource Value}"/></TextBlock>
+                    <!-- O alvo de cada amostra tem 44 px; o recuo poe no prumo da coluna o contorno da luz escolhida. -->
+                    <StackPanel x:Name="Lights" Orientation="Horizontal" Margin="-3,-5,0,-5"/>
+                    <TextBlock Style="{StaticResource Hint}" Text="A cor que acende no programa."/>
+                    <CheckBox x:Name="ReduceMotion" Margin="0,10,0,0" Content="Reduzir animações" app:Field.Hint="As telas mudam direto, sem movimento."/>
+                    <CheckBox x:Name="ShowIntro" Content="Mostrar a abertura ao iniciar"/>
+                    <TextBlock Style="{StaticResource Label}" Margin="0,13,0,10" Text="Atalhos, funcionam com o jogo em primeiro plano"/>
+                    <!-- As teclas a esquerda e o que fazem a direita (nao sao clicaveis). -->
+                    <StackPanel x:Name="Shortcuts"/>
+                    <Border Style="{StaticResource Footer}"><TextBlock x:Name="VersionText" Style="{StaticResource Hint}" Margin="0"/></Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <ScrollViewer Style="{StaticResource Panel}" Visibility="Collapsed">
+                <StackPanel Style="{StaticResource Column}">
+                    <app:NamedGroup x:Name="Preview" Height="132" ClipToBounds="True" AutomationProperties.Name="Prévia das legendas">
+                        <Border.Background><ImageBrush x:Name="PreviewBrush" Stretch="None" AlignmentX="Left" AlignmentY="Top"/></Border.Background>
+                    </app:NamedGroup>
+                    <TextBlock Style="{StaticResource Label}" Text="Onde mostrar"/>
+                    <app:Segmented x:Name="DisplayBox" Items="Automático|Abaixo do original|No lugar dele" AutomationProperties.Name="Onde mostrar"/>
+                    <TextBlock Style="{StaticResource Label}" Text="Cor das legendas"/>
+                    <app:Segmented x:Name="CaptionThemeBox" Fit="True" Items="Claras|Escuras" AutomationProperties.Name="Cor das legendas"/>
+                    <CheckBox x:Name="MatchColors" Margin="0,10,0,0" Content="Imitar as cores do original" app:Field.Hint="Vale para legendas que ficam no lugar do texto."/>
+                    <TextBlock x:Name="ScaleLabel" Style="{StaticResource SliderLabel}" Margin="0,13,0,3">Tamanho das letras: <Run x:Name="ScaleValue" Style="{StaticResource Value}"/></TextBlock>
+                    <Slider x:Name="FontScale" Minimum="0.7" Maximum="1.8" TickFrequency="0.05" AutomationProperties.LabeledBy="{Binding ElementName=ScaleLabel}"/>
+                    <TextBlock x:Name="FixedLabel" Style="{StaticResource SliderLabel}">Tamanho fixo: <Run x:Name="FixedValue" Style="{StaticResource Value}"/></TextBlock>
+                    <Slider x:Name="FixedFont" Minimum="0" Maximum="32" TickFrequency="1" AutomationProperties.LabeledBy="{Binding ElementName=FixedLabel}"/>
+                    <TextBlock x:Name="MinFontLabel" Style="{StaticResource SliderLabel}">Menor letra permitida: <Run x:Name="MinFontValue" Style="{StaticResource Value}"/></TextBlock>
+                    <Slider x:Name="MinFont" Minimum="7" Maximum="16" TickFrequency="1" AutomationProperties.LabeledBy="{Binding ElementName=MinFontLabel}"/>
+                    <TextBlock Style="{StaticResource SliderHint}" Text="Menor deixa caber mais legendas em telas cheias de texto."/>
+                    <TextBlock x:Name="OpacityLabel" Style="{StaticResource SliderLabel}">Opacidade: <Run x:Name="OpacityValue" Style="{StaticResource Value}"/></TextBlock>
+                    <Slider x:Name="Opacity_" Minimum="0.5" Maximum="1" TickFrequency="0.02" AutomationProperties.LabeledBy="{Binding ElementName=OpacityLabel}"/>
+                    <CheckBox x:Name="AnimateCaptions" Margin="0,10,0,0" Content="Animar a entrada das legendas"/>
+                    <CheckBox x:Name="ShowOriginal" Content="Mostrar o original junto quando a tradução o cobrir"/>
+                    <CheckBox x:Name="ShowReading" Margin="0,0,0,-6" Content="Mostrar a leitura em japonês" app:Field.Hint="Letras soltas e palavras curtas ganham o romaji: ねこ (neko)."/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <ScrollViewer Style="{StaticResource Panel}" Visibility="Collapsed">
+                <StackPanel Style="{StaticResource Column}">
+                    <TextBlock Style="{StaticResource Label}" Text="Serviço de tradução" Margin="0,3,0,10"/>
+                    <ComboBox x:Name="Provider" SelectionChanged="OnProviderChanged" AutomationProperties.Name="Serviço de tradução"/>
+                    <TextBlock x:Name="ProviderInfo" Style="{StaticResource Hint}"/>
+                    <DockPanel x:Name="ProviderNote" Margin="0,7,0,0" MaxWidth="404" HorizontalAlignment="Left">
+                        <app:StateMark DockPanel.Dock="Left" Kind="Warning" Style="{StaticResource NoteMark}"/>
+                        <TextBlock Style="{StaticResource Note}" Text="Ao trocar o serviço, o programa pede a permissão de novo."/>
+                    </DockPanel>
+                    <StackPanel x:Name="KeyPanel">
+                        <TextBlock Style="{StaticResource Label}" Text="Chave de API"/>
+                        <PasswordBox x:Name="ApiKey" app:Icon.Glyph="chave-api" AutomationProperties.Name="Chave de API"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="Guardada criptografada: só este usuário do Windows consegue abrir."/>
+                    </StackPanel>
+                    <CheckBox x:Name="WaitForTyping" Margin="0,10,0,0" Content="Esperar a fala aparecer inteira"
+                              app:Field.Hint="Em jogos que escrevem letra a letra, traduz só a frase pronta. Evita legendas pela metade."/>
+                    <CheckBox x:Name="RememberTranslations" Content="Lembrar traduções entre sessões"
+                              app:Field.Hint="Textos já vistos aparecem na hora, mesmo sem internet. O arquivo fica criptografado no seu computador; desligar apaga tudo."/>
+                    <!-- Pertence a caixa de cima: comeca no prumo do texto dela. Vale na hora, fora do rascunho; depois
+                         do clique o botao da lugar ao aviso. -->
+                    <Grid Height="44" Margin="32,-2,0,0" HorizontalAlignment="Left">
+                        <Button x:Name="ForgetButton" Style="{StaticResource LinkButton}" Content="Apagar traduções guardadas" app:Icon.Glyph="lixeira" Click="OnForget"/>
+                        <TextBlock x:Name="Forgotten" FontSize="14.5" FontWeight="SemiBold" Text="Apagadas" VerticalAlignment="Center" Visibility="Collapsed"/>
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
+
+            <ScrollViewer Style="{StaticResource Panel}" Visibility="Collapsed">
+                <StackPanel Style="{StaticResource Column}">
+                    <TextBlock Style="{StaticResource Label}" Text="Perfil" Margin="0,3,0,10"/>
+                    <ComboBox x:Name="Profile" AutomationProperties.Name="Perfil"/>
+                    <TextBlock Style="{StaticResource Label}" Text="Onde processar"/>
+                    <ComboBox x:Name="Device" AutomationProperties.Name="Onde processar"/>
+                    <TextBlock x:Name="ConfidenceLabel" Style="{StaticResource SliderLabel}">Certeza mínima para traduzir: <Run x:Name="ConfidenceValue" Style="{StaticResource Value}"/></TextBlock>
+                    <Slider x:Name="Confidence" Minimum="0.3" Maximum="0.9" TickFrequency="0.05" AutomationProperties.LabeledBy="{Binding ElementName=ConfidenceLabel}"/>
+                    <TextBlock Style="{StaticResource SliderHint}" Text="Mais alta mostra menos erros, mas pode pular textos borrados."/>
+                    <TextBlock x:Name="SensitivityLabel" Style="{StaticResource SliderLabel}">Limiar para achar textos: <Run x:Name="SensitivityValue" Style="{StaticResource Value}"/></TextBlock>
+                    <Slider x:Name="Sensitivity" Minimum="0.25" Maximum="0.7" TickFrequency="0.05" AutomationProperties.LabeledBy="{Binding ElementName=SensitivityLabel}"/>
+                    <TextBlock Style="{StaticResource SliderHint}" Text="Mais baixo encontra mais textos e também mais sujeira."/>
+                    <CheckBox x:Name="Vertical" Margin="0,10,0,0" Content="Ler texto vertical"/>
+                    <CheckBox x:Name="ExtraScripts" Margin="0,0,0,-6" Content="Ler também coreano, russo e árabe"
+                              app:Field.Hint="Vale para “Detectar idioma”. Se você só joga em japonês ou inglês, desligar deixa o programa mais leve."/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <ScrollViewer Style="{StaticResource Panel}" Visibility="Collapsed">
+                <StackPanel Style="{StaticResource Column}">
+                    <TextBlock x:Name="IntervalLabel" Style="{StaticResource SliderLabel}" Margin="0,3,0,3">Intervalo máximo entre leituras: <Run x:Name="IntervalValue" Style="{StaticResource Value}"/></TextBlock>
+                    <Slider x:Name="Interval" Minimum="100" Maximum="2000" TickFrequency="50" AutomationProperties.LabeledBy="{Binding ElementName=IntervalLabel}"/>
+                    <TextBlock Style="{StaticResource SliderHint}" Text="Menor responde mais rápido. Com a tela parada o programa quase não gasta, em qualquer valor."/>
+                    <CheckBox x:Name="ForceGdi" Margin="0,10,0,0" Content="Usar a captura alternativa" app:Field.Hint="Ligue se a tela ficar preta ou nada for reconhecido."/>
+                    <Border Style="{StaticResource Footer}" Margin="0,10,0,0">
+                        <TextBlock Style="{StaticResource Hint}" Margin="0"
+                                   Text="Jogos em tela cheia exclusiva e vídeos protegidos podem aparecer pretos para o programa. Prefira o modo janela sem bordas."/>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <ScrollViewer Style="{StaticResource Panel}" Visibility="Collapsed">
+                <StackPanel Style="{StaticResource Column}">
+                    <CheckBox x:Name="Consent" Margin="0,-6,0,0" Content="Permitir o envio dos textos para tradução"
+                              app:Field.Hint="Só o texto lido vai para a internet, nunca a imagem. Desligado, o programa pergunta de novo ao ligar."/>
+                    <CheckBox x:Name="PauseSensitive" Content="Pausar quando uma janela sensível estiver aberta"/>
+                    <TextBlock x:Name="SensitiveLabel" Style="{StaticResource Label}" Margin="0,13,0,10" Text="Palavras no título que marcam uma janela sensível"/>
+                    <TextBox x:Name="SensitiveTitles" Style="{StaticResource Area}" AutomationProperties.LabeledBy="{Binding ElementName=SensitiveLabel}"/>
+                    <TextBlock x:Name="ExcludedLabel" Style="{StaticResource Label}" Text="Programas que nunca são traduzidos"/>
+                    <TextBox x:Name="Excluded" Style="{StaticResource Area}" AutomationProperties.LabeledBy="{Binding ElementName=ExcludedLabel}"/>
+                    <TextBlock Style="{StaticResource Hint}" Text="Separe por vírgulas. Use o nome do processo, como aparece no Gerenciador de Tarefas."/>
+                    <Border Style="{StaticResource Footer}">
+                        <TextBlock Style="{StaticResource Hint}" Margin="0" Text="Nenhuma imagem da tela é salva, e o registro de erros não guarda os textos lidos."/>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </DockPanel>
+</UserControl>

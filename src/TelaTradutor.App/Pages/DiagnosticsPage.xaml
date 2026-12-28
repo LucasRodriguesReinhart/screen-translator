@@ -1,0 +1,247 @@
+<UserControl x:Class="TelaTradutor.App.DiagnosticsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:TelaTradutor.App">
+    <UserControl.Resources>
+        <!-- Um numero grande com o nome embaixo. -->
+        <Style x:Key="Figure" TargetType="TextBlock" BasedOn="{StaticResource Title22}">
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+        </Style>
+        <Style x:Key="FigureName" TargetType="TextBlock" BasedOn="{StaticResource Support}">
+            <Setter Property="LineHeight" Value="19"/>
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+            <Setter Property="Margin" Value="0,5,0,0"/>
+        </Style>
+        <!-- Detalhe de uma etapa: o nome em cima e o valor embaixo, em linhas de 22 px. -->
+        <Style x:Key="Detail" TargetType="TextBlock" BasedOn="{StaticResource Support}">
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="app:Tips.Whole" Value="True"/>
+            <Setter Property="Margin" Value="0,0,12,0"/>
+        </Style>
+        <Style x:Key="DetailName" TargetType="TextBlock" BasedOn="{StaticResource Detail}">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
+        </Style>
+        <!-- Celula da tabela: uma linha de texto; o que nao couber termina em reticencias e fica inteiro na dica. -->
+        <Style x:Key="Cell" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="app:Tips.Whole" Value="True"/>
+        </Style>
+        <Style x:Key="Strong" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="Number" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+            <Setter Property="TextAlignment" Value="Right"/>
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+        </Style>
+        <!-- O original fica apagado (na linha escolhida, na cor do Fundo). -->
+        <Style x:Key="Faded" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+            <Setter Property="Foreground" Value="{DynamicResource Apagado}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="RightHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+            <Setter Property="HorizontalContentAlignment" Value="Right"/>
+        </Style>
+        <!-- Desempenho: cabecalho de 37 px e linhas de 31 (3 em cima e embaixo, divisoria de 1). -->
+        <Style x:Key="Head" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource Apagado}"/>
+            <Setter Property="Margin" Value="14,0,4,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="Time" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+            <Setter Property="FontSize" Value="15.5"/>
+            <Setter Property="Margin" Value="14,3,4,3"/>
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+            <Setter Property="TextAlignment" Value="Right"/>
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="64"/></Grid.RowDefinitions>
+        <DockPanel Margin="36,4,32,0">
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Title28}" Text="DIAGNÓSTICO"/>
+            <!-- Seis numeros, cada um na sua coluna: nada anda quando um valor muda de tamanho. Nao esticam alem
+                 de 660 px; na janela menor encolhem ate o minimo de cada um. So "na tela" acende, e so quando
+                 ha legenda na tela. -->
+            <Grid DockPanel.Dock="Top" Margin="0,14,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition MaxWidth="660"/></Grid.ColumnDefinitions>
+                <Grid Height="46">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="95*" MinWidth="85"/><ColumnDefinition Width="95*" MinWidth="80"/><ColumnDefinition Width="115*" MinWidth="58"/>
+                        <ColumnDefinition Width="115*" MinWidth="78"/><ColumnDefinition Width="120*" MinWidth="112"/><ColumnDefinition Width="120*" MinWidth="106"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel><TextBlock x:Name="Blocks" Style="{StaticResource Figure}" Text="0"/><TextBlock Style="{StaticResource FigureName}" Text="textos lidos"/></StackPanel>
+                    <StackPanel Grid.Column="1"><TextBlock x:Name="Translated" Style="{StaticResource Figure}" Text="0"/><TextBlock Style="{StaticResource FigureName}" Text="traduzidos"/></StackPanel>
+                    <StackPanel Grid.Column="2"><TextBlock x:Name="Displayed" Style="{StaticResource Figure}" Text="0"/><TextBlock Style="{StaticResource FigureName}" Text="na tela"/></StackPanel>
+                    <StackPanel Grid.Column="3"><TextBlock x:Name="Hidden_" Style="{StaticResource Figure}" Text="0"/><TextBlock Style="{StaticResource FigureName}" Text="sem exibir"/></StackPanel>
+                    <StackPanel Grid.Column="4"><TextBlock x:Name="Cpu" Style="{StaticResource Figure}" Text="0%"/><TextBlock Style="{StaticResource FigureName}" Text="do processador"/></StackPanel>
+                    <StackPanel Grid.Column="5"><TextBlock x:Name="Memory" Style="{StaticResource Figure}" Text="0 MB"/><TextBlock Style="{StaticResource FigureName}" Text="de memória"/></StackPanel>
+                </Grid>
+            </Grid>
+            <!-- As tres etapas da saude (as mesmas da haste), cada uma no prumo de um numero: ao lado do nome, o que
+                 esta pendente; embaixo, o valor. O erro do tradutor, quando existe, ganha uma linha na largura toda. -->
+            <Grid DockPanel.Dock="Top" Margin="0,12,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition MaxWidth="660"/></Grid.ColumnDefinitions>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="190*"/><ColumnDefinition Width="230*"/><ColumnDefinition Width="240*"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="22"/><RowDefinition Height="22"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource DetailName}" Margin="0" Text="Captura"/>
+                        <TextBlock x:Name="CaptureNote" Style="{StaticResource Detail}" Margin="10,0,0,0"/>
+                    </StackPanel>
+                    <TextBlock x:Name="CaptureText" Grid.Row="1" Style="{StaticResource Detail}" Text="Desligada"/>
+                    <TextBlock Grid.Column="1" Style="{StaticResource DetailName}" Text="Leitura"/>
+                    <TextBlock x:Name="ReadingText" Grid.Row="1" Grid.Column="1" Style="{StaticResource Detail}" Text="Desligada"/>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource DetailName}" Margin="0" Text="Tradutor"/>
+                        <TextBlock x:Name="TranslatorNote" Style="{StaticResource Detail}" Margin="10,0,0,0"/>
+                    </StackPanel>
+                    <TextBlock x:Name="TranslatorText" Grid.Row="1" Grid.Column="2" Style="{StaticResource Detail}" Text="Desligado"/>
+                    <DockPanel x:Name="ErrorRow" Grid.Row="2" Grid.ColumnSpan="3" Height="22" Visibility="Collapsed">
+                        <app:StateMark DockPanel.Dock="Left" Kind="Problem" Width="8" Height="8" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ErrorText" Style="{StaticResource Detail}" Foreground="{DynamicResource Tinta}" Margin="0"/>
+                    </DockPanel>
+                </Grid>
+            </Grid>
+            <app:Segmented x:Name="Tabs" DockPanel.Dock="Top" Tabs="True" Items="Textos na tela|Desempenho|Registro" Margin="0,7,0,0"/>
+
+            <Grid x:Name="Panels">
+                <!-- Textos na tela, de cima para baixo como na tela; clicar num nome de coluna ordena por ela. A barra
+                     de rolagem fica encostada na borda direita da janela, com o lugar guardado: a tabela nao muda de
+                     largura. O motivo nao cabe numa coluna: e a segunda linha, do prumo do original ate o fim. -->
+                <Grid>
+                    <DataGrid x:Name="Regions" Margin="0,0,-32,0" Padding="0,0,20,0" VerticalScrollBarVisibility="Visible" RowDetailsVisibilityMode="Visible"
+                              SelectionMode="Extended" CanUserReorderColumns="True" Sorting="OnSort" CopyingRowClipboardContent="OnCopyRow" AutomationProperties.Name="Textos na tela">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn x:Name="StatusColumn" Header="Situação" Width="116" Binding="{Binding Status}" ElementStyle="{StaticResource Strong}"/>
+                            <DataGridTextColumn Header="Original" Width="176*" Binding="{Binding Original}" ElementStyle="{StaticResource Faded}"/>
+                            <DataGridTextColumn Header="Tradução" Width="234*" Binding="{Binding Translation}" ElementStyle="{StaticResource Cell}"/>
+                            <DataGridTextColumn Header="Certeza" Width="70" Binding="{Binding Confidence, StringFormat={}{0:P0}}" ElementStyle="{StaticResource Number}"
+                                                HeaderStyle="{StaticResource RightHeader}"/>
+                            <DataGridTextColumn Header="Idioma" Width="64" Binding="{Binding Language}" ElementStyle="{StaticResource Cell}"/>
+                        </DataGrid.Columns>
+                        <DataGrid.RowDetailsTemplate>
+                            <DataTemplate>
+                                <DockPanel x:Name="Motive" Margin="0,-6,0,6">
+                                    <FrameworkElement DockPanel.Dock="Left" Width="{Binding Columns[0].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                    <TextBlock Style="{StaticResource Cell}" Margin="14,0,4,0" Text="{Binding Reason}"/>
+                                </DockPanel>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Reason}" Value="{x:Null}"><Setter TargetName="Motive" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding Reason}" Value=""><Setter TargetName="Motive" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </DataGrid.RowDetailsTemplate>
+                    </DataGrid>
+                    <!-- Tabela vazia: um titulo curto e uma frase, embaixo e a esquerda, 20 px acima da barra. -->
+                    <StackPanel x:Name="Empty" VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="0,0,0,20">
+                        <TextBlock x:Name="EmptyTitle" Style="{StaticResource Title22}"/>
+                        <TextBlock x:Name="EmptyText" Style="{StaticResource Paragraph}" Foreground="{DynamicResource Apagado}" Margin="0,8,0,0"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Desempenho: uma linha por etapa, na ordem do caminho; a ultima e o total que a pessoa sente.
+                     Na janela menor somem Media e Amostras e a faixa das barras fica com o que sobra. -->
+                <DockPanel Visibility="Collapsed" Background="Transparent">
+                    <DockPanel.ContextMenu>
+                        <ContextMenu><MenuItem Header="Copiar os tempos" InputGestureText="Ctrl+C" Click="OnCopyTimings"/></ContextMenu>
+                    </DockPanel.ContextMenu>
+                    <Border DockPanel.Dock="Top" Height="37" BorderBrush="{DynamicResource Linha}" BorderThickness="0,0,0,1">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="176"/><ColumnDefinition/><ColumnDefinition Width="92"/><ColumnDefinition Width="60"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource Head}" Text="Etapa"/>
+                            <!-- So as duas pontas do eixo tem numero. -->
+                            <Grid Grid.Column="1" Margin="14,0,10,0">
+                                <TextBlock Style="{StaticResource Head}" Margin="0" Text="0"/>
+                                <TextBlock x:Name="AxisEnd" Style="{StaticResource Head}" Margin="0" HorizontalAlignment="Right"/>
+                            </Grid>
+                            <!-- A legenda vai no proprio cabecalho: o quadrado cheio e a mediana, o traco com fecho e o p95. -->
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Rectangle Width="10" Height="10" Fill="{DynamicResource Tinta}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock Style="{StaticResource Head}" Margin="0,0,4,0" Text="Mediana"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Grid Width="10" Height="10" Margin="0,0,6,0" VerticalAlignment="Center">
+                                    <Rectangle Height="2" Fill="{DynamicResource Tinta}" VerticalAlignment="Center"/>
+                                    <Rectangle Width="2" Fill="{DynamicResource Tinta}" HorizontalAlignment="Right"/>
+                                </Grid>
+                                <TextBlock Style="{StaticResource Head}" Margin="0,0,4,0" Text="p95"/>
+                            </StackPanel>
+                            <TextBlock x:Name="MeanHead" Grid.Column="4" Style="{StaticResource Head}" Width="42" Text="Média" TextAlignment="Right"/>
+                            <TextBlock x:Name="SamplesHead" Grid.Column="5" Style="{StaticResource Head}" Width="66" Text="Amostras" TextAlignment="Right"/>
+                        </Grid>
+                    </Border>
+                    <TextBlock x:Name="NoTimings" DockPanel.Dock="Top" Style="{StaticResource Paragraph}" Foreground="{DynamicResource Apagado}" Margin="0,12,0,0"
+                               Text="Ligue a tradução para ver quanto tempo cada etapa leva."/>
+                    <ScrollViewer VerticalScrollBarVisibility="Visible" Margin="0,0,-32,0" Padding="0,0,20,0">
+                        <ItemsControl x:Name="Timings" FocusVisualStyle="{StaticResource FocusFrameInside}" KeyDown="OnTimingsKey" AutomationProperties.Name="Tempo de cada etapa, em milissegundos">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border x:Name="Row" BorderBrush="{DynamicResource Linha}" BorderThickness="0,0,0,1">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="176"/><ColumnDefinition/><ColumnDefinition Width="92"/><ColumnDefinition Width="60"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Style="{StaticResource Time}" TextAlignment="Left" Text="{Binding Name}"/>
+                                            <app:PaceBar Grid.Column="1" Margin="14,0,9,0" Value="{Binding Pace}"/>
+                                            <TextBlock Grid.Column="2" Style="{StaticResource Time}" Text="{Binding Median}"/>
+                                            <TextBlock Grid.Column="3" Style="{StaticResource Time}" Text="{Binding P95}"/>
+                                            <TextBlock Grid.Column="4" Style="{StaticResource Time}" Width="42" Text="{Binding Mean}"
+                                                       Visibility="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
+                                            <TextBlock Grid.Column="5" Style="{StaticResource Time}" Width="66" Text="{Binding Samples}"
+                                                       Visibility="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
+                                        </Grid>
+                                    </Border>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Total}" Value="True">
+                                            <Setter TargetName="Row" Property="TextElement.FontWeight" Value="SemiBold"/>
+                                            <Setter TargetName="Row" Property="BorderThickness" Value="0"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+
+                <!-- Registro: a unica excecao as duas letras da marca, letra de largura fixa do sistema. Linhas
+                     inteiras (as compridas rolam para o lado), as mais novas embaixo; da para selecionar e copiar.
+                     Nunca traz os textos da tela. -->
+                <TextBox x:Name="Log" Visibility="Collapsed" IsReadOnly="True" VerticalContentAlignment="Top" Margin="-2,0,-32,0" Padding="0,10,20,0" FontFamily="Consolas, Cascadia Mono, Courier New"
+                         FontSize="13" TextBlock.LineHeight="20" TextBlock.LineStackingStrategy="BlockLineHeight" Foreground="{DynamicResource Tinta}"
+                         CaretBrush="{DynamicResource Tinta}" SelectionBrush="{DynamicResource Tinta}" SelectionOpacity="0.25"
+                         HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Visible" AutomationProperties.Name="Registro">
+                    <TextBox.Template>
+                        <ControlTemplate TargetType="TextBox">
+                            <ScrollViewer x:Name="PART_ContentHost" Padding="{TemplateBinding Padding}" Focusable="False"/>
+                        </ControlTemplate>
+                    </TextBox.Template>
+                </TextBox>
+            </Grid>
+        </DockPanel>
+
+        <!-- Barra de baixo: nenhum botao acende. -->
+        <Border Grid.Row="1" BorderBrush="{DynamicResource Linha}" BorderThickness="0,1,0,0" Padding="36,0,32,0">
+            <DockPanel KeyboardNavigation.TabNavigation="Local">
+                <Button DockPanel.Dock="Right" TabIndex="2" Content="Copiar relatório" Margin="20,0,0,0" VerticalAlignment="Center" Click="OnCopy">
+                    <Button.ToolTip>
+                        <ToolTip CustomPopupPlacementCallback="{x:Static app:Tips.AboveRight}" VerticalOffset="4" Content="Não inclui os textos da sua tela"/>
+                    </Button.ToolTip>
+                </Button>
+                <Button DockPanel.Dock="Right" TabIndex="1" Style="{StaticResource LinkButton}" Content="Abrir pasta de registros" VerticalAlignment="Center" Click="OnOpenLogs"/>
+                <CheckBox x:Name="Freeze" TabIndex="0" Content="Congelar a lista" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>

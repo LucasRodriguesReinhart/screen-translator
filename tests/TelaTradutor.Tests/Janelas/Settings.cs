@@ -1,0 +1,249 @@
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Media;
+using TelaTradutor.App;
+using TelaTradutor.Core;
+using TelaTradutor.Core.Layout;
+using TelaTradutor.Core.Ocr;
+using TelaTradutor.Core.Translation;
+using static TelaTradutor.Tests.HiddenWindows;
+using static TelaTradutor.Tests.Program;
+
+namespace TelaTradutor.Tests.Janelas;
+
+/// <summary>A pagina de ajustes: o rascunho, a barra de salvar e o que muda na hora.</summary>
+internal static class SettingsScenarios
+{
+    private static T Named<T>(FrameworkElement page, string name) => (T)page.FindName(name);
+
+    /// <summary>Abre a pagina numa janela longe dos monitores e, no fim, devolve o tema que ela trocou.</summary>
+    private static void With(SettingsService service, Action<SettingsPage> scenario)
+    {
+        var page = new SettingsPage(service);
+        var window = Host(page);
+        try
+        {
+            window.Show();
+            Pump(80);
+            scenario(page);
+        }
+        finally
+        {
+            window.Close();
+            ThemeManager.Apply(AppTheme.Light, AccentColor.Blue);
+            Motion.Reduced = false;
+        }
+    }
+
+    private static Visibility Bar(SettingsPage page) => Named<FrameworkElement>(page, "Pending").Visibility;
+
+    public static void Run(Bench bench)
+    {
+        var path = Path.Combine(bench.Temp, "a.json");
+
+        Test("ajustes: abrir e salvar sem mexer mantem tudo igual", () =>
+        {
+            var service = new SettingsService(path);
+            var s = service.Current;
+            (s.Theme, s.CaptionTheme, s.ReduceMotion, s.Display) = (AppTheme.Dark, CaptionTheme.Dark, false, DisplayMode.Below);
+            (s.IntervalMs, s.Device, s.OnlineConsent, s.MinFontSize, s.FontScale) = (100, ComputeDevice.Gpu, true, 9, 1.25f);
+            (s.AnimateCaptions, s.WaitForTyping, s.RememberTranslations, s.ShowReading) = (false, false, true, false);
+            (s.Accent, s.ShowIntro, s.IntroSeen) = (AccentColor.Violet, false, true);
+            s.ExcludedProcesses = new() { "KeePass", "Banco" };
+            service.Save();
+            var before = JsonSerializer.Serialize(service.Current);
+            With(service, page =>
+            {
+                for (int i = 0; i < 6; i++) { page.OpenPage(i); Pump(60); }
+                Assert(!page.Dirty, "abrir nao muda o rascunho");
+                Equal(Visibility.Collapsed, Bar(page), "sem mudanca, descartar e salvar nao aparecem");
+                Click(Named<Button>(page, "Save"));
+            });
+            Equal(before, JsonSerializer.Serialize(new SettingsService(path).Current));
+            bench.NoErrors();
+        });
+
+        Test("ajustes: um arquivo com valores fora da faixa dos controles nao abre com mudanca por salvar", () =>
+        {
+            var file = Path.Combine(bench.Temp, "faixas.json");
+            foreach (var values in new[] { "50, 0.6, -3, 0.4, 0.2, 0.2, 5", "5000, 2, 50, 3, 0.95, 0.8, 20" })
+            {
+                var v = values.Split(", ");
+                File.WriteAllText(file, $"{{ \"Version\": 2, \"IntervalMs\": {v[0]}, \"FontScale\": {v[1]}, \"FixedFontSize\": {v[2]}, \"BackgroundOpacity\": {v[3]}, " +
+                                        $"\"MinConfidence\": {v[4]}, \"Sensitivity\": {v[5]}, \"MinFontSize\": {v[6]} }}");
+                With(new SettingsService(file), page =>
+                {
+                    Assert(!page.Dirty, "ninguem mexeu: " + values);
+                    Equal(Visibility.Collapsed, Bar(page), "a barra de salvar nao aparece");
+                });
+            }
+            bench.NoErrors();
+        });
+
+        Test("ajustes: padroes nao mudam o que foi salvo ate clicar em Salvar", () =>
+        {
+            var service = new SettingsService(path);
+            var before = JsonSerializer.Serialize(service.Current);
+            With(service, page =>
+            {
+                Click(Find<Button>(page).First(b => b.Content as string == "Restaurar padrões"));
+                Pump(60);
+                Equal(0, Named<Segmented>(page, "ThemeBox").Selected, "tema");
+                Assert(page.Dirty, "os padroes ficam no rascunho");
+                Equal(Visibility.Visible, Bar(page), "ha mudanca por salvar");
+                Assert(Named<CheckBox>(page, "Consent").IsChecked == true, "a permissao de envio fica como esta");
+            });
+            Equal(before, JsonSerializer.Serialize(service.Current), "em uso");
+            Equal(before, JsonSerializer.Serialize(new SettingsService(path).Current), "no arquivo");
+            bench.NoErrors();
+        });
+
+        Test("ajustes: descartar volta ao que esta gravado e salvar grava", () =>
+        {
+            var file = Path.Combine(bench.Temp, "rascunho.json");
+            var service = new SettingsService(file);
+            int saved = 0, pending = 0;
+            With(service, page =>
+            {
+                page.Saved += () => saved++;
+                page.PendingChanged += () => pending++;
+                var theme = Named<Segmented>(page, "ThemeBox");
+                var lights = Named<Panel>(page, "Lights");
+                var scale = Named<Slider>(page, "FontScale");
+                var intro = Named<CheckBox>(page, "ShowIntro");
+                var excluded = Named<TextBox>(page, "Excluded");
+                void Change()
+                {
+                    // Como a pessoa faria: escolhe Noite, a luz violeta, solta a abertura, mexe na letra e na lista.
+                    Find<RadioButton>(theme).First(b => b.Content as string == "Noite").IsChecked = true;
+                    ((RadioButton)lights.Children[(int)AccentColor.Violet]).IsChecked = true;
+                    intro.IsChecked = false;
+                    scale.Value = 1.4;
+                    excluded.Text = "KeePass, Jogo";
+                    Pump(40);
+                }
+
+                Assert(!page.Dirty, "comeca igual ao gravado");
+                Change();
+                Assert(page.Dirty, "o rascunho mudou");
+                Equal(Visibility.Visible, Bar(page), "descartar e salvar aparecem");
+                Equal(1, pending, "avisa uma vez que ha mudanca por salvar");
+                Assert(!Named<Button>(page, "Save").IsDefault && !Named<Button>(page, "Discard").IsCancel, "com rascunho, Enter e Esc nao salvam nem descartam");
+                Equal("Violeta", Named<System.Windows.Documents.Run>(page, "LightName").Text, "o nome da luz escolhida");
+                Assert(ThemeManager.IsDark, "o tema muda na hora, antes de salvar");
+                Equal(ThemeManager.Light(AccentColor.Violet), ((SolidColorBrush)Application.Current.FindResource("Luz")).Color, "a luz muda na hora");
+                Equal(AppTheme.Light, service.Current.Theme, "nada vale ate salvar");
+                Assert(!File.Exists(file), "nada foi gravado");
+
+                Click(Named<Button>(page, "Discard"));
+                Pump(40);
+                Assert(!page.Dirty, "descartado");
+                Equal(Visibility.Collapsed, Bar(page), "a barra some");
+                Equal(2, pending, "avisa que nao ha mais o que salvar");
+                Equal(0, theme.Selected, "tema de volta");
+                Assert(((RadioButton)lights.Children[0]).IsChecked == true, "luz de volta");
+                Assert(intro.IsChecked == true, "abertura de volta");
+                Assert(Math.Abs(scale.Value - 1) < 0.001, "letra de volta");
+                Equal(string.Join(", ", new AppSettings().ExcludedProcesses), excluded.Text, "lista de volta");
+                Assert(!ThemeManager.IsDark, "o tema volta junto");
+                Equal(ThemeManager.Light(AccentColor.Blue), ((SolidColorBrush)Application.Current.FindResource("Luz")).Color, "a luz volta junto");
+
+                Change();
+                Click(Named<Button>(page, "Save"));
+                Pump(40);
+                Equal(1, saved, "avisou que gravou");
+                Assert(!page.Dirty, "gravado");
+                Equal(Visibility.Collapsed, Bar(page), "a barra some depois de salvar");
+            });
+            var stored = new SettingsService(file).Current;
+            Equal(AppTheme.Dark, stored.Theme, "tema gravado");
+            Equal(AccentColor.Violet, stored.Accent, "luz gravada");
+            Equal(false, stored.ShowIntro, "abertura gravada");
+            Equal(1.4f, stored.FontScale, "letra gravada");
+            Equal("KeePass|Jogo", string.Join("|", stored.ExcludedProcesses), "lista gravada");
+            bench.NoErrors();
+        });
+
+        Test("ajustes: trocar de servico guarda a chave protegida e pede a permissao de novo", () =>
+        {
+            var file = Path.Combine(bench.Temp, "servico.json");
+            var service = new SettingsService(file);
+            service.Current.OnlineConsent = true;
+            service.Save();
+            With(service, page =>
+            {
+                page.OpenPage(2);
+                Pump(60);
+                var provider = Named<ComboBox>(page, "Provider");
+                var note = Named<FrameworkElement>(page, "ProviderNote");
+                Equal(Visibility.Collapsed, Named<FrameworkElement>(page, "KeyPanel").Visibility, "o Google gratuito nao pede chave");
+                Equal(Visibility.Collapsed, note.Visibility, "sem trocar de servico, nenhum aviso");
+                provider.SelectedIndex = 1;
+                Equal(Visibility.Visible, Named<FrameworkElement>(page, "KeyPanel").Visibility, "o DeepL pede a chave");
+                Equal(Visibility.Visible, note.Visibility, "trocar de servico avisa que a permissao sera pedida de novo");
+                Named<PasswordBox>(page, "ApiKey").Password = "chave-de-teste:fx";
+                Assert(page.Dirty, "o rascunho mudou");
+                Click(Named<Button>(page, "Save"));
+                Pump(40);
+                Assert(!page.Dirty, "gravado: nada fica pendente");
+                Equal(Visibility.Collapsed, note.Visibility, "gravado, o aviso some");
+                Assert(Named<CheckBox>(page, "Consent").IsChecked == false, "a chave da permissao mostra o que ficou gravado");
+                // Voltar ao Google e ao DeepL de novo: a chave digitada continua la.
+                provider.SelectedIndex = 0;
+                provider.SelectedIndex = 1;
+                Equal("chave-de-teste:fx", Named<PasswordBox>(page, "ApiKey").Password, "a chave fica guardada por servico");
+                Assert(!page.Dirty, "ir e voltar nao muda nada");
+            });
+            var stored = new SettingsService(file).Current;
+            Equal(ProviderKind.DeepL, stored.Provider, "servico gravado");
+            Equal(false, stored.OnlineConsent, "servico novo, permissao nova");
+            Equal("chave-de-teste:fx", stored.GetKey(ProviderKind.DeepL), "chave gravada");
+            Assert(!File.ReadAllText(file).Contains("chave-de-teste"), "chave em texto puro no disco");
+            bench.NoErrors();
+        });
+
+        Test("ajustes: a abertura espera com as animacoes reduzidas, apagar vale na hora e o atalho em uso aparece", () =>
+        {
+            var file = Path.Combine(bench.Temp, "detalhes.json");
+            With(new SettingsService(file), page =>
+            {
+                var intro = Named<CheckBox>(page, "ShowIntro");
+                Assert(intro.IsEnabled && intro.IsChecked == true, "a abertura comeca ligada");
+                Equal("Dura menos de dois segundos. Um clique ou uma tecla pula.", Field.GetHint(intro));
+                Named<CheckBox>(page, "ReduceMotion").IsChecked = true;
+                Pump(40);
+                Assert(!intro.IsEnabled && intro.IsChecked == true, "com as animacoes reduzidas a opcao espera, sem perder a marca");
+                Equal("Com as animações reduzidas, a abertura não aparece.", Field.GetHint(intro));
+                Click(Named<Button>(page, "Discard"));
+                Pump(40);
+                Assert(intro.IsEnabled, "de volta");
+
+                var forget = Named<Button>(page, "ForgetButton");
+                Click(forget);
+                Equal(Visibility.Collapsed, forget.Visibility, "depois de apagar, o botao da lugar ao aviso");
+                Equal(Visibility.Visible, Named<FrameworkElement>(page, "Forgotten").Visibility, "aviso");
+                Assert(!page.Dirty, "apagar vale na hora: nada fica por salvar");
+                page.Enter();
+                Equal(Visibility.Visible, forget.Visibility, "ao voltar a pagina, o botao esta la de novo");
+
+                Equal(MainWindow.Product, Named<TextBlock>(page, "VersionText").Text, "a versao, no fim da aba");
+                var shortcuts = Named<Panel>(page, "Shortcuts");
+                Equal(3, shortcuts.Children.Count, "atalhos");
+                // O que o leitor de tela recebe, nao so o nome gravado no elemento.
+                string Spoken(UIElement element) => UIElementAutomationPeer.CreatePeerForElement(element) is { } peer ? $"{peer.GetAutomationControlType()} {peer.GetName()}" : "nada";
+                string Said(int row) => Spoken(shortcuts.Children[row]).Replace("Group ", "");
+                Equal("Group Tema", Spoken(Named<Segmented>(page, "ThemeBox")), "a escolha diz do que e");
+                Equal("Group Prévia das legendas", Spoken(Named<UIElement>(page, "Preview")), "previa");
+                Assert(!Said(2).Contains("em uso"), "atalho livre: " + Said(2));
+                page.ShowShortcuts(new[] { "Ctrl+Alt+M" });
+                Equal(3, shortcuts.Children.Count, "atalhos");
+                Equal("Ctrl+Alt+M: Trocar entre a janela e a barra compacta, em uso por outro programa", Said(2));
+                Assert(!Said(0).Contains("em uso"), "so o atalho ocupado muda: " + Said(0));
+            });
+            Assert(!File.Exists(file), "nada foi gravado");
+            bench.NoErrors();
+        });
+    }
+}
