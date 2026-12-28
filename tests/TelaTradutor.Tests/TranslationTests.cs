@@ -290,7 +290,8 @@ public static class TranslationTests
             var service = new TranslationService(chain, null, "pt", new(100), concurrency: 1);
             service.SetWanted(new[] { "b", "Vidas: 3" });
             WaitCached(service, "b", "bk:b");
-            Assert(Cached(service, "Vidas: 5", "bk:Vidas: 5"), "com a reserva em uso, o molde que ela ensinou responde");
+            WaitCached(service, "Vidas: 3", "bk:Vidas: 3"); // guardado logo depois de "b": sem esperar, o teste corria com o trabalhador
+            WaitCached(service, "Vidas: 5", "bk:Vidas: 5"); // com a reserva em uso, o molde que ela ensinou responde
 
             // O principal volta: a reserva falha e a cadeia o tenta de novo.
             primary.Fail = false;
