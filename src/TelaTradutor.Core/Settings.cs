@@ -13,6 +13,8 @@ public enum PerformanceProfile { Automatic, Precision, Performance }
 public enum AppTheme { Light, Dark, System }
 /// <summary>Cores das legendas que nao copiam o fundo do original.</summary>
 public enum CaptionTheme { Light, Dark }
+/// <summary>A luz da interface: a unica cor que acende (as seis da marca LN STUDIOS).</summary>
+public enum AccentColor { Blue, Coral, Pink, Violet, Sky, Copper }
 
 public sealed class AppSettings
 {
@@ -70,7 +72,11 @@ public sealed class AppSettings
 
     // Aparencia
     public AppTheme Theme { get; set; } = AppTheme.Light;
+    public AccentColor Accent { get; set; } = AccentColor.Blue;
     public bool ReduceMotion { get; set; }
+    /// <summary>Mostra a abertura da marca ao iniciar; a primeira vez (IntroSeen falso) e a mais longa.</summary>
+    public bool ShowIntro { get; set; } = true;
+    public bool IntroSeen { get; set; }
     /// <summary>Canto da barra compacta (pontos logicos da area de trabalho).</summary>
     public double[]? CompactPosition { get; set; }
 
@@ -151,6 +157,8 @@ public sealed class SettingsService
         s.SensitiveTitles ??= new();
         if (s.Region is { Length: not 4 }) s.Region = null;
         if (s.CompactPosition is { Length: not 2 }) s.CompactPosition = null;
+        // Um numero fora da lista nao tem cor: volta a luz padrao.
+        if (!Enum.IsDefined(s.Accent)) s.Accent = AccentColor.Blue;
         return s;
     }
 

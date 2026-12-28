@@ -576,6 +576,27 @@ public static class UnitTests
             File.Delete(path);
         });
 
+        Test("preferencias: luz e abertura tem padrao, gravam e um arquivo antigo abre sem elas", () =>
+        {
+            var path = Path.Combine(Path.GetTempPath(), "tt-" + Guid.NewGuid() + ".json");
+            // Arquivo da versao 7.0: nao conhece a luz nem a abertura.
+            File.WriteAllText(path, "{ \"Version\": 2, \"Theme\": \"Dark\", \"ReduceMotion\": true }");
+            var old = new SettingsService(path);
+            Assert(old.LoadError == null, "arquivo antigo abre");
+            Equal(AppTheme.Dark, old.Current.Theme, "o que ja existia continua");
+            Equal(AccentColor.Blue, old.Current.Accent, "luz padrao");
+            Assert(old.Current.ShowIntro && !old.Current.IntroSeen, "abertura ligada e ainda nao vista");
+            (old.Current.Accent, old.Current.ShowIntro, old.Current.IntroSeen) = (AccentColor.Copper, false, true);
+            old.Save();
+            var again = new SettingsService(path).Current;
+            Equal(AccentColor.Copper, again.Accent, "luz gravada");
+            Assert(!again.ShowIntro && again.IntroSeen, "abertura gravada");
+            Equal(AccentColor.Copper, again.Clone().Accent, "copia");
+            File.WriteAllText(path, "{ \"Accent\": 42 }");
+            Equal(AccentColor.Blue, new SettingsService(path).Current.Accent, "numero fora da lista volta ao padrao");
+            File.Delete(path);
+        });
+
         Test("privacidade: palavras sensiveis so como palavra inteira", () =>
         {
             Assert(LiveTranslator.ContainsWord("Banco do Brasil - Conta", "banco"), "banco");
