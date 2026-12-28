@@ -110,7 +110,7 @@ public partial class MainWindow : Window
         SourceInitialized += OnSourceInitializedWindow;
         // Maximizada, a janela sem moldura passa alguns pixels da borda do monitor.
         StateChanged += (_, _) => Root.Margin = new Thickness(WindowState == WindowState.Maximized ? 7 : 0);
-        SizeChanged += (_, e) =>
+        Root.SizeChanged += (_, e) =>
         {
             if (e.PreviousSize.Width < NarrowWidth == e.NewSize.Width < NarrowWidth) return;
             ConsentTitle.SetResourceReference(StyleProperty, e.NewSize.Width < NarrowWidth ? "Title34" : "Title40");
@@ -275,7 +275,7 @@ public partial class MainWindow : Window
         var reading = Reading.Of(_session, s);
         bool hidden = _session.CaptionsHidden;
         // Na janela estreita so cabe a parte curta do detalhe (o tempo, o atalho).
-        bool narrow = ActualWidth is > 0 and < NarrowWidth;
+        bool narrow = Root.ActualWidth is > 0 and < NarrowWidth;
         var (word, detail) = reading.Mode switch
         {
             VisualMode.Off => ("Desligado", narrow ? "Ctrl+Alt+T" : "Ctrl+Alt+T liga e desliga"),

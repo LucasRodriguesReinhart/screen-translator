@@ -11,7 +11,7 @@ namespace TelaTradutor.App;
 /// </summary>
 public static class Found
 {
-    public static readonly DependencyProperty TextProperty = Register("Text", "");
+    public static readonly DependencyProperty TextProperty = Register<string?>("Text", null);
     public static readonly DependencyProperty SearchProperty = Register("Search", "");
     public static readonly DependencyProperty SelectedProperty = Register("Selected", false);
 
@@ -24,7 +24,9 @@ public static class Found
 
     private static void Build(TextBlock block)
     {
-        string text = (string?)block.GetValue(TextProperty) ?? "", search = ((string?)block.GetValue(SearchProperty) ?? "").Trim();
+        // Celula que so usa o estilo (a hora) tem o proprio texto: nao mexe nela.
+        if (block.GetValue(TextProperty) is not string text) return;
+        string search = ((string?)block.GetValue(SearchProperty) ?? "").Trim();
         bool selected = (bool)block.GetValue(SelectedProperty);
         block.Inlines.Clear();
         int from = 0;

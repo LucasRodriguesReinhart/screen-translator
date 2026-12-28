@@ -42,6 +42,15 @@ internal static class HistoryScenarios
             Equal("2 textos nesta sessão", count.Text);
             Assert(clear.IsEnabled && copy.IsEnabled, "com textos, limpar e copiar ligam");
 
+            // A linha escolhida mostra tudo, inclusive a hora.
+            string Row() => string.Join("|", Find<TextBlock>((ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(0)).Select(block => new TextRange(block.ContentStart, block.ContentEnd).Text));
+            string before = Row();
+            Assert(before.StartsWith(DateTime.Now.ToString("HH")) && before.Contains("つづきから|Continuar"), "linha: " + before);
+            list.SelectedIndex = 0;
+            Pump(40);
+            Equal(before, Row(), "escolher a linha nao apaga nada dela");
+            list.SelectedIndex = -1;
+
             var search = (TextBox)page.FindName("Search");
             search.Text = "contin";
             Pump(40);

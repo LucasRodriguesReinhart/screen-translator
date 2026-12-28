@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using TelaTradutor.App;
@@ -15,8 +14,8 @@ namespace TelaTradutor.Tests;
 /// <summary>
 /// Desenha as janelas em imagens sem nunca mostra-las na tela (nada aparece para quem esta
 /// usando o computador). Uso: --render pasta. Uma imagem por estado, nos dois temas (as do
-/// tema Noite comecam com "noite-"). Aqui ficam a lista e o que os desenhos dividem; cada
-/// area tem o seu arquivo em Render/.
+/// tema Noite comecam com "noite-"), com o numero que o mesmo estado tem nos esbocos da
+/// interface. Aqui ficam a lista e o que os desenhos dividem; cada area tem o seu arquivo em Render/.
 /// </summary>
 public static class RenderPreview
 {
@@ -38,14 +37,14 @@ public static class RenderPreview
             Save(element, Path.Combine(_folder, (Theme == AppTheme.Dark ? "noite-" : "") + name + ".png"));
 
         /// <summary>A janela principal com preferencias proprias, tirada da janela (que nunca e mostrada) para desenhar em memoria.</summary>
-        public (MainWindow Window, Border Host) Open(Action<AppSettings>? prepare = null, double width = 960, double height = 600)
+        public (MainWindow Window, Border Host) Open(Action<AppSettings>? prepare = null, double width = 940, double height = 600)
         {
             var settings = new SettingsService(Path.Combine(_temp, Guid.NewGuid().ToString("N") + ".json"));
             settings.Current.Theme = Theme;
             settings.Current.OnlineConsent = true;
             prepare?.Invoke(settings.Current);
             settings.Save();
-            var window = new MainWindow(settings, Diagnostics);
+            var window = new MainWindow(settings, Diagnostics, quiet: true);
             var host = Detach(window, width, height);
             // O relogio das animacoes so anda depois que algo foi desenhado.
             for (int i = 0; i < 3; i++) { Draw(host); Pump(40); }
@@ -64,10 +63,11 @@ public static class RenderPreview
             foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
             {
                 var sheet = new Sheet(folder, temp, theme);
+                // Primeiro o diagnostico: as medicoes inventadas dele aparecem no pe das outras.
+                DiagnosticsRender.Run(sheet);
                 ShellRender.Run(sheet);
                 HistoryRender.Run(sheet);
                 SettingsRender.Run(sheet);
-                DiagnosticsRender.Run(sheet);
                 CompactRender.Run(sheet);
                 RegionRender.Run(sheet);
             }
@@ -95,13 +95,13 @@ public static class RenderPreview
         Translator = ServiceHealth.Online,
         Regions = new[]
         {
-            new RegionReport(1, new RectI(150, 540, 860, 44), Dialogue[line].Original, Dialogue[line].Translation, "Exibido", null, 0.98f, "ja"),
-            new RegionReport(2, new RectI(150, 500, 150, 30), "ユキ", "Yuki", "Exibido", null, 0.97f, "ja"),
+            new RegionReport(1, new RectI(150, 530, 860, 92), Dialogue[line].Original, Dialogue[line].Translation, "Exibido", null, 0.98f, "ja"),
+            new RegionReport(2, new RectI(150, 470, 170, 40), "ユキ", "Yuki", "Exibido", null, 0.97f, "ja"),
             new RegionReport(3, new RectI(70, 70, 200, 34), "メニュー", "Menu", "Exibido", null, 0.96f, "ja"),
-            new RegionReport(4, new RectI(70, 124, 150, 28), "もちもの", "Itens", "Exibido", null, 0.95f, "ja"),
-            new RegionReport(5, new RectI(70, 166, 170, 28), "セーブする", "Salvar", "Não exibido", "Sem espaço", 0.93f, "ja"),
+            new RegionReport(4, new RectI(70, 134, 150, 34), "もちもの", "Itens", "Exibido", null, 0.95f, "ja"),
+            new RegionReport(5, new RectI(70, 198, 170, 34), "セーブする", "Salvar", "Não exibido", "Sem espaço", 0.93f, "ja"),
             new RegionReport(6, new RectI(1040, 70, 170, 30), "120 / 300", null, "Rejeitado", "Só números", 0.99f, null),
-            new RegionReport(7, new RectI(1040, 112, 120, 26), "LV 12", null, "Rejeitado", "Texto curto demais", 0.74f, null),
+            new RegionReport(7, new RectI(1040, 134, 120, 30), "LV 12", null, "Rejeitado", "Texto curto demais", 0.74f, null),
         },
     };
 
@@ -109,8 +109,9 @@ public static class RenderPreview
     public static readonly Brush Game = new SolidColorBrush(Color.FromRgb(0x8B, 0x91, 0xA8));
 
     /// <summary>
-    /// Tira o conteudo da janela (que nunca e mostrada) e da a ele o que a janela daria: letra,
-    /// cores e arredondamento. Sem fundo indicado, fica o do tema.
+    /// Poe o conteudo da janela (que nunca e mostrada) numa folha do tamanho pedido, desenhavel em
+    /// memoria. A folha continua sendo da janela: letra, cores e troca de tema chegam por ela.
+    /// Sem fundo indicado, fica o do tema.
     /// </summary>
     public static Border Detach(Window window, double width, double height, Brush? backdrop = null)
     {
@@ -120,11 +121,7 @@ public static class RenderPreview
         var host = new Border { Child = root, Width = width, Height = height, UseLayoutRounding = true, SnapsToDevicePixels = true };
         if (backdrop != null) host.Background = backdrop;
         else host.SetResourceReference(Border.BackgroundProperty, "Fundo");
-        host.SetResourceReference(TextElement.ForegroundProperty, "Tinta");
-        host.SetValue(TextElement.FontFamilyProperty, window.FontFamily);
-        host.SetValue(TextElement.FontSizeProperty, window.FontSize);
-        TextOptions.SetTextFormattingMode(host, TextFormattingMode.Ideal);
-        foreach (var resource in window.Resources.Keys) host.Resources[resource] = window.Resources[resource];
+        window.Content = host;
         return host;
     }
 

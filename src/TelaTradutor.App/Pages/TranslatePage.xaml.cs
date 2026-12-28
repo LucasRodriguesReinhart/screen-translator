@@ -13,7 +13,10 @@ namespace TelaTradutor.App;
 /// </summary>
 public partial class TranslatePage : UserControl, IShellPage
 {
-    private sealed record CaptureChoice(string Label, MonitorInfo? Monitor = null, WindowInfo? Window = null);
+    private sealed record CaptureChoice(string Label, MonitorInfo? Monitor = null, WindowInfo? Window = null)
+    {
+        public override string ToString() => Label;
+    }
 
     private const int ShownLines = 3;
     /// <summary>A haste da janela: a pagina e estreita quando a janela tem menos de MainWindow.NarrowWidth.</summary>

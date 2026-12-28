@@ -603,7 +603,8 @@
             <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
                 <DockPanel>
                     <app:Icon x:Name="Glyph" DockPanel.Dock="Left" Kind="{TemplateBinding app:Icon.Glyph}" Foreground="{DynamicResource Apagado}" Margin="10,0,-2,0" VerticalAlignment="Center"/>
-                    <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Focusable="False"/>
+                    <!-- O proprio campo passa o seu Padding para este ScrollViewer. -->
+                    <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Focusable="False"/>
                 </DockPanel>
             </Border>
         </Grid>
@@ -969,6 +970,7 @@
     <!-- Linha de lista: divisoria embaixo; a escolhida fica cheia de Tinta e o foco do teclado e um anel
          de Luz por dentro. As celulas de cada lista trazem o proprio recuo. -->
     <Style TargetType="ListBoxItem">
+        <Setter Property="Padding" Value="0"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrameInside}"/>
         <Setter Property="Template">
@@ -1104,6 +1106,8 @@
     </Style>
     <!-- Celula: 14 px a esquerda e 4 a direita (18 entre duas colunas), 6 em cima e embaixo. -->
     <Style TargetType="DataGridCell">
+        <!-- A cor vem da linha: sem isto a celula escolhida ficaria com a cor de selecao do Windows. -->
+        <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=DataGridRow}}"/>
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="Padding" Value="14,6,4,6"/>

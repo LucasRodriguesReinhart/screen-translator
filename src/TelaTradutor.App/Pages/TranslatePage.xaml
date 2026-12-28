@@ -28,9 +28,9 @@
             <!-- A linha que muda com o modo: o monitor (texto, se so ha um), a janela ou a regiao. -->
             <Grid Height="44" Margin="0,7,0,0">
                 <TextBlock x:Name="MonitorText" Style="{StaticResource Support}" VerticalAlignment="Center"/>
-                <ComboBox x:Name="MonitorBox" DisplayMemberPath="Label" SelectionChanged="OnCaptureChanged" DropDownOpened="OnMonitorsOpened" AutomationProperties.Name="Tela a traduzir"/>
+                <ComboBox x:Name="MonitorBox" SelectionChanged="OnCaptureChanged" DropDownOpened="OnMonitorsOpened" AutomationProperties.Name="Tela a traduzir"/>
                 <Grid x:Name="WindowRow">
-                    <ComboBox x:Name="WindowBox" DisplayMemberPath="Label" SelectionChanged="OnCaptureChanged" DropDownOpened="OnWindowsOpened" DropDownClosed="OnWindowsClosed"
+                    <ComboBox x:Name="WindowBox" SelectionChanged="OnCaptureChanged" DropDownOpened="OnWindowsOpened" DropDownClosed="OnWindowsClosed"
                               AutomationProperties.Name="Janela a traduzir"/>
                     <TextBlock x:Name="WindowHint" Text="Escolha uma janela" FontSize="15.5" Foreground="{DynamicResource Apagado}" Margin="14,0,44,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
                 </Grid>

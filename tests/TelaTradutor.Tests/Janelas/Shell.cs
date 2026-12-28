@@ -12,7 +12,7 @@ namespace TelaTradutor.Tests.Janelas;
 
 /// <summary>
 /// A janela inteira: a moldura em L, a navegacao, o pedido de permissao e o encerramento.
-/// Os cenarios dividem uma janela so (ela carrega o reconhecimento ao abrir) e o ultimo a
+/// Os cenarios dividem uma janela so e o ultimo a
 /// fecha, o que encerra a aplicacao: por isso este arquivo roda por ultimo.
 /// </summary>
 internal static class ShellScenarios

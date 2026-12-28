@@ -58,6 +58,12 @@ internal static class DiagnosticsScenarios
             regions.UpdateLayout();
             var reasons = Find<TextBlock>(regions).Where(block => block.Text == "Só números" && block.IsVisible).ToList();
             Equal(1, reasons.Count, "motivo na segunda linha");
+            // A linha escolhida inverte inteira: fundo de Tinta e todo o texto na cor do Fundo.
+            regions.SelectedIndex = 1;
+            Pump(40);
+            var chosen = (DataGridRow)regions.ItemContainerGenerator.ContainerFromIndex(1);
+            Assert(Find<TextBlock>(chosen).All(block => ReferenceEquals(Tone("Fundo"), block.Foreground)), "texto da linha escolhida");
+            regions.SelectedIndex = -1;
             var timings = (ItemsControl)page.FindName("Timings");
             Equal(1, timings.Items.Count, "tempos por etapa");
             Equal("100 ms", Text("AxisEnd"), "o eixo vai ate a centena seguinte ao maior p95");
