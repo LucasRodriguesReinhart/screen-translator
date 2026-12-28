@@ -88,16 +88,26 @@ public sealed class ProfileStore
             // Nunca grava por cima de uma lista que nao conseguiu ler: ela pode ser horas de trabalho da pessoa.
             if (_unreadable.Contains(key) && File.Exists(path)) File.Move(path, path + ".antigo", overwrite: true);
             _unreadable.Remove(key);
-            if (profile.IsEmpty) { File.Delete(path); return null; }
+            if (profile.IsEmpty)
+            {
+                if (File.Exists(path)) File.Delete(path);
+                return null;
+            }
             Directory.CreateDirectory(_folder);
             File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(profile, Json));
             File.Move(path + ".tmp", path, overwrite: true);
             return null;
         }
-        catch (DirectoryNotFoundException) { return null; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return "Não foi possível guardar o perfil do jogo: " + ex.Message;
+            // A mensagem do .NET vem em ingles e com o caminho inteiro: aqui so o motivo.
+            var why = (ex.HResult & 0xFFFF) switch
+            {
+                39 or 112 => "o disco está cheio",
+                32 or 33 => "outro programa está usando o arquivo",
+                _ => "o Windows não deixou gravar",
+            };
+            return $"Não foi possível guardar o perfil do jogo: {why}. As mudanças valem só até fechar o programa.";
         }
     }
 

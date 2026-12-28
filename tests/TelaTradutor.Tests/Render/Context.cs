@@ -124,6 +124,22 @@ internal static class ContextRender
         Scroll(wide.Page, wide.Host, 1);
         sheet.Shot("contexto-compridos-fim", wide.Host);
 
+        // O perfil deste jogo nao grava (uma pasta ocupa o nome do arquivo) e uma sugestao em correcao ficou vazia.
+        Directory.CreateDirectory(Path.Combine(sheet.Temp, "perfis", "sem disco.json.tmp"));
+        var stuck = Open(sheet, true, ready, game: "Sem disco", names: 2);
+        Suggest(stuck.Window.Session.Game);
+        Pump(200);
+        Layout(stuck.Host);
+        HiddenWindows.Click(HiddenWindows.Find<Button>(stuck.Page).First(b => b.Cursor == System.Windows.Input.Cursors.IBeam && b.DataContext is SuggestionRow { Source: "ミレラ" }));
+        Pump(100);
+        HiddenWindows.Find<TextBox>(stuck.Page).Single(f => f.DataContext is SuggestionRow).Text = "";
+        HiddenWindows.Click(HiddenWindows.Find<Button>(stuck.Page).First(b => b.Content as string == "Guardar" && b.DataContext is SuggestionRow { Source: "ミレラ" }));
+        Pump(200);
+        Layout(stuck.Host);
+        sheet.Shot("contexto-sem-disco", stuck.Host);
+        Scroll(stuck.Page, stuck.Host, 1);
+        sheet.Shot("contexto-sem-disco-fim", stuck.Host);
+
         States(sheet);
     }
 

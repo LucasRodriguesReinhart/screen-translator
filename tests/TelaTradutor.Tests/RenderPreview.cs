@@ -26,6 +26,8 @@ public static class RenderPreview
         private readonly string _folder, _temp;
 
         public AppTheme Theme { get; }
+        /// <summary>Onde ficam as preferencias e os perfis das janelas desenhadas.</summary>
+        public string Temp => _temp;
         public DiagnosticsService Diagnostics { get; }
 
         public Sheet(string folder, string temp, AppTheme theme)
