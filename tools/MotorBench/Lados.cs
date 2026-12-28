@@ -112,6 +112,17 @@ public static class Lados
         Par("vram_mb", $"{noFim.Dedicada:F0}");
         Par("vram_comp_mb", $"{noFim.Compartilhada:F0}");
         Par("sessoes", $"{Novo.Sessoes(engine)}");
+
+        // Com a tela calma a reserva dos lotes grandes e devolvida; com a traducao desligada, quase tudo.
+        Thread.Sleep(Novo.Trabalho(engine) == null ? 600 : CalmaMs);
+        Novo.Arrumar(engine, esperar: true);
+        var calmo = Memoria();
+        Par("privada_calmo_mb", $"{calmo.Privada:F0}");
+        Par("vram_calmo_mb", $"{calmo.Dedicada:F0}");
+        Novo.Desligar(engine);
+        var desligado = Memoria();
+        Par("privada_desligado_mb", $"{desligado.Privada:F0}");
+        Par("vram_desligado_mb", $"{desligado.Dedicada:F0}");
         File.WriteAllLines(resultado, saida);
     }
 
@@ -178,6 +189,9 @@ public static class Lados
                 ("memoria de video dedicada: maior valor logo depois de cada sequencia (MB)", "vram_pico_mb"),
                 ("memoria privada no fim, logo depois das sequencias de tela cheia, sem a reserva vazia do coletor (MB)", "privada_mb"),
                 ("memoria de video dedicada no fim (MB)", "vram_mb"), ("memoria de video compartilhada no fim (MB)", "vram_comp_mb"),
+                ($"memoria privada no fim e mais {CalmaMs / 1000.0:F1} s de calma (MB)", "privada_calmo_mb"), ("memoria de video dedicada nesse ponto (MB)", "vram_calmo_mb"),
+                ($"memoria privada com a traducao desligada ha mais de {OcrHost.RestAfterMs / 60_000} minutos (MB)", "privada_desligado_mb"),
+                ("memoria de video dedicada nesse ponto (MB)", "vram_desligado_mb"),
             }.Select(m => new[] { m.Item1, Faixa(Valores(Antes, m.Item2)), Faixa(Valores(Depois, m.Item2)) }));
             rel.L($"Depois, formatos sem recompilar depois da primeira sequencia (lote x largura x altura): {string.Join(" | ", lista.Where(x => x.Lado == Depois).Select(x => x.Pares["sessoes_cheio"]).Distinct())}");
             rel.L($"Depois, formatos sem recompilar no fim: {string.Join(" | ", lista.Where(x => x.Lado == Depois).Select(x => x.Pares["sessoes"]).Distinct())}");

@@ -133,6 +133,11 @@ public sealed class CicloReplica
 /// </summary>
 public static class Novo
 {
+    /// <summary>O Core da versao anterior tem numero de versao menor que o pedido na compilacao, e o .NET o recusaria.</summary>
+    [ModuleInitializer]
+    internal static void AceitarCoreAntigo() => System.Runtime.Loader.AssemblyLoadContext.Default.Resolving += (contexto, nome) =>
+        nome.Name == "TelaTradutor.Core" ? contexto.LoadFromAssemblyPath(Path.Combine(AppContext.BaseDirectory, "TelaTradutor.Core.dll")) : null;
+
     /// <summary>Quantas arrumacoes o motor fez (-1 = este Core nao tem isso).</summary>
     public static int Arrumar(OcrEngine engine, bool esperar)
     {
@@ -148,9 +153,28 @@ public static class Novo
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static bool ArrumarUma(OcrEngine engine, bool esperar)
     {
+        // Depois de cada arrumacao o motor espera uma medida nova da folga: aqui ela sai na hora.
+        if (esperar) VideoMemory.MeasureSlackMb();
         var tarefa = engine.Tend();
         if (tarefa.IsCompleted) return false;
         if (esperar) tarefa.Wait();
+        return true;
+    }
+
+    /// <summary>O que o motor faz com a traducao desligada ha um tempo; nada no Core antigo.</summary>
+    public static void Desligar(OcrEngine engine)
+    {
+        try { for (int i = 0; i < 8 && Devolver(engine); i++) ; }
+        catch (Exception ex) when (ex is MissingMemberException or TypeLoadException) { }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool Devolver(OcrEngine engine)
+    {
+        VideoMemory.MeasureSlackMb();
+        var tarefa = engine.Rest();
+        if (tarefa.IsCompleted) return false;
+        tarefa.Wait();
         return true;
     }
 
