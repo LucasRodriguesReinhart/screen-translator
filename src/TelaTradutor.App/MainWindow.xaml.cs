@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -52,6 +53,9 @@ public partial class MainWindow : Window
         /// <summary>O motor nao conseguiu ligar, ou parou de ler: o botao principal tenta de novo.</summary>
         public bool Failed => Mode == VisualMode.Problem && !TranslatorDown;
 
+        /// <summary>Ha legendas para esconder ou mostrar: nem desligado, nem preparando, nem com falha.</summary>
+        public bool Captioning => Running && Mode != VisualMode.Starting;
+
         /// <summary>Ligado e sem falha. Falhou, a sessao pode continuar aberta, mas para quem olha e como desligado: a luz e do botao.</summary>
         public bool Running => On && !Failed;
     }
@@ -64,6 +68,8 @@ public partial class MainWindow : Window
     internal const double NarrowWidth = 900;
     /// <summary>O painel de permissao deixa livre um triangulo no canto de cima a direita: 176 px no topo, com a inclinacao do N.</summary>
     private const double ConsentCorner = 176;
+
+    private const string PowerKeys = "Ctrl+Alt+T", CaptionKeys = "Ctrl+Alt+H", CompactKeys = "Ctrl+Alt+M";
 
     private static readonly CultureInfo Portuguese = CultureInfo.GetCultureInfo("pt-BR");
 
@@ -100,16 +106,14 @@ public partial class MainWindow : Window
         ThemeManager.Apply(Current.Theme, Current.Accent);
         Dress();
         ThemeManager.Changed += Dress;
-        // A dica e uma placa Noite nos dois temas: as teclas dentro dela usam os tons da placa.
-        ThemeManager.Dress(CompactTip, plate: true);
         _session = new SessionController(Dispatcher, settings, diagnostics, start);
         _session.Changed += Show;
         _shown = _session.Current;
         _hotkeys = new[]
         {
-            new Hotkey(0x5454, 0x54, "Ctrl+Alt+T", TogglePower),
-            new Hotkey(0x5455, 0x48, "Ctrl+Alt+H", ToggleCaptions),
-            new Hotkey(0x5456, 0x4D, "Ctrl+Alt+M", ToggleCompact),
+            new Hotkey(0x5454, 0x54, PowerKeys, TogglePower),
+            new Hotkey(0x5455, 0x48, CaptionKeys, ToggleCaptions),
+            new Hotkey(0x5456, 0x4D, CompactKeys, ToggleCompact),
         };
 
         Navigate(ShellPage.Translate);
@@ -188,7 +192,11 @@ public partial class MainWindow : Window
             case ShellPage.Settings:
                 var settings = new SettingsPage(_settings, _session);
                 settings.Saved += OnSettingsSaved;
-                settings.PendingChanged += ShowPower;
+                settings.PendingChanged += () =>
+                {
+                    ShowPower();
+                    ShowPending(settings.Dirty);
+                };
                 settings.ShowShortcuts(_busyHotkeys);
                 created = settings;
                 break;
@@ -197,6 +205,14 @@ public partial class MainWindow : Window
                 break;
         }
         return _pages[page] = created;
+    }
+
+    /// <summary>O item Ajustes do menu fica marcado enquanto ha mudanca por salvar, em qualquer pagina.</summary>
+    private void ShowPending(bool pending)
+    {
+        var entry = (RadioButton)Menu.Children[(int)ShellPage.Settings];
+        Field.SetPending(entry, pending);
+        entry.ToolTip = pending ? "Há mudanças por salvar" : null;
     }
 
     private TranslatePage Translate => (TranslatePage)Page(ShellPage.Translate);
@@ -221,7 +237,7 @@ public partial class MainWindow : Window
 
     private async void TogglePower()
     {
-        if (_closing || Asking) return;
+        if (_closing || Asking || !_session.IsOn && AreaMissing) return;
         if (_session.IsOn)
         {
             // Com a sessao aberta e parada num erro o botao diz "Tentar de novo": desliga e liga.
@@ -296,27 +312,34 @@ public partial class MainWindow : Window
 
     // ---- estado ----
 
+    /// <summary>No modo Regiao sem area marcada nao ha o que ler: o Ligar espera.</summary>
+    private bool AreaMissing => Current.CaptureMode == CaptureMode.Region && Current.Region == null;
+
+    private bool Works(string hotkey) => !_busyHotkeys.Contains(hotkey);
+
     internal void Show(Snapshot s)
     {
         _shown = s;
         var reading = Reading.Of(_session, s);
-        bool hidden = _session.CaptionsHidden;
-        // O detalhe e uma linha so e nunca aparece cortado: ele traz a causa em poucas palavras e, na janela
-        // estreita, so o que cabe (o tempo, o atalho).
+        bool hidden = _session.CaptionsHidden && reading.Captioning;
+        // O detalhe e uma linha so: traz a causa em poucas palavras e, na janela estreita, so o que cabe (o
+        // tempo, o atalho). Nunca cita um atalho que outro programa tomou.
         bool narrow = Root.ActualWidth is > 0 and < NarrowWidth;
-        var (word, detail) = reading.Mode switch
+        var (word, detail, brief) = reading.Mode switch
         {
-            VisualMode.Off => ("Desligado", narrow ? "Ctrl+Alt+T" : "Ctrl+Alt+T liga e desliga"),
-            VisualMode.Starting => ("Preparando", narrow ? "" : "Carregando os modelos de leitura"),
-            VisualMode.Paused => ("Em pausa", narrow ? "" : Reason(s.Message)),
-            VisualMode.Problem when reading.TranslatorDown => ("Tradutor fora do ar", narrow ? "" : Cause(s.Translator)),
-            VisualMode.Problem => ("Algo deu errado", narrow ? "" : s.Message.StartsWith("Falha ao ler a tela") ? "Falha ao ler a tela" : "Não foi possível ligar"),
-            _ when hidden => ("Ao vivo", narrow ? "Escondidas" : "Legendas escondidas · Ctrl+Alt+H mostra"),
-            _ => ("Ao vivo", Pace(s, narrow)),
+            VisualMode.Off when AreaMissing => ("Desligado", "Falta marcar a área", ""),
+            VisualMode.Off when !Works(PowerKeys) => ("Desligado", "Use o botão Ligar", ""),
+            VisualMode.Off => ("Desligado", PowerKeys + " liga e desliga", PowerKeys),
+            VisualMode.Starting => ("Preparando", "Carregando o reconhecimento", ""),
+            VisualMode.Paused => ("Em pausa", Reason(s.Message), ""),
+            VisualMode.Problem when reading.TranslatorDown => ("Tradutor fora do ar", Cause(s.Translator), ""),
+            VisualMode.Problem => ("Algo deu errado", Failure(s.Message), ""),
+            _ when hidden => ("Ao vivo", "Legendas escondidas" + (Works(CaptionKeys) ? $" · {CaptionKeys} mostra" : ""), "Escondidas"),
+            _ => ("Ao vivo", Pace(s, narrow: false), Pace(s, narrow: true)),
         };
         StateSquare.Kind = reading.Mark;
         StateWord.Text = word;
-        StateDetail.Text = detail;
+        StateDetail.Text = narrow ? brief : detail;
         // A mensagem inteira (o que o motor disse, o que o tradutor respondeu) fica na dica e na pagina Traduzir.
         string whole = reading.Mode switch
         {
@@ -328,18 +351,22 @@ public partial class MainWindow : Window
         StateBlock.ToolTip = whole.Length > 0 ? whole : null;
 
         ShowPower();
-        // Com as legendas escondidas o botao fica marcado.
+        // Com as legendas escondidas o botao fica marcado; sem legendas na tela ele nao tem o que fazer.
+        Captions.IsEnabled = reading.Captioning;
         Field.SetMarked(Captions, hidden);
         BrandIcon.SetGlyph(Captions, hidden ? "olho-cortado" : "olho");
-        Captions.ToolTip = hidden ? "Mostrar as legendas (Ctrl+Alt+H)" : "Esconder as legendas para ver o original (Ctrl+Alt+H)";
-        AutomationProperties.SetName(Captions, hidden ? "Mostrar as legendas" : "Esconder as legendas");
+        CaptionsTip.Text = hidden ? "Mostrar as legendas" : "Esconder as legendas";
+        AutomationProperties.SetName(Captions, CaptionsTip.Text);
+        CaptionsTip.Works = Works(CaptionKeys);
+        PowerTip.Works = Works(PowerKeys);
+        CompactTip.Works = Works(CompactKeys);
 
         // Saude das etapas, em quatro niveis: apagado (desligado), funcionando, atencao e com problema.
         bool off = !reading.Running;
-        Health(CaptureRow, CaptureMark, off ? MarkKind.Off : s.CaptureFailures > 0 ? MarkKind.Attention : MarkKind.Working, "Captura: desligada", "Captura: com falhas");
-        Health(ReadingRow, ReadingMark, off ? MarkKind.Off : s.Device.Length == 0 ? MarkKind.Attention : MarkKind.Working, "Leitura: desligada", "Leitura: preparando");
-        Health(TranslatorRow, TranslatorMark, off ? MarkKind.Off : reading.TranslatorDown ? MarkKind.Problem : s.Translator == ServiceHealth.Unknown && s.Translated == 0 ? MarkKind.Attention : MarkKind.Working,
-            "Tradutor: desligado", "Tradutor: ainda sem resposta");
+        Health(CaptureRow, CaptureMark, CaptureText, off ? MarkKind.Off : s.CaptureFailures > 0 ? MarkKind.Attention : MarkKind.Working, "Captura: desligada", "Captura: com falhas");
+        Health(ReadingRow, ReadingMark, ReadingText, off ? MarkKind.Off : s.Device.Length == 0 ? MarkKind.Attention : MarkKind.Working, "Leitura: desligada", "Leitura: preparando");
+        Health(TranslatorRow, TranslatorMark, TranslatorText, off ? MarkKind.Off : reading.TranslatorDown ? MarkKind.Problem : s.Translator == ServiceHealth.Unknown && s.Translated == 0 ? MarkKind.Attention : MarkKind.Working,
+            "Tradutor: desligado", "Tradutor: esperando");
         AutomationProperties.SetName(HealthBlock, $"Abrir o diagnóstico. {CaptureRow.ToolTip}. {ReadingRow.ToolTip}. {TranslatorRow.ToolTip}.");
 
         // A linha acesa corre uma vez a cada vez que se liga, junto com a luz que sai do botao; voltar de uma
@@ -357,17 +384,20 @@ public partial class MainWindow : Window
         _compact?.Update(reading, word, whole, hidden);
     }
 
-    /// <summary>Uma linha da saude: o quadrado e, na dica, o estado por extenso (nunca so a cor).</summary>
-    private static void Health(FrameworkElement row, StateMark mark, MarkKind kind, string stopped, string attention)
+    /// <summary>Uma linha da saude: o quadrado, na dica o estado por extenso (nunca so a cor) e, fora do normal, ele tambem depois do nome.</summary>
+    private static void Health(FrameworkElement row, StateMark mark, TextBlock text, MarkKind kind, string stopped, string attention)
     {
-        mark.Kind = kind;
-        row.ToolTip = kind switch
+        string name = stopped.Split(':')[0];
+        string tip = kind switch
         {
             MarkKind.Off => stopped,
             MarkKind.Attention => attention,
-            MarkKind.Working => stopped.Split(':')[0] + ": funcionando",
-            _ => stopped.Split(':')[0] + ": fora do ar",
+            MarkKind.Working => name + ": funcionando",
+            _ => name + ": fora do ar",
         };
+        mark.Kind = kind;
+        row.ToolTip = tip;
+        text.Text = kind is MarkKind.Off or MarkKind.Working ? name : tip.Replace(": ", " · ");
     }
 
     /// <summary>
@@ -376,11 +406,21 @@ public partial class MainWindow : Window
     /// </summary>
     internal static string Reason(string message)
     {
+        if (message.Contains("janela sensível")) return "Uma janela sensível está aberta";
         string line = message.ReplaceLineEndings(" ").Replace("Pausado: ", "").Replace("A janela escolhida está", "Janela").Replace(" escolhida", "").Replace(" selecionada", "");
         int end = line.IndexOfAny(new[] { '.', '(' });
-        line = (end < 0 ? line : line[..end]).Trim();
-        return line.Length == 0 ? line : char.ToUpper(line[0], Portuguese) + line[1..];
+        return Capital((end < 0 ? line : line[..end]).Trim());
     }
+
+    /// <summary>De um erro do motor, a primeira frase, sem o ponto e sem o "Nao foi possivel iniciar" (a palavra do estado ja diz).</summary>
+    internal static string Failure(string message)
+    {
+        string line = message.ReplaceLineEndings(" ").Replace("Não foi possível iniciar: ", "");
+        int end = line.IndexOf(". ", StringComparison.Ordinal);
+        return Capital((end < 0 ? line : line[..end]).Trim().TrimEnd('.'));
+    }
+
+    private static string Capital(string line) => line.Length == 0 ? line : char.ToUpper(line[0], Portuguese) + line[1..];
 
     /// <summary>Do erro do tradutor, so a causa.</summary>
     private static string Cause(ServiceHealth health) => health switch
@@ -392,17 +432,18 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// O botao de ligar. Desligado, e a unica coisa acesa da vista; ligado, a luz passa para o que esta
-    /// sendo lido. Tambem perde a luz enquanto outro botao aceso esta a vista: "Salvar", nos Ajustes
-    /// com mudanca por salvar, e "Permitir e ligar", na pergunta (ai ele e a barra compacta esperam).
+    /// sendo lido. Tambem perde a luz enquanto a pagina tem outra coisa acesa ("Salvar", nos Ajustes com
+    /// mudanca por salvar) e espera, com a barra compacta, enquanto a pergunta esta aberta.
     /// </summary>
     private void ShowPower()
     {
         var reading = Reading.Of(_session, _shown);
-        Power.IsEnabled = CompactButton.IsEnabled = !Asking;
+        CompactButton.IsEnabled = !Asking;
+        Power.IsEnabled = !Asking && (reading.On || !AreaMissing);
         string power = reading.Failed ? "Tentar de novo" : !reading.On ? "Ligar" : reading.Mode == VisualMode.Starting ? "Cancelar" : "Desligar";
         bool changed = Power.Content as string != power;
         if (changed) Cut.Keep(Power, PowerBefore);
-        bool lit = !reading.Running && !(_page == ShellPage.Settings && _pages[_page] is SettingsPage { Dirty: true });
+        bool lit = !reading.Running && !_pages[_page].Lit;
         if (lit != _powerLit)
         {
             _powerLit = lit;
@@ -410,8 +451,8 @@ public partial class MainWindow : Window
             else Power.ClearValue(StyleProperty);
         }
         if (!changed) return;
-        Power.Content = power;
-        BrandIcon.SetGlyph(Power, power switch { "Cancelar" => null, "Desligar" => "pausar", _ => "jogar" });
+        Power.Content = PowerTip.Text = power;
+        BrandIcon.SetGlyph(Power, power switch { "Ligar" => "jogar", "Desligar" => "pausar", _ => null });
         // A luz sai do botao, ou volta a ele, pelo corte. Desligar e mais curto que ligar.
         Cut.Reveal(Power, power == "Ligar" ? 200 : 300, before: PowerBefore);
     }
@@ -444,6 +485,8 @@ public partial class MainWindow : Window
 
     private void ToggleCaptions()
     {
+        // O atalho global chega em qualquer estado; o botao, so quando ha legendas.
+        if (!Reading.Of(_session, _shown).Captioning) return;
         _session.CaptionsHidden = !_session.CaptionsHidden;
         Show(_session.Current);
     }
@@ -498,8 +541,10 @@ public partial class MainWindow : Window
 
     private void OnStateChanged()
     {
-        // Maximizada, a janela sem moldura passa alguns pixels da borda do monitor.
-        Root.Margin = new Thickness(WindowState == WindowState.Maximized ? 7 : 0);
+        // Maximizada, a janela passa da borda do monitor a largura da borda de redimensionar.
+        bool maximized = WindowState == WindowState.Maximized;
+        Root.Margin = new Thickness(maximized ? ResizeFrame() : 0);
+        Outline.BorderThickness = new Thickness(maximized ? 0 : 1);
         bool minimized = WindowState == WindowState.Minimized;
         if (!minimized) _standing = WindowState;
         // Para o WPF a janela minimizada continua visivel: esconder a pagina para os relogios e a luz que anda.
@@ -531,14 +576,54 @@ public partial class MainWindow : Window
         int square = 1;
         Win32.DwmSetWindowAttribute(handle, 33, ref square, sizeof(int));
         if (_quiet) return;
+        FitMonitor(handle);
         // Ctrl+Alt+tecla, sem repeticao automatica. O que outro programa ja usa aparece marcado nos Ajustes.
         foreach (var hotkey in _hotkeys)
         {
             if (Win32.RegisterHotKey(handle, hotkey.Id, 0x0001 | 0x0002 | 0x4000, hotkey.Key)) continue;
-            _busyHotkeys.Add(hotkey.Name);
             _session.Diagnostics.Log($"O atalho {hotkey.Name} já está em uso por outro programa.");
+            GiveUp(hotkey.Name);
         }
+    }
+
+    /// <summary>Outro programa ja tem o atalho: ele aparece marcado nos Ajustes e nenhum texto da janela o cita.</summary>
+    internal void GiveUp(string hotkey)
+    {
+        _busyHotkeys.Add(hotkey);
         if (_pages.GetValueOrDefault(ShellPage.Settings) is SettingsPage settings) settings.ShowShortcuts(_busyHotkeys);
+        Show(_shown);
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll")] private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
+    /// <summary>A borda de redimensionar do Windows (SM_CXSIZEFRAME mais SM_CXPADDEDBORDER), que fica fora do monitor com a janela maximizada.</summary>
+    private double ResizeFrame()
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        return (GetSystemMetricsForDpi(32, (uint)dpi.PixelsPerInchX) + GetSystemMetricsForDpi(92, (uint)dpi.PixelsPerInchX)) / dpi.DpiScaleX;
+    }
+
+    /// <summary>Num monitor pequeno (ou com escala grande) a janela abre no tamanho que cabe na area de trabalho.</summary>
+    private void FitMonitor(IntPtr handle)
+    {
+        var info = new Win32.MONITORINFOEX { cbSize = Marshal.SizeOf<Win32.MONITORINFOEX>() };
+        if (!Win32.GetMonitorInfo(MonitorFromWindow(handle, 2), ref info)) return;
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var area = info.rcWork;
+        var now = new Rect(Left, Top, Width, Height);
+        var fit = Inside(now, new Rect(area.Left / scale, area.Top / scale, (area.Right - area.Left) / scale, (area.Bottom - area.Top) / scale));
+        if (fit == now) return;
+        MinWidth = Math.Min(MinWidth, fit.Width);
+        MinHeight = Math.Min(MinHeight, fit.Height);
+        (Left, Top, Width, Height) = (fit.X, fit.Y, fit.Width, fit.Height);
+    }
+
+    /// <summary>A janela inteira dentro da area: encolhe o que nao couber e anda o minimo.</summary>
+    internal static Rect Inside(Rect window, Rect area)
+    {
+        double width = Math.Min(window.Width, area.Width), height = Math.Min(window.Height, area.Height);
+        return new Rect(Math.Clamp(window.X, area.X, area.Right - width), Math.Clamp(window.Y, area.Y, area.Bottom - height), width, height);
     }
 
     private IntPtr Hook(IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled)

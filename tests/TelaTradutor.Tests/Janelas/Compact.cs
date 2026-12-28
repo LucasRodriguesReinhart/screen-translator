@@ -34,7 +34,7 @@ internal static class CompactScenarios
             var expected = new Dictionary<MainWindow.VisualMode, (string Word, MarkKind Mark, string Power)>
             {
                 [MainWindow.VisualMode.Off] = ("Desligado", MarkKind.Off, "Ligar"),
-                [MainWindow.VisualMode.Starting] = ("Preparando", MarkKind.Starting, "Cancelar"),
+                [MainWindow.VisualMode.Starting] = ("Preparando", MarkKind.Off, "Cancelar"),
                 [MainWindow.VisualMode.On] = ("Ao vivo", MarkKind.Live, "Desligar"),
                 [MainWindow.VisualMode.Busy] = ("Escondidas", MarkKind.Live, "Desligar"),
                 [MainWindow.VisualMode.Paused] = ("Em pausa", MarkKind.Attention, "Desligar"),
@@ -51,6 +51,7 @@ internal static class CompactScenarios
                 Equal(!on, Field.GetLit(power), "so o Ligar acende, em " + mode);
                 Equal(expected[mode].Power, Tip("PowerTip"), "dica do botao de ligar em " + mode);
                 Equal(hidden ? "olho-cortado" : "olho", Icon.GetGlyph(hide), "botao das legendas em " + mode);
+                Equal(mode is not (MainWindow.VisualMode.Off or MainWindow.VisualMode.Starting), hide.IsEnabled, "sem legendas nao ha o que esconder, em " + mode);
                 Equal(hidden, Field.GetMarked(hide), "legendas escondidas marcam o botao, em " + mode);
                 Equal(hidden ? "Mostrar as legendas" : "Esconder as legendas", Tip("HideTip"), "dica das legendas em " + mode);
             }

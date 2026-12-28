@@ -46,7 +46,7 @@ public partial class CompactWindow : Window
         _rest.Tick += (_, _) =>
         {
             _rest.Stop();
-            if (!IsMouseOver) Motion.To(Root, OpacityProperty, RestOpacity, 500, Motion.Sai);
+            if (!IsMouseOver) Motion.To(Root, OpacityProperty, RestOpacity, 400, Motion.Sai);
         };
         MouseEnter += (_, _) => { _rest.Stop(); Motion.To(Root, OpacityProperty, 1, 120, Motion.Sai); };
         MouseLeave += (_, _) => _rest.Start();
@@ -86,8 +86,7 @@ public partial class CompactWindow : Window
 
     internal void Update(MainWindow.Reading reading, string headline, string message, bool captionsHidden)
     {
-        // Na barra nao ha Trilha para a luz andar: preparando, ela entra no proprio quadrado.
-        Mark.Kind = reading.Mode == MainWindow.VisualMode.Starting ? MarkKind.Starting : reading.Mark;
+        Mark.Kind = reading.Mark;
         StateText.Text = reading.Mode switch
         {
             MainWindow.VisualMode.Off => "Desligado",
@@ -106,6 +105,7 @@ public partial class CompactWindow : Window
         PowerTip.Text = reading.Failed ? "Tentar de novo" : !reading.On ? "Ligar" : reading.Mode == MainWindow.VisualMode.Starting ? "Cancelar" : "Desligar";
         BrandIcon.SetGlyph(HideButton, captionsHidden ? "olho-cortado" : "olho");
         Field.SetMarked(HideButton, captionsHidden);
+        HideButton.IsEnabled = reading.Captioning;
         HideTip.Text = (captionsHidden ? "Mostrar" : "Esconder") + " as legendas";
         AutomationProperties.SetName(HideButton, HideTip.Text);
     }

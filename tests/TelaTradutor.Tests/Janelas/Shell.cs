@@ -83,7 +83,8 @@ internal static class ShellScenarios
             Equal(MarkKind.Off, Mark("StateSquare"), "quadrado de estado");
             Equal(MarkKind.Off, Mark("TranslatorMark"), "saude na haste");
             Equal("Tradutor: desligado", Tip("TranslatorRow"), "a saude diz o estado por extenso");
-            Equal(Visibility.Visible, Named<Button>(window, "Captions").Visibility, "o botao das legendas fica no pe mesmo desligado");
+            Assert(Named<Button>(window, "Captions") is { Visibility: Visibility.Visible, IsEnabled: false }, "o botao das legendas fica no pe mesmo desligado, sem o que fazer");
+            Equal("Ligar", Named<KeyTip>(window, "PowerTip").Text, "dica do Ligar");
             Equal("TRADUZIR\nA TELA", Named<TextBlock>((TranslatePage)Host().Content, "TitleText").Text, "titulo");
             bench.NoErrors();
         });
@@ -261,7 +262,8 @@ internal static class ShellScenarios
             engine.Publish(DiagnosticsScenarios.Reading(12) with { State = EngineState.Error, Message = "Falha ao ler a tela: tempo esgotado", Translator = ServiceHealth.Offline });
             Pump(80);
             Equal("Algo deu errado", Word(), "o erro da leitura vem antes do erro do tradutor");
-            Equal("Falha ao ler a tela", Detail());
+            Equal("Falha ao ler a tela: tempo esgotado", Detail(), "a primeira frase do erro");
+            Assert(Icon.GetGlyph(Named<Button>(window, "Power")) == null, "Tentar de novo nao tem icone");
             Equal("Tentar de novo", PowerText());
             Assert(Lit(), "o que resolve o problema fica aceso");
             Equal(MarkKind.Off, Mark("CaptureMark"), "nada esta sendo lido: a saude apaga");
@@ -329,7 +331,8 @@ internal static class ShellScenarios
             bench.NoErrors();
         });
 
-        Test("janela principal: o detalhe do pe cabe inteiro em todos os estados", () =>
+        // Os erros do motor podem ser compridos: esses terminam em reticencias, com a mensagem inteira na dica.
+        Test("janela principal: fora dos erros, o detalhe do pe cabe inteiro em todos os estados", () =>
         {
             var reading = DiagnosticsScenarios.Reading(12);
             var states = new List<Snapshot>
@@ -355,7 +358,8 @@ internal static class ShellScenarios
                 {
                     window.Show(state);
                     window.UpdateLayout();
-                    if (Tips.IsCut(detail)) cut.Add($"{width}: {Word()} {detail.Text}");
+                    if (Tips.IsCut(detail) && state.State != EngineState.Error) cut.Add($"{width}: {Word()} {detail.Text}");
+                    if (state.State == EngineState.Error) Equal(state.Message, Tip("StateBlock"), "o erro inteiro fica na dica");
                     if (width == 940) Assert(detail.Text.Length > 0, "na largura padrao todo estado tem um detalhe: " + Word());
                 }
                 Click(Named<Button>(window, "Captions"));
@@ -368,7 +372,7 @@ internal static class ShellScenarios
             Pump(80);
             window.Show(Snapshot.Idle(EngineState.Off, ""));
             Assert(cut.Count == 0, "cortados: " + string.Join(" / ", cut));
-            Equal("Janela sensível em foco|A janela não está aberta|Janela minimizada|Janela fora do monitor capturado|A região não cabe neste monitor",
+            Equal("Uma janela sensível está aberta|A janela não está aberta|Janela minimizada|Janela fora do monitor capturado|A região não cabe neste monitor",
                 string.Join("|", states.Where(s => s.State == EngineState.Paused).Select(s => MainWindow.Reason(s.Message))));
             bench.NoErrors();
         });
@@ -416,6 +420,7 @@ internal static class ShellScenarios
             {
                 Tell(Maximized);
                 Equal(WindowState.Maximized, window.WindowState);
+                Assert(Named<Border>(window, "Outline").BorderThickness.Left == 0 && Named<Grid>(window, "Root").Margin.Left >= 7, "maximizada: sem contorno e com a margem do sistema");
                 Tell(Minimized);
                 Equal(WindowState.Minimized, window.WindowState);
                 Equal(Visibility.Hidden, Host().Visibility, "minimizada, a pagina sai de vista: relogios e luz param");
@@ -427,6 +432,7 @@ internal static class ShellScenarios
                 Equal(Visibility.Visible, Host().Visibility, "de volta");
                 Equal("11 de 30 na tela", Preview(), "com o estado de agora");
                 Tell(Restored);
+                Assert(Named<Border>(window, "Outline").BorderThickness.Left == 1 && Named<Grid>(window, "Root").Margin.Left == 0, "normal: contorno de 1 px na borda");
                 Tell(Minimized);
                 window.Restore();
                 Equal(WindowState.Normal, window.WindowState, "quem estava normal volta normal");
@@ -491,11 +497,12 @@ internal static class ShellScenarios
             string Title() => Named<TextBlock>(page, "TitleText").Text;
             string Sentence() => Named<TextBlock>(page, "Sentence").Text;
             var captions = Named<Button>(window, "Captions");
+            string HealthWords() => string.Join("|", new[] { "CaptureText", "ReadingText", "TranslatorText" }.Select(name => Named<TextBlock>(window, name).Text));
 
             window.Show(Snapshot.Idle(EngineState.Starting, "Carregando o reconhecimento de texto..."));
             Pump(60);
             Equal("Preparando", Word());
-            Equal("Carregando os modelos de leitura", Detail());
+            Equal("Carregando o reconhecimento", Detail());
             Equal("Carregando o reconhecimento de texto...", Tip("StateBlock"), "a mensagem inteira fica na dica");
             Equal("Cancelar", PowerText());
             Assert(!Lit(), "ligado, o botao principal nao fica aceso");
@@ -508,6 +515,8 @@ internal static class ShellScenarios
             Equal(MarkKind.Attention, Mark("ReadingMark"), "leitura ainda sem dispositivo");
             Equal(MarkKind.Attention, Mark("TranslatorMark"), "tradutor ainda sem resposta");
             Equal("Leitura: preparando", Tip("ReadingRow"));
+            Equal("Captura|Leitura · preparando|Tradutor · esperando", HealthWords(), "fora do normal, a palavra entra depois do nome");
+            Assert(!captions.IsEnabled, "preparando ainda nao ha legendas");
 
             window.Show(reading);
             Pump(60);
@@ -517,6 +526,9 @@ internal static class ShellScenarios
             Equal(MarkKind.Live, Mark("StateSquare"), "quadrado aceso");
             Equal(MarkKind.Working, Mark("TranslatorMark"), "tradutor funcionando");
             Equal("Tradutor: funcionando", Tip("TranslatorRow"));
+            Equal("Captura|Leitura|Tradutor", HealthWords(), "em ordem, so os nomes");
+            Assert(captions.IsEnabled, "ao vivo o botao Legendas responde");
+            Equal("Desligar|Esconder as legendas", Named<KeyTip>(window, "PowerTip").Text + "|" + Named<KeyTip>(window, "CaptionsTip").Text, "dicas dos dois botoes");
             Equal(Visibility.Visible, Named<FrameworkElement>(page, "Map").Visibility, "ao vivo: o mapa do que e lido");
             Equal("11 de 12 na tela", Named<TextBlock>(page, "PreviewText").Text);
             Assert(Detail().EndsWith("japonês para português"), "ritmo: " + Detail());
@@ -545,7 +557,7 @@ internal static class ShellScenarios
             window.Show(reading with { State = EngineState.Paused, Message = "Pausado: janela sensível em foco (Banco). A tradução volta quando ela sair." });
             Pump(60);
             Equal("Em pausa", Word());
-            Equal("Janela sensível em foco", Detail(), "o motivo, sem repetir a palavra do estado");
+            Equal("Uma janela sensível está aberta", Detail(), "o motivo, sem repetir a palavra do estado");
             Equal("Pausado: janela sensível em foco (Banco). A tradução volta quando ela sair.", Tip("StateBlock"), "a mensagem inteira fica na dica");
             Equal("EM PAUSA", Title());
             Equal("Desligar", PowerText());
@@ -559,6 +571,7 @@ internal static class ShellScenarios
             Equal(MarkKind.Problem, Mark("StateSquare"));
             Equal(MarkKind.Problem, Mark("TranslatorMark"), "tradutor com problema");
             Equal("Tradutor: fora do ar", Tip("TranslatorRow"));
+            Equal("Captura|Leitura|Tradutor · fora do ar", HealthWords());
             Equal("TRADUZINDO\nA TELA", Title(), "a leitura continua");
             Equal("Google: sem conexão. Verifique a internet.", Sentence(), "o erro vai para a pagina");
             Equal(Visibility.Visible, Named<FrameworkElement>(page, "ProblemMark").Visibility, "com o quadrado Coral");
@@ -571,7 +584,9 @@ internal static class ShellScenarios
             window.Show(Snapshot.Idle(EngineState.Error, "Não foi possível capturar a tela. Tente o modo janela."));
             Pump(60);
             Equal("Algo deu errado", Word());
-            Equal("Não foi possível ligar", Detail());
+            Equal("Não foi possível capturar a tela", Detail(), "a primeira frase, sem o ponto");
+            Assert(!captions.IsEnabled, "com falha nao ha legendas");
+            Equal("O modelo de leitura não abriu", MainWindow.Failure("Não foi possível iniciar: o modelo de leitura não abriu."), "sem repetir que nao iniciou");
             Equal("Não foi possível capturar a tela. Tente o modo janela.", Sentence(), "a mensagem inteira fica na pagina");
             Equal("ALGO DEU\nERRADO", Title());
             Equal("Tentar de novo", PowerText(), "falhou ao ligar: o botao tenta de novo");
@@ -595,6 +610,58 @@ internal static class ShellScenarios
             bench.NoErrors();
         });
 
+        Test("janela principal: no pe nada anda quando a palavra muda", () =>
+        {
+            var foot = Named<FrameworkElement>(window, "Foot");
+            double X(string name) => Named<FrameworkElement>(window, name).TranslatePoint(new Point(0, 0), foot).X;
+            foreach (var (width, shift) in new[] { (940.0, 0.0), (800, 140) })
+            {
+                window.Width = width;
+                foreach (var state in new[] { Snapshot.Idle(EngineState.Off, ""), Snapshot.Idle(EngineState.Starting, ""), DiagnosticsScenarios.Reading(12), Snapshot.Idle(EngineState.Error, "Um erro bem comprido que não cabe no lugar do detalhe do pé da janela") })
+                {
+                    window.Show(state);
+                    Pump(40);
+                    var (captions, power) = (Named<Button>(window, "Captions"), Named<Button>(window, "Power"));
+                    Equal("248 616 132x44 760 148x44", $"{X("StateSquare")} {X("Captions") + shift} {captions.ActualWidth}x{captions.ActualHeight} {X("Power") + shift} {power.ActualWidth}x{power.ActualHeight}", Word() + " em " + width);
+                    var detail = Named<TextBlock>(window, "StateDetail");
+                    Assert(detail.TranslatePoint(new Point(detail.ActualWidth, 0), foot).X <= 604.5 - shift, "o detalhe para 12 px antes do botao, em " + Word());
+                }
+            }
+            window.Width = 940;
+            window.Show(Snapshot.Idle(EngineState.Off, ""));
+            Pump(500);
+            bench.NoErrors();
+        });
+
+        Test("janela principal: no modo Regiao sem area marcada, o Ligar espera por qualquer caminho", () =>
+        {
+            var power = Named<Button>(window, "Power");
+            var (mode, consent) = (service.Current.CaptureMode, service.Current.OnlineConsent);
+            int before = engine.Started.Count;
+            (service.Current.CaptureMode, service.Current.OnlineConsent) = (Core.CaptureMode.Region, true);
+            Assert(service.Current.Region == null, "sem area");
+            window.Show(Snapshot.Idle(EngineState.Off, ""));
+            Equal("Desligado|Falta marcar a área|Ligar", Word() + "|" + Detail() + "|" + PowerText());
+            Assert(!power.IsEnabled, "nao ha o que ligar");
+            Click(power);
+            Pump(60);
+            Equal(before, engine.Started.Count, "nem pelo atalho global");
+            service.Current.Region = new[] { 10, 10, 640, 360 };
+            window.Show(Snapshot.Idle(EngineState.Off, ""));
+            Assert(power.IsEnabled && Detail() == "Ctrl+Alt+T liga e desliga", "marcada, volta ao normal");
+            (service.Current.CaptureMode, service.Current.OnlineConsent, service.Current.Region) = (mode, consent, null);
+            window.Show(Snapshot.Idle(EngineState.Off, ""));
+            bench.NoErrors();
+        });
+
+        Test("janela principal: num monitor pequeno ela abre dentro da area de trabalho", () =>
+        {
+            string Placed(Rect at, Rect area) => FormattableString.Invariant($"{MainWindow.Inside(at, area)}");
+            Equal("490,220,940,600", Placed(new Rect(490, 220, 940, 600), new Rect(0, 0, 1920, 1040)), "cabendo, nada muda");
+            Equal("170,0,940,560", Placed(new Rect(170, -20, 940, 600), new Rect(0, 0, 1280, 560)), "baixo demais: encolhe a altura");
+            Equal("1920,40,900,500", Placed(new Rect(1900, 0, 940, 600), new Rect(1920, 40, 900, 500)), "no monitor em que ela esta");
+        });
+
         Test("janela principal: salvar os ajustes troca a luz e o tema da moldura na hora", () =>
         {
             var stem = Named<FrameworkElement>(window, "Stem");
@@ -606,9 +673,16 @@ internal static class ShellScenarios
             Named<CheckBox>(page, "ReduceMotion").IsChecked = true;
             Pump(60);
             Assert(!Lit(), "com mudanca por salvar a luz e do Salvar: o Ligar fica so com o contorno");
+            var entry = (RadioButton)Named<Panel>(window, "Menu").Children[(int)ShellPage.Settings];
+            Assert(Field.GetPending(entry) && entry.ToolTip as string == "Há mudanças por salvar", "o item Ajustes do menu fica marcado");
+            window.Navigate(ShellPage.History);
+            Assert(Field.GetPending(entry), "tambem nas outras paginas");
+            Assert(Lit(), "onde o Ligar volta a acender");
+            window.Navigate(ShellPage.Settings);
             Click(Named<Button>(page, "Discard"));
             Pump(60);
             Assert(Lit(), "descartado, o Ligar acende de novo");
+            Assert(!Field.GetPending(entry) && entry.ToolTip == null, "e a marca do menu sai");
             Find<RadioButton>(Named<Segmented>(page, "ThemeBox")).First(b => b.Content as string == "Noite").IsChecked = true;
             ((RadioButton)Named<Panel>(page, "Lights").Children[(int)AccentColor.Coral]).IsChecked = true;
             Pump(60);
@@ -622,6 +696,26 @@ internal static class ShellScenarios
             Assert(Lit(), "salvo, o Ligar acende de novo");
             window.Navigate(ShellPage.Translate);
             Pump(120);
+            bench.NoErrors();
+        });
+
+        // Depois deste, os atalhos ficam tomados: vem quase no fim.
+        Test("janela principal: nenhum texto cita um atalho que outro programa tomou", () =>
+        {
+            var reading = DiagnosticsScenarios.Reading(12);
+            window.Show(Snapshot.Idle(EngineState.Off, ""));
+            Assert(Named<KeyTip>(window, "PowerTip").Works && Named<KeyTip>(window, "CompactTip").Works, "as dicas trazem as teclas");
+            window.GiveUp("Ctrl+Alt+T");
+            Equal("Use o botão Ligar", Detail());
+            Assert(!Named<KeyTip>(window, "PowerTip").Works && Named<KeyTip>(window, "CaptionsTip").Works, "so a dica do atalho tomado perde as teclas");
+            window.GiveUp("Ctrl+Alt+H");
+            window.Show(reading);
+            Click(Named<Button>(window, "Captions"));
+            window.Show(reading);
+            Equal("Legendas escondidas", Detail());
+            Assert(!Named<KeyTip>(window, "CaptionsTip").Works, "nem a das legendas");
+            Click(Named<Button>(window, "Captions"));
+            window.Show(Snapshot.Idle(EngineState.Off, ""));
             bench.NoErrors();
         });
 

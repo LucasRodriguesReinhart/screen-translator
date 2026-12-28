@@ -78,6 +78,9 @@ public partial class SettingsPage : UserControl, IShellPage
     private AppSettings Current => _settings.Current;
 
     /// <summary>O rascunho difere do que esta gravado.</summary>
+    /// <summary>Com mudanca por salvar, a luz e do botao Salvar.</summary>
+    public bool Lit => Dirty;
+
     internal bool Dirty => JsonSerializer.Serialize(Store(Current.Clone())) != JsonSerializer.Serialize(Current);
 
     public void Enter()
