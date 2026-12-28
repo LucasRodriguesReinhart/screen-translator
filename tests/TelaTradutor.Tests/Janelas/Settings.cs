@@ -86,10 +86,11 @@ internal static class SettingsScenarios
         {
             var file = Path.Combine(bench.Temp, "rascunho.json");
             var service = new SettingsService(file);
-            int saved = 0;
+            int saved = 0, pending = 0;
             With(service, page =>
             {
                 page.Saved += () => saved++;
+                page.PendingChanged += () => pending++;
                 var theme = Named<Segmented>(page, "ThemeBox");
                 var lights = Named<Panel>(page, "Lights");
                 var scale = Named<Slider>(page, "FontScale");
@@ -110,6 +111,9 @@ internal static class SettingsScenarios
                 Change();
                 Assert(page.Dirty, "o rascunho mudou");
                 Equal(Visibility.Visible, Bar(page), "descartar e salvar aparecem");
+                Equal(1, pending, "avisa uma vez que ha mudanca por salvar");
+                Assert(!Named<Button>(page, "Save").IsDefault && !Named<Button>(page, "Discard").IsCancel, "com rascunho, Enter e Esc nao salvam nem descartam");
+                Equal("Violeta", Named<System.Windows.Documents.Run>(page, "LightName").Text, "o nome da luz escolhida");
                 Assert(ThemeManager.IsDark, "o tema muda na hora, antes de salvar");
                 Equal(ThemeManager.Light(AccentColor.Violet), ((SolidColorBrush)Application.Current.FindResource("Luz")).Color, "a luz muda na hora");
                 Equal(AppTheme.Light, service.Current.Theme, "nada vale ate salvar");
@@ -119,6 +123,7 @@ internal static class SettingsScenarios
                 Pump(40);
                 Assert(!page.Dirty, "descartado");
                 Equal(Visibility.Collapsed, Bar(page), "a barra some");
+                Equal(2, pending, "avisa que nao ha mais o que salvar");
                 Equal(0, theme.Selected, "tema de volta");
                 Assert(((RadioButton)lights.Children[0]).IsChecked == true, "luz de volta");
                 Assert(intro.IsChecked == true, "abertura de volta");
@@ -154,14 +159,18 @@ internal static class SettingsScenarios
                 page.OpenPage(2);
                 Pump(60);
                 var provider = Named<ComboBox>(page, "Provider");
+                var note = Named<FrameworkElement>(page, "ProviderNote");
                 Equal(Visibility.Collapsed, Named<FrameworkElement>(page, "KeyPanel").Visibility, "o Google gratuito nao pede chave");
+                Equal(Visibility.Collapsed, note.Visibility, "sem trocar de servico, nenhum aviso");
                 provider.SelectedIndex = 1;
                 Equal(Visibility.Visible, Named<FrameworkElement>(page, "KeyPanel").Visibility, "o DeepL pede a chave");
+                Equal(Visibility.Visible, note.Visibility, "trocar de servico avisa que a permissao sera pedida de novo");
                 Named<PasswordBox>(page, "ApiKey").Password = "chave-de-teste:fx";
                 Assert(page.Dirty, "o rascunho mudou");
                 Click(Named<Button>(page, "Save"));
                 Pump(40);
                 Assert(!page.Dirty, "gravado: nada fica pendente");
+                Equal(Visibility.Collapsed, note.Visibility, "gravado, o aviso some");
                 Assert(Named<CheckBox>(page, "Consent").IsChecked == false, "a chave da permissao mostra o que ficou gravado");
                 // Voltar ao Google e ao DeepL de novo: a chave digitada continua la.
                 provider.SelectedIndex = 0;
@@ -174,6 +183,44 @@ internal static class SettingsScenarios
             Equal(false, stored.OnlineConsent, "servico novo, permissao nova");
             Equal("chave-de-teste:fx", stored.GetKey(ProviderKind.DeepL), "chave gravada");
             Assert(!File.ReadAllText(file).Contains("chave-de-teste"), "chave em texto puro no disco");
+            bench.NoErrors();
+        });
+
+        Test("ajustes: a abertura espera com as animacoes reduzidas, apagar vale na hora e o atalho em uso aparece", () =>
+        {
+            var file = Path.Combine(bench.Temp, "detalhes.json");
+            With(new SettingsService(file), page =>
+            {
+                var intro = Named<CheckBox>(page, "ShowIntro");
+                Assert(intro.IsEnabled && intro.IsChecked == true, "a abertura comeca ligada");
+                Equal("Dura menos de dois segundos. Um clique ou uma tecla pula.", Field.GetHint(intro));
+                Named<CheckBox>(page, "ReduceMotion").IsChecked = true;
+                Pump(40);
+                Assert(!intro.IsEnabled && intro.IsChecked == true, "com as animacoes reduzidas a opcao espera, sem perder a marca");
+                Equal("Com as animações reduzidas, a abertura não aparece.", Field.GetHint(intro));
+                Click(Named<Button>(page, "Discard"));
+                Pump(40);
+                Assert(intro.IsEnabled, "de volta");
+
+                var forget = Named<Button>(page, "ForgetButton");
+                Click(forget);
+                Equal(Visibility.Collapsed, forget.Visibility, "depois de apagar, o botao da lugar ao aviso");
+                Equal(Visibility.Visible, Named<FrameworkElement>(page, "Forgotten").Visibility, "aviso");
+                Assert(!page.Dirty, "apagar vale na hora: nada fica por salvar");
+                page.Enter();
+                Equal(Visibility.Visible, forget.Visibility, "ao voltar a pagina, o botao esta la de novo");
+
+                Equal(MainWindow.Product, Named<TextBlock>(page, "VersionText").Text, "a versao, no fim da aba");
+                var shortcuts = Named<Panel>(page, "Shortcuts");
+                Equal(3, shortcuts.Children.Count, "atalhos");
+                string Said(int row) => System.Windows.Automation.AutomationProperties.GetName(shortcuts.Children[row]);
+                Assert(!Said(2).Contains("em uso"), "atalho livre: " + Said(2));
+                page.ShowShortcuts(new[] { "Ctrl+Alt+M" });
+                Equal(3, shortcuts.Children.Count, "atalhos");
+                Equal("Ctrl+Alt+M: Trocar entre a janela e a barra compacta, em uso por outro programa", Said(2));
+                Assert(!Said(0).Contains("em uso"), "so o atalho ocupado muda: " + Said(0));
+            });
+            Assert(!File.Exists(file), "nada foi gravado");
             bench.NoErrors();
         });
     }

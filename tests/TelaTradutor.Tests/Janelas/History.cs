@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using TelaTradutor.App;
 using TelaTradutor.Core.Pipeline;
 using static TelaTradutor.Tests.HiddenWindows;
@@ -30,6 +31,7 @@ internal static class HistoryScenarios
             var copy = (Button)page.FindName("CopyAll");
             Equal(Visibility.Visible, empty.Visibility, "comeca vazio");
             Equal("NADA POR AQUI AINDA", title.Text);
+            Equal("A lista some quando você fecha o programa.", count.Text, "vazio: a faixa diz ate quando a lista dura");
             Assert(!clear.IsEnabled && !copy.IsEnabled, "vazio: nada para limpar nem copiar");
 
             log.Add(Seen(1, "はじめから", "Novo jogo"), DateTime.Now);
@@ -45,6 +47,9 @@ internal static class HistoryScenarios
             Pump(40);
             Equal(1, list.Items.Count, "busca");
             Equal("1 de 2", count.Text);
+            // O trecho achado fica invertido: um pedaco do texto com fundo proprio.
+            var found = Find<TextBlock>(list).SelectMany(block => block.Inlines.OfType<Run>()).Where(run => run.Background != null).Select(run => run.Text).ToList();
+            Equal("Contin", string.Join("|", found), "trecho achado");
             log.Add(Seen(3, "セーブする", "Salvar"), DateTime.Now);
             Pump(40);
             Equal(1, list.Items.Count, "texto novo respeita a busca");

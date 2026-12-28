@@ -26,21 +26,42 @@ internal static class CompactScenarios
             Assert(bar.Topmost && !bar.ShowActivated, "fica por cima e abre sem tomar o foco");
 
             var word = (TextBlock)bar.FindName("StateText");
+            var mark = (StateMark)bar.FindName("Mark");
             var power = (Button)bar.FindName("PowerButton");
             var hide = (Button)bar.FindName("HideButton");
-            var expected = new Dictionary<MainWindow.VisualMode, string>
+            string Tip(string name) => ((TextBlock)bar.FindName(name)).Text;
+            // Em cada modo: a palavra, o quadrado e o que o botao de ligar faz. No modo Busy as legendas estao escondidas.
+            var expected = new Dictionary<MainWindow.VisualMode, (string Word, MarkKind Mark, string Power)>
             {
-                [MainWindow.VisualMode.Off] = "Desligado", [MainWindow.VisualMode.Starting] = "Preparando", [MainWindow.VisualMode.On] = "Ao vivo",
-                [MainWindow.VisualMode.Busy] = "Ao vivo", [MainWindow.VisualMode.Paused] = "Pausado", [MainWindow.VisualMode.Problem] = "Com problema",
+                [MainWindow.VisualMode.Off] = ("Desligado", MarkKind.Off, "Ligar"),
+                [MainWindow.VisualMode.Starting] = ("Preparando", MarkKind.Starting, "Cancelar"),
+                [MainWindow.VisualMode.On] = ("Ao vivo", MarkKind.Live, "Desligar"),
+                [MainWindow.VisualMode.Busy] = ("Escondidas", MarkKind.Live, "Desligar"),
+                [MainWindow.VisualMode.Paused] = ("Em pausa", MarkKind.Attention, "Desligar"),
+                [MainWindow.VisualMode.Problem] = ("Com problema", MarkKind.Problem, "Desligar"),
             };
             foreach (var mode in Enum.GetValues<MainWindow.VisualMode>())
             {
                 bool on = mode != MainWindow.VisualMode.Off, hidden = mode == MainWindow.VisualMode.Busy;
-                bar.Update(new MainWindow.Reading(mode, on, false), "titulo", "mensagem", hidden);
-                Equal(expected[mode], word.Text, mode.ToString());
+                bar.Update(new MainWindow.Reading(mode, on, mode == MainWindow.VisualMode.Problem), "titulo", "mensagem inteira", hidden);
+                Equal(expected[mode].Word, word.Text, mode.ToString());
+                Equal(expected[mode].Mark, mark.Kind, "quadrado em " + mode);
+                Equal("titulo|mensagem inteira", Tip("TipTitle") + "|" + Tip("TipMessage"), "a dica da palavra traz o titulo e a mensagem inteiros");
                 Equal(on ? "pausar" : "jogar", Icon.GetGlyph(power), "botao de ligar em " + mode);
+                Equal(!on, Field.GetLit(power), "so o Ligar acende, em " + mode);
+                Equal(expected[mode].Power, Tip("PowerTip"), "dica do botao de ligar em " + mode);
                 Equal(hidden ? "olho-cortado" : "olho", Icon.GetGlyph(hide), "botao das legendas em " + mode);
+                Equal(hidden, Field.GetMarked(hide), "legendas escondidas marcam o botao, em " + mode);
+                Equal(hidden ? "Mostrar as legendas" : "Esconder as legendas", Tip("HideTip"), "dica das legendas em " + mode);
             }
+            // O motor nao ligou: o botao volta a ser o de ligar, aceso.
+            bar.Update(new MainWindow.Reading(MainWindow.VisualMode.Problem, false, false), "Algo deu errado", "", false);
+            Equal("Com problema", word.Text);
+            Equal("jogar|Tentar de novo", Icon.GetGlyph(power) + "|" + Tip("PowerTip"), "falhou ao ligar");
+            Assert(Field.GetLit(power), "falhou ao ligar: o botao acende");
+            Equal(Visibility.Collapsed, ((TextBlock)bar.FindName("TipMessage")).Visibility, "sem mensagem, a dica so tem o titulo");
+            var plate = (FrameworkElement)bar.FindName("Root");
+            Equal("336 x 44", plate.Width + " x " + plate.Height, "largura fixa: os botoes nao andam quando a palavra muda");
             int clicks = 0;
             bar.PowerClicked += () => clicks++;
             bar.CaptionsClicked += () => clicks += 10;

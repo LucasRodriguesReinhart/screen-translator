@@ -3,12 +3,13 @@ using System.Windows.Controls;
 
 namespace TelaTradutor.App;
 
-public enum MarkKind { Off, Starting, Live, Working, Paused, Warning, Problem }
+public enum MarkKind { Off, Starting, Live, Working, Attention, Warning, Problem }
 
 /// <summary>
-/// Marcador de estado da marca: um quadrado. Contorno = parado; cheio de Luz = ao vivo;
-/// cheio de Tinta = etapa funcionando; Cobre = atencao; Coral = com problema. O desenho
-/// de cada estado esta em Theme.xaml.
+/// Marcador de estado da marca: um quadrado, nunca so a cor. Contorno = parado; a Luz entrando
+/// pelo corte do N = preparando; cheio de Luz = ao vivo; cheio de Tinta = etapa funcionando;
+/// meio cheio de Tinta = atencao ou em pausa; Cobre = aviso; Coral = com problema. O desenho de
+/// cada estado esta em Theme.xaml.
 /// </summary>
 public sealed class StateMark : Control
 {

@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Input;
 using System.Windows.Interop;
-using System.Windows.Media;
 using System.Windows.Threading;
 using TelaTradutor.Core.Native;
 using BrandIcon = TelaTradutor.App.Icon;
@@ -27,10 +27,6 @@ public partial class CompactWindow : Window
     {
         InitializeComponent();
         ThemeManager.Dress(Root, plate: true);
-        Root.SizeChanged += (_, e) => Plate.Points = new PointCollection
-        {
-            new(0, 0), new(e.NewSize.Width - Cut.Slope * e.NewSize.Height, 0), new(e.NewSize.Width, e.NewSize.Height), new(0, e.NewSize.Height),
-        };
 
         var area = SystemParameters.WorkArea;
         Left = position?[0] ?? area.Right - 350;
@@ -82,19 +78,28 @@ public partial class CompactWindow : Window
 
     internal void Update(MainWindow.Reading reading, string headline, string message, bool captionsHidden)
     {
-        Mark.Kind = reading.Mark;
+        // Na barra nao ha Trilha para a luz andar: preparando, ela entra no proprio quadrado.
+        Mark.Kind = reading.Mode == MainWindow.VisualMode.Starting ? MarkKind.Starting : reading.Mark;
         StateText.Text = reading.Mode switch
         {
             MainWindow.VisualMode.Off => "Desligado",
             MainWindow.VisualMode.Starting => "Preparando",
-            MainWindow.VisualMode.Paused => "Pausado",
+            MainWindow.VisualMode.Paused => "Em pausa",
             MainWindow.VisualMode.Problem => "Com problema",
+            _ when captionsHidden => "Escondidas",
             _ => "Ao vivo",
         };
-        StateText.ToolTip = headline + ". " + message;
+        TipTitle.Text = headline;
+        TipMessage.Text = message;
+        TipMessage.Visibility = message.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // Desligado, o botao de ligar e a unica coisa acesa.
         BrandIcon.SetGlyph(PowerButton, reading.On ? "pausar" : "jogar");
+        Field.SetLit(PowerButton, !reading.On);
+        PowerTip.Text = reading.Failed ? "Tentar de novo" : !reading.On ? "Ligar" : reading.Mode == MainWindow.VisualMode.Starting ? "Cancelar" : "Desligar";
         BrandIcon.SetGlyph(HideButton, captionsHidden ? "olho-cortado" : "olho");
-        HideButton.ToolTip = (captionsHidden ? "Mostrar" : "Esconder") + " as legendas (Ctrl+Alt+H)";
+        Field.SetMarked(HideButton, captionsHidden);
+        HideTip.Text = (captionsHidden ? "Mostrar" : "Esconder") + " as legendas";
+        AutomationProperties.SetName(HideButton, HideTip.Text);
     }
 
     private void OnPower(object sender, RoutedEventArgs e) => PowerClicked?.Invoke();

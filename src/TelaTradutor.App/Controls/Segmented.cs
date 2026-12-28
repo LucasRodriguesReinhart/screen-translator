@@ -56,7 +56,7 @@ public sealed class Segmented : Grid
     {
         Children.Clear();
         _buttons.Clear();
-        var row = new Grid { HorizontalAlignment = Tabs || Fit ? HorizontalAlignment.Left : HorizontalAlignment.Stretch };
+        var row = new Grid { HorizontalAlignment = Fit ? HorizontalAlignment.Left : HorizontalAlignment.Stretch };
         var items = _items.Split('|');
         for (int i = 0; i < items.Length; i++)
         {
@@ -73,8 +73,8 @@ public sealed class Segmented : Grid
                 _selected = index;
                 Picked?.Invoke(index);
             };
-            // Entre as abas, um espaco de 26 px que encolhe quando a janela aperta.
-            if (Tabs && i > 0) row.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = 26 });
+            // Entre as abas, um espaco de 26 px que so encolhe quando a janela aperta.
+            if (Tabs && i > 0) row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1000, GridUnitType.Star), MaxWidth = 26 });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = Tabs || Fit ? GridLength.Auto : new GridLength(1, GridUnitType.Star) });
             SetColumn(button, row.ColumnDefinitions.Count - 1);
             _buttons.Add(button);
@@ -82,6 +82,8 @@ public sealed class Segmented : Grid
         }
         if (Tabs)
         {
+            // O que sobra da largura fica depois da ultima aba.
+            row.ColumnDefinitions.Add(new ColumnDefinition());
             var line = new Rectangle { Height = 1, VerticalAlignment = VerticalAlignment.Bottom };
             line.SetResourceReference(Shape.FillProperty, "Linha");
             Children.Add(line);

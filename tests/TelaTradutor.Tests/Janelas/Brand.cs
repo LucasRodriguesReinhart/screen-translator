@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Media;
 using TelaTradutor.App;
@@ -83,6 +84,38 @@ internal static class BrandScenarios
             }
             Equal(Hex("#2A4DFF"), Tone("Luz"), "azul de volta");
             bench.NoErrors();
+        });
+
+        // Pedir uma chave que nao existe nao da erro (DynamicResource, SetResourceReference): a peca so fica sem cor.
+        Test("marca: toda chave de recurso que o programa pede existe nas duas paletas, no tema ou na propria pagina", () =>
+        {
+            ResourceDictionary Load(string name) => new() { Source = new Uri($"/TelaTradutor;component/Brand/{name}.xaml", UriKind.Relative) };
+            var known = Load("Palette.Dia").Keys.OfType<string>().Intersect(Load("Palette.Noite").Keys.OfType<string>())
+                .Concat(Load("Theme").Keys.OfType<string>()).ToHashSet();
+            var folder = new DirectoryInfo(AppContext.BaseDirectory);
+            while (folder != null && !Directory.Exists(Path.Combine(folder.FullName, "src", "TelaTradutor.App"))) folder = folder.Parent;
+            Assert(folder != null, "nao achei as fontes do programa a partir de " + AppContext.BaseDirectory);
+            var sources = Directory.EnumerateFiles(Path.Combine(folder!.FullName, "src", "TelaTradutor.App"), "*", SearchOption.AllDirectories)
+                .Where(f => (f.EndsWith(".xaml") || f.EndsWith(".cs")) && !f.Contains(@"\obj\") && !f.Contains(@"\bin\")).ToList();
+            var missing = new List<string>();
+            int asked = 0;
+            foreach (var file in sources)
+            {
+                string text = File.ReadAllText(file);
+                // As chaves da propria janela ou pagina valem para o XAML e para o codigo dela.
+                string markup = file.EndsWith(".cs") ? file[..^3] : file;
+                var local = File.Exists(markup) ? Regex.Matches(File.ReadAllText(markup), "x:Key=\"(\\w+)\"").Select(m => m.Groups[1].Value).ToHashSet() : new HashSet<string>();
+                var keys = file.EndsWith(".xaml")
+                    ? Regex.Matches(text, @"\{(?:DynamicResource|StaticResource)\s+(\w+)\}").Select(m => m.Groups[1].Value)
+                    : Regex.Matches(text, @"(?:SetResourceReference|FindResource)\((.*?)\);").SelectMany(m => Regex.Matches(m.Groups[1].Value, "\"(\\w+)\"")).Select(m => m.Groups[1].Value);
+                foreach (var key in keys)
+                {
+                    asked++;
+                    if (!known.Contains(key) && !local.Contains(key)) missing.Add($"{Path.GetFileName(file)}: {key}");
+                }
+            }
+            Assert(asked > 300, $"so {asked} pedidos de recurso achados: a busca nao esta lendo as fontes");
+            Assert(missing.Count == 0, "chaves que nao existem: " + string.Join(", ", missing.Distinct()));
         });
     }
 }

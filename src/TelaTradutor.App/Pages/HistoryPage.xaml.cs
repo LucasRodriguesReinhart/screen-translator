@@ -45,14 +45,22 @@ public partial class HistoryPage : UserControl, IShellPage
     {
         int count = _view.Count, total = _history.Entries.Count;
         if (!_notice.IsEnabled)
-            CountLabel.Text = total == 0 ? "" : count == total ? $"{total} {(total == 1 ? "texto" : "textos")} nesta sessão" : $"{count} de {total}";
+            Say(total == 0 ? "A lista some quando você fecha o programa."
+                : count == total ? $"{total} {(total == 1 ? "texto" : "textos")} nesta sessão" : $"{count} de {total}", notice: false);
         CopyAll.IsEnabled = count > 0;
         ClearAll.IsEnabled = total > 0;
+        Rows.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
         Empty.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyTitle.Text = total == 0 ? "NADA POR AQUI AINDA" : "NENHUM TEXTO ENCONTRADO";
-        EmptyText.Text = total == 0
-            ? "Ligue a tradução e os textos da tela aparecem nesta lista. Ela some quando você fecha o programa."
-            : "Tente outra palavra, no original ou na tradução.";
+        EmptyText.Text = total == 0 ? "Ligue a tradução e os textos da tela aparecem nesta lista." : "Tente outra palavra, no original ou na tradução.";
+    }
+
+    /// <summary>O texto da barra: a contagem, apagada, ou um aviso que fica alguns instantes, na cor Tinta.</summary>
+    private void Say(string text, bool notice)
+    {
+        CountLabel.Text = text;
+        CountLabel.FontWeight = notice ? FontWeights.SemiBold : FontWeights.Normal;
+        CountLabel.SetResourceReference(TextBlock.ForegroundProperty, notice ? "Tinta" : "Apagado");
     }
 
     private void Copy(string text, string done)
@@ -60,9 +68,9 @@ public partial class HistoryPage : UserControl, IShellPage
         try
         {
             Clipboard.SetText(text);
-            CountLabel.Text = done;
+            Say(done, notice: true);
         }
-        catch (COMException) { CountLabel.Text = "Outro programa está usando a área de transferência. Tente de novo."; }
+        catch (COMException) { Say("Outro programa está usando a área de transferência. Tente de novo.", notice: true); }
         _notice.Stop();
         _notice.Start();
     }

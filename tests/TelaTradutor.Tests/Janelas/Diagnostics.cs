@@ -1,4 +1,6 @@
+using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using TelaTradutor.App;
 using TelaTradutor.Core;
 using TelaTradutor.Core.Pipeline;
@@ -32,16 +34,42 @@ internal static class DiagnosticsScenarios
             string Text(string name) => ((TextBlock)page.FindName(name)).Text;
             var regions = (DataGrid)page.FindName("Regions");
 
+            Equal("Desligada", Text("CaptureText"), "desligado: detalhes");
+            Equal("TRADUÇÃO DESLIGADA", Text("EmptyTitle"), "desligado: a tabela vazia diz o que vai aparecer");
+            Brush Tone(string key) => (Brush)page.FindResource(key);
+            Assert(ReferenceEquals(Tone("Tinta"), ((TextBlock)page.FindName("Displayed")).Foreground), "zerado, nenhum numero aceso");
+
             page.Enter();
-            page.Update(Reading(12, low, high, number));
+            page.Update(Reading(12, low, high, number) with { CaptureFailures = 2, Pending = 1, Failed = 3, TranslatorError = "Google: sem conexão." });
             Equal("12", Text("Blocks"), "lidos");
             Equal("11", Text("Translated"), "traduzidos");
             Equal("11", Text("Displayed"), "na tela");
+            Assert(ReferenceEquals(Tone("Luz"), ((TextBlock)page.FindName("Displayed")).Foreground), "com legenda na tela, so esse numero acende");
             Equal("1", Text("Hidden_"), "sem exibir");
-            Assert(Text("Details").Contains("DXGI") && Text("Details").Contains("Google"), "detalhes: " + Text("Details"));
+            Assert(Text("CaptureText").Contains("DXGI") && Text("TranslatorText").Contains("Google"), "detalhes: " + Text("CaptureText") + " / " + Text("TranslatorText"));
+            Equal("2 falhas", Text("CaptureNote"), "falhas da captura");
+            Equal("1 na fila · 3 com falha", Text("TranslatorNote"), "pendencias do tradutor");
+            Equal("Erro do tradutor: Google: sem conexão.", Text("ErrorText"), "o erro ganha uma linha");
+            Equal(Visibility.Visible, ((FrameworkElement)page.FindName("ErrorRow")).Visibility, "linha do erro");
+            Equal(Visibility.Collapsed, ((FrameworkElement)page.FindName("Empty")).Visibility, "com textos, a tabela aparece");
             Equal(3, regions.Items.Count, "linhas");
             Equal("はじめから", ((RegionReport)regions.Items[0]).Original, "de cima para baixo, como na tela");
-            Assert(((DataGrid)page.FindName("Timings")).Items.Count > 0, "tempos por etapa");
+            // O motivo e a segunda linha do texto que tem um.
+            regions.UpdateLayout();
+            var reasons = Find<TextBlock>(regions).Where(block => block.Text == "Só números" && block.IsVisible).ToList();
+            Equal(1, reasons.Count, "motivo na segunda linha");
+            var timings = (ItemsControl)page.FindName("Timings");
+            Equal(1, timings.Items.Count, "tempos por etapa");
+            Equal("100 ms", Text("AxisEnd"), "o eixo vai ate a centena seguinte ao maior p95");
+            // Clicar num nome de coluna ordena, e a ordem continua valendo quando as linhas mudam.
+            regions.Items.SortDescriptions.Add(new System.ComponentModel.SortDescription(nameof(RegionReport.Confidence), System.ComponentModel.ListSortDirection.Descending));
+            Equal("120 / 300", ((RegionReport)regions.Items[0]).Original, "ordenado pela certeza");
+            page.Update(Reading(12, low, number));
+            page.Refresh();
+            Equal(2, regions.Items.Count, "linhas novas");
+            Equal("120 / 300", ((RegionReport)regions.Items[0]).Original, "a ordem escolhida fica");
+            Equal(Visibility.Collapsed, ((FrameworkElement)page.FindName("ErrorRow")).Visibility, "sem erro, a linha some");
+            regions.Items.SortDescriptions.Clear();
 
             // Depois de entrar, quem atualiza e o relogio de 1 s.
             page.Update(Reading(7, low));

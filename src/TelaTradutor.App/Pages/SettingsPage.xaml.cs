@@ -26,6 +26,10 @@ public partial class SettingsPage : UserControl, IShellPage
     }
 
     private static readonly string[] LightNames = { "Azul LN", "Coral", "Rosa", "Violeta", "Céu", "Cobre" };
+    private static readonly (string Keys, string Does)[] ShortcutList =
+    {
+        ("Ctrl+Alt+T", "Ligar ou desligar a tradução"), ("Ctrl+Alt+H", "Esconder ou mostrar as legendas"), ("Ctrl+Alt+M", "Trocar entre a janela e a barra compacta"),
+    };
 
     private readonly SettingsService _settings;
     private readonly SessionController? _session;
@@ -34,9 +38,12 @@ public partial class SettingsPage : UserControl, IShellPage
     private AccentColor _accent;
     private bool _savedConsent;
     private bool _ready;
+    private bool _pending;
 
     /// <summary>As preferencias foram gravadas.</summary>
     public event Action? Saved;
+    /// <summary>Passou a haver, ou deixou de haver, mudanca por salvar.</summary>
+    public event Action? PendingChanged;
 
     public SettingsPage(SettingsService settings, SessionController? session = null)
     {
@@ -51,6 +58,8 @@ public partial class SettingsPage : UserControl, IShellPage
             swatch.Checked += (_, _) => _accent = accent;
             Lights.Children.Add(swatch);
         }
+        VersionText.Text = MainWindow.Product;
+        ShowShortcuts(Array.Empty<string>());
         Reset();
 
         Tabs.Picked += OpenPage;
@@ -75,9 +84,42 @@ public partial class SettingsPage : UserControl, IShellPage
     {
         // A permissao de envio tambem muda fora daqui (na pergunta ao ligar): o rascunho acompanha.
         if (Current.OnlineConsent != _savedConsent) Consent.IsChecked = _savedConsent = Current.OnlineConsent;
-        ForgetButton.Content = "Apagar traduções guardadas";
-        ForgetButton.IsEnabled = true;
+        ForgetButton.Visibility = Visibility.Visible;
+        Forgotten.Visibility = Visibility.Collapsed;
         Touched();
+    }
+
+    /// <summary>
+    /// A lista de atalhos. O que outro programa ja usa ganha contorno Coral nas teclas e, embaixo do
+    /// nome, o aviso (nunca so a cor).
+    /// </summary>
+    internal void ShowShortcuts(IReadOnlyCollection<string> busy)
+    {
+        Shortcuts.Children.Clear();
+        foreach (var (keys, does) in ShortcutList)
+        {
+            bool taken = busy.Contains(keys);
+            var text = new StackPanel { Margin = new Thickness(14, 14, 0, 0) };
+            text.Children.Add(new TextBlock { Text = does, FontSize = 15.5, LineHeight = 16, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextTrimming = TextTrimming.CharacterEllipsis });
+            if (taken)
+            {
+                var mark = new StateMark { Kind = MarkKind.Problem, Style = (Style)FindResource("NoteMark") };
+                DockPanel.SetDock(mark, Dock.Left);
+                var note = new DockPanel { Margin = new Thickness(0, 5, 0, 0) };
+                note.Children.Add(mark);
+                note.Children.Add(new TextBlock { Text = "em uso por outro programa", Style = (Style)FindResource("Note") });
+                text.Children.Add(note);
+            }
+            var caps = new Keys { Combo = keys, Busy = taken, Margin = new Thickness(0, 9, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+            DockPanel.SetDock(caps, Dock.Left);
+            var row = new DockPanel { MinHeight = taken ? 66 : 44 };
+            row.Children.Add(caps);
+            row.Children.Add(text);
+            var line = new Border { Child = row, BorderThickness = new Thickness(0, Shortcuts.Children.Count > 0 ? 1 : 0, 0, 0) };
+            line.SetResourceReference(Border.BorderBrushProperty, "Linha");
+            AutomationProperties.SetName(line, keys + ": " + does + (taken ? ", em uso por outro programa" : ""));
+            Shortcuts.Children.Add(line);
+        }
     }
 
     public void Update(Snapshot snapshot) { }
@@ -168,15 +210,24 @@ public partial class SettingsPage : UserControl, IShellPage
         if (!_ready) return;
         ThemeManager.Apply((AppTheme)ThemeBox.Selected, _accent);
         Motion.Reduced = ReduceMotion.IsChecked == true;
-        ScaleLabel.Text = $"Tamanho das letras: {FontScale.Value:P0}";
-        FixedLabel.Text = FixedFont.Value == 0 ? "Tamanho fixo: desligado, acompanha o original" : $"Tamanho fixo: {FixedFont.Value:F0} px";
-        MinFontLabel.Text = $"Menor letra permitida: {MinFont.Value:F0} px";
-        OpacityLabel.Text = $"Opacidade: {Opacity_.Value:P0}";
-        ConfidenceLabel.Text = $"Certeza mínima para traduzir: {Confidence.Value:P0}";
-        SensitivityLabel.Text = $"Limiar para achar textos: {Sensitivity.Value:F2}";
-        IntervalLabel.Text = $"Olhar a tela a cada {Interval.Value:F0} ms";
+        LightName.Text = LightNames[(int)_accent];
+        // Com as animacoes reduzidas a abertura nao toca: a opcao espera, sem perder o que estava marcado.
+        ShowIntro.IsEnabled = !Motion.Reduced;
+        Field.SetHint(ShowIntro, Motion.Reduced ? "Com as animações reduzidas, a abertura não aparece." : "Dura menos de dois segundos. Um clique ou uma tecla pula.");
+        ScaleValue.Text = $"{FontScale.Value:P0}";
+        FixedValue.Text = FixedFont.Value == 0 ? "desligado, acompanha o original" : $"{FixedFont.Value:F0} px";
+        MinFontValue.Text = $"{MinFont.Value:F0} px";
+        OpacityValue.Text = $"{Opacity_.Value:P0}";
+        ConfidenceValue.Text = $"{Confidence.Value:P0}";
+        SensitivityValue.Text = $"{Sensitivity.Value:F2}";
+        IntervalValue.Text = $"{Interval.Value:F0} ms";
+        ProviderNote.Visibility = Value<ProviderKind>(Provider) == Current.Provider ? Visibility.Collapsed : Visibility.Visible;
         UpdatePreview();
-        Pending.Visibility = Dirty ? Visibility.Visible : Visibility.Collapsed;
+        bool pending = Dirty;
+        Pending.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
+        if (pending == _pending) return;
+        _pending = pending;
+        PendingChanged?.Invoke();
     }
 
     /// <summary>A previa usa o mesmo posicionamento e o mesmo desenho das legendas de verdade.</summary>
@@ -186,7 +237,7 @@ public partial class SettingsPage : UserControl, IShellPage
         if (!_ready || Panels.Children[1].Visibility != Visibility.Visible || width < 300) return;
         var s = new AppSettings { TargetLanguage = "pt-BR" };
         StoreCaptions(s);
-        PreviewBrush.ImageSource = CaptionPreview.Draw(width, 136, s);
+        PreviewBrush.ImageSource = CaptionPreview.Draw(width, (int)Preview.Height, s);
     }
 
     private void OnProviderChanged(object sender, SelectionChangedEventArgs e)
@@ -208,7 +259,7 @@ public partial class SettingsPage : UserControl, IShellPage
         KeyPanel.Visibility = _provider == ProviderKind.GoogleWeb ? Visibility.Collapsed : Visibility.Visible;
         ProviderInfo.Text = _provider switch
         {
-            ProviderKind.DeepL => "API oficial, plano gratuito com cota mensal. Só são aceitas chaves do plano Free (terminam em \":fx\"), que nunca cobram. Se a cota acabar, o Google gratuito assume.",
+            ProviderKind.DeepL => "API oficial, plano gratuito com cota mensal. Só são aceitas chaves do plano Free (terminam em “:fx”), que nunca cobram. Se a cota acabar, o Google gratuito assume.",
             _ => "Funciona sem cadastro e sem custo. Não é uma API oficial: pode limitar ou falhar. Quando falha, o MyMemory (gratuito, com limite diário) assume sozinho.",
         };
     }
@@ -216,8 +267,8 @@ public partial class SettingsPage : UserControl, IShellPage
     private void OnForget(object sender, RoutedEventArgs e)
     {
         _session?.Forget();
-        ForgetButton.Content = "Traduções apagadas";
-        ForgetButton.IsEnabled = false;
+        ForgetButton.Visibility = Visibility.Collapsed;
+        Forgotten.Visibility = Visibility.Visible;
     }
 
     private void OnDefaults(object sender, RoutedEventArgs e)

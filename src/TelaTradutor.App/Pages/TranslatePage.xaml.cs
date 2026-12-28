@@ -2,35 +2,32 @@ using System.Windows;
 using System.Windows.Controls;
 using TelaTradutor.Core;
 using TelaTradutor.Core.Capture;
+using TelaTradutor.Core.Native;
 using TelaTradutor.Core.Pipeline;
-using TelaTradutor.Core.Translation;
 
 namespace TelaTradutor.App;
 
 /// <summary>
 /// A pagina de entrada: o que ler, de que idioma para qual, a previa do que esta sendo lido
-/// e as ultimas falas. O pedido de permissao de envio aparece aqui, por cima dela.
+/// e as ultimas falas.
 /// </summary>
 public partial class TranslatePage : UserControl, IShellPage
 {
     private sealed record CaptureChoice(string Label, MonitorInfo? Monitor = null, WindowInfo? Window = null);
 
     private const int ShownLines = 3;
+    /// <summary>A haste da janela: a pagina e estreita quando a janela tem menos de MainWindow.NarrowWidth.</summary>
+    private const double Stem = 212;
 
     private readonly SettingsService _settings;
     private readonly SessionController _session;
     private readonly HistoryLog _history;
     private readonly List<HistoryEntry> _lines = new();
-    private TaskCompletionSource<bool>? _consent;
+    private bool _narrow;
     private bool _loading = true;
 
     /// <summary>A pessoa pediu outra pagina (o historico).</summary>
     public event Action<ShellPage>? NavigateRequested;
-
-    /// <summary>A pergunta de permissao abriu ou fechou.</summary>
-    public event Action? AskingChanged;
-
-    public bool Asking => _consent != null;
 
     public TranslatePage(SettingsService settings, SessionController session, HistoryLog history)
     {
@@ -41,6 +38,7 @@ public partial class TranslatePage : UserControl, IShellPage
         SourceBox.ItemsSource = LangOption.Sources;
         TargetBox.ItemsSource = LangOption.Targets;
         ModeBox.Picked += OnModePicked;
+        SizeChanged += (_, e) => Fit(e.NewSize.Width < MainWindow.NarrowWidth - Stem);
         Reload();
         ShowLines();
     }
@@ -48,6 +46,33 @@ public partial class TranslatePage : UserControl, IShellPage
     private AppSettings Current => _settings.Current;
 
     public void Enter() => LoadCapture(Current.CaptureMode);
+
+    /// <summary>Janela estreita: titulo menor, blocos mais juntos, previa de 168 px e os idiomas um embaixo do outro.</summary>
+    private void Fit(bool narrow)
+    {
+        if (narrow == _narrow) return;
+        _narrow = narrow;
+        LeftColumn.Width = narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(432);
+        GapColumn.Width = narrow ? new GridLength(20) : new GridLength(1, GridUnitType.Star);
+        RightColumn.Width = narrow ? new GridLength(168) : new GridLength(100000, GridUnitType.Star);
+        TitleText.SetResourceReference(StyleProperty, narrow ? "Title34" : "Title40");
+        double gap = narrow ? 12 : 18;
+        SentenceRow.Margin = new Thickness(0, gap, 0, 0);
+        ModeLabel.Margin = LanguageLabel.Margin = new Thickness(0, gap + 3, 0, 10);
+        Grid.SetColumnSpan(SourceBox, narrow ? 3 : 1);
+        Grid.SetRow(TargetBox, narrow ? 1 : 0);
+        Grid.SetColumn(TargetBox, narrow ? 0 : 2);
+        Grid.SetColumnSpan(TargetBox, narrow ? 3 : 1);
+        TargetBox.Margin = new Thickness(0, narrow ? 8 : 0, 0, 0);
+        // Empilhados, a seta entra no comeco do segundo campo e o texto dele recua.
+        if (narrow) TargetBox.Padding = new Thickness(44, 0, 12, 0);
+        else TargetBox.ClearValue(PaddingProperty);
+        Grid.SetRow(Arrow, narrow ? 1 : 0);
+        Grid.SetColumn(Arrow, narrow ? 0 : 1);
+        Arrow.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        Arrow.Margin = narrow ? new Thickness(14, 8, 0, 0) : new Thickness(6, 0, 6, 0);
+        ShowLines();
+    }
 
     // ---- escolhas ----
 
@@ -68,7 +93,6 @@ public partial class TranslatePage : UserControl, IShellPage
         _loading = true;
         ModeBox.Selected = (int)mode;
         var monitors = DesktopInfo.Monitors();
-        var monitor = monitors.FirstOrDefault(m => m.DeviceName == Current.MonitorDevice) ?? monitors[0];
         // Com um monitor so nao ha o que escolher: fica o texto.
         MonitorText.Visibility = Shown(mode == CaptureMode.Monitor && monitors.Count == 1);
         MonitorBox.Visibility = Shown(mode == CaptureMode.Monitor && monitors.Count > 1);
@@ -79,7 +103,7 @@ public partial class TranslatePage : UserControl, IShellPage
             var items = monitors.Select(m => new CaptureChoice(Named(m, monitors.Count > 1), m)).ToList();
             MonitorText.Text = items[0].Label;
             MonitorBox.ItemsSource = items;
-            MonitorBox.SelectedItem = items.First(i => i.Monitor == monitor);
+            MonitorBox.SelectedItem = items.First(i => i.Monitor == Chosen(monitors));
         }
         else if (mode == CaptureMode.Window)
         {
@@ -95,14 +119,18 @@ public partial class TranslatePage : UserControl, IShellPage
             WindowBox.SelectedItem = selected;
             WindowHint.Visibility = Shown(selected == null);
         }
-        else RegionText.Text = Current.Region is { } r
-            ? $"{r[2]} × {r[3]} px" + (monitors.Count > 1 ? " em " + monitor.DeviceName.Replace(@"\\.\", "") : "")
-            : "Nenhuma área marcada";
+        // A regiao fica no monitor lembrado do modo Tela; com mais de um, o texto diz qual.
+        else RegionText.Text = Current.Region is not { } r ? "Nenhuma área marcada"
+            : $"{r[2]} × {r[3]} px" + (monitors.Count > 1 ? $" · Monitor {Number(Chosen(monitors))}" : "");
         _loading = previous;
     }
 
+    private MonitorInfo Chosen(List<MonitorInfo> monitors) => monitors.FirstOrDefault(m => m.DeviceName == Current.MonitorDevice) ?? monitors[0];
+
+    private static string Number(MonitorInfo m) => m.DeviceName.Replace(@"\\.\DISPLAY", "");
+
     private static string Named(MonitorInfo m, bool several) =>
-        $"Monitor {m.DeviceName.Replace(@"\\.\DISPLAY", "")}{(several && m.Primary ? " (principal)" : "")} · {m.Bounds.W} × {m.Bounds.H}";
+        $"Monitor {Number(m)}{(several && m.Primary ? " (principal)" : "")} · {m.Bounds.W} × {m.Bounds.H}{(m.Scale != 1 ? $" · {m.Scale * 100:F0}%" : "")}";
 
     private static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
 
@@ -148,8 +176,16 @@ public partial class TranslatePage : UserControl, IShellPage
         SaveAndRestart();
     }
 
-    /// <summary>As janelas abertas mudam o tempo todo: a lista e refeita cada vez que abre.</summary>
+    /// <summary>As janelas abertas e os monitores mudam: cada lista e refeita toda vez que abre.</summary>
     private void OnWindowsOpened(object? sender, EventArgs e) => LoadCapture(CaptureMode.Window);
+
+    private void OnMonitorsOpened(object? sender, EventArgs e) => LoadCapture(CaptureMode.Monitor);
+
+    /// <summary>Fechou a lista sem escolher janela: a pagina volta ao modo que continua valendo.</summary>
+    private void OnWindowsClosed(object? sender, EventArgs e)
+    {
+        if (Current.CaptureMode != CaptureMode.Window) LoadCapture(Current.CaptureMode);
+    }
 
     private void OnCaptureChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -177,8 +213,7 @@ public partial class TranslatePage : UserControl, IShellPage
 
     private void PickRegion()
     {
-        var monitors = DesktopInfo.Monitors();
-        var monitor = monitors.FirstOrDefault(m => m.DeviceName == Current.MonitorDevice) ?? monitors[0];
+        var monitor = Chosen(DesktopInfo.Monitors());
         var window = Window.GetWindow(this)!;
         bool wasOn = _session.IsOn;
         _session.TurnOff();
@@ -200,122 +235,123 @@ public partial class TranslatePage : UserControl, IShellPage
 
     private void OnHistory(object sender, RoutedEventArgs e) => NavigateRequested?.Invoke(ShellPage.History);
 
-    // ---- permissao de envio ----
-
-    public Task<bool> AskConsent()
-    {
-        _consent = new TaskCompletionSource<bool>();
-        ConsentText.Text =
-            $"Os textos lidos na tela serão enviados pela internet ao serviço gratuito {ProviderName(Current.Provider)} para serem traduzidos.\n\n" +
-            "As imagens da tela são analisadas só no seu computador e não são salvas.\n\n" +
-            "Você pode excluir aplicativos e janelas em Ajustes > Privacidade.";
-        // A pagina some atras do painel: o teclado nao alcanca o que esta escondido.
-        Body.Visibility = Visibility.Hidden;
-        Consent.Visibility = Visibility.Visible;
-        Cut.Reveal(Consent, 280);
-        ConsentYes.Focus();
-        AskingChanged?.Invoke();
-        return _consent.Task;
-    }
-
-    public void CloseConsent(bool answer)
-    {
-        if (_consent is not { } pending) return;
-        _consent = null;
-        Consent.Visibility = Visibility.Collapsed;
-        Body.Visibility = Visibility.Visible;
-        AskingChanged?.Invoke();
-        pending.TrySetResult(answer);
-    }
-
-    private void OnConsentYes(object sender, RoutedEventArgs e) => CloseConsent(true);
-    private void OnConsentNo(object sender, RoutedEventArgs e) => CloseConsent(false);
-
-    private static string ProviderName(ProviderKind kind) => kind switch
-    {
-        ProviderKind.DeepL => "DeepL API Free",
-        _ => "Google Tradutor (com reserva MyMemory)",
-    };
-
     // ---- estado ----
 
     public void Update(Snapshot s)
     {
         var reading = MainWindow.Reading.Of(_session, s);
-        string title = (reading.On ? "TRADUZINDO" : "TRADUZIR") + "\n" + Current.CaptureMode switch
+        var mode = reading.Mode;
+        string what = Current.CaptureMode switch
         {
             CaptureMode.Window => "A JANELA",
             CaptureMode.Region => "A REGIÃO",
             _ => "A TELA",
+        };
+        // Com o tradutor fora do ar a leitura continua: o titulo tambem.
+        string title = mode switch
+        {
+            MainWindow.VisualMode.Off => "TRADUZIR\n" + what,
+            MainWindow.VisualMode.Starting => "PREPARANDO",
+            MainWindow.VisualMode.Paused => "EM PAUSA",
+            _ when reading.Failed => "ALGO DEU\nERRADO",
+            _ => "TRADUZINDO\n" + what,
         };
         if (TitleText.Text != title)
         {
             TitleText.Text = title;
             Cut.Reveal(TitleText, 280);
         }
-        bool problem = reading.Mode == MainWindow.VisualMode.Problem;
-        Sentence.Text = reading.Mode switch
+
+        bool problem = mode == MainWindow.VisualMode.Problem;
+        Sentence.Text = (mode switch
         {
-            MainWindow.VisualMode.Off => "Lê o texto que aparece e mostra a tradução por cima, na mesma hora.",
+            MainWindow.VisualMode.Off => Current.CaptureMode switch
+            {
+                CaptureMode.Window => "Lê só a janela que você escolheu e mostra a tradução por cima.",
+                CaptureMode.Region => "Lê só a área que você marcou e mostra a tradução por cima.",
+                _ => "Lê o texto que aparece e mostra a tradução por cima, na mesma hora.",
+            },
+            MainWindow.VisualMode.Starting when s.Message.Length == 0 => "Carregando os modelos de leitura.",
             MainWindow.VisualMode.Problem when reading.TranslatorDown => s.TranslatorError ?? s.Message,
+            MainWindow.VisualMode.On or MainWindow.VisualMode.Busy when _session.CaptionsHidden => "Legendas escondidas. Ctrl+Alt+H mostra de novo.",
             _ => s.Message,
-        };
+        }).ReplaceLineEndings(" ");
         ProblemMark.Visibility = Shown(problem);
         Sentence.SetResourceReference(TextBlock.ForegroundProperty, problem ? "Tinta" : "Apagado");
+        SentenceRow.MaxWidth = problem ? double.PositiveInfinity : 326;
+        // A frase tem lugar para duas linhas; o que passar disso fica na dica.
+        Sentence.ToolTip = mode == MainWindow.VisualMode.Off ? null : Sentence.Text;
 
         // Preparando e em pausa nada e lido: fica o padrao, com a luz andando enquanto prepara.
-        bool reads = reading.On && reading.Mode is not (MainWindow.VisualMode.Starting or MainWindow.VisualMode.Paused);
-        Pattern.Walking = reading.Mode == MainWindow.VisualMode.Starting;
+        bool reads = reading.On && mode is not (MainWindow.VisualMode.Starting or MainWindow.VisualMode.Paused);
+        Pattern.Walking = mode == MainWindow.VisualMode.Starting;
         Pattern.Visibility = Shown(!reads);
-        Map.Visibility = Shown(reads);
-        if (reads) Map.Show(s);
-        PreviewText.Text = reading.Mode switch
+        Map.Show(reads ? Area(s) : default, s.Regions);
+        PreviewText.Text = mode switch
         {
-            _ when reads => Count(s),
-            MainWindow.VisualMode.Starting => "Preparando a leitura.",
+            // Quantos dos textos lidos estao com a legenda na tela.
+            _ when reads => s.Displayed >= s.Blocks ? $"{s.Blocks} na tela" : $"{s.Displayed} de {s.Blocks} na tela",
+            MainWindow.VisualMode.Starting => "A leitura já vai começar.",
             MainWindow.VisualMode.Paused => "A leitura está em pausa.",
-            _ => "Ligue para ver o que está sendo lido.",
+            _ => "Ligue para ver o que é lido.",
         };
         ShowLines();
     }
 
-    private static string Count(Snapshot s) => s.Blocks switch
+    /// <summary>
+    /// A area lida, nas coordenadas dos textos (pixels do monitor): a regiao marcada, a janela escolhida
+    /// ou o monitor inteiro. Se algum texto ficar fora da janela achada aqui, vale o monitor.
+    /// </summary>
+    private RectI Area(Snapshot s)
     {
-        0 => "Nenhum texto lido agora",
-        1 => "1 texto lido agora",
-        _ => $"{s.Blocks} textos lidos agora",
-    } + (s.Blocks > 0 && s.Displayed != s.Blocks ? $", {s.Displayed} na tela" : "");
+        var monitor = s.Monitor?.Bounds ?? default;
+        if (Current.CaptureMode == CaptureMode.Region && Current.Region is { } r) return new RectI(r[0], r[1], r[2], r[3]);
+        if (Current.CaptureMode == CaptureMode.Window && WindowBox.SelectedItem is CaptureChoice { Window: { } chosen } && chosen.Handle != IntPtr.Zero)
+        {
+            var bounds = Win32.VisibleBounds(chosen.Handle);
+            var window = new RectI(bounds.X - monitor.X, bounds.Y - monitor.Y, bounds.W, bounds.H);
+            if (!window.IsEmpty && s.Regions.All(text => window.Contains(text.Bounds))) return window;
+        }
+        return new RectI(0, 0, monitor.W, monitor.H);
+    }
 
     /// <summary>As ultimas falas: o original apagado em cima, a traducao embaixo. So as que cabem inteiras aparecem.</summary>
     private void ShowLines()
     {
         var latest = _history.Entries.Take(ShownLines).ToList();
+        // Na janela estreita o atalho nao cabe ao lado do rotulo; o menu leva ao historico.
+        HistoryLink.Visibility = Shown(latest.Count > 0 && !_narrow);
         if (Lines.Children.Count > 0 && latest.SequenceEqual(_lines)) return;
         bool fresh = _lines.Count > 0 && latest.Count > 0 && latest[0] != _lines[0];
         _lines.Clear();
         _lines.AddRange(latest);
         Lines.Children.Clear();
-        if (latest.Count == 0) Lines.Children.Add(Line("Últimas falas", "As falas traduzidas aparecem aqui.", empty: true));
-        foreach (var entry in latest) Lines.Children.Add(Line(entry.Original.ReplaceLineEndings(" "), entry.Translation.ReplaceLineEndings(" "), empty: false));
+        if (latest.Count == 0) Lines.Children.Add(Line(Strong("Nada traduzido ainda"), Small("As traduções aparecem aqui.")));
+        foreach (var entry in latest) Lines.Children.Add(Line(Small(entry.Original.ReplaceLineEndings(" ")), Strong(entry.Translation.ReplaceLineEndings(" "))));
         // A fala nova entra com o corte.
         if (fresh && Lines.Children[0] is FrameworkElement first) first.Loaded += (_, _) => Cut.Reveal(first, 200);
     }
 
-    private Border Line(string above, string below, bool empty)
+    /// <summary>Uma fala (o original em cima, numa linha so; a traducao embaixo, em ate duas) ou o aviso de lista vazia.</summary>
+    private static Border Line(TextBlock above, TextBlock below)
     {
-        var small = new TextBlock { Text = above, FontSize = 14.5, LineHeight = 22, MaxHeight = 44 };
-        var main = new TextBlock { Text = below, FontSize = 15.5, LineHeight = 23, MaxHeight = 46, Margin = new Thickness(0, 1, 0, 0) };
-        foreach (var text in new[] { small, main })
-        {
-            text.TextWrapping = TextWrapping.Wrap;
-            text.TextTrimming = TextTrimming.CharacterEllipsis;
-            text.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
-        }
-        small.SetResourceReference(TextBlock.ForegroundProperty, "Apagado");
-        if (empty) main.SetResourceReference(TextBlock.ForegroundProperty, "Apagado");
-        else main.FontWeight = FontWeights.SemiBold;
-        var line = new Border { BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 9, 0, 9), Child = new StackPanel { Children = { small, main } } };
+        above.Margin = new Thickness(0, 0, 0, 1);
+        var line = new Border { BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 9, 0, 9), Child = new StackPanel { Children = { above, below } } };
         line.SetResourceReference(Border.BorderBrushProperty, "Linha");
         return line;
+    }
+
+    private static TextBlock Small(string text)
+    {
+        var small = new TextBlock { Text = text, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
+        small.SetResourceReference(StyleProperty, "Support");
+        return small;
+    }
+
+    private static TextBlock Strong(string text)
+    {
+        var strong = new TextBlock { Text = text, FontSize = 15.5, FontWeight = FontWeights.SemiBold, LineHeight = 23, MaxHeight = 46, TextTrimming = TextTrimming.CharacterEllipsis };
+        strong.SetResourceReference(StyleProperty, "CellText");
+        return strong;
     }
 }
