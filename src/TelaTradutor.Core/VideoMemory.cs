@@ -26,32 +26,48 @@ public static partial class VideoMemory
     /// </summary>
     public const int KeepFreeMb = 256;
     private const int SlackAgeMs = 10_000;
-    private static readonly Lazy<IDXGIAdapter3?> Reader = new(OpenReader);
+    /// <summary>Medida mais velha que isto (a leitura ficou desligada, por exemplo) nao diz nada sobre agora.</summary>
+    private const int SlackUselessMs = 30_000;
     private static long _slack, _slackAt = long.MinValue / 2;
-    private static int _measuring;
+    private static int _measuring, _epoch;
 
     /// <summary>
     /// A folga da leitura em MB: a menor das duas medidas. Negativa = falta memoria. Volta na hora com a ultima medida
-    /// (de ate uns 10 segundos) e pede a proxima em segundo plano; antes da primeira, 0: sem saber da folga, nada de sessao a mais.
+    /// (de ate uns 10 segundos) e pede a proxima em segundo plano; antes da primeira, ou se a ultima ficou velha, 0: sem saber
+    /// da folga, nada de sessao a mais, nem a menos.
     /// </summary>
     public static long SlackMb()
     {
-        if (Environment.TickCount64 - Volatile.Read(ref _slackAt) > SlackAgeMs && Interlocked.Exchange(ref _measuring, 1) == 0)
+        long age = Environment.TickCount64 - Volatile.Read(ref _slackAt);
+        if (age > SlackAgeMs && Interlocked.Exchange(ref _measuring, 1) == 0)
             _ = Task.Run(() =>
             {
                 try { MeasureSlackMb(); }
                 finally { Volatile.Write(ref _measuring, 0); }
             });
-        return Volatile.Read(ref _slack);
+        return age > SlackUselessMs ? 0 : Volatile.Read(ref _slack);
     }
 
-    /// <summary>O mesmo, medido agora (uns 30 ms).</summary>
+    /// <summary>O uso da placa acabou de mudar por aqui: a ultima medida nao vale mais.</summary>
+    public static void Outdated()
+    {
+        Interlocked.Increment(ref _epoch);
+        Volatile.Write(ref _slackAt, long.MinValue / 2);
+    }
+
+    /// <summary>O mesmo, medido agora.</summary>
     public static long MeasureSlackMb()
     {
         long slack = 0;
+        int epoch = Volatile.Read(ref _epoch);
         try
         {
-            if (Reader.Value is { } adapter)
+            // A placa que o DirectML usa: a de indice 0. Procurada de novo a cada medida (0,1 ms), porque a ordem muda
+            // com o programa aberto: monitor principal em outra placa, driver reiniciado.
+            using var factory = DXGI.CreateDXGIFactory1<IDXGIFactory1>();
+            using var first = factory.EnumAdapters1(0, out var found).Success ? found : null;
+            using var adapter = first?.QueryInterfaceOrNull<IDXGIAdapter3>();
+            if (adapter != null)
             {
                 var info = adapter.QueryVideoMemoryInfo(0, MemorySegmentGroup.Local);
                 var about = adapter.Description1;
@@ -62,26 +78,18 @@ public static partial class VideoMemory
             }
         }
         catch (Exception ex) when (IsMissing(ex)) { }
-        Volatile.Write(ref _slack, slack);
-        Volatile.Write(ref _slackAt, Environment.TickCount64);
+        // O uso mudou no meio da medida: fica para a proxima.
+        if (epoch == Volatile.Read(ref _epoch))
+        {
+            Volatile.Write(ref _slack, slack);
+            Volatile.Write(ref _slackAt, Environment.TickCount64);
+        }
         return slack;
     }
 
     /// <param name="ofBudget">Bytes que faltam para o orcamento deste programa; negativo = passou dele.</param>
     /// <param name="free">Bytes livres de verdade na placa; null = nao se sabe.</param>
     public static long Slack(long ofBudget, long? free) => Math.Min(ofBudget >> 20, free is { } f ? (f >> 20) - KeepFreeMb : long.MaxValue);
-
-    /// <summary>A placa que o DirectML usa (a de indice 0 na ordem do DXGI). Fica aberta ate o programa fechar.</summary>
-    private static IDXGIAdapter3? OpenReader()
-    {
-        try
-        {
-            using var factory = DXGI.CreateDXGIFactory1<IDXGIFactory1>();
-            if (factory.EnumAdapters1(0, out var adapter).Failure) return null;
-            using (adapter) return adapter!.QueryInterfaceOrNull<IDXGIAdapter3>();
-        }
-        catch (Exception ex) when (IsMissing(ex)) { return null; }
-    }
 
     private static string Instance(int high, uint low) => $"luid_0x{high:X8}_0x{low:X8}_";
 

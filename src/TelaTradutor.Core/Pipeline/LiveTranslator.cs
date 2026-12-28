@@ -335,6 +335,7 @@ public sealed class LiveTranslator : IAsyncDisposable
     {
         int interval = _settings.IntervalMs;
         _quiet = false;
+        _ocrHost.Shrink();
 
         if (PausedBySensitive()) return Math.Max(500, interval);
 

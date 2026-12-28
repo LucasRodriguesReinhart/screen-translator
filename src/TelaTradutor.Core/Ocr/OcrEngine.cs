@@ -26,7 +26,7 @@ public sealed class OcrEngine : IDisposable
     public string? GpuFailure => _detector.GpuFailure ?? _universal.GpuFailure;
 
     public OcrEngine(string modelsDir, OcrProfile profile, ComputeDevice device, string? detModel = null, string? recModel = null,
-        Func<SessionFactory, SessionFactory>? sessions = null)
+        Func<SessionFactory, SessionFactory>? sessions = null, Func<long>? freeMb = null)
     {
         _modelsDir = modelsDir;
         _device = device;
@@ -34,8 +34,8 @@ public sealed class OcrEngine : IDisposable
         var (det, rec) = ModelNames(profile);
         det = detModel ?? det;
         rec = recModel ?? rec;
-        _detector = new TextDetector(Path.Combine(modelsDir, det), device, sessions);
-        _universal = new TextRecognizer(Path.Combine(modelsDir, rec), device, OwnSlots, sessions);
+        _detector = new TextDetector(Path.Combine(modelsDir, det), device, sessions, freeMb);
+        _universal = new TextRecognizer(Path.Combine(modelsDir, rec), device, OwnSlots, sessions, freeMb);
     }
 
     /// <summary>
@@ -64,6 +64,18 @@ public sealed class OcrEngine : IDisposable
         if (!_tending.IsCompleted) return _tending;
         _tending = _detector.Tend();
         if (_tending.IsCompleted) _tending = _universal.Tend();
+        return _tending;
+    }
+
+    /// <summary>Se falta memoria de video, devolve uma sessao propria (o detector nao tem nenhuma). Serve em qualquer passo do ciclo.</summary>
+    public Task Shrink() => _tending.IsCompleted ? _tending = _universal.Shrink() : _tending;
+
+    /// <summary>Com a traducao desligada ha um tempo: devolve, uma coisa por chamada, o que so serve para ler depressa.</summary>
+    public Task Rest()
+    {
+        if (!_tending.IsCompleted) return _tending;
+        _tending = _detector.Rest();
+        if (_tending.IsCompleted) _tending = _universal.Rest();
         return _tending;
     }
 

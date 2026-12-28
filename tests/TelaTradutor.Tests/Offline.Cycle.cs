@@ -386,6 +386,8 @@ public static partial class Offline
             Text(g, speech, 30, Color.FromArgb(light(18), light(24), light(38)), 330, 600 + (slide ? (steps - step) * 4 : 0));
         });
         foreach (bool slide in new[] { false, true })
+        {
+            int before = 0;
             foreach (bool waits in new[] { false, true })
             {
                 var provider = new FakeProvider { DelayMs = 100 };
@@ -408,8 +410,13 @@ public static partial class Offline
                 lock (run.History) shown = run.History.SelectMany(s => s.Captions).Select(c => c.Text[3..]).Distinct().ToList();
                 delays.Sort();
                 var wrong = sent.Except(speeches).Where(t => !t.StartsWith("Quest")).ToList();
+                int wrongShown = shown.Except(speeches).Count(t => !t.StartsWith("Quest"));
                 Console.WriteLine($"   {(slide ? "deslizando" : "clareando")}, {(waits ? "acorda com o quadro" : "de tempos em tempos")}: do fim da entrada a legenda, mediana {delays[delays.Count / 2]} ms; " +
-                                  $"{wrong.Count} leituras erradas pedidas, {shown.Except(speeches).Count(t => !t.StartsWith("Quest"))} mostradas {string.Join(" | ", wrong)}");
+                                  $"{wrong.Count} leituras erradas pedidas, {wrongShown} mostradas {string.Join(" | ", wrong)}");
+                Equal(0, wrongShown, "legendas da fala pela metade");
+                if (!waits) before = wrong.Count;
+                else Assert(wrong.Count <= before, $"acordar com o quadro mandou {wrong.Count} leituras do meio da entrada ao tradutor; de tempos em tempos eram {before}");
             }
+        }
     }
 }

@@ -18,8 +18,11 @@ public sealed class TextDetector : IDisposable
     /// <summary>Ver <see cref="OnnxModel.Tend"/>.</summary>
     public Task Tend() => _model.Tend();
 
-    public TextDetector(string modelDir, ComputeDevice device, Func<SessionFactory, SessionFactory>? sessions = null) =>
-        _model = new OnnxModel(Path.Combine(modelDir, "inference.onnx"), device, sessions: sessions);
+    /// <summary>Ver <see cref="OnnxModel.Rest"/>.</summary>
+    public Task Rest() => _model.Rest();
+
+    public TextDetector(string modelDir, ComputeDevice device, Func<SessionFactory, SessionFactory>? sessions = null, Func<long>? freeMb = null) =>
+        _model = new OnnxModel(Path.Combine(modelDir, "inference.onnx"), device, sessions: sessions, freeMb: freeMb);
 
     /// <summary>Detecta texto dentro de <paramref name="roi"/>; devolve caixas em coordenadas da imagem.</summary>
     public List<DetectedBox> Detect(PixelBuffer image, RectI roi, OcrOptions options)

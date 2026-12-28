@@ -33,10 +33,25 @@ public sealed class ShapePlan
     /// </summary>
     public const int FewLines = 4;
     /// <summary>
-    /// Folga de memoria de video (MB) para criar uma sessao: o jogo vem primeiro. E maior que
-    /// qualquer sessao daqui, entao a que saiu por falta de memoria nao volta logo em seguida.
+    /// Folga de memoria de video (MB) que tem de sobrar depois de criar uma sessao: o jogo vem
+    /// primeiro. E bem maior que uma sessao propria, entao a que saiu por falta de memoria nao
+    /// volta logo em seguida.
     /// </summary>
     public const int ReserveMb = 1024;
+
+    /// <summary>
+    /// Memoria de video (MB) que uma sessao com este formato ocupa, por cima. Medido nos modelos
+    /// medios: linha de 160 px 91, de 960 px 153, lote 8x160 155; faixa 1920x256 369, tela
+    /// 1920x1088 1272.
+    /// </summary>
+    public static int CostMb(int[] shape) => 160 + (int)(Volume(shape) / 3 * 600 / 1_000_000);
+
+    /// <summary>
+    /// Folga para criar uma sessao com este formato. Vale tambem ao recriar a sessao geral: a
+    /// velha so sai depois que a nova rodou, e por um instante as duas ocupam a placa.
+    /// </summary>
+    public static int NeedMb(int[] shape) => ReserveMb + CostMb(shape);
+
     /// <summary>
     /// Tempo sem lote grande para a sessao geral ser recriada e devolver a reserva. Folgado:
     /// cada recriacao e meio segundo de trabalho em segundo plano, e a reserva so cabe no
@@ -145,16 +160,38 @@ public sealed class ShapePlan
         return true;
     }
 
+    private Tally? Coldest => _own.Values.MinBy(t => t.Uses);
+
+    /// <summary>Ha sessao propria a devolver se faltar memoria.</summary>
+    public bool HasOwn => _own.Count > 0;
+
+    /// <summary>
+    /// Passou do orcamento: o conjunto encolhe, uma sessao por vez, da menos usada em diante. Nao
+    /// depende de tela calma.
+    /// </summary>
+    /// <param name="freeMb">Quanto falta para o orcamento de memoria de video; negativo = passou dele.</param>
+    public Decision Excess(long freeMb) => freeMb < 0 && Coldest is { } coldest ? new Decision(Job.Drop, Evict: coldest.Shape) : default;
+
+    /// <summary>Ha o que devolver com a traducao desligada ha um tempo.</summary>
+    public bool HasSpare => HasOwn || _bulkAt != null;
+
+    /// <summary>
+    /// Traducao desligada ha um tempo: devolve as sessoes proprias e depois a reserva que a sessao
+    /// geral fez para os lotes grandes (no detector, a da tela cheia).
+    /// </summary>
+    public Decision Rest(long freeMb) => Coldest is { } coldest ? new Decision(Job.Drop, Evict: coldest.Shape) : Trim(freeMb);
+
+    /// <summary>Recriar a sessao geral no mesmo assento, para ela perder a reserva dos lotes grandes. Termina com mais folga do que comecou: basta a nova caber.</summary>
+    private Decision Trim(long freeMb) => _bulkAt != null && _seat != null && freeMb >= CostMb(_seat) ? new Decision(Job.Reseat, _seat) : default;
+
     /// <param name="freeMb">Quanto falta para o orcamento de memoria de video; negativo = passou dele.</param>
     public Decision Next(long now, long freeMb)
     {
-        // 0) Passou do orcamento: o conjunto encolhe, uma sessao por vez, da menos usada em diante.
-        var coldest = _own.Values.MinBy(t => t.Uses);
-        if (freeMb < 0 && coldest != null) return new Decision(Job.Drop, Evict: coldest.Shape);
-        bool room = freeMb >= ReserveMb;
+        if (Excess(freeMb) is { Job: Job.Drop } excess) return excess;
+        var coldest = Coldest;
         // 1) Sessao propria para o formato mais pedido; cheio, so troca se o novo
         //    for bem mais usado que o menos usado (senao ficaria trocando a toda hora).
-        if (room && _wanted.Values.Where(t => MayTry(t.Shape, now)).MaxBy(t => t.Uses) is { Uses: >= MinUses } wanted)
+        if (_wanted.Values.Where(t => freeMb >= NeedMb(t.Shape) && MayTry(t.Shape, now)).MaxBy(t => t.Uses) is { Uses: >= MinUses } wanted)
         {
             if (_own.Count < _slots) return new Decision(Job.AddOwn, wanted.Shape);
             if (coldest != null && wanted.Uses > 2 * coldest.Uses + MinUses)
@@ -164,12 +201,11 @@ public sealed class ShapePlan
         //    proprias so vale o de uma linha, que serve a qualquer leitura de poucas linhas; um
         //    lote no assento so serviria aos lotes daquele tamanho exato.
         var slow = _slow.Values.Where(t => (_slots == 0 || t.Shape[0] == 1) && MayTry(t.Shape, now)).MaxBy(t => t.Uses);
-        if (room && slow is { Uses: >= MinUses } && slow.Uses > 2 * _seatUses) return new Decision(Job.Reseat, slow.Shape);
+        if (slow is { Uses: >= MinUses } && slow.Uses > 2 * _seatUses && freeMb >= NeedMb(slow.Shape)) return new Decision(Job.Reseat, slow.Shape);
         // 3) A sessao geral rodou lotes grandes (a leitura de uma tela cheia de texto) e a
         //    reserva de memoria deles nao encolhe sozinha: recria-la devolve. So onde ha
         //    sessoes proprias, que e essa devolucao que paga a memoria delas.
-        if (_slots > 0 && _seat != null && _bulkAt is { } at && now - at >= TrimAfterMs) return new Decision(Job.Reseat, _seat);
-        return default;
+        return _slots > 0 && _bulkAt is { } at && now - at >= TrimAfterMs ? Trim(freeMb) : default;
     }
 
     private bool MayTry(int[] shape, long now) => !_failed.TryGetValue(Key(shape), out var failure) || now >= failure.Until;
@@ -184,7 +220,11 @@ public sealed class ShapePlan
         _slow.Remove(Key(shape));
     }
 
-    public void Removed(int[] shape) => _own.Remove(Key(shape));
+    /// <param name="wanted">Saiu so para devolver memoria: continua pedida, e volta quando houver folga, sem esperar novos pedidos.</param>
+    public void Removed(int[] shape, bool wanted = false)
+    {
+        if (_own.Remove(Key(shape), out var tally) && wanted) _wanted[Key(shape)] = tally;
+    }
 
     public void Reseated(int[] shape)
     {

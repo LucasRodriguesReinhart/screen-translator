@@ -45,8 +45,9 @@ public sealed class OnnxModel : IDisposable
 
     /// <param name="ownSlots">Quantas sessoes proprias o modelo pode manter na placa de video.</param>
     /// <param name="sessions">Troca as sessoes de verdade, nos testes.</param>
-    public OnnxModel(string path, ComputeDevice device, int ownSlots = 0, Func<SessionFactory, SessionFactory>? sessions = null)
-        : this(sessions?.Invoke(OrtSession.Factory(path)) ?? OrtSession.Factory(path), device, ownSlots, VideoMemory.SlackMb) { }
+    /// <param name="freeMb">Troca a folga de memoria de video medida, nos testes.</param>
+    public OnnxModel(string path, ComputeDevice device, int ownSlots = 0, Func<SessionFactory, SessionFactory>? sessions = null, Func<long>? freeMb = null)
+        : this(sessions?.Invoke(OrtSession.Factory(path)) ?? OrtSession.Factory(path), device, ownSlots, freeMb ?? VideoMemory.SlackMb) { }
 
     /// <param name="freeMb">Folga de memoria de video em MB (ver <see cref="VideoMemory"/>).</param>
     public OnnxModel(SessionFactory create, ComputeDevice device, int ownSlots, Func<long> freeMb)
@@ -96,7 +97,7 @@ public sealed class OnnxModel : IDisposable
                 catch (OnnxRuntimeException)
                 {
                     // So a sessao propria sai de cena: o formato volta para a sessao geral.
-                    DropOwn(shape);
+                    TakeOwn(shape)?.Dispose();
                     _plan.Failed(shape, Environment.TickCount64);
                 }
             }
@@ -138,37 +139,61 @@ public sealed class OnnxModel : IDisposable
     /// arrumacao que o uso recente pede (sessao propria para o formato mais pedido,
     /// ou outro formato guardado pela sessao geral). As leituras continuam enquanto isso.
     /// </summary>
-    public Task Tend()
+    public Task Tend() => Start(plan => plan.Next(Environment.TickCount64, _freeMb()));
+
+    /// <summary>
+    /// Para chamar a qualquer hora, com a tela calma ou nao: se falta memoria de video, devolve em
+    /// segundo plano a sessao propria menos usada. Nunca cria nada.
+    /// </summary>
+    public Task Shrink() => Start(plan => plan.HasOwn ? plan.Excess(_freeMb()) : default);
+
+    /// <summary>Para chamar com a traducao desligada ha um tempo: devolve, uma coisa por vez, o que so serve para ler depressa.</summary>
+    public Task Rest() => Start(plan => plan.HasSpare ? plan.Rest(_freeMb()) : default);
+
+    private Task Start(Func<ShapePlan, ShapePlan.Decision> decide)
     {
         lock (_gate)
         {
             if (!_tending.IsCompleted) return _tending;
-            var next = _disposed || !UsingGpu ? default : _plan.Next(Environment.TickCount64, _freeMb());
-            return next.Job == ShapePlan.Job.None ? Task.CompletedTask : _tending = Task.Run(() => Arrange(next));
+            var next = _disposed || !UsingGpu ? default : decide(_plan);
+            if (next.Job == ShapePlan.Job.None) return Task.CompletedTask;
+            return _tending = Task.Run(() =>
+            {
+                Arrange(next);
+                // A decisao seguinte precisa da folga de depois desta.
+                VideoMemory.Outdated();
+            });
         }
     }
 
-    private void DropOwn(int[] shape)
+    /// <summary>
+    /// Tira a sessao propria de uso. Quem chama a descarta, de preferencia fora da trava: desmontar uma
+    /// sessao do DirectML demora, e a leitura espera por essa trava.
+    /// </summary>
+    private IModelSession? TakeOwn(int[] shape, bool wanted = false)
     {
-        if (!_own.Remove(ShapePlan.Key(shape), out var session)) return;
-        session.Dispose();
-        _plan.Removed(shape);
+        lock (_gate)
+        {
+            if (!_own.Remove(ShapePlan.Key(shape), out var session)) return null;
+            _plan.Removed(shape, wanted);
+            return session;
+        }
     }
 
     private void Arrange(ShapePlan.Decision next)
     {
         // Sai a menos usada antes de entrar a nova: as duas juntas passariam do limite de memoria.
-        if (next.Evict != null)
-            lock (_gate) DropOwn(next.Evict);
+        if (next.Evict != null) TakeOwn(next.Evict, wanted: next.Job == ShapePlan.Job.Drop)?.Dispose();
         if (next.Job == ShapePlan.Job.Drop) return;
         var shape = next.Shape!;
         bool own = next.Job == ShapePlan.Job.AddOwn;
-        IModelSession? session = null;
+        IModelSession? session = null, unused = null;
         try
         {
             session = _create(true);
             // A primeira execucao e a que compila: fica feita aqui, fora de qualquer leitura.
-            session.Run(new float[shape.Aggregate(1, (a, b) => a * b)], shape, (data, dims) => 0);
+            // Fechando, ninguem vai usa-la: Dispose espera por esta tarefa.
+            if (!Volatile.Read(ref _disposed)) session.Run(new float[shape.Aggregate(1, (a, b) => a * b)], shape, (data, dims) => 0);
         }
         catch (Exception)
         {
@@ -181,7 +206,7 @@ public sealed class OnnxModel : IDisposable
         {
             // Marcado para nao tentar de novo a cada pausa da tela, so de tempos em tempos.
             if (session == null) _plan.Failed(shape, Environment.TickCount64);
-            else if (_disposed || !UsingGpu) session.Dispose();
+            else if (_disposed || !UsingGpu) unused = session;
             else if (own)
             {
                 _own[ShapePlan.Key(shape)] = session;
@@ -190,19 +215,31 @@ public sealed class OnnxModel : IDisposable
             else
             {
                 // A sessao geral antiga leva embora a reserva de memoria que tinha crescido.
-                _session.Dispose();
+                unused = _session;
                 _session = session;
                 _plan.Reseated(shape);
             }
         }
+        unused?.Dispose();
     }
+
+    /// <summary>Quanto Dispose espera pela sessao que esta sendo criada (criar e rodar uma vez: 0,3 a 1,2 s).</summary>
+    private const int CloseWaitMs = 3000;
 
     public void Dispose()
     {
+        Task tending;
         lock (_gate)
         {
             if (_disposed) return;
             _disposed = true;
+            tending = _tending;
+        }
+        // O programa pode estar fechando, ou o proximo motor sendo carregado: nada pode ficar criando
+        // sessao por tras. Fora da trava, que a tarefa precisa dela para terminar.
+        Task.WaitAny(new[] { tending }, CloseWaitMs);
+        lock (_gate)
+        {
             foreach (var session in _own.Values) session.Dispose();
             _own.Clear();
             _session.Dispose();

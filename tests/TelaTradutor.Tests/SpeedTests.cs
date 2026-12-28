@@ -1,5 +1,6 @@
 using Microsoft.ML.OnnxRuntime;
 using TelaTradutor.Core;
+using TelaTradutor.Core.Capture;
 using TelaTradutor.Core.Ocr;
 using TelaTradutor.Core.Pipeline;
 using static TelaTradutor.Tests.Program;
@@ -28,6 +29,8 @@ public static class SpeedTests
     {
         public readonly List<string> Ran = new();
         public Func<string, bool> FailCreate = _ => false, FailRun = _ => false;
+        /// <summary>Chamados na thread que cria ou descarta, antes de a sessao existir ou deixar de existir: param quem o teste quiser parar.</summary>
+        public Action<string> Creating = _ => { }, Closing = _ => { };
         public int Alive;
         private int _created;
 
@@ -35,8 +38,9 @@ public static class SpeedTests
         public IModelSession Create(bool gpu)
         {
             string name = !gpu ? "cpu" : _created++ == 0 ? "geral" : "propria";
+            Creating(name);
             if (FailCreate(name)) throw RuntimeFailure();
-            Alive++;
+            Interlocked.Increment(ref Alive);
             return new Session(this, name);
         }
 
@@ -48,11 +52,17 @@ public static class SpeedTests
             {
                 if (owner.FailRun(name)) throw RuntimeFailure();
                 if (name == "propria") Equal(Name(_only ??= shape), Name(shape), "a sessao propria so roda um formato");
-                owner.Ran.Add(name);
-                return read(new float[] { 1 }, new long[] { 1 });
+                lock (owner.Ran) owner.Ran.Add(name);
+                // Saida em branco do tamanho que o leitor (24 passos, o vazio e 3 letras) ou o detector dariam.
+                return shape[2] == LineImage.Height ? read(new float[shape[0] * 24 * 5], new long[] { shape[0], 24, 5 })
+                    : read(new float[shape[2] * shape[3]], new long[] { 1, 1, shape[2], shape[3] });
             }
 
-            public void Dispose() => owner.Alive--;
+            public void Dispose()
+            {
+                owner.Closing(name);
+                Interlocked.Decrement(ref owner.Alive);
+            }
         }
     }
 
@@ -77,6 +87,87 @@ public static class SpeedTests
             Run(model, line);
         }
         return model;
+    }
+
+    private static void Ask(OnnxModel model, int[] line, int times)
+    {
+        for (int i = 0; i < times; i++) model.OneByOne(line, 1);
+    }
+
+    /// <summary>O motor inteiro com sessoes de mentira (arquivos de modelo vazios) e o relogio na mao do teste.</summary>
+    private static void IdleHost()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "tt-teste-motor-" + Environment.ProcessId);
+        foreach (var name in new[] { "PP-OCRv6_medium_det", "PP-OCRv6_medium_rec" })
+        {
+            Directory.CreateDirectory(Path.Combine(folder, name));
+            File.WriteAllText(Path.Combine(folder, name, "inference.onnx"), "");
+            File.WriteAllText(Path.Combine(folder, name, "inference.yml"), "character_dict:\n- a\n- b\n- c\n");
+        }
+        try
+        {
+            long now = 0, free = Room;
+            // Cada modelo tem a sua fabrica: a primeira sessao e a geral dele.
+            var fakes = new List<FakeSessions>();
+            SessionFactory Fake(SessionFactory _) { var fake = new FakeSessions(); fakes.Add(fake); return fake.Create; }
+            using var host = new OcrHost(() => folder, new DiagnosticsService(Path.Combine(folder, "log")), Fake, () => Volatile.Read(ref now), () => Volatile.Read(ref free));
+            var settings = new AppSettings { SourceLanguage = "en", IntervalMs = 100, PauseOnSensitive = true };
+            var monitor = new MonitorInfo("TESTE", new RectI(0, 0, 640, 480), true, 1.0);
+            host.Gate.Wait();
+            var (engine, options) = host.Ready(settings, monitor, CancellationToken.None);
+            int Own() => fakes[1].Alive - 1;
+            void TwoOwn()
+            {
+                var noise = new PixelBuffer(640, 480);
+                foreach (int width in new[] { 140, 300 })
+                    for (int i = 0; i < 4; i++)
+                    {
+                        new Random(width + i).NextBytes(noise.Data);
+                        engine.ClearCache();
+                        engine.Recognize(noise, new[] { new DetectedBox(new RotatedBox(200, 100, width, 48, 0), 1) }, options);
+                    }
+                for (int i = 0; i < 6; i++) engine.Tend().Wait();
+                Equal(2, Own(), "duas sessoes proprias: " + engine.Sessions);
+            }
+            void Watch() { host.Watch(); engine.Tend().Wait(); }
+
+            TwoOwn();
+            Volatile.Write(ref free, 0);
+            now = OcrHost.RestAfterMs * 3L;
+            host.Watch();
+            host.Gate.Release();
+            Watch();
+            Equal(2, Own(), "acabou de desligar, e ha memoria: tudo fica pronto para ligar de novo");
+            Volatile.Write(ref free, -1);
+            Watch();
+            Watch();
+            Equal(0, Own(), "desligado, e um jogo pediu a memoria");
+
+            Volatile.Write(ref free, Room);
+            for (int i = 0; i < 3; i++) engine.Tend().Wait();
+            Equal(2, Own(), "de volta");
+            now += OcrHost.RestAfterMs;
+            for (int i = 0; i < 6; i++) { host.Watch(); engine.Rest().Wait(); }
+            Equal(0, Own(), "desligado ha um tempo: devolve mesmo sem ninguem pedir");
+            Equal((1, 1), (fakes[0].Alive, fakes[1].Alive), "os modelos continuam carregados");
+
+            for (int i = 0; i < 3; i++) engine.Tend().Wait();
+            Equal(2, Own(), "de volta");
+            using var paused = new ManualResetEventSlim();
+            var live = new LiveTranslator(settings, host, new FakeProvider(), new(10), new TelaTradutor.App.Overlay.WpfTextMeasurer("pt-BR"), new DiagnosticsService(Path.Combine(folder, "log")),
+                () => new PixelBuffer(640, 480), monitor) { SensitiveNow = () => "banco" };
+            live.Updated += s => { if (s.State == EngineState.Paused) paused.Set(); };
+            live.Start();
+            try
+            {
+                Assert(paused.Wait(10_000), "pausado pela janela sensivel");
+                Equal(2, Own(), "pausado, com memoria: ficam");
+                Volatile.Write(ref free, -1);
+                Assert(SpinWait.SpinUntil(() => Own() == 0, 10_000), "pausado, o ciclo tambem devolve a memoria");
+            }
+            finally { live.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
+        }
+        finally { Directory.Delete(folder, true); }
     }
 
     public static void Run()
@@ -245,9 +336,9 @@ public static class SpeedTests
             plan.RanGeneral(Line(160, 8), 0);
             Ask(plan, Line(320), 5);
             for (int i = 0; i < 5; i++) plan.RanGeneral(Line(640), 0);
-            Equal(ShapePlan.Job.None, plan.Next(0, ShapePlan.ReserveMb - 1).Job, "pouca folga: nem sessao propria nem outro formato guardado");
+            Equal(ShapePlan.Job.None, plan.Next(0, ShapePlan.NeedMb(Line(320)) - 1).Job, "pouca folga: nem sessao propria nem outro formato guardado");
             Equal(ShapePlan.Job.None, plan.Next(0, -500).Job, "nada a devolver");
-            Equal(320, plan.Next(0, ShapePlan.ReserveMb).Shape![^1], "com folga, cria");
+            Equal(320, plan.Next(0, ShapePlan.NeedMb(Line(320))).Shape![^1], "com folga, cria");
 
             plan.Added(Line(320));
             Ask(plan, Line(480), 9);
@@ -269,6 +360,146 @@ public static class SpeedTests
             Equal("geral", fake.Ran[^1], "pela sessao geral");
             Equal(Task.CompletedTask, model.Tend(), "nada mais a devolver");
         });
+
+        Test("sessoes: a folga pedida cresce com o formato; a tela inteira do detector nao cabe na de uma faixa", () =>
+        {
+            // Memoria de video medida de cada sessao, nos modelos medios.
+            foreach (var (shape, mb) in new[] { (Line(160), 91), (Line(960), 153), (Line(3200), 236), (Line(160, 8), 155), (Line(320, 8), 224), (Band(1920, 256), 369), (Band(1920, 512), 670), (Band(1920, 1088), 1272) })
+                Assert(ShapePlan.CostMb(shape) >= mb && ShapePlan.CostMb(shape) <= mb + 150, $"{Name(shape)}: conta {ShapePlan.CostMb(shape)} MB, medido {mb}");
+
+            var plan = new ShapePlan(0);
+            plan.RanGeneral(Band(1920, 256), 0);
+            for (int i = 0; i < 6; i++) plan.RanGeneral(Band(1920, 1088), 0);
+            Equal(ShapePlan.Job.None, plan.Next(0, 1100).Job, "1100 MB livres: a nova, de uns 1270, passaria do orcamento com a velha ainda viva");
+            Equal(ShapePlan.Job.None, plan.Next(0, ShapePlan.ReserveMb + 1272).Job, "nem sem sobrar a folga do jogo");
+            Equal(ShapePlan.Job.Reseat, plan.Next(0, Room).Job, "com espaco, sim");
+        });
+
+        Test("sessoes: devolver a reserva do lote grande tambem respeita o orcamento", () =>
+        {
+            var plan = new ShapePlan(2);
+            plan.RanGeneral(Line(160, 8), 0);
+            plan.RanGeneral(Line(320, 16), 0);
+            int cost = ShapePlan.CostMb(Line(160, 8));
+            foreach (long free in new[] { -500, -1, 0, cost - 1 }) Equal(ShapePlan.Job.None, plan.Next(ShapePlan.TrimAfterMs, free).Job, $"{free} MB: a nova nao cabe");
+            Equal(ShapePlan.Job.Reseat, plan.Next(ShapePlan.TrimAfterMs, cost).Job, "cabe: termina com mais folga do que comecou");
+        });
+
+        Test("sessoes: com o orcamento cortado para 3,2 GB o programa sozinho ainda cria as tres", () =>
+        {
+            // Medido: os modelos aquecidos em 1920x1080 ocupam 1443 MB.
+            long free = 3200 - 1443;
+            var plan = new ShapePlan(3);
+            plan.RanGeneral(Line(160, 8), 0);
+            foreach (int w in new[] { 160, 320, 960 })
+            {
+                Ask(plan, Line(w), 5);
+                var next = plan.Next(0, free);
+                Equal(ShapePlan.Job.AddOwn, next.Job, $"largura {w} com {free} MB de folga");
+                plan.Added(next.Shape!);
+                free -= ShapePlan.CostMb(next.Shape!);
+            }
+        });
+
+        Test("modelo: faltou memoria com a tela mudando -> encolhe uma por vez, e volta sozinho quando sobra", () =>
+        {
+            long free = Room;
+            var fake = new FakeSessions();
+            using var model = Wanted(fake, Line(320), () => free);
+            model.Tend().Wait();
+            Ask(model, Line(480), 5);
+            model.Tend().Wait();
+            Equal(3, fake.Alive, "geral e duas proprias");
+            Equal(Task.CompletedTask, model.Shrink(), "com folga nada sai");
+            free = -1;
+            model.Shrink().Wait();
+            Equal(2, fake.Alive, "sai uma");
+            Assert(!model.OneByOne(Line(320), 1) && model.OneByOne(Line(480), 1), "a menos usada");
+            model.Shrink().Wait();
+            Equal(1, fake.Alive, "e depois a outra");
+            Equal(Task.CompletedTask, model.Shrink(), "nada mais a devolver");
+            free = Room;
+            Equal(Task.CompletedTask, model.Shrink(), "encolher nunca cria");
+            model.Tend().Wait();
+            model.Tend().Wait();
+            Assert(model.OneByOne(Line(320), 1) && model.OneByOne(Line(480), 1), "a folga voltou: as duas tambem, sem esperar novos pedidos");
+        });
+
+        Test("modelo: desligado ha um tempo devolve as proprias e a reserva dos lotes grandes", () =>
+        {
+            var fake = new FakeSessions();
+            int general = 0;
+            using var model = Wanted(fake, Line(320));
+            model.Tend().Wait();
+            Run(model, Line(320, 16));
+            fake.Closing = name => { if (name == "geral") general++; };
+            model.Rest().Wait();
+            Equal((1, 0), (fake.Alive, general), "primeiro a propria");
+            model.Rest().Wait();
+            Equal((1, 1), (fake.Alive, general), "depois a geral e recriada, sem a reserva");
+            Equal(Task.CompletedTask, model.Rest(), "e acabou");
+            Equal("geral 8x160x48", model.Sessions, "o mesmo formato guardado");
+        });
+
+        Test("modelo: ler e fechar com uma sessao sendo criada", () =>
+        {
+            var fake = new FakeSessions();
+            using ManualResetEventSlim entered = new(), go = new();
+            var model = Wanted(fake, Line(320));
+            fake.Creating = name => { entered.Set(); go.Wait(); };
+            var tending = model.Tend();
+            Assert(entered.Wait(5000), "a criacao comecou");
+            Equal(7, Run(model, Line(320)), "a leitura nao espera a sessao nova");
+            Equal(tending, model.Tend(), "uma arrumacao por vez");
+            int ran = fake.Ran.Count;
+            var closing = Task.Run(model.Dispose);
+            Assert(!closing.Wait(200), "fechar espera quem esta criando");
+            go.Set();
+            Assert(closing.Wait(5000) && tending.IsCompleted, "e termina junto");
+            Equal(0, fake.Alive, "nenhuma sessao sobra");
+            Equal(ran, fake.Ran.Count, "fechando, a nova nem roda");
+        });
+
+        Test("modelo: desmontar uma sessao que saiu nao segura a leitura", () =>
+        {
+            long free = Room;
+            var fake = new FakeSessions();
+            using ManualResetEventSlim entered = new(), go = new();
+            using var model = Wanted(fake, Line(320), () => free);
+            model.Tend().Wait();
+            void WhileClosing(Func<Task> arrange, string what)
+            {
+                entered.Reset();
+                go.Reset();
+                fake.Closing = _ => { entered.Set(); go.Wait(); };
+                var job = arrange();
+                try
+                {
+                    Assert(entered.Wait(5000), what + ": comecou a desmontar");
+                    Assert(Task.Run(() => Run(model, Line(160, 8))).Wait(5000), what + ": a leitura ficou presa");
+                }
+                finally
+                {
+                    fake.Closing = _ => { };
+                    go.Set();
+                }
+                job.Wait();
+            }
+            free = -1;
+            WhileClosing(model.Shrink, "sessao propria");
+            free = Room;
+            Run(model, Line(320, 16));
+            WhileClosing(model.Rest, "sessao geral trocada");
+        });
+
+        Test("memoria de video: medida que ficou velha nao vale", () =>
+        {
+            VideoMemory.MeasureSlackMb();
+            VideoMemory.Outdated();
+            Equal(0L, VideoMemory.SlackMb(), "sem medida nova nao se cria nem se devolve nada");
+        });
+
+        Test("motor: com a traducao desligada ou pausada a memoria e devolvida", IdleHost);
 
         Test("modelo: criar a sessao propria falha -> segue na sessao geral, ainda na placa de video", () =>
         {

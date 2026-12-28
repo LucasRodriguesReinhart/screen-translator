@@ -9,6 +9,7 @@ using TelaTradutor.Core;
 using TelaTradutor.Core.Capture;
 using TelaTradutor.Core.Ocr;
 using TelaTradutor.Core.Pipeline;
+using Vortice.DXGI;
 using static TelaTradutor.Tests.Program;
 
 namespace TelaTradutor.Tests;
@@ -34,12 +35,31 @@ public static class OfflineSpeed
         throw new Exception("o motor nao para de arrumar sessoes");
     }
 
-    /// <summary>Com a placa de video cheia (um jogo pesado aberto) o motor, de proposito, nao cria sessao nenhuma.</summary>
+    /// <summary>
+    /// O orcamento de video que o Windows ja deu a este programa no pior momento visto (no comeco eram 7379 MB). O corte
+    /// vem sem aviso: aqui ele e fixo, para o resultado nao depender de quem mais usa a placa.
+    /// </summary>
+    private const int CutBudgetMb = 3200;
+
+    /// <summary>Folga de sobra, para o que nao testa o orcamento.</summary>
+    private static readonly Func<long> Plenty = () => 4096;
+
+    /// <summary>Memoria de video que este processo ocupa.</summary>
+    private static long UsedMb()
+    {
+        using var factory = DXGI.CreateDXGIFactory1<IDXGIFactory1>();
+        factory.EnumAdapters1(0, out var first).CheckError();
+        using var adapter = first!;
+        using var adapter3 = adapter.QueryInterface<IDXGIAdapter3>();
+        return (long)(adapter3.QueryVideoMemoryInfo(0, MemorySegmentGroup.Local).CurrentUsage >> 20);
+    }
+
+    /// <summary>Com a placa de verdade cheia (um jogo pesado aberto) nao se carrega mais um motor so para testar.</summary>
     private static bool NoRoom()
     {
-        long free = VideoMemory.MeasureSlackMb();
-        bool none = free < ShapePlan.ReserveMb + 1024;
-        if (none) Console.WriteLine($"   so {free} MB de folga na placa de video: sem espaco para as sessoes, esta parte nao roda");
+        long? free = VideoMemory.Free() >> 20;
+        bool none = free < 2560;
+        if (none) Console.WriteLine($"   so {free} MB livres na placa de video: esta parte nao roda");
         return none;
     }
 
@@ -56,7 +76,10 @@ public static class OfflineSpeed
     /// </summary>
     private static void Sessions()
     {
-        using var engine = new OcrEngine(Models(), OcrProfile.Accurate, ComputeDevice.Auto);
+        // O programa sozinho, com o orcamento cortado: so conta o que este motor ocupa.
+        long others = UsedMb(), taken = 0;
+        using var engine = new OcrEngine(Models(), OcrProfile.Accurate, ComputeDevice.Auto,
+            freeMb: () => CutBudgetMb - (UsedMb() - others) - Volatile.Read(ref taken));
         if (!engine.UsingGpu)
         {
             Console.WriteLine("   sem placa de video: na CPU nao ha formato lento nem sessoes proprias");
@@ -65,7 +88,8 @@ public static class OfflineSpeed
         }
         if (NoRoom()) return;
         var options = new OcrOptions();
-        engine.Warmup(1280, 720, options);
+        engine.Warmup(1920, 1080, options);
+        long warm = UsedMb() - others;
         var pages = TestPages.All().Where(p => p.Name is "latim" or "ja_interface").Select(p => p.Image).ToList();
 
         (List<OcrLine> Lines, double Ms, int Slow) ReadAll()
@@ -80,9 +104,8 @@ public static class OfflineSpeed
         var before = ReadAll();
         Assert(!engine.Sessions.Contains("próprias"), "nenhuma sessao e criada durante a leitura: " + engine.Sessions);
         TendAll(engine);
-        Console.WriteLine($"   depois da calma: {engine.Sessions}");
-        // Outro programa pode ter tomado a memoria no meio: ai o certo e nao criar nada.
-        if (!engine.Sessions.Contains("próprias") && NoRoom()) return;
+        long full = UsedMb() - others;
+        Console.WriteLine($"   orcamento de {CutBudgetMb} MB: aquecido em 1920x1080 o motor usa {warm} MB, com as sessoes {full} MB; {engine.Sessions}");
         int count = engine.Sessions.Split("próprias ").Last().Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
         Assert(engine.Sessions.Contains("próprias") && count is >= 1 and <= 3, $"esperava de 1 a 3 sessoes proprias (modelo medio): {engine.Sessions}");
 
@@ -98,11 +121,30 @@ public static class OfflineSpeed
         }
         Assert(after.Slow < before.Slow, $"as larguras com sessao propria deviam sair do caminho lento: {before.Slow} -> {after.Slow}");
 
-        // Fechar com uma arrumacao em andamento nao pode travar nem estourar.
-        using (var busy = new OcrEngine(Models(), OcrProfile.Fast, ComputeDevice.Auto))
+        // Um jogo tomou o resto: as sessoes proprias saem, sem esperar calma, e a leitura continua a mesma.
+        Volatile.Write(ref taken, CutBudgetMb);
+        for (int i = 0; i < 4; i++) engine.Shrink().Wait();
+        Assert(!engine.Sessions.Contains("próprias"), "sem memoria nao fica sessao propria: " + engine.Sessions);
+        Console.WriteLine($"   um jogo pediu a memoria: {UsedMb() - others} MB");
+        Assert(UsedMb() - others < full - 100, "a placa nao recebeu a memoria de volta");
+        Equal(string.Join("|", before.Lines.Select(l => l.Text)), string.Join("|", ReadAll().Lines.Select(l => l.Text)), "a leitura sem elas");
+
+        // Desligado ha um tempo: tambem a reserva da tela cheia. A primeira leitura depois disso a refaz.
+        Volatile.Write(ref taken, 0);
+        for (int i = 0; i < 6; i++) engine.Rest().Wait();
+        long rested = UsedMb() - others;
+        double First() { var watch = Stopwatch.StartNew(); engine.Detect(new PixelBuffer(1920, 1080), new RectI(0, 0, 1920, 1080), options); return watch.Elapsed.TotalMilliseconds; }
+        Console.WriteLine($"   desligado ha um tempo: {rested} MB; a primeira deteccao de tela cheia depois disso leva {First():F0} ms, as seguintes {First():F0} e {First():F0}");
+        Assert(rested < warm / 2, $"desligado o motor devia devolver mais da metade: {warm} -> {rested} MB");
+
+        // Fechar com uma arrumacao em andamento espera por ela.
+        using (var busy = new OcrEngine(Models(), OcrProfile.Fast, ComputeDevice.Auto, freeMb: Plenty))
         {
             busy.Read(pages[0], options);
-            busy.Tend();
+            var job = busy.Tend();
+            Assert(!job.IsCompleted, "devia haver o que arrumar");
+            busy.Dispose();
+            Assert(job.IsCompleted, "fechou com uma sessao ainda sendo criada");
         }
 
         OneModel();
@@ -111,7 +153,7 @@ public static class OfflineSpeed
     /// <summary>Um modelo so: a mesma entrada pela sessao geral e pela propria, e a queda para a CPU.</summary>
     private static void OneModel()
     {
-        using var model = new OnnxModel(Path.Combine(Models(), "PP-OCRv6_medium_rec", "inference.onnx"), ComputeDevice.Auto, ownSlots: 2);
+        using var model = new OnnxModel(Path.Combine(Models(), "PP-OCRv6_medium_rec", "inference.onnx"), ComputeDevice.Auto, ownSlots: 2, freeMb: Plenty);
         model.Run(new float[8 * 3 * 48 * 160], new[] { 8, 3, 48, 160 }, (data, shape) => 0);
         var line = new[] { 1, 3, 48, 320 };
         var input = new float[3 * 48 * 320];
@@ -175,7 +217,7 @@ public static class OfflineSpeed
     private static void Metrics()
     {
         var diagnostics = new DiagnosticsService(Path.Combine(Path.GetTempPath(), "tt-offline-velocidade-" + Environment.ProcessId));
-        using var host = new OcrHost(Models(), diagnostics);
+        using var host = new OcrHost(Models, diagnostics, freeMb: Plenty);
         var frame = Scene(1);
         var latest = Snapshot.Idle(EngineState.Off, "");
         var settings = new AppSettings { PauseOnSensitive = false, IntervalMs = 100 };

@@ -25,6 +25,13 @@ public sealed class OcrHost : IDisposable
     /// <summary>A placa ja serviu e caiu: hora de tentar de novo. Null = nada a recuperar.</summary>
     private long? _retryAt;
 
+    /// <summary>De quanto em quanto tempo se olha se a traducao esta desligada, e quanto tempo desligada basta para devolver memoria.</summary>
+    public const int WatchMs = 5000, RestAfterMs = 5 * 60_000;
+    private readonly Timer _watch;
+    private readonly Func<long>? _freeMb;
+    /// <summary>A ultima vez em que o motor estava em uso (ou foi carregado).</summary>
+    private long _usedAt;
+
     /// <summary>Apenas uma sessao usa o motor por vez.</summary>
     public SemaphoreSlim Gate { get; } = new(1, 1);
 
@@ -32,9 +39,13 @@ public sealed class OcrHost : IDisposable
 
     /// <summary>A pasta so e resolvida no primeiro uso, ja na thread de trabalho.</summary>
     /// <param name="sessions">Troca as sessoes de verdade, nos testes.</param>
-    public OcrHost(Func<string> modelsDir, DiagnosticsService diagnostics, Func<SessionFactory, SessionFactory>? sessions = null, Func<long>? clock = null)
+    /// <param name="freeMb">Troca a folga de memoria de video medida, nos testes.</param>
+    public OcrHost(Func<string> modelsDir, DiagnosticsService diagnostics, Func<SessionFactory, SessionFactory>? sessions = null, Func<long>? clock = null,
+        Func<long>? freeMb = null)
     {
         _sessions = sessions;
+        _freeMb = freeMb;
+        _watch = new Timer(_ => Watch());
         _clock = clock ?? (() => Environment.TickCount64);
         _modelsDir = new Lazy<string>(modelsDir, LazyThreadSafetyMode.PublicationOnly);
         _diagnostics = diagnostics;
@@ -55,7 +66,7 @@ public sealed class OcrHost : IDisposable
         _warm = default;
 
         var wanted = profile == PerformanceProfile.Performance ? OcrProfile.Fast : OcrProfile.Accurate;
-        var engine = new OcrEngine(_modelsDir.Value, wanted, device, sessions: _sessions);
+        var engine = new OcrEngine(_modelsDir.Value, wanted, device, sessions: _sessions, freeMb: _freeMb);
         if (!engine.UsingGpu)
         {
             if (engine.GpuFailure != null) _diagnostics.Log("GPU indisponível para OCR: " + engine.GpuFailure);
@@ -70,6 +81,8 @@ public sealed class OcrHost : IDisposable
         _onGpu = engine.UsingGpu;
         _gpuSince = _clock();
         if (device == ComputeDevice.Cpu) _retryAt = null;
+        _usedAt = _clock();
+        _watch.Change(WatchMs, WatchMs);
         return _engine = engine;
     }
 
@@ -123,6 +136,30 @@ public sealed class OcrHost : IDisposable
         return Ready(settings, monitor, ct);
     }
 
+    /// <summary>Chamado pelo ciclo a cada passo, com o Gate, mesmo pausado ou com a tela mudando: um jogo pode pedir a memoria de video a qualquer hora.</summary>
+    public void Shrink() => _engine?.Shrink();
+
+    /// <summary>
+    /// Com a traducao desligada nao ha ciclo para cuidar disso: a memoria que falta aos outros e devolvida
+    /// ja, e depois de um tempo tambem o que so serve para ler depressa. Os modelos continuam carregados.
+    /// Chamado pelo relogio.
+    /// </summary>
+    public void Watch()
+    {
+        // Gate ocupado: traducao ligada (ou carregando), e o ciclo cuida.
+        if (!Gate.Wait(0))
+        {
+            Volatile.Write(ref _usedAt, _clock());
+            return;
+        }
+        try
+        {
+            if (_clock() - Volatile.Read(ref _usedAt) >= RestAfterMs) _engine?.Rest();
+            else _engine?.Shrink();
+        }
+        finally { Gate.Release(); }
+    }
+
     private void NoteFall()
     {
         _diagnostics.Log("A placa de vídeo falhou durante a leitura: " + _engine!.GpuFailure);
@@ -166,6 +203,7 @@ public sealed class OcrHost : IDisposable
 
     public void Dispose()
     {
+        _watch.Dispose();
         _engine?.Dispose();
         _engine = null;
     }

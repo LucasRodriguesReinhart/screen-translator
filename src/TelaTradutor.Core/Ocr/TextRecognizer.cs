@@ -184,6 +184,12 @@ public sealed class TextRecognizer : IDisposable
     /// <summary>Ver <see cref="OnnxModel.Tend"/>.</summary>
     public Task Tend() => _model.Tend();
 
+    /// <summary>Ver <see cref="OnnxModel.Shrink"/>.</summary>
+    public Task Shrink() => _model.Shrink();
+
+    /// <summary>Ver <see cref="OnnxModel.Rest"/>.</summary>
+    public Task Rest() => _model.Rest();
+
     /// <summary>
     /// Roda em branco o lote de linhas curtas, que fica sendo o formato compilado da sessao
     /// geral. Sem passar por <see cref="Recognize"/>: aquecimento nao conta como uso de largura nenhuma.
@@ -195,9 +201,10 @@ public sealed class TextRecognizer : IDisposable
     }
 
     /// <param name="ownSlots">Larguras que podem ter sessao propria na placa de video (uma linha por execucao).</param>
-    public TextRecognizer(string modelDir, ComputeDevice device, int ownSlots = 0, Func<SessionFactory, SessionFactory>? sessions = null)
+    public TextRecognizer(string modelDir, ComputeDevice device, int ownSlots = 0, Func<SessionFactory, SessionFactory>? sessions = null,
+        Func<long>? freeMb = null)
     {
-        _model = new OnnxModel(Path.Combine(modelDir, "inference.onnx"), device, ownSlots, sessions);
+        _model = new OnnxModel(Path.Combine(modelDir, "inference.onnx"), device, ownSlots, sessions, freeMb);
         _chars = CharDictionary.Load(Path.Combine(modelDir, "inference.yml"));
         _notJapanese = NotJapanese(_chars);
         _japanese = MaskFor(s => !(s.Length == 1 && _notJapanese.Contains(s[0])));

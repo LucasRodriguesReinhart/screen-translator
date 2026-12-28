@@ -327,8 +327,9 @@ public static partial class Offline
         // Logo que a tela para, o motor prepara sessoes em segundo plano, uma vez so; depois disso, nada.
         var windows = Enumerable.Range(0, 6).Select(_ => CpuPercent(5000)).ToList();
         Console.WriteLine($"   CPU com a tela parada, a cada 5 s: {string.Join("  ", windows.Select(w => w.ToString("F1")))} (% de um nucleo)");
-        var rest = windows.Skip(3).Order().ToList();
-        Assert(rest[1] <= 0.35, $"com a tela parada o programa devia ficar perto de 0: {rest[1]:F2}%");
+        // A pior das tres: uma sessao sendo recriada de tempos em tempos gastaria so numa delas.
+        double worst = windows.Skip(3).Max();
+        Assert(worst <= 0.30, $"com a tela parada o programa devia ficar perto de 0: {worst:F2}%");
     }
 
     private static void Animated()
