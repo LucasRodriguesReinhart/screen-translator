@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -471,7 +472,7 @@ internal static class ShellScenarios
             {
                 window.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
                 var stops = new List<Control> { (Control)Keyboard.FocusedElement };
-                while (stops.Count < 80)
+                while (stops.Count < 160)
                 {
                     stops[^1].MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
                     if (Keyboard.FocusedElement is not Control next || stops.Contains(next)) break;
@@ -495,6 +496,34 @@ internal static class ShellScenarios
                 string expected = target switch { ShellPage.History => "Limpar|Copiar tudo", ShellPage.Settings => "Restaurar padrões|Descartar|Salvar", ShellPage.Diagnostics => "Congelar a lista|Abrir pasta de registros|Copiar relatório", _ => "Ver histórico" };
                 Assert(last.EndsWith(expected), $"fim da pagina {target}: {last}");
                 if (target == ShellPage.Settings) Click(Named<Button>((SettingsPage)Host().Content, "Discard"));
+            }
+
+            // Em cada aba, nada que se clica fica fora do caminho do Tab.
+            static IEnumerable<DependencyObject> Below(DependencyObject at)
+            {
+                for (int i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++)
+                {
+                    var child = VisualTreeHelper.GetChild(at, i);
+                    yield return child;
+                    foreach (var deeper in Below(child)) yield return deeper;
+                }
+            }
+            foreach (var target in new[] { ShellPage.Settings, ShellPage.Diagnostics })
+            {
+                window.Navigate(target);
+                window.Show(RenderPreview.Live(4));
+                var tabs = Named<Segmented>((FrameworkElement)Host().Content, "Tabs");
+                for (int tab = 0; tab < tabs.Items.Split('|').Length; tab++)
+                {
+                    tabs.Selected = tab;
+                    Pump(120);
+                    var stops = Walk();
+                    var missed = Below(window).OfType<Control>()
+                        .Where(c => c is ButtonBase or TextBox or PasswordBox or ComboBox or Slider && c is { IsVisible: true, IsEnabled: true, Focusable: true, IsTabStop: true } && !stops.Contains(c))
+                        .Select(c => c.GetType().Name + " " + Said(c)).ToList();
+                    Equal("", string.Join("|", missed), $"fora do Tab em {target}, aba {tab}");
+                }
+                tabs.Selected = 0;
             }
             window.Navigate(ShellPage.Translate);
             window.Show(Snapshot.Idle(EngineState.Off, ""));

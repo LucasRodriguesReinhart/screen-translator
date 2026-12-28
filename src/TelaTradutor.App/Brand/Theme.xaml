@@ -852,6 +852,10 @@
             <Trigger Property="app:Icon.Glyph" Value="{x:Null}">
                 <Setter TargetName="Glyph" Property="Visibility" Value="Collapsed"/>
             </Trigger>
+            <!-- Varias linhas: preso no alto, sem a folga de baixo dos rotulos centrados. -->
+            <Trigger Property="VerticalContentAlignment" Value="Top">
+                <Setter TargetName="PART_ContentHost" Property="Margin" Value="0"/>
+            </Trigger>
             <Trigger Property="app:Field.Filled" Value="True">
                 <Setter TargetName="Example" Property="Visibility" Value="Collapsed"/>
             </Trigger>
