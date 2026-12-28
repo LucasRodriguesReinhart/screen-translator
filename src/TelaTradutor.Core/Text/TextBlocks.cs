@@ -1,4 +1,5 @@
 using System.Text;
+using TelaTradutor.Core.Context;
 using TelaTradutor.Core.Ocr;
 
 namespace TelaTradutor.Core.Text;
@@ -29,6 +30,12 @@ public sealed class TextBlock
     public string? Reason { get; set; }
     public string? Translation { get; set; }
     public string? SourceLanguage { get; set; }
+    /// <summary>O nome no rotulo acima desta fala, sem moldura; null se nao ha rotulo. Ver SpeakerLabels.</summary>
+    public string? Speaker { get; set; }
+    /// <summary>Este trecho e o rotulo com o nome de quem fala.</summary>
+    public bool IsLabel { get; set; }
+    /// <summary>A traducao pode ter mudado (termo novo, correcao): a legenda atual fica ate a nova chegar.</summary>
+    public bool Recheck { get; set; }
     public bool Uncertain { get; set; }
     /// <summary>Letra solta (casa de grade, tecla): mostra a leitura, nao vai ao tradutor.</summary>
     public bool ReadingOnly { get; set; }
@@ -52,8 +59,9 @@ public static class TextGrouper
     public static bool IsCjk(char c) =>
         c is >= '぀' and <= 'ヿ' or >= '㐀' and <= '鿿' or >= '豈' and <= '﫿' or >= '＀' and <= '￯' or >= '　' and <= '〿';
 
-    public static List<TextBlock> Group(IReadOnlyList<OcrLine> lines)
+    public static List<TextBlock> Group(IReadOnlyList<OcrLine> lines, SpeakerLabels? labels = null)
     {
+        lines = WithoutReadings(lines);
         // Casas de grade de letras: cada uma e um trecho proprio, nunca unido aos vizinhos.
         var cells = lines.Where(l => l.GridCell && l.Text.Length > 0).ToList();
         lines = lines.Where(l => !l.GridCell).ToList();
@@ -66,7 +74,7 @@ public static class TextGrouper
             else blocks.Add(new List<OcrLine> { line });
         }
 
-        JoinSentences(blocks);
+        JoinSentences(blocks, labels);
         var result = blocks.Select(b => Build(b, false)).ToList();
         result.AddRange(GroupColumns(lines.Where(l => l.Vertical && l.Text.Length > 0).ToList()));
         foreach (var cell in cells)
@@ -79,6 +87,25 @@ public static class TextGrouper
         foreach (var block in result)
             if (block.Text.Trim() is { Length: 1 } single && Kana.IsKana(single[0])) block.ReadingOnly = true;
         return result.OrderBy(b => b.Bounds.Y).ThenBy(b => b.Bounds.X).ToList();
+    }
+
+    /// <summary>
+    /// Tira a leitura em cima do kanji (furigana): linha pequena so de kana, encostada em cima de uma
+    /// linha mais alta com kanji e dentro da largura dela. Uma fala curta em kana acima de outra
+    /// maior nao cumpre as tres medidas ao mesmo tempo e fica.
+    /// </summary>
+    private static IReadOnlyList<OcrLine> WithoutReadings(IReadOnlyList<OcrLine> lines)
+    {
+        bool IsReading(OcrLine small)
+        {
+            if (small.Vertical || small.GridCell || small.Text.Length == 0 || !small.Text.All(c => Kana.IsKanaOrMark(c) || c == ' ')) return false;
+            var s = small.Bounds;
+            return lines.Any(main => main != small && !main.Vertical && !main.GridCell && s.H <= main.Bounds.H * 0.6 &&
+                main.Bounds.Y - s.Bottom <= main.Bounds.H * 0.4 && main.Bounds.Y - s.Bottom >= -main.Bounds.H * 0.35 &&
+                Math.Min(s.Right, main.Bounds.Right) - Math.Max(s.X, main.Bounds.X) >= s.W * 0.7 &&
+                main.Text.Any(c => c is >= '一' and <= '鿿' or '々'));
+        }
+        return lines.Any(IsReading) ? lines.Where(l => !IsReading(l)).ToList() : lines;
     }
 
     /// <summary>Pedacos da mesma linha separados por um vao pequeno.</summary>
@@ -125,9 +152,9 @@ public static class TextGrouper
     /// balao). Traduzir "明日は" e "雨が降るから" separados da "Amanha" e "Porque
     /// esta chovendo"; juntos, sai a frase certa. So une quando o trecho de cima nao
     /// termina a frase e o de baixo termina (ou continua em minuscula) - itens de
-    /// menu, sem pontuacao, continuam separados.
+    /// menu, sem pontuacao, continuam separados, e o rotulo de quem fala tambem.
     /// </summary>
-    private static void JoinSentences(List<List<OcrLine>> blocks)
+    private static void JoinSentences(List<List<OcrLine>> blocks, SpeakerLabels? labels)
     {
         bool changed = true;
         while (changed)
@@ -145,6 +172,7 @@ public static class TextGrouper
                     bool lowerEnds = EndsSentence(lower);
                     bool lowercaseContinues = char.IsLower(lower[0]) && (char.IsLetter(upper[^1]) || upper[^1] == ',');
                     if (!lowerEnds && !lowercaseContinues) continue;
+                    if (blocks[i].Count == 1 && SpeakerLabels.Separates(upper, lower, labels)) continue;
                     blocks[i].AddRange(blocks[j]);
                     blocks.RemoveAt(j);
                     changed = true;

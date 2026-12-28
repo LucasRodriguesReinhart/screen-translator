@@ -12,6 +12,10 @@ public sealed record TranslationResult(string Text, string? DetectedLanguage)
     /// pedido a ele) e nao vai para o arquivo de traducoes guardadas.
     /// </summary>
     public bool FromBackup { get; init; }
+    /// <summary>Texto escolhido pela pessoa ou nome fixado: aparece exatamente assim, sem leitura ao lado.</summary>
+    public bool Pinned { get; init; }
+    /// <summary>Veio do outro servico, a pedido da pessoa ("traduzir de novo"): vale so nesta sessao.</summary>
+    public bool OtherEngine { get; init; }
 }
 
 public sealed class TranslationException : Exception
@@ -39,6 +43,16 @@ public interface ITranslationProvider
     Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<string> texts, string? source, string target, CancellationToken ct);
     /// <summary>Abre a conexao antes do primeiro texto, sem gastar um pedido de traducao.</summary>
     Task WarmUpAsync(CancellationToken ct) => Task.CompletedTask;
+
+    /// <summary>
+    /// Aceita termos escritos dentro da frase. So o Google foi medido assim: nos outros o termo vale
+    /// para o texto inteiro e para consertar a grafia da resposta.
+    /// </summary>
+    bool AppliesTerms => false;
+    /// <summary>O outro servico da cadeia, para "traduzir de novo"; null se nao ha.</summary>
+    ITranslationProvider? Alternative => null;
+    Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<TermedText> texts, string? source, string target, CancellationToken ct) =>
+        TermTranslation.TranslateAsync(this, texts, source, target, ct);
 }
 
 public static class ProviderCall
@@ -48,7 +62,7 @@ public static class ProviderCall
     /// cancelou, e falha do servico: solta como cancelamento, encerraria o trabalhador da fila.
     /// </summary>
     public static async Task<IReadOnlyList<TranslationResult>> AskAsync(this ITranslationProvider provider,
-        IReadOnlyList<string> texts, string? source, string target, CancellationToken ct)
+        IReadOnlyList<TermedText> texts, string? source, string target, CancellationToken ct)
     {
         try { return await provider.TranslateAsync(texts, source, target, ct).ConfigureAwait(false); }
         catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
@@ -93,6 +107,7 @@ public abstract class HttpProvider : ITranslationProvider
 
     public abstract string Name { get; }
     public abstract string CacheId { get; }
+    public virtual bool AppliesTerms => false;
     public virtual int MaxItems => 50;
     public virtual int MaxChars => 5000;
 
@@ -177,6 +192,7 @@ public sealed class GoogleWebProvider : HttpProvider
 
     public override string Name => "Google (gratuito, não oficial)";
     public override string CacheId => "google";
+    public override bool AppliesTerms => true;
     public override int MaxItems => 16;
     public override int MaxChars => 2000;
 
@@ -320,8 +336,14 @@ public sealed class FallbackProvider : ITranslationProvider
     public string CacheId => _primary.CacheId;
     public int MaxItems => Math.Min(_primary.MaxItems, _backup.MaxItems);
     public int MaxChars => Math.Min(_primary.MaxChars, _backup.MaxChars);
+    public bool AppliesTerms => _primary.AppliesTerms;
+    public ITranslationProvider? Alternative => UsingBackup ? _primary : _backup;
 
-    public async Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<string> texts, string? source, string target, CancellationToken ct)
+    public Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<string> texts, string? source, string target, CancellationToken ct) =>
+        TranslateAsync(texts.Select(t => new TermedText(t, null)).ToList(), source, target, ct);
+
+    /// <summary>Cada servico recebe os termos do jeito que aceita: a reserva, so os textos.</summary>
+    public async Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<TermedText> texts, string? source, string target, CancellationToken ct)
     {
         if (!UsingBackup)
         {
@@ -343,7 +365,7 @@ public sealed class FallbackProvider : ITranslationProvider
         }
     }
 
-    private async Task<IReadOnlyList<TranslationResult>> BackupAsync(IReadOnlyList<string> texts, string? source, string target, CancellationToken ct)
+    private async Task<IReadOnlyList<TranslationResult>> BackupAsync(IReadOnlyList<TermedText> texts, string? source, string target, CancellationToken ct)
     {
         var results = await _backup.AskAsync(texts, source, target, ct).ConfigureAwait(false);
         return results.Select(r => r with { FromBackup = true }).ToList();

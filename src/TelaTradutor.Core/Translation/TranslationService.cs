@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using TelaTradutor.Core.Context;
+using TelaTradutor.Core.Text;
 
 namespace TelaTradutor.Core.Translation;
 
@@ -11,8 +12,8 @@ public enum ServiceHealth { Unknown, Online, RateLimited, Offline, BadCredential
 /// </summary>
 public sealed class TranslationService : IAsyncDisposable
 {
-    /// <summary>O texto e o idioma de origem pedido (null = o servico detecta).</summary>
-    private readonly record struct Request(string Text, string? Source);
+    /// <summary>O texto, o idioma de origem pedido (null = o servico detecta) e os termos do jogo que ele tem.</summary>
+    private readonly record struct Request(string Text, string? Source, TermHits? Terms);
 
     private const int MaxTracked = 256;
 
@@ -21,6 +22,8 @@ public sealed class TranslationService : IAsyncDisposable
     private readonly string _target;
     private readonly LruCache<string, TranslationResult> _cache;
     private readonly SessionLanguage? _session;
+    private readonly GameContext? _game;
+    private int _retranslated;
     private readonly object _gate = new();
     private readonly LinkedList<Request> _queue = new();
     private readonly HashSet<Request> _inFlight = new();
@@ -50,8 +53,10 @@ public sealed class TranslationService : IAsyncDisposable
     public event Action<double, int>? BatchTimed;
 
     public TranslationService(ITranslationProvider provider, string? source, string target,
-        LruCache<string, TranslationResult> cache, int concurrency = 2, bool sessionLanguage = SessionLanguage.Enabled)
+        LruCache<string, TranslationResult> cache, int concurrency = 2, bool sessionLanguage = SessionLanguage.Enabled,
+        GameContext? game = null)
     {
+        _game = game;
         _provider = provider;
         _source = source;
         _target = target;
@@ -77,24 +82,77 @@ public sealed class TranslationService : IAsyncDisposable
         _ = _provider.WarmUpAsync(_cts.Token);
     }
 
-    private string? SourceFor(string text) => _source ?? _session?.SourceFor(text);
+    private Request Plain(string text) => new(text, _source ?? _session?.SourceFor(text), null);
 
-    private string Key(string text, string? source) => CacheKey.Make(_provider.CacheId, source, _target, text);
+    private Request RequestFor(string text)
+    {
+        var plain = Plain(text);
+        if (!_provider.AppliesTerms || _game?.Active.Find(text) is not { } terms) return plain;
+        // Com o termo ja em letras latinas, um texto curto foi dado como "ja em portugues" e ficava
+        // sem legenda (2 de 8). Com o idioma de origem dito, isso some (12 de 12).
+        return plain with { Source = plain.Source ?? terms.Asian, Terms = terms };
+    }
+
+    private string Key(string text, Request request) => CacheKey.Make(_provider.CacheId, request.Source, _target, text, request.Terms?.Fingerprint);
 
     /// <summary>Chave do molde de numeros deste pedido, ou null se o texto nao tem numeros.</summary>
     private string? TemplateKey(Request request) =>
-        NumberTemplate.Pattern(request.Text, _target) is { } pattern ? Key(pattern, request.Source) : null;
+        NumberTemplate.Pattern(request.Text, _target) is { } pattern ? Key(pattern, request) : null;
 
+    /// <summary>Muda quando a traducao de um texto ja respondido pode ser outra (termo, correcao, "traduzir de novo").</summary>
+    public int Revision => Volatile.Read(ref _retranslated) + (_game?.Version ?? 0);
+
+    /// <summary>
+    /// A traducao deste texto, se ja existe: a correcao da pessoa ganha de tudo, depois o termo que e
+    /// o texto inteiro, depois o que os servicos ja responderam.
+    /// </summary>
     public bool TryGetCached(string text, out TranslationResult result)
     {
         // Texto ja guardado nunca entra na fila, mas tambem mostra em que idioma a sessao esta.
         _session?.Observe(text);
-        return TryGetCached(new Request(text, SourceFor(text)), out result);
+        return Lookup(text, RequestFor(text), out result);
+    }
+
+    private bool Lookup(string text, Request request, out TranslationResult result)
+    {
+        if (_game?.Active is not { } active) return TryGetCached(request, out result);
+        if ((active.Corrected(text, _target) ?? active.NamesOnly(text)) is { } chosen)
+        {
+            result = new TranslationResult(chosen, null) { Pinned = true };
+            return true;
+        }
+        var terms = request.Terms ?? active.Find(text);
+        if (terms == null) return TryGetCached(request, out result);
+        if (!TryGetCached(request, out result) &&
+            // Traduzido antes de o termo existir: se o nome ja saiu certo, nao ha o que pedir de novo.
+            !(request.Terms != null && TryGetCached(Plain(text), out result) && terms.KeptIn(terms.Repair(result.Text), exact: true))) return false;
+        result = result with { Text = terms.Repair(result.Text) };
+        return true;
+    }
+
+    /// <summary>
+    /// "Traduzir de novo": o mesmo servico daria a mesma resposta, entao pergunta ao outro da cadeia
+    /// (e, na vez seguinte, volta ao primeiro). A resposta fica no lugar da anterior nesta sessao; o
+    /// que esta na tela e trocado no proximo ciclo. Devolve a traducao, ou null se veio vazia; falha
+    /// do servico sai como TranslationException, com a mensagem pronta para mostrar.
+    /// </summary>
+    public async Task<string?> RetranslateAsync(string text, CancellationToken ct = default)
+    {
+        var request = RequestFor(text);
+        bool other = !(TryGetCached(request, out var current) && current.OtherEngine) && _provider.Alternative != null;
+        var engine = other ? _provider.Alternative! : _provider;
+        var source = request.Source ?? (TextFilters.GuessLanguage(text) is "ja" or "ko" ? TextFilters.GuessLanguage(text) : null);
+        var result = (await engine.AskAsync(new[] { new TermedText(text, request.Terms) }, source, _target, ct).ConfigureAwait(false))[0];
+        if (string.IsNullOrWhiteSpace(result.Text)) return null;
+        _cache.Add(Key(text, request), result with { OtherEngine = other, DetectedLanguage = result.DetectedLanguage ?? source });
+        Interlocked.Increment(ref _retranslated);
+        Changed?.Invoke();
+        return request.Terms?.Repair(result.Text) ?? result.Text;
     }
 
     private bool TryGetCached(Request request, out TranslationResult result)
     {
-        if (!_cache.TryGet(Key(request.Text, request.Source), out result))
+        if (!_cache.TryGet(Key(request.Text, request), out result))
         {
             // O mesmo texto com outros numeros ("HP 119 / 300" depois de "HP 120 / 300"): o molde responde na hora.
             if (TemplateKey(request) is not { } key || !_cache.TryGet(key, out var template) ||
@@ -109,7 +167,7 @@ public sealed class TranslationService : IAsyncDisposable
     /// <summary>True se o texto esta na fila, sendo traduzido ou esperando o molde de outro valor.</summary>
     public bool IsPending(string text)
     {
-        var request = new Request(text, SourceFor(text));
+        var request = RequestFor(text);
         lock (_gate)
             return _queued.Contains(request) || _inFlight.Contains(request) ||
                    TemplateKey(request) is { } template && _teaching.ContainsKey(template);
@@ -134,8 +192,8 @@ public sealed class TranslationService : IAsyncDisposable
                     _teaching.Remove(waiting);
             foreach (var text in texts)
             {
-                var request = new Request(text, SourceFor(text));
-                if (_inFlight.Contains(request) || _queued.Contains(request) || TryGetCached(request, out _)) continue;
+                var request = RequestFor(text);
+                if (_inFlight.Contains(request) || _queued.Contains(request) || Lookup(text, request, out _)) continue;
                 if (TemplateKey(request) is { } template && !_noTemplate.Contains(template))
                 {
                     // Um valor so vai ao tradutor; os outros do mesmo molde esperam a resposta dele.
@@ -216,7 +274,7 @@ public sealed class TranslationService : IAsyncDisposable
                 }
             }
         }
-        _cache.Add(Key(request.Text, request.Source), result);
+        _cache.Add(Key(request.Text, request), result);
     }
 
     private async Task WorkAsync()
@@ -246,7 +304,7 @@ public sealed class TranslationService : IAsyncDisposable
         try
         {
             Volatile.Write(ref _lastRequestAt, Environment.TickCount64);
-            var results = await _provider.AskAsync(batch.Select(r => r.Text).ToList(), batch[0].Source, _target, ct).ConfigureAwait(false);
+            var results = await _provider.AskAsync(batch.Select(r => new TermedText(r.Text, r.Terms)).ToList(), batch[0].Source, _target, ct).ConfigureAwait(false);
             bool retry = false;
             for (int i = 0; i < batch.Count; i++)
             {

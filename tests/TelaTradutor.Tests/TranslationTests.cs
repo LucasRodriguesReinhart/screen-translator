@@ -24,6 +24,7 @@ public sealed class ScriptedProvider : ITranslationProvider
     public string Name { get; init; } = "Roteiro";
     public int MaxItems { get; init; } = 10;
     public int MaxChars => 100_000;
+    public bool AppliesTerms { get; init; }
 
     /// <summary>Copia dos lotes recebidos ate agora (a fila continua trabalhando em outra thread).</summary>
     public List<(string? Source, string[] Texts)> Log { get { lock (_batches) return _batches.ToList(); } }

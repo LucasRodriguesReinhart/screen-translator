@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Drawing;
 using TelaTradutor.Core;
+using TelaTradutor.Core.Context;
 using TelaTradutor.Core.Pipeline;
 using TelaTradutor.Core.Text;
 using TelaTradutor.Core.Translation;
@@ -19,6 +20,70 @@ public static partial class Offline
         Text(g, $"Score: {score}", 26, Color.White, 30, 520);
         Text(g, $"HP {hp} / 300", 26, Color.White, 30, 590);
     });
+
+    /// <summary>Nome e fala na mesma fonte e colados, como em muitos RPGs: o caso em que o nome virava parte da frase.</summary>
+    private static PixelBuffer SameSizeFrame(string name, string text) => Draw(1280, 720, g =>
+    {
+        g.Clear(Color.FromArgb(36, 44, 64));
+        using var box = new SolidBrush(Color.FromArgb(14, 16, 30));
+        g.FillRectangle(box, 40, 500, 1200, 190);
+        Text(g, name, 34, Color.Gold, 70, 515, "Yu Gothic UI");
+        Text(g, text, 34, Color.White, 70, 560, "Yu Gothic UI");
+    });
+
+    private static void Speakers()
+    {
+        var provider = new FakeProvider { DelayMs = 100 };
+        var game = new GameContext();
+        game.Open("jogo");
+        using var run = new Session(SameSizeFrame("ユウタ", "昨日の夜、光を見たんだ。"), provider, interval: 100, likeDxgi: true, game: game);
+        run.Wait(s => s.Displayed > 0 && s.Pending == 0, 60000, "primeira fala");
+        Console.WriteLine($"   primeira caixa: {string.Join(" | ", run.Latest.Regions.Select(r => r.Original))}");
+        foreach (var (name, text, key) in new[]
+        {
+            ("ユウタ", "もちろん一緒に行くよ。", "もちろん"), ("ユウタ", "でも先生には内緒だ。", "内緒"), ("ミカ", "「早く来てね。」", "早く"),
+        })
+        {
+            run.Frame = SameSizeFrame(name, text);
+            var s = run.Wait(x => x.Captions.Any(c => c.Text.Contains(key)) && x.Pending == 0, 10000, text);
+            Assert(s.Regions.Any(r => r.Original == name) && s.Regions.All(r => r.Original == name || !r.Original.Contains(name)),
+                "nome colado na fala: " + string.Join(" | ", s.Regions.Select(r => r.Original)));
+            Thread.Sleep(300);
+        }
+        var talk = game.Dialogue.Recent;
+        Console.WriteLine($"   conversa: {string.Join(" | ", talk.Select(l => $"{l.Speaker ?? "?"}: {l.Original}"))}");
+        Equal("ユウタ,ユウタ,ミカ", string.Join(',', talk.TakeLast(3).Select(l => l.Speaker)), "quem falou");
+        // "pt:ユウタ" nao soa como ユウタ para a regra: aqui so interessa que o nome foi percebido.
+        Assert(game.Suggestions.Any(s => s.Source == "ユウタ" && s.Origin == SuggestionOrigin.Speaker), "o nome do rotulo vira sugestao");
+    }
+
+    /// <summary>
+    /// A pessoa inclui um termo com a fala na tela: a legenda e trocada sem sumir em nenhum quadro, e o
+    /// texto sem o termo nao e pedido de novo.
+    /// </summary>
+    private static void LiveTerm()
+    {
+        var game = new GameContext();
+        game.Open("jogo");
+        var provider = new ScriptedProvider { AppliesTerms = true, DelayMs = 300, MaxItems = 16 };
+        using var run = new Session(DialogueFrame("ティファ", "「クラウドが森で待っている。」"), provider, interval: 100, likeDxgi: true, game: game);
+        run.Wait(s => s.Displayed >= 2 && s.Pending == 0, 60000, "primeira tela");
+        int sent = provider.Sent;
+        lock (run.History) run.History.Clear();
+        var watch = Stopwatch.StartNew();
+        Equal(null, game.SaveTerm(new Term("クラウド", "Cloud")));
+        run.Wait(s => s.Captions.Any(c => c.Text.Contains("pt:「Cloudが")), 5000, "fala com o termo");
+        Console.WriteLine($"   do termo salvo ate a legenda nova: {watch.ElapsedMilliseconds} ms (o tradutor de mentira leva 300)");
+        Equal(sent + 1, provider.Sent, "so a fala com o termo e pedida");
+        Equal(null, game.Correct("「クラウドが森で待っている。」", "Cloud espera na mata.", "pt-BR"));
+        run.Wait(s => s.Captions.Any(c => c.Text.Contains("Cloud espera na mata.")), 2000, "correcao");
+        Equal(null, game.SaveTerm(new Term("ティファ", "Tifa")));
+        run.Wait(s => s.Captions.Any(c => c.Text == "Tifa"), 2000, "nome no rotulo");
+        Equal(sent + 1, provider.Sent, "correcao e rotulo nao gastam pedido");
+        List<Snapshot> seen;
+        lock (run.History) seen = run.History.ToList();
+        Equal(0, seen.Count(s => s.Displayed < 2), "quadros em que alguma legenda sumiu");
+    }
 
     private static bool IsCounter(string text) => text.StartsWith("Score") || text.StartsWith("HP");
 

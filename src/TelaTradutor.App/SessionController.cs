@@ -3,6 +3,7 @@ using System.Windows.Threading;
 using TelaTradutor.App.Overlay;
 using TelaTradutor.Core;
 using TelaTradutor.Core.Capture;
+using TelaTradutor.Core.Context;
 using TelaTradutor.Core.Pipeline;
 using TelaTradutor.Core.Translation;
 
@@ -27,6 +28,9 @@ public sealed class SessionController : IAsyncDisposable
     private Snapshot? _latest;
     private bool _renderQueued;
     private int _generation;
+
+    /// <summary>Perfil do jogo, nomes e correcoes; Changed chega na thread da interface.</summary>
+    public GameContext Game { get; }
 
     public DiagnosticsService Diagnostics { get; }
     public bool IsOn => _live != null;
@@ -53,6 +57,7 @@ public sealed class SessionController : IAsyncDisposable
         _dispatcher = dispatcher;
         _settings = settings;
         Diagnostics = diagnostics;
+        Game = new GameContext(new ProfileStore(), new DispatcherSynchronizationContext(dispatcher));
     }
 
     /// <summary>
@@ -93,7 +98,7 @@ public sealed class SessionController : IAsyncDisposable
 
             Remember(settings.RememberTranslations);
             int generation = ++_generation;
-            var live = new LiveTranslator(settings, _ocr, provider, _cache, new WpfTextMeasurer(settings.TargetLanguage), Diagnostics);
+            var live = new LiveTranslator(settings, _ocr, provider, _cache, new WpfTextMeasurer(settings.TargetLanguage), Diagnostics, game: Game);
             live.Updated += snapshot => Receive(generation, snapshot);
             _running = settings;
             _live = live;
@@ -120,7 +125,11 @@ public sealed class SessionController : IAsyncDisposable
     {
         _memory.Delete();
         _cache.Clear();
+        Game.Forget();
     }
+
+    /// <summary>"Traduzir de novo" um texto do historico: devolve a traducao nova, ou null com a traducao desligada.</summary>
+    public Task<string?> RetranslateAsync(string original) => _live?.RetranslateAsync(original) ?? Task.FromResult<string?>(null);
 
     /// <summary>As legendas somem na hora; o encerramento dos servicos segue em segundo plano.</summary>
     public void TurnOff()

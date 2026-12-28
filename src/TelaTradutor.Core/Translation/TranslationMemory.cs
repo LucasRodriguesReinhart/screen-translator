@@ -44,7 +44,7 @@ public sealed class TranslationMemory
 
     public void Save(LruCache<string, TranslationResult> cache)
     {
-        var entries = cache.Export().Where(e => e.Value.Text.Length > 0 && !e.Value.FromBackup)
+        var entries = cache.Export().Where(e => e.Value.Text.Length > 0 && !e.Value.FromBackup && !e.Value.OtherEngine)
             .Select(e => new Entry(e.Key, e.Value.Text, e.Value.DetectedLanguage)).ToList();
         if (entries.Count == 0) return;
         using var memory = new MemoryStream();
