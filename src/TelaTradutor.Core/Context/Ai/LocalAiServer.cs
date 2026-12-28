@@ -149,8 +149,7 @@ public sealed class LocalAiServer : IAsyncDisposable, IDisposable
     {
         lock (_gate)
         {
-            // CancelAsync, e nao Cancel: este rodaria a continuacao do vigia aqui mesmo, com a trava na mao (encerrar o
-            // processo, avisar os ouvintes), e quem chamasse Start ou Dispose da interface ficaria parado.
+            // CancelAsync, e nao Cancel: nada do que espera o cancelamento pode rodar aqui, com a trava na mao.
             _ = _stop.CancelAsync();
             if (_work.IsCompleted || _gaveUp)
             {
