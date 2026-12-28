@@ -35,7 +35,10 @@ public sealed class TranslationService : IAsyncDisposable
     private long _blockedUntil;
     private readonly Dictionary<string, int> _emptyReplies = new(StringComparer.Ordinal);
     private int _failures;
+    private long _lastRequestAt = Environment.TickCount64;
 
+    /// <summary>Tempo sem pedidos a partir do qual vale conferir a conexao.</summary>
+    public int WarmUpAfterMs { get; init; } = 45_000;
     public ServiceHealth Health { get; private set; } = ServiceHealth.Unknown;
     public string? LastError { get; private set; }
     public string ProviderName => _provider.Name;
@@ -60,6 +63,18 @@ public sealed class TranslationService : IAsyncDisposable
         _workers = Enumerable.Range(0, concurrency).Select(_ => Task.Run(WorkAsync)).ToArray();
         // A conexao abre enquanto o reconhecimento de texto carrega: a primeira fala ja a encontra pronta.
         _ = provider.WarmUpAsync(_cts.Token);
+    }
+
+    /// <summary>
+    /// Ha uma fala se formando na tela: vai haver pedido dentro de instantes. Depois de um tempo sem
+    /// pedidos, confere a conexao desde ja (sem texto, uma vez por periodo parado), e a fala nao
+    /// espera uma conexao nova quando ficar completa.
+    /// </summary>
+    public void Expect()
+    {
+        long now = Environment.TickCount64, last = Volatile.Read(ref _lastRequestAt);
+        if (now - last < WarmUpAfterMs || Interlocked.CompareExchange(ref _lastRequestAt, now, last) != last) return;
+        _ = _provider.WarmUpAsync(_cts.Token);
     }
 
     private string? SourceFor(string text) => _source ?? _session?.SourceFor(text);
@@ -230,7 +245,8 @@ public sealed class TranslationService : IAsyncDisposable
         var watch = Stopwatch.StartNew();
         try
         {
-            var results = await _provider.TranslateAsync(batch.Select(r => r.Text).ToList(), batch[0].Source, _target, ct).ConfigureAwait(false);
+            Volatile.Write(ref _lastRequestAt, Environment.TickCount64);
+            var results = await _provider.AskAsync(batch.Select(r => r.Text).ToList(), batch[0].Source, _target, ct).ConfigureAwait(false);
             bool retry = false;
             for (int i = 0; i < batch.Count; i++)
             {

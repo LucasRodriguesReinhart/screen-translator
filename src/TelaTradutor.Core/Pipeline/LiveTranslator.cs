@@ -584,6 +584,7 @@ public sealed class LiveTranslator : IAsyncDisposable
             {
                 _typingWait = _typingWait == 0 ? left : Math.Min(_typingWait, left);
                 if (block.Reason != TypingReason) { block.Reason = TypingReason; _dirty = true; }
+                _translation.Expect();
                 continue;
             }
             if (block.Reason == TypingReason) { block.Reason = null; _dirty = true; }

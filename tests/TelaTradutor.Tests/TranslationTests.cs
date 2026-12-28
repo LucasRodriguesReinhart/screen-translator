@@ -59,6 +59,7 @@ public static class TranslationTests
     public static void Run()
     {
         Network();
+        Resilience();
         Cache();
         Numbers();
         Session();
@@ -120,6 +121,126 @@ public static class TranslationTests
                 Assert(error.Message.Contains("demorou"), error.Message);
             }
             Equal(2, server.Posts.Count, "um pedido por texto: nada e repetido por conta propria");
+        });
+    }
+
+    /// <summary>Transporte de mentira: falha as primeiras vezes como uma conexao que caiu parada.</summary>
+    private sealed class Flaky : HttpMessageHandler
+    {
+        public int FailFirst;
+        public readonly List<(string Host, string Method, Version Version, HttpVersionPolicy Policy, string Body)> Seen = new();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var body = request.Content == null ? "" : await request.Content.ReadAsStringAsync(ct);
+            lock (Seen) Seen.Add((request.RequestUri!.Host, request.Method.Method, request.Version, request.VersionPolicy, body));
+            if (FailFirst > 0) { FailFirst--; throw new HttpRequestException("conexao encerrada"); }
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[[\"ola\",\"en\"]]") };
+        }
+    }
+
+    /// <summary>Servico com limite de tempo proprio: acusa como cancelamento, sem ninguem ter cancelado.</summary>
+    private sealed class OwnTimeout : ITranslationProvider
+    {
+        public int Calls;
+        public volatile bool Slow = true;
+        public string Name => "Lento";
+        public int MaxItems => 10;
+        public int MaxChars => 1000;
+        public Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<string> texts, string? source, string target, CancellationToken ct)
+        {
+            Interlocked.Increment(ref Calls);
+            if (Slow) throw new OperationCanceledException("limite proprio");
+            return Task.FromResult<IReadOnlyList<TranslationResult>>(texts.Select(t => new TranslationResult("pt:" + t, "en")).ToList());
+        }
+    }
+
+    private sealed class WarmCounter : ITranslationProvider
+    {
+        public int Warm;
+        public string Name => "Contador";
+        public int MaxItems => 10;
+        public int MaxChars => 1000;
+        public Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<string> texts, string? source, string target, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<TranslationResult>>(texts.Select(t => new TranslationResult("pt:" + t, "en")).ToList());
+        public Task WarmUpAsync(CancellationToken ct) { Interlocked.Increment(ref Warm); return Task.CompletedTask; }
+    }
+
+    private static void Resilience()
+    {
+        Test("rede: erro de conexao e tentado mais uma vez, sem descansar o servico", () =>
+        {
+            using var transport = new Flaky { FailFirst = 1 };
+            using var http = FakeHttpServer.LikeProduct(transport, "Teste/1.0");
+            var provider = ProviderFactory.Create(ProviderKind.GoogleWeb, http, null, null);
+            Equal("ola", provider.TranslateAsync(new[] { "hello there" }, null, "pt-BR", default).Result[0].Text);
+            Equal(2, transport.Seen.Count, "pedidos");
+            Assert(transport.Seen.All(s => s.Host == "translate.googleapis.com" && s.Body == "q=hello+there"), "a segunda tentativa leva o mesmo texto ao mesmo servico");
+            Assert(transport.Seen.All(s => s.Version == HttpVersion.Version20 && s.Policy == HttpVersionPolicy.RequestVersionOrLower), "versao e politica em cada pedido");
+            Assert(!provider.UsingBackup, "o principal nao descansa");
+        });
+
+        Test("rede: sem conexao de verdade, duas tentativas e a reserva assume", () =>
+        {
+            using var transport = new Flaky { FailFirst = 1000 };
+            using var http = FakeHttpServer.LikeProduct(transport, "Teste/1.0");
+            var provider = ProviderFactory.Create(ProviderKind.GoogleWeb, http, null, null);
+            try { provider.TranslateAsync(new[] { "hello" }, null, "pt-BR", default).Wait(); Assert(false, "deveria falhar"); }
+            catch (AggregateException ex) when (ex.InnerException is TranslationException) { }
+            Equal(2, transport.Seen.Count(s => s.Host == "translate.googleapis.com"), "tentativas no principal");
+            Equal(2, transport.Seen.Count(s => s.Host == "api.mymemory.translated.net"), "tentativas na reserva");
+            Assert(provider.UsingBackup, "o principal descansa");
+        });
+
+        Test("rede: conectar tem limite de 4 s", () =>
+        {
+            using var handler = TranslationHttp.CreateHandler();
+            Equal(TimeSpan.FromSeconds(4), handler.ConnectTimeout);
+        });
+
+        Test("rede: limite de tempo do proprio servico passa para a reserva", () =>
+        {
+            var primary = new OwnTimeout();
+            var chain = new FallbackProvider(primary, new ScriptedProvider());
+            Equal("pt:oi", chain.TranslateAsync(new[] { "oi" }, null, "pt", default).Result[0].Text);
+            Assert(chain.UsingBackup, "conta como falha do principal");
+        });
+
+        Test("rede: limite de tempo do proprio servico nao encerra o trabalhador da fila", () =>
+        {
+            var provider = new OwnTimeout();
+            var service = new TranslationService(provider, null, "pt", new(100), concurrency: 1);
+            try
+            {
+                service.SetWanted(new[] { "um" });
+                Assert(SpinWait.SpinUntil(() => service.Health == ServiceHealth.Offline, 5000), "a falha aparece como servico fora do ar");
+                Assert(service.LastError!.Contains("demorou"), service.LastError);
+                provider.Slow = false;
+                service.SetWanted(new[] { "um" });
+                WaitCached(service, "um", "pt:um");
+            }
+            finally { service.DisposeAsync().AsTask().Wait(); }
+        });
+
+        Test("rede: conexao conferida uma vez por periodo parado", () =>
+        {
+            var provider = new WarmCounter();
+            var service = new TranslationService(provider, null, "pt", new(100), concurrency: 1) { WarmUpAfterMs = 150 };
+            try
+            {
+                Equal(1, provider.Warm, "ao ligar");
+                for (int i = 0; i < 5; i++) service.Expect();
+                Equal(1, provider.Warm, "com pedido recente, nada");
+                Thread.Sleep(200);
+                for (int i = 0; i < 5; i++) service.Expect();
+                Equal(2, provider.Warm, "uma vez depois da pausa");
+                Thread.Sleep(200);
+                service.SetWanted(new[] { "um" });
+                WaitCached(service, "um", "pt:um");
+                service.Expect();
+                Equal(2, provider.Warm, "o pedido conta como uso da conexao");
+            }
+            finally { service.DisposeAsync().AsTask().Wait(); }
         });
     }
 

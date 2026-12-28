@@ -15,6 +15,9 @@ public static class TranslationHttp
         // (medido). Ping de manutencao do HTTP/2 nao muda esse prazo (medido tambem: ele responde
         // aos pings e encerra na mesma hora), entao nenhum e enviado.
         PooledConnectionIdleTimeout = TimeSpan.FromMinutes(5),
+        // Abrir a conexao leva de 98 a 286 ms (49 medidas): 4 s sem conseguir e rede fora do ar, e a
+        // reserva assume sem esperar os 12 s do pedido inteiro.
+        ConnectTimeout = TimeSpan.FromSeconds(4),
         AutomaticDecompression = DecompressionMethods.All,
     };
 
