@@ -18,7 +18,7 @@ public static class Texto
 {
     // ------------------------------------------------------------ processo filho
 
-    public static void Lado(string perfil, bool cpu, string resultado)
+    public static void Lado(string perfil, bool cpu, string resultado, string? so)
     {
         var settings = new AppSettings
         {
@@ -41,16 +41,16 @@ public static class Texto
                     l.Script, l.Vertical ? "vertical" : "-", l.GridCell ? "casa" : "-", l.Text.Replace('\t', ' ').Replace('\n', ' ')));
         }
 
-        // Duas voltas: na segunda o motor atual ja tem sessoes de formato fixo para as larguras mais usadas.
+        // Duas voltas: na segunda o motor atual ja tem sessoes proprias para as larguras mais usadas.
         for (int volta = 1; volta <= 2; volta++)
         {
-            foreach (var (nome, imagem) in Imagens())
+            foreach (var (nome, imagem) in Imagens().Where(i => so == null || i.Nome.Contains(so)))
             {
                 engine.ClearCache();
                 Gravar($"{volta}:{nome}", engine.Read(imagem, opcoes));
                 Novo.Arrumar(engine, esperar: true);
             }
-            foreach (var c in Quadros.Cenarios())
+            foreach (var c in Quadros.Cenarios().Where(c => so == null || c.Nome.Contains(so)))
             {
                 var ciclo = new CicloReplica(engine, opcoes, c.Area);
                 int tique = 0;
@@ -65,9 +65,11 @@ public static class Texto
         foreach (var arquivo in Directory.GetFiles(Cfg.Evidencias, "*.png").OrderBy(f => f, StringComparer.Ordinal))
             yield return ("evidencias/" + Path.GetFileName(arquivo), Quadros.Arquivo(arquivo));
         // Imagens que ficam fora do git (so existem na maquina de desenvolvimento).
+        // A pasta .tools fica ao lado da dos modelos: o lado "antes" roda de uma copia fora do repositorio.
+        string ferramentas = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(Cfg.Modelos))!, ".tools");
         foreach (var solta in new[] { Path.Combine("kana", "nome.png"), Path.Combine("imagens", "grade-japonesa.png") })
-            if (File.Exists(Path.Combine(Cfg.Acima(".tools"), solta)))
-                yield return (".tools/" + solta.Replace('\\', '/'), Quadros.Arquivo(Path.Combine(Cfg.Acima(".tools"), solta)));
+            if (File.Exists(Path.Combine(ferramentas, solta)))
+                yield return (".tools/" + solta.Replace('\\', '/'), Quadros.Arquivo(Path.Combine(ferramentas, solta)));
         foreach (var p in TestPages.All()) yield return ("pagina/" + p.Name, p.Image);
         foreach (var p in HardPages.All()) yield return ("degradada/" + p.Name, p.Image);
         yield return ("tela cheia", Quadros.TelaCheia());
@@ -79,7 +81,7 @@ public static class Texto
 
     // ------------------------------------------------------------ processo pai
 
-    public static void Comparar(string pastaAntes, string[] variantes)
+    public static void Comparar(string pastaAntes, string[] variantes, string? so)
     {
         using var rel = new Rel("texto");
         string copia = Path.Combine(Cfg.Saida, "lado-antes");
@@ -87,7 +89,7 @@ public static class Texto
         File.Copy(Path.Combine(pastaAntes, "TelaTradutor.Core.dll"), Path.Combine(copia, "TelaTradutor.Core.dll"), true);
 
         rel.T("Texto lido: compilacao de antes x atual, linha por linha (caixa, confianca, nota da deteccao, texto)");
-        rel.L("Cada lado le duas vezes todas as imagens de teste e todas as sequencias do ciclo; na segunda volta o motor atual ja usa as sessoes de formato fixo.");
+        rel.L("Cada lado le duas vezes todas as imagens de teste e todas as sequencias do ciclo; na segunda volta o motor atual ja usa as sessoes proprias.");
         rel.L();
         var resumo = new List<string[]>();
         var diferentes = new List<string>();
@@ -101,6 +103,7 @@ public static class Texto
                 var info = new ProcessStartInfo(exe) { UseShellExecute = false };
                 foreach (var a in new[] { "texto-lado", "--perfil", p[0], "--resultado", arquivos[lado], "--modelos", Cfg.Modelos, "--evidencias", Cfg.Evidencias, "--saida", Cfg.Saida })
                     info.ArgumentList.Add(a);
+                if (so != null) { info.ArgumentList.Add("--so"); info.ArgumentList.Add(so); }
                 if (p.Length > 1 && p[1] == "cpu") info.ArgumentList.Add("--cpu");
                 using var filho = Process.Start(info)!;
                 filho.WaitForExit();

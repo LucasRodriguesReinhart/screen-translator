@@ -90,7 +90,7 @@ public static class Lados
             for (int passada = 1; passada <= 2; passada++) Sequencia(c, passada);
             if (c != cenarios[0]) continue;
             // Depois da primeira sequencia (a da fala digitada) e de um tempo de calma, as
-            // sessoes de formato fixo ja existem e a sessao geral ja devolveu a reserva.
+            // sessoes proprias ja existem e a sessao geral ja devolveu a reserva.
             Thread.Sleep(Novo.Trabalho(engine) == null ? 600 : CalmaMs);
             Novo.Arrumar(engine, esperar: true);
             var cheio = Memoria();
@@ -168,7 +168,7 @@ public static class Lados
                 ("carga ao abrir (ms)", "carga_ms"),
                 ("memoria privada depois da carga, com coleta (MB)", "privada_carga_mb"), ("memoria de video dedicada depois da carga (MB)", "vram_carga_mb"),
                 ("memoria de video compartilhada depois da carga (MB)", "vram_comp_carga_mb"),
-                ($"memoria privada depois da fala digitada e de {CalmaMs / 1000.0:F1} s de calma (sessoes fixas criadas, reserva devolvida), com coleta (MB)", "privada_cheio_mb"),
+                ($"memoria privada depois da fala digitada e de {CalmaMs / 1000.0:F1} s de calma (sessoes proprias criadas, reserva devolvida), com coleta (MB)", "privada_cheio_mb"),
                 ("memoria de video dedicada nesse ponto (MB)", "vram_cheio_mb"),
                 ("memoria privada: maior valor logo depois de cada sequencia, sem coleta (MB)", "privada_pico_mb"),
                 ("memoria de video dedicada: maior valor logo depois de cada sequencia (MB)", "vram_pico_mb"),
