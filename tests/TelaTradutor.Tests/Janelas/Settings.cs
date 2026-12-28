@@ -2,11 +2,13 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using TelaTradutor.App;
 using TelaTradutor.Core;
 using TelaTradutor.Core.Layout;
 using TelaTradutor.Core.Ocr;
+using TelaTradutor.Core.Pipeline;
 using TelaTradutor.Core.Translation;
 using static TelaTradutor.Tests.HiddenWindows;
 using static TelaTradutor.Tests.Program;
@@ -130,7 +132,6 @@ internal static class SettingsScenarios
                 Assert(page.Dirty, "o rascunho mudou");
                 Equal(Visibility.Visible, Bar(page), "descartar e salvar aparecem");
                 Equal(1, pending, "avisa uma vez que ha mudanca por salvar");
-                Assert(!Named<Button>(page, "Save").IsDefault && !Named<Button>(page, "Discard").IsCancel, "com rascunho, Enter e Esc nao salvam nem descartam");
                 Equal("Violeta", Named<System.Windows.Documents.Run>(page, "LightName").Text, "o nome da luz escolhida");
                 Assert(ThemeManager.IsDark, "o tema muda na hora, antes de salvar");
                 Equal(ThemeManager.Light(AccentColor.Violet), ((SolidColorBrush)Application.Current.FindResource("Luz")).Color, "a luz muda na hora");
@@ -163,6 +164,76 @@ internal static class SettingsScenarios
             Equal(false, stored.ShowIntro, "abertura gravada");
             Equal(1.4f, stored.FontScale, "letra gravada");
             Equal("KeePass|Jogo", string.Join("|", stored.ExcludedProcesses), "lista gravada");
+            bench.NoErrors();
+        });
+
+        Test("ajustes: Enter salva e Esc descarta, menos nos campos de varias linhas", () =>
+        {
+            var service = new SettingsService(Path.Combine(bench.Temp, "teclas.json"));
+            With(service, page =>
+            {
+                int saved = 0;
+                page.Saved += () => saved++;
+                var motion = Named<CheckBox>(page, "ReduceMotion");
+                Press(motion, Key.Enter);
+                Equal(0, saved, "sem mudanca, Enter nao faz nada");
+                motion.IsChecked = true;
+                Press(motion, Key.Escape);
+                Assert(!page.Dirty && motion.IsChecked == false, "Esc descarta");
+                motion.IsChecked = true;
+                Press(motion, Key.Enter);
+                Equal(1, saved, "Enter salva");
+                motion.IsChecked = false;
+                Press(Find<RadioButton>(Named<Segmented>(page, "ThemeBox")).First(b => b.IsChecked == true), Key.Enter);
+                Equal(2, saved, "tambem a partir de uma opcao ja escolhida");
+                page.OpenPage(5);
+                Pump(60);
+                var excluded = Named<TextBox>(page, "Excluded");
+                excluded.Text = "KeePass";
+                Press(excluded, Key.Escape);
+                Assert(page.Dirty, "no campo de varias linhas, Esc nao descarta");
+                Press(excluded, Key.Enter);
+                Equal(2, saved, "nem Enter salva");
+            });
+            bench.NoErrors();
+        });
+
+        Test("ajustes: a barra e os avisos dizem o que Salvar vai causar, e a previa fica presa nas Legendas", () =>
+        {
+            var service = new SettingsService(Path.Combine(bench.Temp, "avisos.json"));
+            service.Current.RememberTranslations = true;
+            With(service, page =>
+            {
+                var text = Named<TextBlock>(page, "PendingText");
+                var remember = Named<CheckBox>(page, "RememberTranslations");
+                var note = Named<FrameworkElement>(page, "ForgetNote");
+                var pinned = Named<FrameworkElement>(page, "Pinned");
+                Equal(Visibility.Collapsed, note.Visibility, "guardando, nenhum aviso");
+                remember.IsChecked = false;
+                Equal(Visibility.Visible, note.Visibility, "desligar avisa que salvar apaga");
+                Equal("Mudanças por salvar", text.Text);
+                page.Update(RenderPreview.Live(1));
+                Equal("Salvar reinicia a tradução", text.Text, "ao vivo");
+                page.Update(Snapshot.Idle(EngineState.Off, ""));
+                Equal("Mudanças por salvar", text.Text, "desligada de novo");
+                Click(Named<Button>(page, "Discard"));
+                Equal(Visibility.Collapsed, note.Visibility, "descartado, o aviso some");
+
+                Equal(Visibility.Collapsed, pinned.Visibility, "a previa e so das Legendas");
+                page.OpenPage(1);
+                Pump(60);
+                var preview = Named<FrameworkElement>(page, "Preview");
+                Assert(pinned.IsVisible && preview.ActualHeight == 96, "previa de 96 px");
+                double Top() => preview.TranslatePoint(default, page).Y;
+                double before = Top();
+                Named<Panel>(page, "Panels").Children.OfType<ScrollViewer>().ElementAt(1).ScrollToEnd();
+                Pump(60);
+                Equal(before, Top(), "rolar nao leva a previa");
+                Window.GetWindow(page)!.Width = 588;
+                Pump(60);
+                Equal(72.0, preview.ActualHeight, "na janela estreita, 72 px");
+                Equal(Visibility.Collapsed, text.Visibility, "e o texto da barra nao cabe");
+            });
             bench.NoErrors();
         });
 
@@ -240,6 +311,7 @@ internal static class SettingsScenarios
                 page.ShowShortcuts(new[] { "Ctrl+Alt+M" });
                 Equal(3, shortcuts.Children.Count, "atalhos");
                 Equal("Ctrl+Alt+M: Trocar entre a janela e a barra compacta, em uso por outro programa", Said(2));
+                Assert(Find<TextBlock>(shortcuts).Any(block => block.Text == "Em uso por outro programa. Feche-o e abra o TelaTradutor de novo."), "o aviso diz o que fazer");
                 Assert(!Said(0).Contains("em uso"), "so o atalho ocupado muda: " + Said(0));
             });
             Assert(!File.Exists(file), "nada foi gravado");

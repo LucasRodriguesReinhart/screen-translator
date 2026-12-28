@@ -23,6 +23,11 @@
 
     <Grid>
         <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="64"/></Grid.RowDefinitions>
+        <!-- O padrao Niveis, apagado, so com o historico vazio: no alto a direita, onde a lista ainda nao chega. -->
+        <Grid x:Name="Pattern" Width="208" Height="130" Margin="0,4,32,0" HorizontalAlignment="Right" VerticalAlignment="Top">
+            <app:Levels/>
+            <Border BorderBrush="{DynamicResource Linha}" BorderThickness="1"/>
+        </Grid>
         <DockPanel Margin="36,4,32,0">
             <TextBlock DockPanel.Dock="Top" Style="{StaticResource Title28}" Text="HISTÓRICO"/>
             <TextBox x:Name="Search" DockPanel.Dock="Top" Width="312" Margin="0,10,0,0" HorizontalAlignment="Left" app:Icon.Glyph="buscar" app:Field.Example="Procurar no original ou na tradução"
@@ -32,7 +37,10 @@
                 <!-- A lista tem a largura da pagina; a barra de rolagem fica na margem direita, a 10 px da
                      borda da janela, e tem o lugar guardado para a lista nao mudar de largura. -->
                 <Grid x:Name="Rows">
-                    <Rectangle Height="1" VerticalAlignment="Top" Fill="{DynamicResource Linha}"/>
+                    <Grid VerticalAlignment="Top">
+                        <Grid.ColumnDefinitions><ColumnDefinition MaxWidth="1100"/></Grid.ColumnDefinitions>
+                        <Rectangle Height="1" Fill="{DynamicResource Linha}"/>
+                    </Grid>
                     <!-- Sem o IsSynchronizedWithCurrentItem a primeira linha ja nasceria escolhida. -->
                     <ListBox x:Name="List" IsSynchronizedWithCurrentItem="False" Margin="0,1,-22,0" Padding="0,0,10,0" ScrollViewer.VerticalScrollBarVisibility="Visible" KeyDown="OnListKey"
                              AutomationProperties.Name="Textos traduzidos">
@@ -43,7 +51,7 @@
                                         <ColumnDefinition Width="58"/><ColumnDefinition Width="254*"/><ColumnDefinition Width="304*"/><ColumnDefinition Width="44"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Style="{StaticResource Faded}" FontSize="14.5" Text="{Binding Time}" Typography.NumeralAlignment="Tabular"/>
-                                    <TextBlock Grid.Column="1" Style="{StaticResource Faded}" app:Found.Text="{Binding Original}"/>
+                                    <TextBlock Grid.Column="1" Style="{StaticResource Faded}" app:Found.Text="{Binding Original}" app:Letters.Language="{Binding Language}"/>
                                     <TextBlock Grid.Column="2" Style="{StaticResource Cell}" FontWeight="SemiBold" app:Found.Text="{Binding Translation}"/>
                                     <Button Grid.Column="3" Style="{StaticResource RowButton}" app:Icon.Glyph="copiar" Click="OnCopyOne" ToolTip="Copiar" AutomationProperties.Name="Copiar"/>
                                 </Grid>
@@ -64,8 +72,10 @@
             <DockPanel KeyboardNavigation.TabNavigation="Local">
                 <Button x:Name="CopyAll" TabIndex="1" DockPanel.Dock="Right" Content="Copiar tudo" Margin="20,0,0,0" VerticalAlignment="Center" Click="OnCopyAll"/>
                 <Button x:Name="ClearAll" TabIndex="0" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Limpar" VerticalAlignment="Center" Click="OnClear"/>
-                <TextBlock x:Name="CountLabel" Style="{StaticResource Support}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,0,16,0" VerticalAlignment="Center"
-                           Typography.NumeralAlignment="Tabular"/>
+                <Grid Margin="0,0,16,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="CountLabel" Style="{StaticResource Support}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
+                    <app:Notice x:Name="Notice" Replaces="{x:Reference CountLabel}"/>
+                </Grid>
             </DockPanel>
         </Border>
     </Grid>

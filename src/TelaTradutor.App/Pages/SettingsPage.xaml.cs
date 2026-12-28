@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using TelaTradutor.App.Overlay;
 using TelaTradutor.Core;
@@ -39,6 +40,7 @@ public partial class SettingsPage : UserControl, IShellPage
     private bool _savedConsent;
     private bool _ready;
     private bool _pending;
+    private bool _live;
 
     /// <summary>As preferencias foram gravadas.</summary>
     public event Action? Saved;
@@ -72,15 +74,24 @@ public partial class SettingsPage : UserControl, IShellPage
         AddHandler(PasswordBox.PasswordChangedEvent, new RoutedEventHandler((_, _) => Touched()));
         // As barras de rolagem tambem sao RangeBase: so os controles deslizantes contam.
         AddHandler(RangeBase.ValueChangedEvent, new RoutedPropertyChangedEventHandler<double>((_, e) => { if (e.OriginalSource is Slider) Touched(); }));
-        Preview.SizeChanged += (_, _) => UpdatePreview();
+        // A pagina tem 212 px a menos que a janela, que e a largura da haste.
+        SizeChanged += (_, e) =>
+        {
+            bool narrow = e.NewSize.Width < MainWindow.NarrowWidth - 212;
+            Preview.Height = narrow ? 72 : 96;
+            PendingText.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+        };
+        KeyDown += OnKey;
+        // Uma opcao ja escolhida consumiria o Enter sem fazer nada.
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && e.OriginalSource is RadioButton { IsChecked: true }) OnKey(this, e); };
     }
 
     private AppSettings Current => _settings.Current;
 
-    /// <summary>O rascunho difere do que esta gravado.</summary>
     /// <summary>Com mudanca por salvar, a luz e do botao Salvar.</summary>
     public bool Lit => Dirty;
 
+    /// <summary>O rascunho difere do que esta gravado.</summary>
     internal bool Dirty => JsonSerializer.Serialize(Store(Current.Clone())) != JsonSerializer.Serialize(Current);
 
     public void Enter()
@@ -101,7 +112,7 @@ public partial class SettingsPage : UserControl, IShellPage
         Shortcuts.Children.Clear();
         foreach (var (keys, does) in ShortcutList)
         {
-            bool taken = busy.Contains(keys);
+            bool taken = busy.Contains(keys), first = Shortcuts.Children.Count == 0;
             var text = new StackPanel { Margin = new Thickness(14, 14, 0, 0) };
             text.Children.Add(new TextBlock { Text = does, FontSize = 15.5, LineHeight = 16, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextTrimming = TextTrimming.CharacterEllipsis });
             if (taken)
@@ -110,22 +121,40 @@ public partial class SettingsPage : UserControl, IShellPage
                 DockPanel.SetDock(mark, Dock.Left);
                 var note = new DockPanel { Margin = new Thickness(0, 5, 0, 0) };
                 note.Children.Add(mark);
-                note.Children.Add(new TextBlock { Text = "em uso por outro programa", Style = (Style)FindResource("Note") });
+                note.Children.Add(new TextBlock { Text = "Em uso por outro programa. Feche-o e abra o TelaTradutor de novo.", Style = (Style)FindResource("Note") });
                 text.Children.Add(note);
             }
             var caps = new Keys { Combo = keys, Busy = taken, Margin = new Thickness(0, 9, 0, 0), VerticalAlignment = VerticalAlignment.Top };
             DockPanel.SetDock(caps, Dock.Left);
-            var row = new DockPanel { MinHeight = taken ? 66 : 44 };
+            // A divisoria conta nos 44 px da linha (88 com o aviso, que ocupa duas).
+            var row = new DockPanel { MinHeight = (taken ? 88 : 44) - (first ? 0 : 1) };
             row.Children.Add(caps);
             row.Children.Add(text);
-            var line = new NamedGroup { Child = row, BorderThickness = new Thickness(0, Shortcuts.Children.Count > 0 ? 1 : 0, 0, 0) };
+            var line = new NamedGroup { Child = row, BorderThickness = new Thickness(0, first ? 0 : 1, 0, 0) };
             line.SetResourceReference(Border.BorderBrushProperty, "Linha");
             AutomationProperties.SetName(line, keys + ": " + does + (taken ? ", em uso por outro programa" : ""));
             Shortcuts.Children.Add(line);
         }
     }
 
-    public void Update(Snapshot snapshot) { }
+    /// <summary>Ao vivo, salvar reinicia a traducao: a barra avisa antes.</summary>
+    public void Update(Snapshot snapshot)
+    {
+        bool live = snapshot.State is not (EngineState.Off or EngineState.Error);
+        if (live == _live) return;
+        _live = live;
+        Touched();
+    }
+
+    /// <summary>Enter salva e Esc descarta. Uma lista aberta e os campos de varias linhas ficam com essas teclas para eles.</summary>
+    private void OnKey(object sender, KeyEventArgs e)
+    {
+        if (Pending.Visibility != Visibility.Visible || e.OriginalSource is TextBox { AcceptsReturn: true }) return;
+        if (e.Key == Key.Enter && Save.IsEnabled) OnSave(this, e);
+        else if (e.Key == Key.Escape) OnDiscard(this, e);
+        else return;
+        e.Handled = true;
+    }
 
     internal void OpenPage(int index)
     {
@@ -136,6 +165,7 @@ public partial class SettingsPage : UserControl, IShellPage
             panel.Visibility = i == index ? Visibility.Visible : Visibility.Collapsed;
             if (i == index) panel.ScrollToTop();
         }
+        Pinned.Visibility = Panels.Children[1].Visibility;
         UpdatePreview();
     }
 
@@ -225,6 +255,8 @@ public partial class SettingsPage : UserControl, IShellPage
         SensitivityValue.Text = $"{Sensitivity.Value:F2}";
         IntervalValue.Text = $"{Interval.Value:F0} ms";
         ProviderNote.Visibility = Value<ProviderKind>(Provider) == Current.Provider ? Visibility.Collapsed : Visibility.Visible;
+        ForgetNote.Visibility = Current.RememberTranslations && RememberTranslations.IsChecked != true ? Visibility.Visible : Visibility.Collapsed;
+        PendingText.Text = _live ? "Salvar reinicia a tradução" : "Mudanças por salvar";
         UpdatePreview();
         bool pending = Dirty;
         Pending.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
@@ -236,11 +268,10 @@ public partial class SettingsPage : UserControl, IShellPage
     /// <summary>A previa usa o mesmo posicionamento e o mesmo desenho das legendas de verdade.</summary>
     private void UpdatePreview()
     {
-        int width = (int)Math.Ceiling(Preview.ActualWidth);
-        if (!_ready || Panels.Children[1].Visibility != Visibility.Visible || width < 300) return;
-        var s = new AppSettings { TargetLanguage = "pt-BR" };
+        if (!_ready || Pinned.Visibility != Visibility.Visible) return;
+        var s = new AppSettings { TargetLanguage = "pt-BR", Accent = _accent };
         StoreCaptions(s);
-        PreviewBrush.ImageSource = CaptionPreview.Draw(width, (int)Preview.Height, s);
+        PreviewBrush.ImageSource = CaptionPreview.Draw((int)Preview.Width, 96, s);
     }
 
     private void OnProviderChanged(object sender, SelectionChangedEventArgs e)
@@ -284,8 +315,11 @@ public partial class SettingsPage : UserControl, IShellPage
 
     private void OnSave(object sender, RoutedEventArgs e)
     {
+        bool forget = ForgetNote.Visibility == Visibility.Visible;
         Store(Current);
         _settings.Save();
+        // Com a traducao desligada, quem apagaria o arquivo e so a proxima ligacao; o aviso promete agora.
+        if (forget) _session?.Forget();
         // Trocar de servico derruba a permissao: a chave mostra o que ficou gravado.
         Consent.IsChecked = _savedConsent = Current.OnlineConsent;
         Touched();

@@ -1,5 +1,4 @@
 using System.Collections.Specialized;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -14,7 +13,8 @@ public partial class HistoryPage : UserControl, IShellPage
 {
     private readonly HistoryLog _history;
     private readonly ListCollectionView _view;
-    private readonly DispatcherTimer _notice = new() { Interval = TimeSpan.FromSeconds(1.8) };
+    // A troca de pagina leva 0,28 s: o cursor so aparece com a busca parada e inteira a vista.
+    private readonly DispatcherTimer _entrance = new() { Interval = TimeSpan.FromMilliseconds(280) };
 
     public HistoryPage(HistoryLog history)
     {
@@ -22,12 +22,29 @@ public partial class HistoryPage : UserControl, IShellPage
         _history = history;
         _view = new ListCollectionView(history.Entries);
         List.ItemsSource = _view;
+        Widest.Limit(List);
         ((INotifyCollectionChanged)history.Entries).CollectionChanged += (_, _) => Dispatcher.BeginInvoke(Refresh);
-        _notice.Tick += (_, _) => { _notice.Stop(); Refresh(); };
+        _entrance.Tick += (_, _) =>
+        {
+            _entrance.Stop();
+            if (IsVisible && !IsKeyboardFocusWithin) FocusSearch();
+        };
         Refresh();
     }
 
-    public void Enter() => Search.Focus();
+    public void Enter()
+    {
+        _entrance.Stop();
+        if (Motion.Enabled) _entrance.Start();
+        else FocusSearch();
+    }
+
+    /// <summary>Quem poe o foco aqui e o programa: a busca fica sem o anel, que e so do Tab.</summary>
+    private void FocusSearch()
+    {
+        Search.Focus();
+        Field.SetRinged(Search, false);
+    }
 
     /// <summary>A lista acompanha o historico sozinha; o estado da sessao nao muda nada aqui.</summary>
     public void Update(Snapshot snapshot) { }
@@ -43,53 +60,39 @@ public partial class HistoryPage : UserControl, IShellPage
     private void Refresh()
     {
         int count = _view.Count, total = _history.Entries.Count;
-        if (!_notice.IsEnabled)
-            Say(total == 0 ? "A lista some quando você fecha o programa."
-                : count == total ? $"{total} {(total == 1 ? "texto" : "textos")} nesta sessão" : $"{count} de {total}", notice: false);
+        bool filtered = _view.Filter != null;
+        CountLabel.Text = total == 0 ? "A lista some quando você fecha o programa."
+            : filtered ? $"{count} de {total}" : $"{total} {(total == 1 ? "texto" : "textos")} nesta sessão";
+        // Limpar apaga tudo mesmo com a busca, e copiar leva so o que ela mostra: os rotulos dizem quantos.
+        ClearAll.Content = filtered && total > 1 ? $"Limpar os {total}" : "Limpar";
+        CopyAll.Content = !filtered || count == 0 ? "Copiar tudo" : count == 1 ? "Copiar 1 texto" : $"Copiar os {count}";
         CopyAll.IsEnabled = count > 0;
         ClearAll.IsEnabled = total > 0;
         Rows.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
         Empty.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Pattern.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyTitle.Text = total == 0 ? "NADA POR AQUI AINDA" : "NENHUM TEXTO ENCONTRADO";
         EmptyText.Text = total == 0 ? "Ligue a tradução e os textos da tela aparecem nesta lista." : "Tente outra palavra, no original ou na tradução.";
     }
 
-    /// <summary>O texto da barra: a contagem, apagada, ou um aviso que fica alguns instantes, na cor Tinta.</summary>
-    private void Say(string text, bool notice)
-    {
-        CountLabel.Text = text;
-        CountLabel.FontWeight = notice ? FontWeights.SemiBold : FontWeights.Normal;
-        CountLabel.SetResourceReference(TextBlock.ForegroundProperty, notice ? "Tinta" : "Apagado");
-    }
-
-    private void Copy(string text, string done)
-    {
-        try
-        {
-            Clipboard.SetText(text);
-            Say(done, notice: true);
-        }
-        catch (COMException) { Say("Outro programa está usando a área de transferência. Tente de novo.", notice: true); }
-        _notice.Stop();
-        _notice.Start();
-    }
+    private void CopyRow(HistoryEntry entry) => Notice.Copy(entry.Original + Environment.NewLine + entry.Translation);
 
     private void OnCopyOne(object sender, RoutedEventArgs e)
     {
-        if (((FrameworkElement)sender).DataContext is HistoryEntry entry) Copy(entry.Original + Environment.NewLine + entry.Translation, "Copiado.");
+        if (((FrameworkElement)sender).DataContext is HistoryEntry entry) CopyRow(entry);
     }
 
     private void OnListKey(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.C || Keyboard.Modifiers != ModifierKeys.Control || List.SelectedItem is not HistoryEntry entry) return;
-        Copy(entry.Original + Environment.NewLine + entry.Translation, "Copiado.");
+        CopyRow(entry);
         e.Handled = true;
     }
 
     private void OnCopyAll(object sender, RoutedEventArgs e)
     {
         var entries = _view.Cast<HistoryEntry>().ToList();
-        Copy(HistoryLog.AsText(entries), entries.Count == 1 ? "1 texto copiado." : $"{entries.Count} textos copiados.");
+        Notice.Copy(HistoryLog.AsText(entries), entries.Count == 1 ? "1 texto copiado." : $"{entries.Count} textos copiados.");
     }
 
     private void OnClear(object sender, RoutedEventArgs e) => _history.Clear();

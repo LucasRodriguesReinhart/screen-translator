@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using TelaTradutor.Core;
 using TelaTradutor.Tests.Janelas;
@@ -68,6 +69,15 @@ public static class HiddenWindows
     }
 
     public static void Click(ButtonBase button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+    /// <summary>Uma tecla entregue direto ao controle, sem passar pelo teclado de quem usa o computador.</summary>
+    public static void Press(UIElement target, Key key)
+    {
+        var source = PresentationSource.FromVisual(target)!;
+        var preview = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+        target.RaiseEvent(preview);
+        if (!preview.Handled) target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.KeyDownEvent });
+    }
 
     public static void Run()
     {

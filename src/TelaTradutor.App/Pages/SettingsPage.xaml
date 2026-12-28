@@ -51,6 +51,8 @@
             <Setter Property="MinHeight" Value="68"/>
             <Setter Property="Padding" Value="10,6,10,10"/>
             <Setter Property="VerticalContentAlignment" Value="Top"/>
+            <!-- Enter pula linha (que tambem separa os nomes), em vez de salvar a pagina. -->
+            <Setter Property="AcceptsReturn" Value="True"/>
             <Setter Property="TextBlock.LineHeight" Value="24"/>
             <Setter Property="TextBlock.LineStackingStrategy" Value="BlockLineHeight"/>
         </Style>
@@ -69,13 +71,23 @@
                     </Button.ToolTip>
                 </Button>
                 <StackPanel x:Name="Pending" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed">
-                    <Button x:Name="Discard" Content="Descartar" Click="OnDiscard"/>
+                    <!-- O que falta ou o que Salvar vai causar; na janela estreita nao cabe. -->
+                    <TextBlock x:Name="PendingText" Style="{StaticResource Support}" VerticalAlignment="Center"/>
+                    <Button x:Name="Discard" Content="Descartar" Margin="12,0,0,0" Click="OnDiscard"/>
                     <Button x:Name="Save" Style="{StaticResource MainButton}" Content="Salvar" Margin="12,0,0,0" Click="OnSave"/>
                 </StackPanel>
             </DockPanel>
         </Border>
         <TextBlock DockPanel.Dock="Top" Style="{StaticResource Title28}" Text="AJUSTES" Margin="35,4,32,12"/>
         <app:Segmented x:Name="Tabs" DockPanel.Dock="Top" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0" Tabs="True" Items="Aparência|Legendas|Tradução|Leitura|Captura|Privacidade" Margin="36,0,32,0"/>
+
+        <!-- A previa das legendas fica presa embaixo das abas: as opcoes rolam por baixo dela. O desenho tem sempre
+             96 px; na janela estreita aparecem os 72 do meio. -->
+        <Border x:Name="Pinned" DockPanel.Dock="Top" Padding="36,10,0,12" Visibility="Collapsed">
+            <app:NamedGroup x:Name="Preview" Width="468" Height="96" HorizontalAlignment="Left" ClipToBounds="True" AutomationProperties.Name="Prévia das legendas">
+                <Border.Background><ImageBrush x:Name="PreviewBrush" Stretch="None" AlignmentX="Left" AlignmentY="Center"/></Border.Background>
+            </app:NamedGroup>
+        </Border>
 
         <Grid x:Name="Panels" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
             <ScrollViewer Style="{StaticResource Panel}">
@@ -96,11 +108,8 @@
             </ScrollViewer>
 
             <ScrollViewer Style="{StaticResource Panel}" Visibility="Collapsed">
-                <StackPanel Style="{StaticResource Column}">
-                    <app:NamedGroup x:Name="Preview" Height="132" ClipToBounds="True" AutomationProperties.Name="Prévia das legendas">
-                        <Border.Background><ImageBrush x:Name="PreviewBrush" Stretch="None" AlignmentX="Left" AlignmentY="Top"/></Border.Background>
-                    </app:NamedGroup>
-                    <TextBlock Style="{StaticResource Label}" Text="Onde mostrar"/>
+                <StackPanel Style="{StaticResource Column}" Margin="36,4,0,28">
+                    <TextBlock Style="{StaticResource Label}" Text="Onde mostrar" Margin="0,0,0,7"/>
                     <app:Segmented x:Name="DisplayBox" Items="Automático|Abaixo do original|No lugar dele" AutomationProperties.Name="Onde mostrar"/>
                     <TextBlock Style="{StaticResource Label}" Text="Cor das legendas"/>
                     <app:Segmented x:Name="CaptionThemeBox" Fit="True" Items="Claras|Escuras" AutomationProperties.Name="Cor das legendas"/>
@@ -114,6 +123,7 @@
                     <TextBlock Style="{StaticResource SliderHint}" Text="Menor deixa caber mais legendas em telas cheias de texto."/>
                     <TextBlock x:Name="OpacityLabel" Style="{StaticResource SliderLabel}">Opacidade: <Run x:Name="OpacityValue" Style="{StaticResource Value}"/></TextBlock>
                     <Slider x:Name="Opacity_" Minimum="0.5" Maximum="1" TickFrequency="0.02" AutomationProperties.LabeledBy="{Binding ElementName=OpacityLabel}"/>
+                    <TextBlock Style="{StaticResource SliderHint}" Text="Abaixo de 100%, o texto original aparece por trás."/>
                     <CheckBox x:Name="AnimateCaptions" Margin="0,10,0,0" Content="Animar a entrada das legendas"/>
                     <CheckBox x:Name="ShowOriginal" Content="Mostrar o original junto quando a tradução o cobrir"/>
                     <CheckBox x:Name="ShowReading" Margin="0,0,0,-6" Content="Mostrar a leitura em japonês" app:Field.Hint="Letras soltas e palavras curtas ganham o romaji: ねこ (neko)."/>
@@ -132,12 +142,16 @@
                     <StackPanel x:Name="KeyPanel">
                         <TextBlock Style="{StaticResource Label}" Text="Chave de API"/>
                         <PasswordBox x:Name="ApiKey" app:Icon.Glyph="chave-api" AutomationProperties.Name="Chave de API"/>
-                        <TextBlock Style="{StaticResource Hint}" Text="Guardada criptografada: só este usuário do Windows consegue abrir."/>
+                        <TextBlock Style="{StaticResource Hint}" Text="Crie a chave gratuita na sua conta do serviço. Guardada criptografada: só este usuário do Windows consegue abrir."/>
                     </StackPanel>
                     <CheckBox x:Name="WaitForTyping" Margin="0,10,0,0" Content="Esperar a fala aparecer inteira"
                               app:Field.Hint="Em jogos que escrevem letra a letra, traduz só a frase pronta. Evita legendas pela metade."/>
                     <CheckBox x:Name="RememberTranslations" Content="Lembrar traduções entre sessões"
-                              app:Field.Hint="Textos já vistos aparecem na hora, mesmo sem internet. O arquivo fica criptografado no seu computador; desligar apaga tudo."/>
+                              app:Field.Hint="Textos já vistos aparecem na hora, mesmo sem internet. O arquivo fica criptografado no seu computador."/>
+                    <DockPanel x:Name="ForgetNote" Margin="32,0,0,6" Visibility="Collapsed">
+                        <app:StateMark DockPanel.Dock="Left" Kind="Warning" Style="{StaticResource NoteMark}"/>
+                        <TextBlock Style="{StaticResource Note}" Text="Ao salvar, as traduções guardadas são apagadas."/>
+                    </DockPanel>
                     <!-- Pertence a caixa de cima: comeca no prumo do texto dela. Vale na hora, fora do rascunho; depois
                          do clique o botao da lugar ao aviso. -->
                     <Grid Height="44" Margin="32,-2,0,0" HorizontalAlignment="Left">
@@ -149,8 +163,8 @@
 
             <ScrollViewer Style="{StaticResource Panel}" Visibility="Collapsed">
                 <StackPanel Style="{StaticResource Column}">
-                    <TextBlock Style="{StaticResource Label}" Text="Perfil" Margin="0,0,0,7"/>
-                    <ComboBox x:Name="Profile" AutomationProperties.Name="Perfil"/>
+                    <TextBlock Style="{StaticResource Label}" Text="Perfil de leitura" Margin="0,0,0,7"/>
+                    <ComboBox x:Name="Profile" AutomationProperties.Name="Perfil de leitura"/>
                     <TextBlock Style="{StaticResource Label}" Text="Onde processar"/>
                     <ComboBox x:Name="Device" AutomationProperties.Name="Onde processar"/>
                     <TextBlock x:Name="ConfidenceLabel" Style="{StaticResource SliderLabel}">Certeza mínima para traduzir: <Run x:Name="ConfidenceValue" Style="{StaticResource Value}"/></TextBlock>

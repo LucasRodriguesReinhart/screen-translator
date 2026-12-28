@@ -18,6 +18,8 @@ public partial class DiagnosticsPage : UserControl, IShellPage
 {
     private sealed record StageRow(string Name, string Median, string P95, string Mean, string Samples, Pace Pace, bool Total);
 
+    /// <summary>As etapas que a aba mostra; o que houver alem delas sai so no relatorio copiado.</summary>
+    private static readonly Stage[] Steps = { Stage.Capture, Stage.Detect, Stage.Recognize, Stage.Translate, Stage.Layout, Stage.Total };
     private static readonly CultureInfo Portuguese = CultureInfo.GetCultureInfo("pt-BR");
 
     private readonly DiagnosticsService _diagnostics;
@@ -29,7 +31,7 @@ public partial class DiagnosticsPage : UserControl, IShellPage
     private TimeSpan _lastCpu;
     private DateTime _lastAt = DateTime.UtcNow;
     private string _resources = "";
-    private bool _entered;
+    private bool _entered, _logSeen;
 
     public DiagnosticsPage(DiagnosticsService diagnostics)
     {
@@ -46,6 +48,7 @@ public partial class DiagnosticsPage : UserControl, IShellPage
         Tabs.Picked += OpenPage;
         Regions.ItemsSource = _rows;
         ShowTexts(Snapshot.Idle(EngineState.Off, ""));
+        foreach (var list in new Control[] { Regions, TimingsScroll, Log }) Widest.Limit(list);
         // Com menos de 660 px para o conteudo, o Desempenho fica sem Media e Amostras.
         SizeChanged += (_, e) => Timings.Tag = MeanHead.Visibility = SamplesHead.Visibility = e.NewSize.Width < 728 ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -57,6 +60,12 @@ public partial class DiagnosticsPage : UserControl, IShellPage
         Tabs.Selected = index;
         for (int i = 0; i < Panels.Children.Count; i++)
             Panels.Children[i].Visibility = i == index ? Visibility.Visible : Visibility.Collapsed;
+        Freeze.Visibility = index == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (index != 2 || _logSeen) return;
+        // O que importa no registro e o fim; depois da primeira vez fica onde a pessoa deixou.
+        _logSeen = true;
+        Log.UpdateLayout();
+        Log.ScrollToEnd();
     }
 
     public void Update(Snapshot snapshot)
@@ -79,7 +88,7 @@ public partial class DiagnosticsPage : UserControl, IShellPage
         _lastAt = now;
         _resources = $"CPU do programa: {percent:F1}%   Memória: {megabytes:F0} MB";
         Cpu.Text = $"{percent:F0}%";
-        Memory.Text = megabytes >= 1024 ? $"{megabytes / 1024:F1} GB" : $"{megabytes:F0} MB";
+        Memory.Text = megabytes >= 1000 ? (megabytes / 1024).ToString("F1", Portuguese) + " GB" : $"{megabytes:F0} MB";
 
         ShowTimings();
         // As linhas novas entram embaixo: quem estava no fim continua vendo as mais novas.
@@ -120,11 +129,14 @@ public partial class DiagnosticsPage : UserControl, IShellPage
         if (!_rows.SequenceEqual(rows))
         {
             var chosen = Regions.SelectedItems.OfType<RegionReport>().Select(r => r.Id).ToHashSet();
-            _rows.Clear();
-            foreach (var row in rows) _rows.Add(row);
-            foreach (var row in rows.Where(r => chosen.Contains(r.Id))) Regions.SelectedItems.Add(row);
+            for (int i = 0; i < rows.Count; i++)
+                if (i == _rows.Count) _rows.Add(rows[i]);
+                else if (_rows[i] != rows[i]) _rows[i] = rows[i];
+            while (_rows.Count > rows.Count) _rows.RemoveAt(_rows.Count - 1);
+            foreach (var row in rows.Where(r => chosen.Contains(r.Id) && !Regions.SelectedItems.Contains(r))) Regions.SelectedItems.Add(row);
         }
         bool off = s.State is EngineState.Off or EngineState.Error;
+        Freeze.IsEnabled = rows.Count > 0;
         Empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyTitle.Text = off ? "TRADUÇÃO DESLIGADA" : "NENHUM TEXTO LIDO";
         EmptyText.Text = off ? "Ligue a tradução para ver cada texto lido e o que aconteceu com ele." : "Quando aparecer texto na área lida, ele entra nesta lista.";
@@ -136,7 +148,7 @@ public partial class DiagnosticsPage : UserControl, IShellPage
     /// </summary>
     private void ShowTimings()
     {
-        var stats = Enum.GetValues<Stage>().Select(stage => (stage, stats: _diagnostics.Stats(stage))).Where(t => t.stats != null).ToList();
+        var stats = Steps.Select(stage => (stage, stats: _diagnostics.Stats(stage))).Where(t => t.stats != null).ToList();
         double longest = stats.Count == 0 ? 0 : stats.Max(t => t.stats!.P95);
         double step = new[] { 100.0, 200, 500, 1000, 2000, 5000 }.FirstOrDefault(size => longest <= size * 8, 10000);
         double scale = Math.Max(1, Math.Ceiling(longest / step)) * step;
@@ -169,20 +181,12 @@ public partial class DiagnosticsPage : UserControl, IShellPage
     private void OnTimingsKey(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.C || Keyboard.Modifiers != ModifierKeys.Control) return;
-        Copy(TimingsText());
+        Notice.Copy(TimingsText());
         e.Handled = true;
     }
 
-    private void OnCopyTimings(object sender, RoutedEventArgs e) => Copy(TimingsText());
-
     /// <summary>Os tempos com todas as colunas, tambem as que nao cabem na janela estreita, e o gasto do programa.</summary>
     internal string TimingsText() => _resources + Environment.NewLine + Environment.NewLine + _diagnostics.Report();
-
-    private void Copy(string text)
-    {
-        try { Clipboard.SetText(text); }
-        catch (System.Runtime.InteropServices.COMException ex) { _diagnostics.Log("Área de transferência ocupada", ex); }
-    }
 
     private void OnCopy(object sender, RoutedEventArgs e)
     {
@@ -202,7 +206,7 @@ public partial class DiagnosticsPage : UserControl, IShellPage
                 sb.AppendLine($"{group.Count(),4}  {group.Key.Status}  {group.Key.Reason}");
         }
         sb.AppendLine().AppendLine(string.Join("\n", _diagnostics.Recent().TakeLast(40)));
-        Copy(sb.ToString());
+        Notice.Copy(sb.ToString());
     }
 
     private void OnOpenLogs(object sender, RoutedEventArgs e)
