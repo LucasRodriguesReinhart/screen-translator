@@ -63,6 +63,9 @@ public static class OverlayText
         return Brand;
     }
 
+    /// <summary>As letras do Archivo nunca passam da propria linha; as outras podem passar.</summary>
+    internal static bool StaysInLine(string text) => FaceFor(text) == Brand;
+
     /// <summary>Largura e altura do texto quebrado em maxWidth; uma palavra maior que isso aparece na largura.</summary>
     public static (int Width, int Height) Measure(string text, float fontPx, int maxWidth, bool rightToLeft)
     {

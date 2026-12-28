@@ -93,8 +93,8 @@ internal static class CaptionPainter
         if (c.OriginalAt > 0 && !sampled) text.SetForegroundBrush(style.Dark ? Muted : MutedNight, c.OriginalAt, c.Text.Length - c.OriginalAt);
         int room = h - bar, y = Math.Max(0, (room - size.Height) / 2);
         // Caixa justa: a ponta de baixo das letras (nos ideogramas passa da linha) nao pode ser cortada
-        // enquanto sobra folga em cima.
-        if (room - size.Height < 4)
+        // enquanto sobra folga em cima. Perguntar a tinta ao WPF mede o texto de novo: so quando pode faltar.
+        if (room < size.Height || room - size.Height < 4 && !OverlayText.StaysInLine(c.Text))
         {
             double bottom = text.Height + text.OverhangAfter, inkTop = bottom - text.Extent;
             y = (int)Math.Max(Math.Min(y, Math.Floor(room - bottom)), Math.Min(0, Math.Ceiling(-inkTop)));
