@@ -81,6 +81,8 @@ public sealed class LiveTranslator : IAsyncDisposable
     public Func<int, ScreenSignal>? FrameWait { get; init; }
     /// <summary>Com quadros simulados: o monitor de agora, que pode mudar no meio da sessao. null = o de sempre.</summary>
     public Func<MonitorInfo>? MonitorNow { get; init; }
+    /// <summary>Com quadros simulados: o motivo de a janela da frente ser sensivel agora, ou null. null = pergunta ao Windows.</summary>
+    public Func<string?>? SensitiveNow { get; init; }
 
     public LiveTranslator(AppSettings settings, OcrHost ocrHost, ITranslationProvider provider,
         LruCache<string, TranslationResult> translationCache, ITextMeasurer measurer, DiagnosticsService diagnostics,
@@ -334,12 +336,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         int interval = _settings.IntervalMs;
         _quiet = false;
 
-        if (_settings.PauseOnSensitive && SensitiveForeground() is { } sensitive)
-        {
-            Clear();
-            Publish(Compose(EngineState.Paused, $"Pausado: janela sensível em foco ({sensitive}).", Array.Empty<Caption>(), new()));
-            return Math.Max(500, interval);
-        }
+        if (PausedBySensitive()) return Math.Max(500, interval);
 
         FollowScreen(now: false, ct);
         if (ResolveArea(out var problem) is not { } area)
@@ -389,6 +386,8 @@ public sealed class LiveTranslator : IAsyncDisposable
             if (_arrived) ShowArrived();
             var before = _blocks.Select(b => b.Text).ToHashSet();
             ReadChanges(change, ct);
+            // A pagina pinta antes de trocar o titulo: o que foi lido nesse meio tempo nao pode ir ao tradutor.
+            if (PausedBySensitive()) return Math.Max(500, interval);
             _calmReads = before.SetEquals(_blocks.Select(b => b.Text)) ? _calmReads + 1 : 0;
         }
         // Tela parada, ou so o fundo se mexendo: o motor aproveita para preparar, em segundo
@@ -420,6 +419,14 @@ public sealed class LiveTranslator : IAsyncDisposable
         // textos continuam os mesmos, da um respiro para a placa de video e o jogo.
         int next = change.Any ? (_calmReads >= CalmAfter ? Math.Max(interval, CalmDelayMs) : Math.Min(interval, 100)) : interval;
         return _typingWait > 0 ? Math.Min(next, _typingWait) : next;
+    }
+
+    private bool PausedBySensitive()
+    {
+        if (!_settings.PauseOnSensitive || (SensitiveNow != null ? SensitiveNow() : SensitiveForeground()) is not { } sensitive) return false;
+        Clear();
+        Publish(Compose(EngineState.Paused, $"Pausado: janela sensível em foco ({sensitive}).", Array.Empty<Caption>(), new()));
+        return true;
     }
 
     private const int CalmAfter = 4, CalmDelayMs = 220;
@@ -915,6 +922,9 @@ public sealed class LiveTranslator : IAsyncDisposable
             _game.Observe(text, block.IsLabel);
             if (_translation.TryGetCached(text, out var result))
             {
+                // A fala continuou enquanto era lida: a traducao do pedaco nao aparece, o proximo passo ja le o resto.
+                if (_unseen && _settings.WaitForTyping && block.State != BlockState.Translated && _linesFrame != null &&
+                    FreshLetters.Appeared(_linesFrame, _frame!, block)) continue;
                 block.Recheck = false;
                 if (!result.Pinned && block.State == BlockState.Translated && _refiner?.Kept(block) is { } kept)
                     // A legenda ja e a da IA: nem a resposta do tradutor nem a falta dela a derrubam.

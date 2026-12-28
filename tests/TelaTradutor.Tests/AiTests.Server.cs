@@ -103,7 +103,7 @@ public static partial class AiTests
             Assert(log.Contains("ggml_vulkan") && log.Contains("estado: Ready"), "registro sem o que interessa: " + log);
             Assert(!log.Contains("疲れた") && !log.Contains("店主") && !log.Contains(endpoint.ApiKey!), "texto de tela ou chave no registro");
             Assert(log.Contains("extra=") && !log.Contains("vazou"), "variavel LLAMA_ do computador chegou ao servidor");
-            Equal($"--ia-falso normal -m {Path.Combine(run.Folder, "Hy-MT3-teste.gguf")} --host 127.0.0.1 --port {new Uri(endpoint.BaseUrl).Port} -c 2048 -np 1 --no-ui --offline --cache-ram 0 -dev Vulkan0 -ngl all -fit off",
+            Equal(Core.DiagnosticsService.WithoutUserFolder($"--ia-falso normal -m {Path.Combine(run.Folder, "Hy-MT3-teste.gguf")} --host 127.0.0.1 --port {new Uri(endpoint.BaseUrl).Port} -c 2048 -np 1 --no-ui --offline --cache-ram 0 -dev Vulkan0 -ngl all -fit off"),
                 log.Split('\n').First(l => l.Contains("argumentos: ")).Split("argumentos: ")[1].Trim());
 
             run.Server.Start();

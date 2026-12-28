@@ -75,6 +75,27 @@ public static partial class Offline
         }
     }
 
+    private static void LateTitle()
+    {
+        var game = SpeechFrame("Door 11 is open now");
+        var secret = SpeechFrame("My secret account number");
+        var provider = new HeldProvider(t => t.Contains("secret"));
+        int phase = 0;
+        // O titulo muda junto com o quadro capturado no fim da leitura da tela nova.
+        using var run = new Session(game, provider, screen: () =>
+        {
+            if (Volatile.Read(ref phase) == 0) return game;
+            Interlocked.Increment(ref phase);
+            return secret;
+        }, sensitive: () => Volatile.Read(ref phase) >= 3 ? "título contém \"senha\"" : null);
+        run.Wait(s => s.Captions.Any(c => c.Text.Contains("Door 11")), 60000, "primeira fala");
+        Interlocked.Exchange(ref phase, 1);
+        run.Wait(s => s.State == EngineState.Paused, 10000, "a pausa");
+        Thread.Sleep(300);
+        Assert(!provider.Waiting, "o texto da janela sensivel foi ao tradutor");
+        lock (run.History) Assert(!run.History.Any(s => s.Regions.Any(r => r.Original.Contains("secret"))), "e nem aparece no historico da tela");
+    }
+
     private static void NewResolution()
     {
         var small = new MonitorInfo("TESTE", new RectI(0, 0, 1280, 720), true, 1.0);

@@ -762,6 +762,21 @@ public static class UnitTests
             Assert(Told(2), "cada copia nova avisa de novo");
         });
 
+        Test("privacidade: o registro nao leva a pasta do usuario", () =>
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var dir = Path.Combine(Path.GetTempPath(), "tt-registro-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var log = new DiagnosticsService(dir);
+                log.Log("Falha", new IOException($@"arquivo '{home.ToUpperInvariant()}\a.json' e '{home.Replace('\\', '/')}/b.gguf'"));
+                var written = string.Join("\n", log.Recent()) + string.Concat(Directory.GetFiles(dir).Select(File.ReadAllText));
+                Assert(!written.Contains(home, StringComparison.OrdinalIgnoreCase) && !written.Contains(home.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase), "a pasta apareceu");
+                Assert(written.Contains(@"%USERPROFILE%\a.json") && written.Contains("%USERPROFILE%/b.gguf"), "o resto do caminho fica");
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+        });
+
         Test("privacidade: palavras sensiveis so como palavra inteira", () =>
         {
             Assert(LiveTranslator.ContainsWord("Banco do Brasil - Conta", "banco"), "banco");
