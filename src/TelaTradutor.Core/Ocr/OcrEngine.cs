@@ -34,19 +34,17 @@ public sealed class OcrEngine : IDisposable
         det = detModel ?? det;
         rec = recModel ?? rec;
         _detector = new TextDetector(Path.Combine(modelsDir, det), device);
-        _universal = new TextRecognizer(Path.Combine(modelsDir, rec), device, OwnSlots(Path.Combine(modelsDir, rec, "inference.onnx")));
+        _universal = new TextRecognizer(Path.Combine(modelsDir, rec), device, OwnSlots);
     }
 
     /// <summary>
     /// Quantas larguras de linha podem ter sessao propria na placa de video. Medido (RX 6600):
-    /// cada sessao segura os pesos do modelo e mais uns 45 MB; as sessoes juntas ficam em ate
-    /// 360 MB, a maior parte o que a sessao geral deixou de reservar por nao aquecer mais os
-    /// lotes grandes. Da 3 no modelo medio (com 4 a memoria do programa passava de 10% a mais);
-    /// no pequeno, uma para cada largura que pode ter. O detector nao tem nenhuma: uma so
+    /// cada uma segura de 90 a 150 MB, e tres cabem no que a sessao geral deixou de reservar
+    /// por nao aquecer mais os lotes grandes; com quatro no modelo medio, ou cinco no pequeno,
+    /// a memoria do programa passava de 10% a mais. O detector nao tem nenhuma: uma so
     /// custaria de 330 MB (faixa) a 1,1 GB (tela cheia).
     /// </summary>
-    private static int OwnSlots(string model) => !File.Exists(model) ? 0
-        : Math.Min(TextRecognizer.OwnWidths, (int)(360 / (new FileInfo(model).Length / 1048576.0 + 45)));
+    private const int OwnSlots = 3;
 
     /// <summary>Trabalho acumulado dos modelos (preparar, rodar, ler a saida), para o diagnostico.</summary>
     public ModelWork DetectionWork => _detector.Work;

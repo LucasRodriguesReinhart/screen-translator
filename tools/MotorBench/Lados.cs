@@ -55,7 +55,11 @@ public static class Lados
         // As tres medidas de memoria "com coleta" sao feitas do mesmo jeito nos dois lados.
         (double Privada, double Dedicada, double Compartilhada) Memoria()
         {
-            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+            // A coleta comum deixa reservados centenas de MB ja vazios, um tanto diferente a cada
+            // execucao; a agressiva os devolve, e sobra o que o motor segura de verdade.
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            GC.WaitForPendingFinalizers();
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
             Thread.Sleep(600);
             var (dedicada, compartilhada) = Util.VramMb();
             return (Util.PrivadaMb(), dedicada, compartilhada);
@@ -166,13 +170,13 @@ public static class Lados
             rel.Tabela(new[] { "medida", "antes", "depois" }, new[]
             {
                 ("carga ao abrir (ms)", "carga_ms"),
-                ("memoria privada depois da carga, com coleta (MB)", "privada_carga_mb"), ("memoria de video dedicada depois da carga (MB)", "vram_carga_mb"),
+                ("memoria privada depois da carga, sem a reserva vazia do coletor (MB)", "privada_carga_mb"), ("memoria de video dedicada depois da carga (MB)", "vram_carga_mb"),
                 ("memoria de video compartilhada depois da carga (MB)", "vram_comp_carga_mb"),
-                ($"memoria privada depois da fala digitada e de {CalmaMs / 1000.0:F1} s de calma (sessoes proprias criadas, reserva devolvida), com coleta (MB)", "privada_cheio_mb"),
+                ($"memoria privada depois da fala digitada e de {CalmaMs / 1000.0:F1} s de calma (sessoes proprias criadas, reserva devolvida), sem a reserva vazia do coletor (MB)", "privada_cheio_mb"),
                 ("memoria de video dedicada nesse ponto (MB)", "vram_cheio_mb"),
                 ("memoria privada: maior valor logo depois de cada sequencia, sem coleta (MB)", "privada_pico_mb"),
                 ("memoria de video dedicada: maior valor logo depois de cada sequencia (MB)", "vram_pico_mb"),
-                ("memoria privada no fim, logo depois das sequencias de tela cheia, com coleta (MB)", "privada_mb"),
+                ("memoria privada no fim, logo depois das sequencias de tela cheia, sem a reserva vazia do coletor (MB)", "privada_mb"),
                 ("memoria de video dedicada no fim (MB)", "vram_mb"), ("memoria de video compartilhada no fim (MB)", "vram_comp_mb"),
             }.Select(m => new[] { m.Item1, Faixa(Valores(Antes, m.Item2)), Faixa(Valores(Depois, m.Item2)) }));
             rel.L($"Depois, formatos sem recompilar depois da primeira sequencia (lote x largura x altura): {string.Join(" | ", lista.Where(x => x.Lado == Depois).Select(x => x.Pares["sessoes_cheio"]).Distinct())}");

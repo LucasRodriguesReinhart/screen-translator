@@ -269,9 +269,6 @@ public sealed class TextRecognizer : IDisposable
     /// </summary>
     private const int OwnMaxWidth = 960;
 
-    /// <summary>Quantas larguras podem ter sessao propria.</summary>
-    public static int OwnWidths => WidthBuckets.Count(w => w <= OwnMaxWidth);
-
     public RecognizedText[] Recognize(IReadOnlyList<LineImage> lines, CancellationToken ct = default, bool[]? allowed = null)
     {
         var results = new RecognizedText[lines.Count];
