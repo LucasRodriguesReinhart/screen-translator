@@ -88,7 +88,7 @@ internal static class ShellScenarios
             bench.NoErrors();
         });
 
-        Test("janela principal: nos testes nao ha abertura; quando ela acaba, fica gravado que ja foi vista", () =>
+        Test("janela principal: nos testes nao ha abertura; quando ela acaba, conta como vista", () =>
         {
             var root = Named<Grid>(window, "Root");
             Assert(!root.Children.OfType<IntroLayer>().Any(), "janela dos testes: sem abertura");
@@ -98,7 +98,7 @@ internal static class ShellScenarios
             Assert(ReferenceEquals(intro, root.InputHitTest(new Point(300, 20))) && ReferenceEquals(intro, root.InputHitTest(new Point(100, 580))), "cobre a janela inteira, com a faixa de arrastar");
             intro.Finish();
             Assert(!root.Children.OfType<IntroLayer>().Any(), "saiu");
-            Assert(service.Current.IntroSeen && File.ReadAllText(Path.Combine(bench.Temp, "janela.json")).Contains("\"IntroSeen\": true"), "gravado");
+            Assert(service.Current.IntroSeen, "vista");
             Assert(root.InputHitTest(new Point(470, 570)) is not (null or IntroLayer), "a janela esta em uso");
             bench.NoErrors();
         });
@@ -589,6 +589,7 @@ internal static class ShellScenarios
             while (!ended && watch.ElapsedMilliseconds < 8000 && !bench.App.Dispatcher.HasShutdownStarted) Pump(50);
             bench.NoErrors();
             Assert(bench.App.Dispatcher.HasShutdownStarted || ended, "o programa nao encerrou");
+            Assert(new SettingsService(Path.Combine(bench.Temp, "janela.json")).Current.IntroSeen, "a abertura vista fica gravada ao fechar");
             Console.WriteLine($"       encerrou em {watch.ElapsedMilliseconds} ms");
         });
     }

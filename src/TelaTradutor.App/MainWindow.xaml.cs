@@ -152,9 +152,8 @@ public partial class MainWindow : Window
         {
             ContentRendered -= Begin;
             _intro = null;
-            if (Current.IntroSeen) return;
+            // Vai para o disco quando algo for salvo ou ao fechar: gravar agora travaria a janela que acabou de aparecer.
             Current.IntroSeen = true;
-            _settings.Save();
         };
         return _intro;
 
