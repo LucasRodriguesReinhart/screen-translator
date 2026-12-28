@@ -186,6 +186,26 @@ public static partial class Offline
         Console.WriteLine("   12 disposicoes de nome pequeno sobre a fala: nenhum nome sumiu");
     }
 
+    /// <summary>As palavras que podem ser nome sao perguntadas juntas, depois das falas, e nao uma por pedido.</summary>
+    private static void ManyNames()
+    {
+        var game = new GameContext();
+        game.Open("jogo");
+        var provider = new FakeProvider { DelayMs = 100 };
+        using var run = new Session(Draw(1280, 720, g =>
+        {
+            g.Clear(Color.FromArgb(36, 44, 64));
+            Text(g, "ユウタさんとミカさんとレンさんが来た。", 34, Color.White, 70, 300, "Yu Gothic UI");
+            Text(g, "カイトさんとサヤさんとノボルさんは帰った。", 34, Color.White, 70, 480, "Yu Gothic UI");
+        }), provider, interval: 100, likeDxgi: true, game: game);
+        run.Wait(s => s.Displayed >= 2 && s.Pending == 0, 60000, "falas");
+        run.Wait(_ => game.Suggestions.Count >= 6, 5000, "seis sugestoes");
+        List<string> asked;
+        lock (provider.Batches) asked = provider.Batches.Select(b => string.Join(' ', b)).ToList();
+        Console.WriteLine("   pedidos: " + string.Join(" | ", asked));
+        Equal(1, asked.Count(b => !b.Contains('さ')), "pedidos so de nomes");
+    }
+
     private static bool IsCounter(string text) => text.StartsWith("Score") || text.StartsWith("HP");
 
     /// <summary>

@@ -44,6 +44,7 @@ public static partial class Offline
             ("placa", "Nome em letra pequena sobre a fala", Nameplates),
             ("rotulo", "Nome e fala com a mesma altura de letra", Speakers),
             ("nomes", "Termo novo com a fala na tela", LiveTerm),
+            ("varios", "Seis nomes novos de uma vez", ManyNames),
             ("parado", "Tela parada: custo de ficar ligado", Idle),
             ("animado", "Fundo animado com textos fixos", Animated),
         })
