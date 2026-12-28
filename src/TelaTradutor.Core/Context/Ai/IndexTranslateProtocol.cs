@@ -20,10 +20,17 @@ public sealed class IndexTranslateProtocol : ChatProtocol
 
     public override string Name => "index-translate";
 
+    public override bool Supports(AiRequest request) => base.Supports(request) && IsMeasured(request);
+
+    // "X nara" fala de X; este modelo as vezes le como hipotese ("Se fosse o Arashi, ele ja teria saido").
+    private protected override bool Misreads(AiRequest request, string text) =>
+        request.Text.Contains("なら", StringComparison.Ordinal)
+        && (text.StartsWith("Se fosse", StringComparison.OrdinalIgnoreCase) || text.StartsWith("Se for", StringComparison.OrdinalIgnoreCase));
+
     private protected override Form Compose(AiRequest request)
     {
         var context = new AiContext(request);
-        string source = context.Source?.Chinese ?? "";
+        string source = context.Source!.Chinese;
         string target = AiLanguages.Target(request.TargetLanguage)!.Chinese;
         if (!context.Any)
             return new Form(PlainOptions, $"请将以下{source}文本翻译为{target}，直接输出翻译结果，不要进行任何解释。\n\n{request.Text}", ReplyShape.Text);

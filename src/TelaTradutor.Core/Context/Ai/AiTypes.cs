@@ -23,7 +23,8 @@ public sealed record AiRequest(
 
 /// <summary>
 /// Por que a resposta da IA nao serve. Em qualquer motivo diferente de None, quem chama fica com a legenda
-/// do tempo 1. Unsupported e Canceled nao sao falha do servidor: o pedido nem foi feito, ou quem chamou desistiu.
+/// do tempo 1. De Timeout a Malformed a falha e do servidor; de Truncated a Misread a resposta veio e nao presta;
+/// em Unsupported o pedido nem foi feito, e em Canceled quem chamou desistiu.
 /// </summary>
 public enum AiRejection
 {
@@ -40,6 +41,8 @@ public enum AiRejection
     LostNumber,
     LostPlaceholder,
     LostTerm,
+    WrongGender,
+    Misread,
     Unsupported,
     Canceled,
 }

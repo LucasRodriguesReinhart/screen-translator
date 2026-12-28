@@ -49,17 +49,28 @@ public abstract class ChatProtocol
             ReplyShape.SingleLine => text.Trim().Contains('\n') ? null : text,
             _ => text,
         };
-        return read == null ? AiReply.Rejected(AiRejection.Malformed) : OutputChecks.Validate(read, request);
+        if (read == null) return AiReply.Rejected(AiRejection.Malformed);
+        var reply = OutputChecks.Validate(read, request);
+        return reply.Accepted && Misreads(request, reply.Text!) ? AiReply.Rejected(AiRejection.Misread) : reply;
     }
 
     /// <summary>Pedido descartavel de aquecimento (o primeiro pedido de um servidor recem-subido leva segundos).</summary>
-    public string? BuildWarmup(string targetLanguage, string? model = null) =>
-        Build(new AiRequest("en", targetLanguage, "Hello.", null, [], [], null), model);
+    public string BuildWarmup() => Build(new AiRequest("en", "pt-BR", "Hello.", null, [], [], null))!;
 
-    public static bool Supports(AiRequest request) =>
+    /// <summary>
+    /// Se esta forma de pedido atende a fala. Quem chama nao precisa perguntar antes: um pedido nao atendido volta
+    /// na hora com o motivo Unsupported, sem ir ao servidor.
+    /// </summary>
+    public virtual bool Supports(AiRequest request) =>
         AiLanguages.Target(request.TargetLanguage) != null && (request.Text ?? "").Any(char.IsLetterOrDigit);
 
+    private protected static bool IsMeasured(AiRequest request) =>
+        AiLanguages.IsMeasured(AiContext.SourceOf(request), AiLanguages.Target(request.TargetLanguage));
+
     private protected abstract Form Compose(AiRequest request);
+
+    /// <summary>Engano de leitura proprio de um modelo, que as travas gerais nao tem como ver.</summary>
+    private protected virtual bool Misreads(AiRequest request, string text) => false;
 
     private protected enum ReplyShape { Text, JsonTail, FirstLine, SingleLine }
 
@@ -138,7 +149,7 @@ internal sealed class AiContext
             .ToList();
         Speaker = Clean(request.Speaker);
         Game = Clean(request.Game) is { } game ? OneLine(game) : null;
-        Source = AiLanguages.Source(request.SourceLanguage) ?? AiLanguages.Source(TextFilters.GuessLanguage(request.Text));
+        Source = SourceOf(request);
 
         // So os termos que aparecem na janela, na fala nova ou entre quem fala; o primeiro de cada origem vale.
         var places = Window.Select(t => t.Source).Append(request.Text).Append(Speaker ?? "").Concat(Window.Select(t => t.Speaker ?? "")).ToList();
@@ -151,6 +162,9 @@ internal sealed class AiContext
         }
         Terms = terms;
     }
+
+    public static AiLanguage? SourceOf(AiRequest request) =>
+        AiLanguages.Source(request.SourceLanguage) ?? AiLanguages.Source(TextFilters.GuessLanguage(request.Text ?? ""));
 
     /// <summary>Nome de quem fala na lingua de destino: o do glossario, quando ha; senao o proprio nome.</summary>
     public string TargetName(string speaker) =>

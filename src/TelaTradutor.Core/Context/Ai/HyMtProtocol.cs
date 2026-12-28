@@ -19,6 +19,8 @@ public sealed class HyMtProtocol : ChatProtocol
 
     public override string Name => "hy-mt";
 
+    public override bool Supports(AiRequest request) => base.Supports(request) && IsMeasured(request);
+
     private protected override Form Compose(AiRequest request)
     {
         var context = new AiContext(request);

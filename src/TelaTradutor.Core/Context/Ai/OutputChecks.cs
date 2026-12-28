@@ -25,6 +25,8 @@ public static partial class OutputChecks
         text = StripWrappingQuotes(StripJsonLeftovers(text, source), source);
         if (LooksLikeJson(text, source)) return AiReply.Rejected(AiRejection.Malformed);
         if (target.Script is not (AiScript.Japanese or AiScript.Chinese or AiScript.Korean)) text = NormalizePunctuation(text);
+        bool portuguese = target.Code.StartsWith("pt", StringComparison.OrdinalIgnoreCase);
+        if (portuguese) text = FixPortugueseSlips(text);
         text = FixLeadingCase(text, source, context.Window.Count > 0 ? context.Window[^1].Shown : null).Trim();
 
         if (!text.Any(char.IsLetterOrDigit)) return AiReply.Rejected(AiRejection.Empty);
@@ -32,8 +34,9 @@ public static partial class OutputChecks
         if (HasWrongScript(text, target.Script, terms.Select(t => t.Target))) return AiReply.Rejected(AiRejection.WrongScript);
         if (IsRunaway(source, text)) return AiReply.Rejected(AiRejection.Runaway);
         if (LostPlaceholder(source, text)) return AiReply.Rejected(AiRejection.LostPlaceholder);
-        if (LostNumber(source, text, target.Code.StartsWith("pt", StringComparison.OrdinalIgnoreCase))) return AiReply.Rejected(AiRejection.LostNumber);
+        if (LostNumber(source, text, portuguese)) return AiReply.Rejected(AiRejection.LostNumber);
         if (LostTerm(source, text, terms)) return AiReply.Rejected(AiRejection.LostTerm);
+        if (portuguese && HasWrongArticle(text, terms)) return AiReply.Rejected(AiRejection.WrongGender);
         return AiReply.Ok(text);
     }
 
@@ -138,6 +141,35 @@ public static partial class OutputChecks
             if (OccursAsName(source, term.Source.Trim()) && !Says(output, term.Target.Trim())) return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Artigo do genero errado colado num nome do glossario com genero informado ("o Kokoro" para Kokoro mulher).
+    /// "a Tetsu" no meio da frase fica de fora: ali "a" tambem e a preposicao ("pergunte a Tetsu").
+    /// </summary>
+    public static bool HasWrongArticle(string output, IEnumerable<AiTerm> terms)
+    {
+        foreach (var term in terms)
+        {
+            if (term.Gender == AiGender.None || string.IsNullOrWhiteSpace(term.Target)) continue;
+            var wrong = term.Gender == AiGender.Feminine ? MasculineArticle() : FeminineArticle();
+            string name = term.Target.Trim();
+            for (int at = output.IndexOf(name, StringComparison.OrdinalIgnoreCase); at >= 0; at = output.IndexOf(name, at + 1, StringComparison.OrdinalIgnoreCase))
+            {
+                int end = at + name.Length;
+                if (end < output.Length && char.IsLetterOrDigit(output[end])) continue;
+                if (wrong.Match(output[..at]) is { Success: true } m && (m.Groups[1].Value != "a" || StartsSentence(output, m.Groups[1].Index))) return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Palavras que os modelos locais escreveram errado na bancada, sempre do mesmo jeito.</summary>
+    public static string FixPortugueseSlips(string output)
+    {
+        string text = output.Replace("Do aqui", "Daqui").Replace("Àmanhã", "Amanhã").Replace("àmanhã", "amanhã");
+        text = FromHere().Replace(text, "daqui");
+        return Huh().Replace(text, m => m.Value[0] + "é");
     }
 
     /// <summary>Tira "Nome:" da frente quando o nome e o de quem fala e a fala original nao comecava assim.</summary>
@@ -441,6 +473,18 @@ public static partial class OutputChecks
 
     [GeneratedRegex(@"[0-9]+(?:[.,][0-9]+)*")]
     private static partial Regex Numeral();
+
+    [GeneratedRegex(@"(?<!\p{L})(o|do|no|ao|pelo|um|dum|num|esse|este|aquele|desse|deste|daquele|nesse|neste|naquele)\s+$", RegexOptions.IgnoreCase)]
+    private static partial Regex MasculineArticle();
+
+    [GeneratedRegex(@"(?<!\p{L})(a|da|na|à|pela|uma|duma|numa|essa|esta|aquela|dessa|desta|daquela|nessa|nesta|naquela)\s+$", RegexOptions.IgnoreCase)]
+    private static partial Regex FeminineArticle();
+
+    [GeneratedRegex(@"(?<!\p{L})do aqui(?!\p{L})")]
+    private static partial Regex FromHere();
+
+    [GeneratedRegex(@"(?<!\p{L})[Uu]eh?(?=\s*(?:[,.!?…~]|$))")]
+    private static partial Regex Huh();
 
     [GeneratedRegex(@"\p{L}+")]
     private static partial Regex Word();

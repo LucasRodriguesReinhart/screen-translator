@@ -21,8 +21,9 @@ public static class Program
         if (args.Contains("--preview")) return ImagePreview.Run(args[^2], args[^1]);
         if (args.Contains("--render")) return RenderPreview.Run(args[Array.IndexOf(args, "--render") + 1], args.Contains("filme"));
         if (args.Contains("--memory")) return MemoryProbe.Run(args);
+        if (args.Contains("--ia-bancada")) return AiBench.Run(args[^1]);
         if (args.Contains("--integration")) return Integration.Run(args);
-        if (args.Contains("--janelas")) HiddenWindows.Run(); else UnitTests.Run();
+        if (args.Contains("--janelas")) HiddenWindows.Run(); else { UnitTests.Run(); AiTests.Run(); }
         Console.WriteLine($"\n{_passed} aprovados, {_failed} reprovados");
         return _failed == 0 ? 0 : 1;
     }
