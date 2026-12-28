@@ -43,6 +43,7 @@ public static partial class Offline
             ("rotulo", "Nome e fala com a mesma altura de letra", Speakers),
             ("nomes", "Termo novo com a fala na tela", LiveTerm),
             ("ia", "A IA rapida, lenta, caida ou quebrada", Refined),
+            ("ia-muda", "O que muda com a fala da IA na tela: correcao, nome aprendido, caixa que some", RefinedChanges),
             ("parado", "Tela parada: custo de ficar ligado", Idle),
             ("animado", "Fundo animado com textos fixos", Animated),
         })

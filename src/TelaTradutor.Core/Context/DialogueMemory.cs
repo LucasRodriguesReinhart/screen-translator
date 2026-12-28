@@ -79,7 +79,7 @@ public sealed class DialogueMemory
         int known = _lines.FindIndex(l => l.BlockId == block.Id);
         if (known >= 0 || _lines.Count == 0) return known;
         // Fala que saiu pela metade (o jogo parou no meio dela) da lugar a completa.
-        if (block.Text.StartsWith(_lines[^1].Line.Original, StringComparison.Ordinal)) return _lines.Count - 1;
+        if (IsSameSpeaker(_lines[^1].Line, block) && block.Text.StartsWith(_lines[^1].Line.Original, StringComparison.Ordinal)) return _lines.Count - 1;
         // A caixa sumiu e voltou (um menu por cima) ou a leitura trocou uma letra: e a mesma fala. So vale se depois dela
         // vieram falas mais abaixo, que estavam na tela junto; dita de novo mais tarde, e outra fala.
         for (int i = _lines.Count - 1; i >= 0; i--)
@@ -94,11 +94,14 @@ public sealed class DialogueMemory
     private static bool IsSameLine(DialogueLine line, TextBlock block)
     {
         string a = line.Original, b = block.Text;
-        if (line.Speaker != null && block.Speaker != null && line.Speaker != block.Speaker) return false;
+        if (!IsSameSpeaker(line, block)) return false;
         if (a == b) return true;
         int length = Math.Min(a.Length, b.Length);
         return length >= 7 && (a[^1] is '?' or '？') == (b[^1] is '?' or '？') && NameSound.Distance(a, b) <= Math.Max(1, length / 12);
     }
+
+    /// <summary>O rotulo pode faltar numa das leituras; dois nomes diferentes sao duas pessoas.</summary>
+    private static bool IsSameSpeaker(DialogueLine line, TextBlock block) => line.Speaker == null || block.Speaker == null || line.Speaker == block.Speaker;
 
     /// <summary>A mesma caixa de dialogo: as falas comecam perto umas das outras. A segunda frase de uma caixa fica algumas linhas abaixo.</summary>
     private bool SamePlace(TextBlock block)

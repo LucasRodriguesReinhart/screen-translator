@@ -136,7 +136,10 @@ public static partial class AiTests
             Assert(SpinWait.SpinUntil(() => run.Servers() == before, 5000), "desligar a chave");
             run.Change(s => s.TargetLanguage = "de");
             run.Change(s => s.ContextAi = ContextAiMode.Local);
-            // O modelo do catalogo de mentira e de uso geral e atende alemao.
+            // O modelo do catalogo de mentira e de uso geral e saberia alemao, mas esse par ninguem mediu.
+            Equal(AiPhase.PairUnsupported, run.Ai.View.Phase);
+            Equal(before, run.Servers(), "subiu para um par que nao usa");
+            run.Change(s => s.TargetLanguage = "pt-BR");
             run.Wait(AiPhase.Ready);
             run.Dispose();
             Equal(before, run.Servers(), "fechar");
@@ -153,6 +156,35 @@ public static partial class AiTests
             Assert(SpinWait.SpinUntil(() => run.Servers() == before, 5000), "dormiu sem descarregar");
             run.Ai.Refiner.Look([Scene.Speech("先に行ったよ。", "ミカ", "Ela foi.")]);
             run.Wait(AiPhase.Loading);
+        });
+
+        Test("ia controle: testar, tentar de novo e religar a chave acordam de verdade o servidor que dormiu", () =>
+        {
+            using var run = new ControlRun(change: o => o with { SleepAfter = TimeSpan.FromMilliseconds(2500) });
+            run.Install();
+            run.Ai.TranslationOn();
+            void Asleep() => Assert(SpinWait.SpinUntil(() => run.Ai.View is { Phase: AiPhase.Idle, Message: not null }, 15000), "nao dormiu: " + run.Ai.View);
+            Asleep();
+            Assert(run.Ai.TestAsync().Result != null, "testar: " + run.Ai.View);
+            Asleep();
+            run.Ai.Retry();
+            run.Wait(AiPhase.Ready);
+            Asleep();
+            run.Change(s => s.ContextAi = ContextAiMode.Off);
+            run.Change(s => s.ContextAi = ContextAiMode.Local);
+            run.Wait(AiPhase.Ready);
+        });
+
+        Test("ia controle: o motivo do teste que falhou some quando a IA fica pronta", () =>
+        {
+            using var run = new ControlRun { FreeMemory = 1_000_000_000 };
+            run.Install();
+            Equal(null, run.Ai.TestAsync().Result);
+            Assert(run.Ai.View is { Phase: AiPhase.Idle, Message: { } why } && why.Contains("memória"), run.Ai.View.ToString());
+            run.FreeMemory = 4_000_000_000;
+            run.Ai.TranslationOn();
+            run.Wait(AiPhase.Ready);
+            Equal(null, run.Ai.View.Message);
         });
 
         Test("ia controle: sem memoria de video espera, falha explica, e tentar de novo funciona", () =>
@@ -231,7 +263,7 @@ public static partial class AiTests
         {
             foreach (var good in new[] { "https://ia.exemplo.com/v1", "http://127.0.0.1:8080", "http://localhost:1234", "http://192.168.0.7:8080", "http://10.1.2.3", "http://172.20.0.1", "http://[::1]:80", "http://servidor:8080", "http://pc.local" })
                 Equal(null, AiAddress.Problem(good), good);
-            foreach (var bad in new[] { "", "ia.exemplo.com", "http://ia.exemplo.com", "http://8.8.8.8", "http://172.32.0.1", "ftp://127.0.0.1", "https://eu:senha@ia.exemplo.com", "http://192.168.0.7.exemplo.com", "https://ia.exemplo.com/?k=1" })
+            foreach (var bad in new[] { "", "ia.exemplo.com", "http://ia.exemplo.com", "http://8.8.8.8", "http://172.32.0.1", "ftp://127.0.0.1", "https://eu:senha@ia.exemplo.com", "http://192.168.0.7.exemplo.com", "http://example。com", "http://ia．exemplo．com", "https://ia.exemplo.com/?k=1" })
                 Assert(AiAddress.Problem(bad) != null, "aceitou " + bad);
 
             using var server = new AiFakeServer(r => r.Headers.GetValueOrDefault("Authorization") == "Bearer segredo"
@@ -252,6 +284,46 @@ public static partial class AiTests
             run.Change(s => s.ContextAiKey = "outra");
             Equal(null, run.Ai.TestAsync().Result);
             Assert(run.Ai.View.Message!.Contains("chave"), run.Ai.View.ToString());
+        });
+
+        Test("ia controle: servidor proprio: desligar cancela o pedido a caminho, e par fora do medido nao e usado", () =>
+        {
+            using var server = new AiFakeServer(_ => { var reply = FakeReply.Json("""{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"Ela foi na frente."}}]}"""); reply.DelayMs = 400; return reply; });
+            using var run = new ControlRun(ContextAiMode.Custom);
+            run.Change(s => (s.ContextAiBaseUrl, s.ContextAiModelName, s.OnlineConsent) = (server.Url, "modelo-x", true));
+            run.Game.Open("jogo");
+            run.Game.Dialogue.Add(Scene.Speech("ネイナはどこだ。", null, "Cadê?"), "Cadê?", "jogo", Environment.TickCount64);
+            run.Ai.Refiner.Enter("pt-BR", _ => "ja", _ => true);
+            run.Ai.TranslationOn();
+            var screen = new[] { Scene.Speech("先に行ったよ。", null, "Ele foi.") };
+            Equal(0, run.Ai.Refiner.Look(screen).Count);
+            Assert(SpinWait.SpinUntil(() => server.Requests.Count == 1, 3000), "nem pediu");
+            run.Change(s => (s.ContextAi, s.OnlineConsent) = (ContextAiMode.Off, false));
+            Assert(SpinWait.SpinUntil(() => run.Diagnostics.Ai[AiCount.Gone] == 1, 300), "o pedido seguiu depois de desligar");
+            for (int i = 0; i < 12; i++) { Equal(0, run.Ai.Refiner.Look(screen).Count, "trocou depois de desligada"); Thread.Sleep(40); }
+
+            run.Change(s => (s.ContextAi, s.OnlineConsent, s.TargetLanguage) = (ContextAiMode.Custom, true, "es"));
+            Equal(AiPhase.PairUnsupported, run.Ai.View.Phase);
+            Equal(null, run.Ai.TestAsync().Result);
+            Equal(1, server.Requests.Count, "pedido num par que ninguem mediu");
+        });
+
+        Test("ia controle: com http, as falas e a chave nunca passam pelo proxy do Windows", () =>
+        {
+            using var proxy = new AiFakeServer(_ => new FakeReply { Status = 502 });
+            using var server = new AiFakeServer(_ => FakeReply.Json("""{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"Tem, sim. Veio sozinha?"}}]}"""));
+            var before = System.Net.Http.HttpClient.DefaultProxy;
+            System.Net.Http.HttpClient.DefaultProxy = new System.Net.WebProxy(proxy.Url);
+            try
+            {
+                using var run = new ControlRun(ContextAiMode.Custom);
+                run.Change(s => (s.ContextAiBaseUrl, s.ContextAiModelName, s.ContextAiKey, s.OnlineConsent) = (server.Url, "modelo-x", "segredo", true));
+                Equal("Tem, sim. Veio sozinha?", run.Ai.TestAsync().Result?.After);
+                Equal("0/1", $"{proxy.Requests.Count}/{server.Requests.Count}", "proxy/servidor");
+                Assert(AiAddress.Proxy.IsBypassed(new Uri("http://192.168.0.7:8080")), "rede de casa pelo proxy");
+                Equal(new Uri(proxy.Url), AiAddress.Proxy.GetProxy(new Uri("https://ia.exemplo.com")), "https segue o proxy");
+            }
+            finally { System.Net.Http.HttpClient.DefaultProxy = before; }
         });
 
         Test("ia controle: par de idiomas fora do medido, preferencias antigas e nota do jogo", () =>

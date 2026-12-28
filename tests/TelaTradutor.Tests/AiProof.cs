@@ -63,18 +63,22 @@ public static class AiProof
                    Directory.GetFiles(files, model.File.Name, SearchOption.AllDirectories)[0]) { LogPath = log, FreeVideoMemory = VideoMemory.Free }))
         {
             var clock = Stopwatch.StartNew();
+            // Servidor que desce no meio (a placa encheu) deixa falas sem IA: contadas como "iguais", dariam um numero falso.
+            int down = 0;
             server.Start();
             while (server.Status.State is not (AiServerState.Ready or AiServerState.Failed or AiServerState.Waiting)) Thread.Sleep(50);
             Console.WriteLine($"servidor: {server.Status.State} em {clock.Elapsed.TotalSeconds:F1} s");
             if (server.Status.State != AiServerState.Ready) return 1;
             ShowMemory("pronto");
+            server.StatusChanged += s => { if (s.State != AiServerState.Ready) Interlocked.Increment(ref down); };
+            bool Fell() => Volatile.Read(ref down) > 0 || server.Endpoint == null;
             var ai = new ChatCompletionsTranslator(LocalAiServer.Http, () => server.Endpoint);
             string? Model() => server.Endpoint == null ? null : model.Id;
 
             Console.WriteLine($"\nreferencia da bancada, o que ela gravou com a mesma porta: ver decisao.md (G1 58 servem; Hy-MT3 99; 50/65/5)");
-            Round("historia de referencia", items, judged, recorded, ai, Model, (item, _, _) => item.Request.Previous);
+            if (!Round("historia de referencia", items, judged, recorded, ai, Model, Fell, (item, _, _) => item.Request.Previous)) return 1;
             int fromGoogle = 0, alone = 0;
-            Round("historia real", items, judged, recorded, ai, Model, (item, _, tell) =>
+            if (!Round("historia real", items, judged, recorded, ai, Model, Fell, (item, _, tell) =>
             {
                 var kept = new List<AiTurn>();
                 foreach (var turn in item.Request.Previous)
@@ -90,13 +94,13 @@ public static class AiProof
                     kept.Add(turn with { Shown = tell(turn.Speaker, turn.Source, first) });
                 }
                 return kept;
-            });
+            })) return 1;
             Console.WriteLine($"primeiras legendas da historia: {fromGoogle} gravadas do Google, {alone} do modelo sem contexto");
             var nobody = items.Select(i => i with
             {
                 Request = i.Request with { Speaker = null, Previous = i.Request.Previous.Select(p => p with { Speaker = null }).ToList() },
             }).ToList();
-            Round("sem o nome de quem fala", nobody, judged, recorded, ai, Model, (item, _, _) => item.Request.Previous);
+            if (!Round("sem o nome de quem fala", nobody, judged, recorded, ai, Model, Fell, (item, _, _) => item.Request.Previous)) return 1;
             ShowMemory("no fim");
         }
         File.Delete(log);
@@ -144,8 +148,9 @@ public static class AiProof
         return ok ? 0 : 1;
     }
 
-    private static void Round(string name, List<Item> items, Dictionary<(string, string), string> judged, Dictionary<string, string> recorded,
-        IContextTranslator real, Func<string?> model, Func<Item, GameContext, Func<string?, string, string, string>, IReadOnlyList<AiTurn>> history)
+    /// <summary>false = a rodada nao vale, e nenhuma conta dela e mostrada.</summary>
+    private static bool Round(string name, List<Item> items, Dictionary<(string, string), string> judged, Dictionary<string, string> recorded,
+        IContextTranslator real, Func<string?> model, Func<bool> fell, Func<Item, GameContext, Func<string?, string, string, string>, IReadOnlyList<AiTurn>> history)
     {
         var diagnostics = new DiagnosticsService(Path.Combine(Path.GetTempPath(), "tt-testes-logs"));
         var ai = new Timed(real);
@@ -204,6 +209,9 @@ public static class AiProof
             finals.Add((item, Tell(item.Request.Speaker, item.Request.Text, item.First)));
             asked += ai.Started - sent;
             first += diagnostics.Ai[AiCount.First] - born;
+            if (!fell()) continue;
+            Console.WriteLine($"\n=== {name}\nRODADA INVALIDA: o servidor desceu na fala {finals.Count} de {items.Count}; nenhuma conta foi feita");
+            return false;
         }
 
         Console.WriteLine($"\n=== {name}");
@@ -232,8 +240,9 @@ public static class AiProof
         Console.WriteLine($"servem: {before} antes, {after} depois, mais {fresh} de texto novo sem juiz; melhora/igual/piora {better}/{equal}/{worse}");
         Console.WriteLine($"trocas com o mesmo texto que a bancada gravou para o modelo: {asRecorded}; so a inicial difere da julgada: {fixedCase}; primeiras legendas que o programa poria no feminino: {feminized}");
         var times = ai.Times.Order().ToArray();
-        Console.WriteLine($"tempo de {times.Length} pedidos (historia incluida): mediana {DiagnosticsService.Percentile(times, 0.5):F0} ms, p95 {DiagnosticsService.Percentile(times, 0.95):F0} ms, maior {times[^1]:F0} ms");
+        if (times.Length > 0) Console.WriteLine($"tempo de {times.Length} pedidos (historia incluida): mediana {DiagnosticsService.Percentile(times, 0.5):F0} ms, p95 {DiagnosticsService.Percentile(times, 0.95):F0} ms, maior {times[^1]:F0} ms");
         Console.WriteLine(diagnostics.Ai.Report());
+        return true;
     }
 
     private static string Plain(string text) => string.Concat(text.Where(char.IsLetterOrDigit)).ToLowerInvariant();

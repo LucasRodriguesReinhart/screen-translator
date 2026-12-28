@@ -5,7 +5,7 @@ namespace TelaTradutor.Tests;
 
 /// <summary>
 /// Modos da IA no exe de testes: --ia-bancada pasta (contas com as gravacoes), --ia-real pasta (servidor de verdade),
-/// --ia-prova pasta (as falas da prova pelo caminho do programa) e
+/// --ia-prova pasta pasta-da-medicao (as falas da prova pelo caminho do programa) e
 /// dois processos internos dos testes: --ia-falso modo (faz as vezes do llama-server) e --ia-pai modo (programa que
 /// liga o servidor e depois e encerrado a forca).
 /// </summary>

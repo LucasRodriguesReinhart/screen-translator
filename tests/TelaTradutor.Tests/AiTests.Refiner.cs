@@ -215,6 +215,136 @@ public static partial class AiTests
             Assert(SpinWait.SpinUntil(() => scene.Ai.Asked == 2, 3000), "outro contexto usou a resposta guardada");
         });
 
+        Test("ia segunda etapa: o prazo vale na hora de trocar, e nao na de responder", () =>
+        {
+            var scene = new Scene(new RefinerLimits { Total = TimeSpan.FromMilliseconds(300) });
+            scene.Past("ネイナはどこだ。", "Cadê a Neina?");
+            var block = scene.Show("先に行ったよ。", null, "Ele foi.");
+            scene.WaitAnswer();
+            Thread.Sleep(350);
+            Equal(0, scene.Look(), "trocou depois do prazo");
+            Equal("Ele foi.", block.Translation);
+            Equal(1, scene[AiCount.Late]);
+        });
+
+        Test("ia segunda etapa: o que a pessoa decide com o pedido a caminho vale mais que a resposta", () =>
+        {
+            void Stays(string why, Action<Scene> decide)
+            {
+                var scene = new Scene();
+                scene.Past("ネイナはどこだ。", "Cadê a Neina?");
+                scene.Ai.DelayMs = 300;
+                var block = scene.Show("先に行ったよ。", null, "Ele foi.");
+                Assert(SpinWait.SpinUntil(() => scene.Ai.Asked == 1, 3000), why + ": nem pediu");
+                decide(scene);
+                for (int i = 0; i < 12; i++) { Equal(0, scene.Look(), why); Thread.Sleep(40); }
+                Equal("Ele foi.", block.Translation, why);
+                Equal("1/1", $"{scene.Ai.Asked}/{scene.Ai.Canceled}", why + ": pedidos/cancelados");
+                Equal(null, scene.Refiner.Kept(block), why);
+            }
+            Stays("correcao", s => s.Game.Correct("先に行ったよ。", "Ela já foi.", "pt-BR"));
+            Stays("traduzir de novo", s => s.Refiner.Drop("先に行ったよ。"));
+            Stays("IA desligada", s => s.Model = null);
+            Stays("a legenda veio da reserva, sem os nomes", s => s.NamesWritten = false);
+
+            // Desligar cancela na hora, sem esperar o ciclo olhar a tela.
+            var off = new Scene();
+            off.Past("ネイナはどこだ。", "Cadê a Neina?");
+            off.Ai.DelayMs = 60_000;
+            off.Show("先に行ったよ。", null, "Ele foi.");
+            Assert(SpinWait.SpinUntil(() => off.Ai.Asked == 1, 3000), "nem pediu");
+            off.Refiner.ModelChanged();
+            Equal(0, off.Ai.Canceled, "o mesmo modelo segue");
+            off.Model = null;
+            off.Refiner.ModelChanged();
+            Assert(SpinWait.SpinUntil(() => off.Ai.Canceled == 1, 3000), "o pedido continuou depois de desligar");
+        });
+
+        Test("ia segunda etapa: nome mudado com o pedido a caminho: a resposta velha nao aparece, e sai outra com o nome novo", () =>
+        {
+            var scene = new Scene();
+            scene.Game.SaveTerm(new Term("ティファ", "Tifa"));
+            scene.Past("ネイナはどこだ。", "Cadê a Neina?");
+            scene.Ai.DelayMs = 200;
+            scene.Ai.Reply = r => r.Terms[0].Target + " já foi na frente.";
+            var block = scene.Show("ティファが行ったよ。", null, "Tifa foi.");
+            Assert(SpinWait.SpinUntil(() => scene.Ai.Asked == 1, 3000), "nem pediu");
+            scene.Game.SaveTerm(new Term("ティファ", "Tina"));
+            // O tradutor esta fora do ar: ninguem mais passa por aqui alem do Look.
+            var seen = new HashSet<string>();
+            Assert(SpinWait.SpinUntil(() => { scene.Look(); seen.Add(block.Translation!); return block.Translation!.StartsWith("Tina"); }, 3000), "ficou " + block.Translation);
+            Equal("Tifa foi.|Tina já foi na frente.", string.Join('|', seen));
+            Equal("2/1", $"{scene.Ai.Asked}/{scene.Ai.Canceled}");
+            // Ja com a legenda da IA na tela, outro nome salvo tambem pede de novo sozinho.
+            scene.Game.SaveTerm(new Term("ティファ", "Tifany"));
+            Assert(SpinWait.SpinUntil(() => { scene.Look(); return block.Translation!.StartsWith("Tifany"); }, 3000), "ficou " + block.Translation);
+        });
+
+        Test("ia segunda etapa: nome que o programa aprende sozinho nao mexe na legenda que ja esta na tela", () =>
+        {
+            var scene = new Scene();
+            scene.Past("ネイナはどこだ。", "Cadê a Neina?");
+            foreach (var text in new[] { "バレットが来た。", "バレットは強い。", "バレットを待つ。" }) scene.Game.Observe(text, false);
+            var block = scene.Show("それでもバレットを待つのか。", null, "Ainda espera?");
+            scene.WaitAnswer();
+            scene.Look();
+            scene.Game.Answer("バレット", "Barrett");
+            Assert(scene.Game.Active.Find(block.Text) != null, "o teste precisa de um nome aprendido");
+            Equal("IA:それでもバレットを待つのか。", scene.Refiner.Kept(block));
+            scene.Look();
+            Thread.Sleep(60);
+            Equal(1, scene.Ai.Asked, "pediu de novo por causa do nome aprendido");
+            // A pessoa escolhe a grafia: ai sim.
+            scene.Game.Accept("バレット", "Barret");
+            Equal(null, scene.Refiner.Kept(block));
+            scene.Look();
+            scene.WaitAnswer(2);
+            Equal("Barret", scene.Ai.Requests[1].Terms.Single().Target);
+        });
+
+        Test("ia segunda etapa: a caixa que some e volta, ou uma letra lida diferente, nao vira contexto dela mesma", () =>
+        {
+            var scene = new Scene();
+            scene.Past("ネイナはどこだ。", "Cadê a Neina?");
+            void Box()
+            {
+                scene.Screen.Clear();
+                scene.Look();
+                foreach (var (text, y) in new[] { ("先に行ってくれるかな。", 540), ("もう時間がないからね。", 580) })
+                {
+                    var block = Scene.Speech(text, null, "pt:" + text, y);
+                    scene.Screen.Add(block);
+                    // Como o ciclo: a legenda do tradutor entra na conversa antes de a IA olhar.
+                    scene.Game.Dialogue.Add(block, block.Translation!, "jogo", Environment.TickCount64);
+                }
+            }
+            Box();
+            scene.Look();
+            scene.WaitAnswer(2);
+            scene.Look();
+            Assert(scene.Screen.All(b => b.Translation!.StartsWith("IA:")), "as duas da IA");
+            Box();
+            Equal(2, scene.Look(), "voltaram com a legenda da IA na mesma passada");
+            Equal(2, scene.Ai.Asked, "pediu de novo: " + scene.Ai.Texts);
+            Equal(3, scene.Game.Dialogue.Recent.Count, "falas repetidas na conversa");
+            var last = scene.Show("もう時聞がないからね。", null, "Sem tempo.", 580);
+            scene.WaitAnswer(3);
+            Equal("ネイナはどこだ。|先に行ってくれるかな。", string.Join('|', scene.Ai.Requests[2].Previous.Select(p => p.Source)));
+        });
+
+        Test("ia segunda etapa: fora dos pares medidos nao pede, seja qual for o servidor", () =>
+        {
+            foreach (var (source, target) in new[] { ("fr", "pt-BR"), ("ja", "es"), ("ja", "pt-PT") })
+            {
+                var scene = new Scene(source: source);
+                scene.Refiner.Enter(target, _ => source, _ => true);
+                scene.Past("ネイナはどこだ。", "Cadê a Neina?");
+                scene.Show("先に行ったよ。", null, "Ele foi.");
+                Thread.Sleep(60);
+                Equal(0, scene.Ai.Asked, $"{source} para {target}");
+            }
+        });
+
         Test("ia segunda etapa: um pedido por vez, a mais nova primeiro, e o que saiu da tela e cancelado", () =>
         {
             var scene = new Scene();
@@ -260,7 +390,7 @@ public static partial class AiTests
 
         Test("ia segunda etapa: 3 estouros pausam, pausam mais, e depois religam o servidor", () =>
         {
-            var scene = new Scene(new RefinerLimits { Pauses = [TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(400)] });
+            var scene = new Scene(new RefinerLimits { Pauses = [TimeSpan.FromMilliseconds(600), TimeSpan.FromMilliseconds(800)] });
             scene.Past("ネイナはどこだ。", "Cadê a Neina?");
             (scene.Ai.DelayMs, scene.Ai.LimitMs) = (5, 5);
             int n = 0;
@@ -275,7 +405,8 @@ public static partial class AiTests
                 }
             }
             Three();
-            Assert(scene.Refiner.State.Paused, "sem pausa depois de 3");
+            // A conta sobe um instante antes de a pausa valer: quem le de fora espera por ela.
+            Assert(SpinWait.SpinUntil(() => scene.Refiner.State.Paused, 3000), "sem pausa depois de 3");
             scene.Show("休みの間の話だよ。", null, "x");
             Thread.Sleep(80);
             Equal(3, scene.Ai.Asked, "pediu na pausa");
@@ -285,7 +416,7 @@ public static partial class AiTests
             scene.Look();
             Equal(0, scene.Restarts);
             Three();
-            Assert(scene.Refiner.State.Paused, "sem a segunda pausa");
+            Assert(SpinWait.SpinUntil(() => scene.Refiner.State.Paused, 3000), "sem a segunda pausa");
             Assert(SpinWait.SpinUntil(() => !scene.Refiner.State.Paused, 3000), "a segunda pausa nao acabou");
             Three();
             Assert(SpinWait.SpinUntil(() => scene.Restarts == 1, 3000), "nao religou");
