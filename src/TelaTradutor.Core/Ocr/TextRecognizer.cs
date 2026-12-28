@@ -177,6 +177,7 @@ public sealed class TextRecognizer : IDisposable
     private double _prepareMs;
 
     public bool UsingGpu => _model.UsingGpu;
+    public string? GpuFailure => _model.GpuFailure;
     public ModelWork Work => _model.Work with { PrepareMs = _prepareMs };
     public string Sessions => _model.Sessions;
 
@@ -194,9 +195,9 @@ public sealed class TextRecognizer : IDisposable
     }
 
     /// <param name="ownSlots">Larguras que podem ter sessao propria na placa de video (uma linha por execucao).</param>
-    public TextRecognizer(string modelDir, ComputeDevice device, int ownSlots = 0)
+    public TextRecognizer(string modelDir, ComputeDevice device, int ownSlots = 0, Func<SessionFactory, SessionFactory>? sessions = null)
     {
-        _model = new OnnxModel(Path.Combine(modelDir, "inference.onnx"), device, ownSlots);
+        _model = new OnnxModel(Path.Combine(modelDir, "inference.onnx"), device, ownSlots, sessions);
         _chars = CharDictionary.Load(Path.Combine(modelDir, "inference.yml"));
         _notJapanese = NotJapanese(_chars);
         _japanese = MaskFor(s => !(s.Length == 1 && _notJapanese.Contains(s[0])));

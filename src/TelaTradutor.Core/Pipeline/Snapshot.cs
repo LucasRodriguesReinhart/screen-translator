@@ -31,7 +31,12 @@ public sealed record Snapshot
     public string TranslatorName { get; init; } = "";
     public string? TranslatorError { get; init; }
     public string Device { get; init; } = "";
+    /// <summary>Falhas de captura desde que a traducao ligou, para o diagnostico.</summary>
     public int CaptureFailures { get; init; }
+    /// <summary>A captura falhou ha pouco: as de antes, ja recuperadas, nao contam.</summary>
+    public bool CaptureUnstable { get; init; }
+    /// <summary>A placa de video falhou e a leitura esta no processador, mais lenta, ate ela voltar.</summary>
+    public bool ReadingOnCpu { get; init; }
 
     public static Snapshot Idle(EngineState state, string message) => new() { State = state, Message = message };
 

@@ -44,8 +44,12 @@ public sealed class ShapePlan
     /// </summary>
     public const int TrimAfterMs = 15000;
 
+    /// <summary>Espera depois da primeira falha de um formato; dobra a cada outra seguida. Falta de memoria passa: um jogo ou a IA carregando.</summary>
+    public const long RetryAfterMs = 5 * 60_000;
+
     private readonly Dictionary<long, Tally> _own = new(), _wanted = new(), _slow = new();
-    private readonly HashSet<long> _failed = new();
+    /// <summary>Formatos cuja sessao falhou: ate quando nao se tenta de novo, e por quanto tempo foi a espera.</summary>
+    private readonly Dictionary<long, (long Until, long Wait)> _failed = new();
     private readonly int _slots;
     private int[]? _seat;
     private int _seatUses, _counted;
@@ -118,7 +122,7 @@ public sealed class ShapePlan
             return true;
         }
         if (IsSeat(shape)) return true;
-        if (mayOwn && _slots > 0 && !_failed.Contains(key)) Count(_wanted, shape, lines);
+        if (mayOwn && _slots > 0) Count(_wanted, shape, lines);
         return false;
     }
 
@@ -150,7 +154,7 @@ public sealed class ShapePlan
         bool room = freeMb >= ReserveMb;
         // 1) Sessao propria para o formato mais pedido; cheio, so troca se o novo
         //    for bem mais usado que o menos usado (senao ficaria trocando a toda hora).
-        if (room && _wanted.Values.MaxBy(t => t.Uses) is { Uses: >= MinUses } wanted)
+        if (room && _wanted.Values.Where(t => MayTry(t.Shape, now)).MaxBy(t => t.Uses) is { Uses: >= MinUses } wanted)
         {
             if (_own.Count < _slots) return new Decision(Job.AddOwn, wanted.Shape);
             if (coldest != null && wanted.Uses > 2 * coldest.Uses + MinUses)
@@ -159,7 +163,7 @@ public sealed class ShapePlan
         // 2) O formato lento mais usado passa a ser o assento da sessao geral. Onde ha sessoes
         //    proprias so vale o de uma linha, que serve a qualquer leitura de poucas linhas; um
         //    lote no assento so serviria aos lotes daquele tamanho exato.
-        var slow = _slow.Values.Where(t => (_slots == 0 || t.Shape[0] == 1) && !_failed.Contains(Key(t.Shape))).MaxBy(t => t.Uses);
+        var slow = _slow.Values.Where(t => (_slots == 0 || t.Shape[0] == 1) && MayTry(t.Shape, now)).MaxBy(t => t.Uses);
         if (room && slow is { Uses: >= MinUses } && slow.Uses > 2 * _seatUses) return new Decision(Job.Reseat, slow.Shape);
         // 3) A sessao geral rodou lotes grandes (a leitura de uma tela cheia de texto) e a
         //    reserva de memoria deles nao encolhe sozinha: recria-la devolve. So onde ha
@@ -168,8 +172,11 @@ public sealed class ShapePlan
         return default;
     }
 
+    private bool MayTry(int[] shape, long now) => !_failed.TryGetValue(Key(shape), out var failure) || now >= failure.Until;
+
     public void Added(int[] shape)
     {
+        _failed.Remove(Key(shape));
         // Entra com os pedidos que a trouxeram: sem isso, a recem-criada seria a primeira a sair.
         _wanted.Remove(Key(shape), out var wanted);
         _own[Key(shape)] = new Tally((int[])shape.Clone()) { Uses = wanted?.Uses ?? 0 };
@@ -184,6 +191,7 @@ public sealed class ShapePlan
         // O novo assento entra com os usos que o trouxeram: zerado, perderia o lugar para o
         // segundo colocado logo em seguida. (Recriada no mesmo assento, a conta nao muda.)
         if (_slow.Remove(Key(shape), out var tally)) _seatUses = tally.Uses;
+        _failed.Remove(Key(shape));
         _wanted.Remove(Key(shape));
         _seat = (int[])shape.Clone();
         _bulkAt = null;
@@ -191,12 +199,13 @@ public sealed class ShapePlan
 
     /// <summary>
     /// A sessao deste formato nao pode ser criada, ou falhou ao rodar (memoria de video
-    /// curta, por exemplo): ele segue pela sessao geral e nao se tenta de novo.
+    /// curta, por exemplo): ele segue pela sessao geral e so se tenta de novo depois de um tempo.
     /// </summary>
-    public void Failed(int[] shape)
+    public void Failed(int[] shape, long now)
     {
         long key = Key(shape);
-        _failed.Add(key);
+        long wait = _failed.TryGetValue(key, out var before) ? before.Wait * 2 : RetryAfterMs;
+        _failed[key] = (now + wait, wait);
         _own.Remove(key);
         _wanted.Remove(key);
         _slow.Remove(key);

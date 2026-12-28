@@ -767,6 +767,9 @@ public static class UnitTests
             Assert(LiveTranslator.ContainsWord("Banco do Brasil - Conta", "banco"), "banco");
             Assert(!LiveTranslator.ContainsWord("Bancoimagem de fotos", "banco"), "parte de palavra");
             Assert(LiveTranslator.ContainsWord("Digite sua senha", "senha"), "senha");
+            var words = new AppSettings { SensitiveTitles = new() { " ", "x", "banco " } };
+            Equal("banco ", LiveTranslator.SensitiveWord(words, "Banco do Brasil - Conta"), "a palavra da lista");
+            Equal(null, LiveTranslator.SensitiveWord(words, "Meu jogo x"), "palavra curta demais ou vazia nao conta");
         });
 
         Test("digitacao: so o texto que cresce no mesmo lugar espera", () =>

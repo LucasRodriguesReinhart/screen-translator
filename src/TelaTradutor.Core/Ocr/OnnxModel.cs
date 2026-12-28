@@ -44,8 +44,9 @@ public sealed class OnnxModel : IDisposable
     public string Sessions { get { lock (_gate) return UsingGpu ? _plan.Describe() : "CPU"; } }
 
     /// <param name="ownSlots">Quantas sessoes proprias o modelo pode manter na placa de video.</param>
-    public OnnxModel(string path, ComputeDevice device, int ownSlots = 0)
-        : this(OrtSession.Factory(path), device, ownSlots, VideoMemory.FreeMb) { }
+    /// <param name="sessions">Troca as sessoes de verdade, nos testes.</param>
+    public OnnxModel(string path, ComputeDevice device, int ownSlots = 0, Func<SessionFactory, SessionFactory>? sessions = null)
+        : this(sessions?.Invoke(OrtSession.Factory(path)) ?? OrtSession.Factory(path), device, ownSlots, VideoMemory.SlackMb) { }
 
     /// <param name="freeMb">Folga de memoria de video em MB (ver <see cref="VideoMemory"/>).</param>
     public OnnxModel(SessionFactory create, ComputeDevice device, int ownSlots, Func<long> freeMb)
@@ -96,7 +97,7 @@ public sealed class OnnxModel : IDisposable
                 {
                     // So a sessao propria sai de cena: o formato volta para a sessao geral.
                     DropOwn(shape);
-                    _plan.Failed(shape);
+                    _plan.Failed(shape, Environment.TickCount64);
                 }
             }
             try
@@ -178,8 +179,8 @@ public sealed class OnnxModel : IDisposable
         }
         lock (_gate)
         {
-            // Marcado para nao tentar de novo a cada pausa da tela.
-            if (session == null) _plan.Failed(shape);
+            // Marcado para nao tentar de novo a cada pausa da tela, so de tempos em tempos.
+            if (session == null) _plan.Failed(shape, Environment.TickCount64);
             else if (_disposed || !UsingGpu) session.Dispose();
             else if (own)
             {

@@ -54,6 +54,9 @@ public static partial class Offline
             ("cursor", "Cursor e janelas alheias com a tela de leitura parada", PointerOnly),
             ("pronta", "Traducao que chega com o fundo em movimento", ReadyWhileMoving),
             ("entrada", "Fala que clareia ou desliza ate o lugar", FadeIn),
+            ("piscada", "A tela pisca durante a leitura e volta ao que era", Flash),
+            ("resolucao", "O jogo muda a resolucao com a traducao ligada", NewResolution),
+            ("queda", "A placa de video falha no meio da leitura", GpuFalls),
             ("sessoes", "Sessoes proprias e medicoes novas do ciclo", OfflineSpeed.Run),
         })
         {
@@ -86,7 +89,8 @@ public static partial class Offline
         }
 
         public Session(PixelBuffer first, ITranslationProvider? provider = null, OcrHost? host = null, int interval = 150, bool likeDxgi = false, string source = "auto", GameContext? game = null,
-            bool waits = true, Func<IReadOnlyList<RectI>, bool>? matters = null, bool waitForTyping = true, ContextRefiner? refiner = null)
+            bool waits = true, Func<IReadOnlyList<RectI>, bool>? matters = null, bool waitForTyping = true, ContextRefiner? refiner = null,
+            Func<PixelBuffer?>? screen = null, Func<MonitorInfo>? monitorNow = null)
         {
             _frame = first;
             Desktop.Present(first);
@@ -95,7 +99,8 @@ public static partial class Offline
             var settings = new AppSettings { PauseOnSensitive = false, IntervalMs = interval, SourceLanguage = source, WaitForTyping = waitForTyping };
             var monitor = new MonitorInfo("TESTE", new RectI(0, 0, first.Width, first.Height), true, 1.0);
             _live = new LiveTranslator(settings, host ?? _ocr, provider ?? new FakeProvider(), new(4000), new WpfTextMeasurer("pt-BR"),
-                _diagnostics, likeDxgi ? capture.Capture : () => _frame, monitor, game, refiner) { FrameWait = likeDxgi && waits ? capture.Wait : null };
+                _diagnostics, likeDxgi ? capture.Capture : screen ?? (() => _frame), monitor, game, refiner)
+            { FrameWait = likeDxgi && waits ? capture.Wait : null, MonitorNow = monitorNow };
             _live.Updated += s => { lock (_gate) _latest = s; lock (History) History.Add(s); Published?.Invoke(s); };
             _live.Start();
         }

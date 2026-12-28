@@ -53,6 +53,37 @@ public static class CaptureTests
             }
         });
 
+        Test("captura: o aviso de falha some depois de 30 s sem outra", () =>
+        {
+            var rig = new Rig();
+            rig.Run(2);
+            Assert(!rig.Service.FailedRecently, "nada falhou ainda");
+            rig.Desktop.FailAcquire = true;
+            rig.Run(1);
+            Assert(rig.Service.FailedRecently, "acabou de falhar");
+            rig.Run(31);
+            Assert(!rig.Service.FailedRecently, "ja passou");
+            Equal(1, rig.Service.Failures, "a conta do diagnostico fica");
+        });
+
+        Test("captura: o monitor lido segue a janela escolhida e a resolucao de agora", () =>
+        {
+            MonitorInfo first = new("A", new RectI(0, 0, 1920, 1080), true, 1), second = new("B", new RectI(1920, 0, 2560, 1440), false, 1.25);
+            var both = new[] { first, second };
+            var window = new AppSettings { CaptureMode = CaptureMode.Window };
+            Equal(second, LiveTranslator.MonitorFor(window, first, both, new RectI(1800, 100, 800, 600)), "a maior parte dela esta no outro");
+            Equal(first, LiveTranslator.MonitorFor(window, first, both, new RectI(1520, 100, 800, 600)), "metade em cada um: fica onde estava");
+            Equal(second, LiveTranslator.MonitorFor(window, second, both, new RectI(1520, 100, 800, 600)), "metade em cada um: fica onde estava");
+            Equal(second, LiveTranslator.MonitorFor(window, second, both, new RectI(-32000, -32000, 160, 30)), "minimizada: fica onde estava");
+            Equal(second, LiveTranslator.MonitorFor(window, second, both, null), "fechada: fica onde estava");
+            Equal(first, LiveTranslator.MonitorFor(window, second, new[] { first }, null), "o monitor foi desligado");
+            var smaller = first with { Bounds = new RectI(0, 0, 1280, 720) };
+            Equal(smaller, LiveTranslator.MonitorFor(window, first, new[] { smaller, second }, null), "a resolucao mudou");
+            Equal(smaller, LiveTranslator.MonitorFor(new AppSettings(), first, new[] { smaller, second }, null), "a resolucao mudou, tela inteira");
+            Equal(second, LiveTranslator.MonitorFor(new AppSettings { MonitorDevice = "B" }, first, both, null), "o das preferencias");
+            Equal(first, LiveTranslator.MonitorFor(window, first, Array.Empty<MonitorInfo>(), null), "sem monitor nenhum por um instante");
+        });
+
         Test("captura: tela bloqueada por muito tempo, volta ao DXGI em ate 30 s e sem insistir", () =>
         {
             var rig = new Rig();
