@@ -15,7 +15,9 @@ public sealed class FakeDesktop
     private List<RectI> _changed = new();
 
     /// <summary>Quantas vezes a imagem foi copiada, por caminho, e quantas vezes o DXGI foi aberto.</summary>
-    public int DxgiCopies, GdiCopies, Opened;
+    public int DxgiCopies, GdiCopies, Opened, Acquires;
+    /// <summary>Mouse de 1000 avisos por segundo: toda consulta acha o cursor em outro lugar.</summary>
+    public volatile bool PointerAlwaysMoving;
     public bool FailOpen, FailAcquire, FailGdi, Unsupported;
 
     /// <summary>Um programa apresentou um quadro; changed = null: o Windows nao disse onde.</summary>
@@ -61,6 +63,8 @@ public sealed class FakeDesktop
             lock (desktop._gate)
             {
                 _held = false;
+                desktop.Acquires++;
+                desktop._pointer |= desktop.PointerAlwaysMoving;
                 if (desktop.FailAcquire) { desktop.FailAcquire = false; throw new InvalidOperationException("duplicacao perdida"); }
                 if (!desktop._image && !desktop._pointer && ms > 0) Monitor.Wait(desktop._gate, ms);
                 if (!desktop._image)
