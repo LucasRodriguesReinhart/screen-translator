@@ -31,9 +31,12 @@ public static class CicloVivo
     }
 
     /// <summary>Regua fixa: o WPF nao entra na medida.</summary>
-    private sealed class Regua : ITextMeasurer
+    private class Regua : ITextMeasurer
     {
-        public (int Width, int Height) Measure(string text, float fontPx, int maxWidth)
+        public (int Width, int Height) Measure(string text, float fontPx, int maxWidth, bool breakWords = false) => Measure(text, fontPx, maxWidth);
+
+        /// <summary>A assinatura da 7.0: "virtual" para as compilacoes antigas a acharem ao carregar.</summary>
+        public virtual (int Width, int Height) Measure(string text, float fontPx, int maxWidth)
         {
             int largura = Math.Max(1, (int)(text.Length * fontPx * 0.55f)), linhas = (largura + maxWidth - 1) / Math.Max(1, maxWidth);
             return (Math.Min(largura, maxWidth), (int)(linhas * fontPx * 1.35f));
