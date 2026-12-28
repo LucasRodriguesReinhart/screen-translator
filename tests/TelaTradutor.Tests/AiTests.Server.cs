@@ -24,6 +24,10 @@ public static partial class AiTests
             Server.StatusChanged += s => { lock (Seen) Seen.Add(s); };
         }
 
+        public AiServerStatus? Last { get { lock (Seen) return Seen.LastOrDefault(); } }
+
+        public int Count(AiServerState state) { lock (Seen) return Seen.Count(s => s.State == state); }
+
         public string States() { lock (Seen) return string.Join(" ", Seen.Select(s => s.State)); }
 
         public void Wait(Func<bool> condition, string what, int ms = 15000)
@@ -36,7 +40,8 @@ public static partial class AiTests
             }
         }
 
-        public void WaitState(AiServerState state) => Wait(() => Server.Status.State == state, state.ToString());
+        // Olha o ultimo aviso, e nao Server.Status, que muda um instante antes: a lista tem de estar completa.
+        public void WaitState(AiServerState state) => Wait(() => Last?.State == state, state.ToString());
 
         public void Dispose()
         {
@@ -69,13 +74,16 @@ public static partial class AiTests
     {
         Test("ia servidor: sobe escondido, aquece, traduz e encerra", () =>
         {
-            Environment.SetEnvironmentVariable("LLAMA_ARG_TT", "vazou");
             using var run = new ServerRun("normal");
-            Environment.SetEnvironmentVariable("LLAMA_ARG_TT", null);
             Equal(null, run.Server.Endpoint, "endereco antes de ligar");
-            run.Server.Start();
-            run.Server.Start();
-            run.WaitState(AiServerState.Ready);
+            Environment.SetEnvironmentVariable("LLAMA_ARG_TT", "vazou");
+            try
+            {
+                run.Server.Start();
+                run.Server.Start();
+                run.WaitState(AiServerState.Ready);
+            }
+            finally { Environment.SetEnvironmentVariable("LLAMA_ARG_TT", null); }
             Equal("Starting Warming Ready", run.States());
             int pid = run.Server.ProcessId!.Value;
             Equal(0, VisibleWindows(pid), "janelas");
@@ -94,7 +102,9 @@ public static partial class AiTests
             string log = File.ReadAllText(run.LogPath);
             Assert(log.Contains("ggml_vulkan") && log.Contains("estado: Ready"), "registro sem o que interessa: " + log);
             Assert(!log.Contains("疲れた") && !log.Contains("店主") && !log.Contains(endpoint.ApiKey!), "texto de tela ou chave no registro");
-            Assert(!log.Contains("vazou"), "variavel LLAMA_ do computador chegou ao servidor");
+            Assert(log.Contains("extra=") && !log.Contains("vazou"), "variavel LLAMA_ do computador chegou ao servidor");
+            Equal($"--ia-falso normal -m {Path.Combine(run.Folder, "Hy-MT3-teste.gguf")} --host 127.0.0.1 --port {new Uri(endpoint.BaseUrl).Port} -c 2048 -np 1 --no-ui --offline --cache-ram 0 -dev Vulkan0 -ngl all -fit off",
+                log.Split('\n').First(l => l.Contains("argumentos: ")).Split("argumentos: ")[1].Trim());
 
             run.Server.Start();
             run.WaitState(AiServerState.Ready);
@@ -109,14 +119,14 @@ public static partial class AiTests
             int first = run.Server.ProcessId!.Value;
             var translator = new ChatCompletionsTranslator(LocalAiServer.Http, () => run.Server.Endpoint, TimeSpan.FromSeconds(5));
             Equal(AiRejection.Unreachable, translator.TranslateAsync(Line).GetAwaiter().GetResult().Rejection, "o pedido em que ele cai");
-            run.Wait(() => run.Server.Status.State == AiServerState.Ready && run.Server.ProcessId != first, "segunda partida");
+            run.Wait(() => run.Last?.State == AiServerState.Ready && run.Server.ProcessId is { } now && now != first, "segunda partida");
             var crash = run.Seen.First(s => s.State == AiServerState.Failed);
             Equal((AiServerFailure.Crashed, 5), (crash.Failure, crash.ExitCode!.Value));
             Assert(crash.NextTry != null, "sem hora da nova tentativa");
 
             using var dead = new ServerRun("sai");
             dead.Server.Start();
-            dead.Wait(() => dead.Server.Status is { State: AiServerState.Failed, NextTry: null }, "desistencia");
+            dead.Wait(() => dead.Last is { State: AiServerState.Failed, NextTry: null }, "desistencia");
             Equal("Starting Failed Starting Failed Starting Failed", dead.States());
             Equal((AiServerFailure.ExitedEarly, 3), (dead.Server.Status.Failure, dead.Server.Status.ExitCode!.Value));
             Thread.Sleep(500);
@@ -131,12 +141,13 @@ public static partial class AiTests
             {
                 using var run = new ServerRun(mode, o => (change?.Invoke(o) ?? o) with { RetryWaits = [] });
                 run.Server.Start();
-                run.Wait(() => run.Server.Status.State == AiServerState.Failed, mode);
+                run.WaitState(AiServerState.Failed);
                 Equal(null, run.Server.ProcessId, mode + ": processo");
                 return run.Server.Status;
             }
             Equal(AiServerFailure.StartTimeout, End("mudo", o => o with { StartLimit = TimeSpan.FromSeconds(2) }).Failure);
             Equal(AiServerFailure.WarmupFailed, End("aquece-mal").Failure);
+            Equal(AiServerFailure.TooSlow, End("lento", o => o with { WarmupLimit = TimeSpan.FromSeconds(3) }).Failure);
             Equal(AiServerFailure.MissingLibrary, End("sem-dll", o => o with { RetryWaits = [TimeSpan.FromMinutes(1)] }).Failure);
             Equal(AiServerFailure.MissingFiles, End("normal", o => o with { ModelPath = o.ModelPath + ".nao" }).Failure);
             Equal(AiServerFailure.CouldNotStart, End("normal", o => o with { ServerExe = o.ModelPath }).Failure, "arquivo que nao e programa");
@@ -162,6 +173,101 @@ public static partial class AiTests
             Volatile.Write(ref free, 3_000_000_000);
             run.WaitState(AiServerState.Ready);
             Assert(!run.Seen.Any(s => s.State == AiServerState.Failed), "contou como falha: " + run.States());
+        });
+
+        Test("ia servidor: so fica pronto depois de duas respostas rapidas seguidas", () =>
+        {
+            using var run = new ServerRun("aquece-aos-poucos");
+            run.Server.Start();
+            run.WaitState(AiServerState.Ready);
+            var rounds = File.ReadAllLines(run.LogPath).Count(l => l.Contains("aquecimento "));
+            Assert(rounds >= 5, "pedidos de aquecimento: " + rounds);
+        });
+
+        Test("ia servidor: queda depois de muito tempo pronto recomeca a contagem de tentativas", () =>
+        {
+            using var run = new ServerRun("cai", o => o with { StableAfter = TimeSpan.FromMilliseconds(1), RetryWaits = [TimeSpan.FromMilliseconds(50)] });
+            run.Server.Start();
+            var translator = new ChatCompletionsTranslator(LocalAiServer.Http, () => run.Server.Endpoint, TimeSpan.FromSeconds(5));
+            for (int ready = 1; ready <= 4; ready++)
+            {
+                run.Wait(() => run.Last?.State == AiServerState.Ready && run.Count(AiServerState.Ready) == ready, "partida " + ready);
+                Thread.Sleep(50);
+                translator.TranslateAsync(Line).GetAwaiter().GetResult();
+            }
+        });
+
+        Test("ia servidor: folga que so basta antes de carregar nao vira sobe e desce", () =>
+        {
+            // O modelo ocupa 1,58 GB: com 2,05 livres sobrariam 0,47, menos do que tem de sobrar.
+            LocalAiServer? server = null;
+            long total = 2_050_000_000;
+            LocalAiServerOptions Measured(LocalAiServerOptions o) => o with
+            {
+                FreeVideoMemory = () => Volatile.Read(ref total) - (server?.ProcessId != null ? 1_580_000_000 : 0),
+                VideoMemoryInterval = TimeSpan.FromMilliseconds(50), WaitingInterval = TimeSpan.FromMilliseconds(50),
+            };
+            using var run = new ServerRun("normal", Measured);
+            server = run.Server;
+            run.Server.Start();
+            run.WaitState(AiServerState.Waiting);
+            Thread.Sleep(500);
+            Equal("Waiting", run.States());
+            Volatile.Write(ref total, 2_450_000_000);
+            run.WaitState(AiServerState.Ready);
+            Thread.Sleep(500);
+            Equal("Waiting Starting Warming Ready", run.States());
+        });
+
+        Test("ia servidor: descarregou por memoria varias vezes, espera cada vez mais", () =>
+        {
+            // A folga some sempre que o modelo carrega, e ja durante a partida.
+            LocalAiServer? server = null;
+            using var run = new ServerRun("mudo", o => o with
+            {
+                FreeVideoMemory = () => server?.ProcessId != null ? 300_000_000 : 3_000_000_000,
+                VideoMemoryInterval = TimeSpan.FromMilliseconds(50), UnloadWaits = [TimeSpan.FromMilliseconds(50), TimeSpan.FromMinutes(5)],
+            });
+            server = run.Server;
+            run.Server.Start();
+            run.Wait(() => run.Count(AiServerState.Waiting) == 2, "duas descargas");
+            Thread.Sleep(500);
+            Equal("Starting Waiting Starting Waiting", run.States());
+        });
+
+        Test("ia servidor: parar nao trava ninguem nem roda os ouvintes em quem chamou", () =>
+        {
+            using var run = new ServerRun("normal");
+            run.Server.Start();
+            run.WaitState(AiServerState.Ready);
+            int listener = 0;
+            bool free = false;
+            run.Server.StatusChanged += _ =>
+            {
+                listener = Environment.CurrentManagedThreadId;
+                // Outra thread (a interface) mexe no servidor enquanto o aviso esta no ar.
+                free = Task.Run(() => run.Server.Start()).Wait(2000);
+            };
+            int caller = 0;
+            var stopping = Task.Run(() => { caller = Environment.CurrentManagedThreadId; var s = run.Server.StopAsync(); Thread.Sleep(300); return s; });
+            stopping.GetAwaiter().GetResult();
+            Assert(free, "Start ficou parado na trava");
+            Assert(listener != 0 && listener != caller, "o ouvinte rodou na thread de quem chamou");
+        });
+
+        Test("ia servidor: Start e StopAsync valem de dentro do aviso da falha final", () =>
+        {
+            using var run = new ServerRun("sai", o => o with { RetryWaits = [] });
+            int again = 0;
+            run.Server.StatusChanged += s => { if (s.State == AiServerState.Failed && again++ == 0) run.Server.Start(); };
+            run.Server.Start();
+            run.Wait(() => run.Count(AiServerState.Failed) == 2, "nova partida pedida no aviso");
+            Equal("Starting Failed Starting Failed", run.States());
+
+            using var stop = new ServerRun("sai", o => o with { RetryWaits = [] });
+            stop.Server.StatusChanged += s => { if (s.State == AiServerState.Failed) stop.Server.StopAsync(); };
+            stop.Server.Start();
+            stop.WaitState(AiServerState.Stopped);
         });
 
         Test("ia servidor: parar no meio da partida e fechar sem parar nao deixam processo", () =>

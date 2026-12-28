@@ -31,6 +31,8 @@ public enum AiServerFailure
     ExitedEarly,
     StartTimeout,
     WarmupFailed,
+    /// <summary>Subiu, mas nem depois de aquecido respondeu dentro do limite de uma fala: placa lenta, ou ocupada demais agora.</summary>
+    TooSlow,
     /// <summary>Encerrou depois de ficar pronto.</summary>
     Crashed,
 }
@@ -47,16 +49,26 @@ public sealed record LocalAiServerOptions(string ServerExe, string ModelPath)
 
     /// <summary>Bytes livres de memoria de video, ou null quando nao se sabe (ai o servidor sobe assim mesmo). Chamada fora da thread da interface.</summary>
     public Func<long?>? FreeVideoMemory { get; init; }
-    public long VideoMemoryToStart { get; init; } = 2_000_000_000;
+
+    /// <summary>
+    /// Folga para subir: o modelo maior (1,58 GB medidos) + a folga que tem de sobrar (0,5 GB) + margem. Com os 2,0 GB
+    /// da decisao, o modelo carregado deixaria 0,42 GB e o servidor subiria e desceria sem parar.
+    /// </summary>
+    public long VideoMemoryToStart { get; init; } = 2_400_000_000;
     public long VideoMemoryToKeep { get; init; } = 500_000_000;
     public TimeSpan VideoMemoryInterval { get; init; } = TimeSpan.FromSeconds(5);
     public TimeSpan WaitingInterval { get; init; } = TimeSpan.FromSeconds(15);
 
+    /// <summary>Espera depois de descarregar por falta de memoria; cresce a cada vez seguida, para nao recarregar o modelo a toda hora no meio do jogo.</summary>
+    public IReadOnlyList<TimeSpan> UnloadWaits { get; init; } = [TimeSpan.FromSeconds(15), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5)];
+
     public TimeSpan StartLimit { get; init; } = TimeSpan.FromMinutes(2);
-    public TimeSpan WarmupLimit { get; init; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>Limite do aquecimento inteiro.</summary>
+    public TimeSpan WarmupLimit { get; init; } = TimeSpan.FromSeconds(90);
     public IReadOnlyList<TimeSpan> RetryWaits { get; init; } = [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2)];
 
-    /// <summary>Pronto por este tempo antes de cair = nao era defeito de partida: as tentativas voltam ao comeco da lista.</summary>
+    /// <summary>Pronto por este tempo antes de cair ou descarregar = a partida deu certo: as esperas voltam ao comeco da lista.</summary>
     public TimeSpan StableAfter { get; init; } = TimeSpan.FromMinutes(10);
 
     /// <summary>Argumentos antes dos do servidor (os testes usam o proprio exe de testes como servidor).</summary>
@@ -94,6 +106,7 @@ public sealed class LocalAiServer : IAsyncDisposable, IDisposable
     private readonly object _gate = new();
     private CancellationTokenSource _stop = new();
     private Task _work = Task.CompletedTask;
+    private bool _gaveUp;
     private volatile bool _disposed;
     private volatile AiServerStatus _status = new(AiServerState.Stopped);
     private volatile AiEndpoint? _endpoint;
@@ -114,12 +127,13 @@ public sealed class LocalAiServer : IAsyncDisposable, IDisposable
         _log = new AiServerLog(options.LogPath);
     }
 
-    /// <summary>Liga (ou tenta de novo depois de uma falha final). Volta na hora; sem efeito se ja esta ligado.</summary>
+    /// <summary>Liga (ou tenta de novo depois de uma falha final, ate de dentro do aviso dela). Volta na hora; sem efeito se ja esta ligado.</summary>
     public void Start()
     {
         lock (_gate)
         {
-            if (_disposed || (!_work.IsCompleted && !_stop.IsCancellationRequested)) return;
+            if (_disposed || (!_work.IsCompleted && !_stop.IsCancellationRequested && !_gaveUp)) return;
+            _gaveUp = false;
             _stop = new CancellationTokenSource();
             var (before, stop) = (_work, _stop.Token);
             _work = Task.Run(async () =>
@@ -135,8 +149,19 @@ public sealed class LocalAiServer : IAsyncDisposable, IDisposable
     {
         lock (_gate)
         {
-            _stop.Cancel();
-            if (_work.IsCompleted) _work = Task.Run(() => Set(new(AiServerState.Stopped)));
+            // CancelAsync, e nao Cancel: este rodaria a continuacao do vigia aqui mesmo, com a trava na mao (encerrar o
+            // processo, avisar os ouvintes), e quem chamasse Start ou Dispose da interface ficaria parado.
+            _ = _stop.CancelAsync();
+            if (_work.IsCompleted || _gaveUp)
+            {
+                var before = _work;
+                _gaveUp = false;
+                _work = Task.Run(async () =>
+                {
+                    await before.ConfigureAwait(false);
+                    Set(new(AiServerState.Stopped));
+                });
+            }
             return _work;
         }
     }
@@ -167,16 +192,23 @@ public sealed class LocalAiServer : IAsyncDisposable, IDisposable
         catch (Exception ex) { _log.Write("erro de quem ouve o estado: " + ex.GetType().Name); }
     }
 
+    /// <summary>Falha final. Marcada antes do aviso: um ouvinte (ou quem ele acordar) ja pode chamar Start ou StopAsync.</summary>
+    private void GiveUp(AiServerFailure failure, int? exitCode = null)
+    {
+        lock (_gate) _gaveUp = true;
+        Set(new(AiServerState.Failed, failure, exitCode));
+    }
+
     private async Task SuperviseAsync(CancellationToken ct)
     {
         try
         {
-            for (int failures = 0; ;)
+            for (int failures = 0, unloads = 0; ;)
             {
                 ct.ThrowIfCancellationRequested();
                 if (!File.Exists(_options.ServerExe) || !File.Exists(_options.ModelPath))
                 {
-                    Set(new(AiServerState.Failed, AiServerFailure.MissingFiles));
+                    GiveUp(AiServerFailure.MissingFiles);
                     return;
                 }
                 if (FreeVideoMemory() < _options.VideoMemoryToStart)
@@ -187,17 +219,17 @@ public sealed class LocalAiServer : IAsyncDisposable, IDisposable
                 }
 
                 var (failure, exitCode, readyFor) = await RunOnceAsync(ct).ConfigureAwait(false);
+                if (readyFor >= _options.StableAfter) failures = unloads = 0;
                 if (failure == AiServerFailure.None)
                 {
                     // Saiu para devolver a memoria de video ao jogo.
                     Set(new(AiServerState.Waiting));
-                    await Task.Delay(_options.WaitingInterval, ct).ConfigureAwait(false);
+                    await Task.Delay(_options.UnloadWaits[Math.Min(unloads++, _options.UnloadWaits.Count - 1)], ct).ConfigureAwait(false);
                     continue;
                 }
-                if (readyFor >= _options.StableAfter) failures = 0;
                 if (failure == AiServerFailure.MissingLibrary || failures == _options.RetryWaits.Count)
                 {
-                    Set(new(AiServerState.Failed, failure, exitCode));
+                    GiveUp(failure, exitCode);
                     return;
                 }
                 var wait = _options.RetryWaits[failures++];
@@ -210,7 +242,7 @@ public sealed class LocalAiServer : IAsyncDisposable, IDisposable
         {
             // Defeito nosso: a legenda do tempo 1 continua, e o estado diz que a IA parou.
             _log.Write($"defeito: {ex.GetType().Name}: {ex.Message}");
-            Set(new(AiServerState.Failed, AiServerFailure.CouldNotStart));
+            GiveUp(AiServerFailure.CouldNotStart);
         }
     }
 
@@ -246,45 +278,65 @@ public sealed class LocalAiServer : IAsyncDisposable, IDisposable
         using (child)
         {
             _child = child;
+            long since = 0;
+            TimeSpan ReadyFor() => since == 0 ? default : TimeSpan.FromMilliseconds(Environment.TickCount64 - since);
+            // A memoria e vigiada desde a partida: um jogo pode abrir enquanto o modelo ainda carrega.
+            using var life = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var memory = WaitMemoryRunsOutAsync(life);
             try
             {
                 var endpoint = new AiEndpoint($"http://127.0.0.1:{port}", ChatProtocols.For(Path.GetFileName(_options.ModelPath)), ApiKey: key);
-                if (await WaitHealthyAsync(child, endpoint.BaseUrl, ct).ConfigureAwait(false) is var early && early != AiServerFailure.None)
-                    return (early, child.ExitCode, default);
+                var early = await WaitHealthyAsync(child, endpoint.BaseUrl, life.Token).ConfigureAwait(false);
+                if (early == AiServerFailure.None)
+                {
+                    Set(new(AiServerState.Warming));
+                    early = await WarmUpAsync(endpoint, life.Token).ConfigureAwait(false);
+                }
+                if (early != AiServerFailure.None) return (early, child.ExitCode, default);
 
-                Set(new(AiServerState.Warming));
-                if (!await WarmUpAsync(endpoint, ct).ConfigureAwait(false)) return (AiServerFailure.WarmupFailed, child.ExitCode, default);
                 Volatile.Write(ref gameText, true);
-                long since = Environment.TickCount64;
+                since = Environment.TickCount64;
                 _endpoint = endpoint;
                 Set(new(AiServerState.Ready));
-                bool alive = await WatchAsync(child, ct).ConfigureAwait(false);
-                return (alive ? AiServerFailure.None : AiServerFailure.Crashed, child.ExitCode, TimeSpan.FromMilliseconds(Environment.TickCount64 - since));
+                await child.Exited.WaitAsync(life.Token).ConfigureAwait(false);
+                return (AiServerFailure.Crashed, child.ExitCode, ReadyFor());
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                return (AiServerFailure.None, null, ReadyFor());
             }
             finally
             {
                 _endpoint = null;
                 _child = null;
+                await life.CancelAsync().ConfigureAwait(false);
+                await memory.ConfigureAwait(false);
             }
         }
     }
 
     /// <summary>
     /// Alterna as duas falas de aquecimento ate as duas sairem depressa. Na primeira vez numa pasta a placa ainda monta os programas
-    /// dela pedido a pedido: sem isto, as primeiras falas do jogo estouravam todas o limite de 1 s.
+    /// dela pedido a pedido: sem isto, as primeiras falas do jogo estouravam todas o limite de 1 s. Se no fim ela continua
+    /// acima desse limite, o servidor so ocuparia a placa: nenhuma fala chegaria a tempo.
     /// </summary>
-    private async Task<bool> WarmUpAsync(AiEndpoint endpoint, CancellationToken ct)
+    private async Task<AiServerFailure> WarmUpAsync(AiEndpoint endpoint, CancellationToken ct)
     {
-        var translator = new ChatCompletionsTranslator(Http, () => endpoint, _options.WarmupLimit);
-        for (int round = 1, quick = 0; round <= WarmupRounds && quick < 2; round++)
+        long end = Environment.TickCount64 + (long)_options.WarmupLimit.TotalMilliseconds;
+        int quick = 0, useful = 0;
+        for (int round = 1; round <= WarmupRounds && quick < 2; round++)
         {
+            var left = TimeSpan.FromMilliseconds(end - Environment.TickCount64);
+            if (left <= TimeSpan.Zero) break;
+            var translator = new ChatCompletionsTranslator(Http, () => endpoint, left);
             var result = await translator.TranslateAsync(round % 2 == 1 ? WarmupLine : ShortWarmupLine, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
-            if (result.Rejection is AiRejection.Timeout or AiRejection.Unreachable or AiRejection.Http) return false;
+            if (result.Rejection is AiRejection.Unreachable or AiRejection.Http) return AiServerFailure.WarmupFailed;
             _log.Write($"aquecimento {round}: {result.Elapsed.TotalMilliseconds:F0} ms");
+            useful = result.Elapsed < ChatCompletionsTranslator.LocalTimeout ? useful + 1 : 0;
             quick = result.Elapsed < ChatCompletionsTranslator.LocalTimeout / 2 ? quick + 1 : 0;
         }
-        return true;
+        return useful >= 2 ? AiServerFailure.None : AiServerFailure.TooSlow;
     }
 
     // Os da bancada; cada um conferido no --help do b13741.
@@ -317,20 +369,21 @@ public sealed class LocalAiServer : IAsyncDisposable, IDisposable
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return AiServerFailure.StartTimeout; }
     }
 
-    /// <summary>Fica aqui enquanto o servidor esta pronto. false = caiu; true = a memoria de video acabou (duas medidas seguidas).</summary>
-    private async Task<bool> WatchAsync(HiddenProcess child, CancellationToken ct)
+    /// <summary>Cancela 'life' quando a folga de memoria de video acaba (duas medidas seguidas); termina quando 'life' termina.</summary>
+    private async Task WaitMemoryRunsOutAsync(CancellationTokenSource life)
     {
-        var interval = _options.FreeVideoMemory == null ? Timeout.InfiniteTimeSpan : _options.VideoMemoryInterval;
-        for (int low = 0; low < 2;)
+        if (_options.FreeVideoMemory == null) return;
+        try
         {
-            using var turn = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            await Task.WhenAny(child.Exited, Task.Delay(interval, turn.Token)).ConfigureAwait(false);
-            turn.Cancel();
-            ct.ThrowIfCancellationRequested();
-            if (child.Exited.IsCompleted) return false;
-            low = FreeVideoMemory() < _options.VideoMemoryToKeep ? low + 1 : 0;
+            for (int low = 0; low < 2;)
+            {
+                await Task.Delay(_options.VideoMemoryInterval, life.Token).ConfigureAwait(false);
+                low = FreeVideoMemory() < _options.VideoMemoryToKeep ? low + 1 : 0;
+            }
+            _log.Write("sem folga de memoria de video: descarrega");
+            await life.CancelAsync().ConfigureAwait(false);
         }
-        return true;
+        catch (OperationCanceledException) { }
     }
 
     private long? FreeVideoMemory()
