@@ -17,6 +17,8 @@
         <!-- A dica da palavra traz o titulo e a mensagem inteiros. -->
         <TextBlock x:Name="StateText" Width="117" HorizontalAlignment="Left" Margin="37,0,0,0" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource Tinta}"
                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+            <!-- 1 px acima do meio da linha: e onde a palavra fica no meio da placa. -->
+            <TextBlock.RenderTransform><TranslateTransform Y="-1"/></TextBlock.RenderTransform>
             <TextBlock.ToolTip>
                 <ToolTip>
                     <StackPanel>
