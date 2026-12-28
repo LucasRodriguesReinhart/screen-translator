@@ -31,7 +31,7 @@ public enum AiServerFailure
     ExitedEarly,
     StartTimeout,
     WarmupFailed,
-    /// <summary>Subiu, mas nem depois de aquecido respondeu dentro do limite de uma fala: placa lenta, ou ocupada demais agora.</summary>
+    /// <summary>Subiu, mas nem depois de aquecido respondeu uma fala curta dentro do limite: placa lenta, ou ocupada demais agora.</summary>
     TooSlow,
     /// <summary>Encerrou depois de ficar pronto.</summary>
     Crashed,
@@ -316,13 +316,16 @@ public sealed class LocalAiServer : IAsyncDisposable, IDisposable
 
     /// <summary>
     /// Alterna as duas falas de aquecimento ate as duas sairem depressa. Na primeira vez numa pasta a placa ainda monta os programas
-    /// dela pedido a pedido: sem isto, as primeiras falas do jogo estouravam todas o limite de 1 s. Se no fim ela continua
-    /// acima desse limite, o servidor so ocuparia a placa: nenhuma fala chegaria a tempo.
+    /// dela pedido a pedido: sem isto, as primeiras falas do jogo estouravam todas o limite de 1 s. Se no fim nem a
+    /// fala longa nem a curta cabem no limite, o servidor so ocuparia a placa. Uma das duas basta: com a placa ocupada por
+    /// um jogo a longa passou de 1 s e a curta nao (medido), e as falas curtas ainda ganham com a IA.
     /// </summary>
     private async Task<AiServerFailure> WarmUpAsync(AiEndpoint endpoint, CancellationToken ct)
     {
         long end = Environment.TickCount64 + (long)_options.WarmupLimit.TotalMilliseconds;
-        int quick = 0, useful = 0;
+        int quick = 0;
+        TimeSpan last = TimeSpan.MaxValue, before;
+        bool inTime = false;
         for (int round = 1; round <= WarmupRounds && quick < 2; round++)
         {
             var left = TimeSpan.FromMilliseconds(end - Environment.TickCount64);
@@ -332,10 +335,11 @@ public sealed class LocalAiServer : IAsyncDisposable, IDisposable
             ct.ThrowIfCancellationRequested();
             if (result.Rejection is AiRejection.Unreachable or AiRejection.Http) return AiServerFailure.WarmupFailed;
             _log.Write($"aquecimento {round}: {result.Elapsed.TotalMilliseconds:F0} ms");
-            useful = result.Elapsed < ChatCompletionsTranslator.LocalTimeout ? useful + 1 : 0;
-            quick = result.Elapsed < ChatCompletionsTranslator.LocalTimeout / 2 ? quick + 1 : 0;
+            (before, last) = (last, result.Rejection == AiRejection.Timeout ? TimeSpan.MaxValue : result.Elapsed);
+            inTime = last < ChatCompletionsTranslator.LocalTimeout || before < ChatCompletionsTranslator.LocalTimeout;
+            quick = last < ChatCompletionsTranslator.LocalTimeout / 2 ? quick + 1 : 0;
         }
-        return useful >= 2 ? AiServerFailure.None : AiServerFailure.TooSlow;
+        return inTime ? AiServerFailure.None : AiServerFailure.TooSlow;
     }
 
     // Os da bancada; cada um conferido no --help do b13741.

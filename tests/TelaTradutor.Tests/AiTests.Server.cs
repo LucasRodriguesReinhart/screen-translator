@@ -182,6 +182,12 @@ public static partial class AiTests
             run.WaitState(AiServerState.Ready);
             var rounds = File.ReadAllLines(run.LogPath).Count(l => l.Contains("aquecimento "));
             Assert(rounds >= 5, "pedidos de aquecimento: " + rounds);
+
+            // Placa ocupada: a fala longa passa do limite e a curta nao. Ainda serve.
+            using var busy = new ServerRun("lento-na-longa", o => o with { WarmupLimit = TimeSpan.FromSeconds(3) });
+            busy.Server.Start();
+            busy.WaitState(AiServerState.Ready);
+            Equal("Starting Warming Ready", busy.States());
         });
 
         Test("ia servidor: queda depois de muito tempo pronto recomeca a contagem de tentativas", () =>
