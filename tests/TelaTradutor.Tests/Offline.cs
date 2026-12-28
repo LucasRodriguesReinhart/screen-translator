@@ -46,6 +46,7 @@ public static partial class Offline
             ("quieta", "Tela parada, e uma fala nova aparece", QuietThenSpeech),
             ("cursor", "Cursor e janelas alheias com a tela de leitura parada", PointerOnly),
             ("pronta", "Traducao que chega com o fundo em movimento", ReadyWhileMoving),
+            ("entrada", "Fala que clareia ou desliza ate o lugar", FadeIn),
             ("sessoes", "Sessoes proprias e medicoes novas do ciclo", OfflineSpeed.Run),
         })
         {
@@ -310,9 +311,11 @@ public static partial class Offline
     {
         using var run = new Session(Wide(-1), interval: 100, likeDxgi: true);
         run.Wait(s => s.Displayed >= 3 && s.Pending == 0, 60000, "primeira tela");
-        Thread.Sleep(1500);
-        double cpu = CpuPercent(5000);
-        Console.WriteLine($"   CPU com a tela parada: {cpu:F1}% de um nucleo");
+        // Logo que a tela para, o motor prepara sessoes em segundo plano, uma vez so; depois disso, nada.
+        var windows = Enumerable.Range(0, 6).Select(_ => CpuPercent(5000)).ToList();
+        Console.WriteLine($"   CPU com a tela parada, a cada 5 s: {string.Join("  ", windows.Select(w => w.ToString("F1")))} (% de um nucleo)");
+        var rest = windows.Skip(3).Order().ToList();
+        Assert(rest[1] <= 0.35, $"com a tela parada o programa devia ficar perto de 0: {rest[1]:F2}%");
     }
 
     private static void Animated()

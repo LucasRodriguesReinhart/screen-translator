@@ -215,4 +215,47 @@ public static partial class Offline
             if (painter.IsAlive) painter.Join();
         }
     }
+
+    /// <summary>
+    /// Fala que clareia aos poucos (um terco de segundo) ou entra deslizando: acordando com o quadro, o
+    /// ciclo a ve ja no comeco. Nem por isso a leitura do meio do caminho pode ir ao tradutor.
+    /// </summary>
+    private static void FadeIn()
+    {
+        var speeches = new[] { "The old bridge fell last winter.", "Nobody has crossed the river since.", "We will need a boat and a guide.", "Ask the fisherman by the lake." };
+        const int steps = 20;
+        PixelBuffer Shot(string speech, int step, bool slide) => Draw(1280, 720, g =>
+        {
+            g.Clear(Color.FromArgb(18, 24, 38));
+            Text(g, "Quest: find the lost sword", 24, Color.Gold, 30, 30);
+            int light(int back) => back + (255 - back) * (slide ? steps : step) / steps;
+            Text(g, speech, 30, Color.FromArgb(light(18), light(24), light(38)), 330, 600 + (slide ? (steps - step) * 4 : 0));
+        });
+        foreach (bool slide in new[] { false, true })
+            foreach (bool waits in new[] { false, true })
+            {
+                var provider = new FakeProvider { DelayMs = 100 };
+                using var run = new Session(Shot("", 0, slide), provider, interval: 300, likeDxgi: true, waits: waits);
+                run.Wait(s => s.Displayed >= 1 && s.Pending == 0, 60000, "primeira tela");
+                var delays = new List<long>();
+                for (int n = 0; n < speeches.Length * 3; n++)
+                {
+                    string speech = speeches[n % speeches.Length];
+                    var shots = Enumerable.Range(1, steps).Select(i => Shot(speech, i, slide)).ToList();
+                    Thread.Sleep(500 + n * 25);
+                    foreach (var shot in shots) { run.Frame = shot; Thread.Sleep(16); }
+                    long done = Stopwatch.GetTimestamp();
+                    run.Wait(s => s.Captions.Any(c => c.Text == "pt:" + speech), 5000, speech);
+                    delays.Add(Ms(done));
+                }
+                List<string> sent;
+                lock (provider.Batches) sent = provider.Batches.SelectMany(b => b).ToList();
+                List<string> shown;
+                lock (run.History) shown = run.History.SelectMany(s => s.Captions).Select(c => c.Text[3..]).Distinct().ToList();
+                delays.Sort();
+                var wrong = sent.Except(speeches).Where(t => !t.StartsWith("Quest")).ToList();
+                Console.WriteLine($"   {(slide ? "deslizando" : "clareando")}, {(waits ? "acorda com o quadro" : "de tempos em tempos")}: do fim da entrada a legenda, mediana {delays[delays.Count / 2]} ms; " +
+                                  $"{wrong.Count} leituras erradas pedidas, {shown.Except(speeches).Count(t => !t.StartsWith("Quest"))} mostradas {string.Join(" | ", wrong)}");
+            }
+    }
 }
