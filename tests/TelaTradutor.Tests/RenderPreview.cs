@@ -66,6 +66,7 @@ public static class RenderPreview
                 // Primeiro o diagnostico: as medicoes inventadas dele aparecem no pe das outras.
                 DiagnosticsRender.Run(sheet);
                 ShellRender.Run(sheet);
+                IntroRender.Run(sheet);
                 HistoryRender.Run(sheet);
                 SettingsRender.Run(sheet);
                 CompactRender.Run(sheet);

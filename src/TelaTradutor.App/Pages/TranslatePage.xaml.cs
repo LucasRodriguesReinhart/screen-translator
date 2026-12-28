@@ -333,7 +333,7 @@ public partial class TranslatePage : UserControl, IShellPage
         if (latest.Count == 0) Lines.Children.Add(Line(Strong("Nada traduzido ainda"), Small("As traduções aparecem aqui.")));
         foreach (var entry in latest) Lines.Children.Add(Line(Small(entry.Original.ReplaceLineEndings(" ")), Strong(entry.Translation.ReplaceLineEndings(" "))));
         // A fala nova entra com o corte.
-        if (fresh && Lines.Children[0] is FrameworkElement first) first.Loaded += (_, _) => Cut.Reveal(first, 200);
+        if (fresh && Lines.Children[0] is FrameworkElement first) first.Loaded += (_, _) => Cut.Reveal(first, 200, Motion.Sai);
     }
 
     /// <summary>Uma fala (o original em cima, numa linha so; a traducao embaixo, em ate duas) ou o aviso de lista vazia.</summary>

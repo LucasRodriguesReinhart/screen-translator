@@ -75,6 +75,7 @@ public static class HiddenWindows
         Directory.CreateDirectory(temp);
         var bench = new Bench(QuietApp.Start(), temp);
         BrandScenarios.Run(bench);
+        IntroScenarios.Run(bench);
         SettingsScenarios.Run(bench);
         HistoryScenarios.Run(bench);
         DiagnosticsScenarios.Run(bench);

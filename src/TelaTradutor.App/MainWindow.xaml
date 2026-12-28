@@ -128,8 +128,11 @@
                 <Path DockPanel.Dock="Left" Data="{x:Static app:Logo.Name}" Fill="{DynamicResource Tinta}" Stretch="Uniform" Width="122" Margin="26,0,64,0"
                       VerticalAlignment="Center" AutomationProperties.Name="LN STUDIOS"/>
                 <!-- Ligar, Desligar e Cancelar (que nao tem icone) tem a mesma largura, a do Desligar: o botao Legendas nao sai do lugar. -->
-                <Button x:Name="Power" TabIndex="1" DockPanel.Dock="Right" MinWidth="130" Margin="16,0,26,0" VerticalAlignment="Center" Click="OnPower"
-                        ToolTip="Ctrl+Alt+T" AutomationProperties.Name="Ligar ou desligar a tradução"/>
+                <Grid DockPanel.Dock="Right" Margin="16,0,26,0" VerticalAlignment="Center">
+                    <Button x:Name="Power" TabIndex="1" MinWidth="130" Click="OnPower" ToolTip="Ctrl+Alt+T" AutomationProperties.Name="Ligar ou desligar a tradução"/>
+                    <!-- Como o botao estava antes da troca: enquanto o corte passa, aparece do outro lado da diagonal. -->
+                    <Rectangle x:Name="PowerBefore" Visibility="Collapsed" IsHitTestVisible="False"/>
+                </Grid>
                 <Button x:Name="Captions" TabIndex="0" DockPanel.Dock="Right" Content="Legendas" VerticalAlignment="Center" Click="OnCaptions"/>
                 <!-- O quadrado de estado cai no prumo do conteudo das paginas: 212 + 36. O detalhe e uma linha so;
                      a mensagem inteira fica na dica. -->
@@ -140,7 +143,7 @@
                 </DockPanel>
             </DockPanel>
             <!-- Ao ligar, uma linha acesa corre uma vez pela borda de cima do pe. -->
-            <Rectangle x:Name="Spark" Width="160" Height="3" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{DynamicResource Luz}" Visibility="Collapsed" IsHitTestVisible="False">
+            <Rectangle x:Name="Spark" Width="160" Height="2" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{DynamicResource Luz}" Visibility="Collapsed" IsHitTestVisible="False">
                 <Rectangle.RenderTransform><TranslateTransform x:Name="SparkShift"/></Rectangle.RenderTransform>
             </Rectangle>
         </Grid>

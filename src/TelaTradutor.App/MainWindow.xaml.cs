@@ -78,17 +78,22 @@ public partial class MainWindow : Window
     private CompactWindow? _compact;
     private TaskCompletionSource<bool>? _consent;
     private Snapshot _shown;
+    private IntroLayer? _intro;
     private bool? _powerLit;
     private bool _sparked;
     private bool _closing, _closed;
     /// <summary>Como a janela estava antes de ir para a barra de tarefas: normal ou maximizada.</summary>
     private WindowState _standing;
 
-    public MainWindow(SettingsService settings, DiagnosticsService diagnostics) : this(settings, diagnostics, quiet: false) { }
+    /// <summary>"called": o programa abriu de novo porque outra copia chamou enquanto ele fechava.</summary>
+    public MainWindow(SettingsService settings, DiagnosticsService diagnostics, bool called) : this(settings, diagnostics, quiet: false, start: null)
+    {
+        if (IntroLayer.Length(Current, Motion.Enabled, called) is { } seconds) Cover(seconds);
+    }
 
     /// <summary>
     /// Com quiet a janela nao registra os atalhos globais, nao carrega o reconhecimento ao abrir, nao
-    /// toma o foco nem mostra a barra compacta: e como os testes a criam, para nao mexer no computador
+    /// toma o foco, nao faz a abertura nem mostra a barra compacta: e como os testes a criam, para nao mexer no computador
     /// de quem os roda. "start" troca o motor de verdade por um de mentira.
     /// </summary>
     internal MainWindow(SettingsService settings, DiagnosticsService diagnostics, bool quiet, EngineStart? start = null)
@@ -123,7 +128,7 @@ public partial class MainWindow : Window
             ConsentTitle.SetResourceReference(StyleProperty, e.NewSize.Width < NarrowWidth ? "Title34" : "Title40");
             Show(_shown);
         };
-        Consent.SizeChanged += (_, _) => CutConsent(enter: false);
+        Consent.SizeChanged += (_, _) => { if (Asking) CutConsent(); };
         // Depois que a janela aparece: carrega o reconhecimento enquanto o usuario olha, sem
         // disputar a placa de video com o primeiro desenho.
         if (!quiet) ContentRendered += async (_, _) =>
@@ -134,6 +139,33 @@ public partial class MainWindow : Window
     }
 
     private AppSettings Current => _settings.Current;
+
+    /// <summary>
+    /// Poe a abertura por cima da janela. O movimento so comeca depois do primeiro desenho, com a janela
+    /// ja montada embaixo: a parte pesada de abrir nao rouba quadros dele.
+    /// </summary>
+    internal IntroLayer Cover(double seconds)
+    {
+        var intro = _intro = new IntroLayer(this, Root, seconds);
+        ContentRendered += Begin;
+        intro.Finished += () =>
+        {
+            ContentRendered -= Begin;
+            _intro = null;
+            // Vai para o disco quando algo for salvo ou ao fechar: gravar agora travaria a janela que acabou de aparecer.
+            // Quem nao chegou a ve-la (a janela nasceu minimizada) ainda tem direito a da primeira vez.
+            if (intro.Played) Current.IntroSeen = true;
+        };
+        return intro;
+
+        void Begin(object? sender, EventArgs e) => _intro?.Play();
+    }
+
+    /// <summary>
+    /// Toda acao acaba com a abertura antes, venha do atalho global ou de um leitor de tela, que alcanca
+    /// os botoes cobertos: ninguem age numa janela que nao ve.
+    /// </summary>
+    private void EndIntro() => _intro?.Finish();
 
     /// <summary>A haste, o pe e o painel de permissao usam os tons da moldura, que mudam com o tema.</summary>
     private void Dress()
@@ -152,12 +184,15 @@ public partial class MainWindow : Window
     /// <summary>Troca a pagina do vazio (ela entra com o corte) e leva a barra acesa do menu ate o item.</summary>
     internal void Navigate(ShellPage page)
     {
+        EndIntro();
         if (Host.Content != null && page == _page) return;
         // Sair da pagina com a pergunta aberta e responder "Agora nao".
         CloseConsent(false);
+        Consent.Visibility = Visibility.Collapsed;
+        int before = (int)_page;
         _page = page;
         ((RadioButton)Menu.Children[(int)page]).IsChecked = true;
-        Motion.To(MenuLight, TranslateTransform.YProperty, (int)page * 45, 250, Motion.Vai);
+        Motion.To(MenuLight, TranslateTransform.YProperty, (int)page * 45, 250, Motion.Vai, from: before * 45);
         var view = Page(page);
         Host.Content = view;
         Cut.Reveal(Host, 280);
@@ -219,6 +254,7 @@ public partial class MainWindow : Window
 
     private async void TogglePower()
     {
+        EndIntro();
         if (_closing || Asking) return;
         if (_session.IsOn)
         {
@@ -251,8 +287,9 @@ public partial class MainWindow : Window
         // A pagina fica atras do painel: nem o mouse nem o teclado a alcancam.
         Host.IsEnabled = false;
         Consent.Visibility = Visibility.Visible;
+        Consent.IsHitTestVisible = true;
         Consent.UpdateLayout();
-        CutConsent(enter: true);
+        Motion.To(CutConsent(), TranslateTransform.XProperty, Consent.ActualWidth - ConsentCorner, 320, Motion.Vai, from: -Cut.Slope * Consent.ActualHeight);
         ConsentYes.Focus();
         ShowPower();
         return _consent.Task;
@@ -262,7 +299,12 @@ public partial class MainWindow : Window
     {
         if (_consent is not { } pending) return;
         _consent = null;
-        Consent.Visibility = Visibility.Collapsed;
+        // O painel sai pela mesma diagonal. A resposta ja vale e a pagina ja esta em uso enquanto ele sai.
+        Consent.IsHitTestVisible = false;
+        Motion.To(CutConsent(), TranslateTransform.XProperty, -Cut.Slope * Consent.ActualHeight, 200, Motion.Sai, done: () =>
+        {
+            if (!Asking) Consent.Visibility = Visibility.Collapsed;
+        });
         Host.IsEnabled = true;
         ShowPower();
         pending.TrySetResult(answer);
@@ -271,13 +313,13 @@ public partial class MainWindow : Window
     private void OnConsentYes(object sender, RoutedEventArgs e) => CloseConsent(true);
     private void OnConsentNo(object sender, RoutedEventArgs e) => CloseConsent(false);
 
-    /// <summary>O recorte do painel: a diagonal do N, parada a 176 px do canto; ao entrar, ela vem da esquerda.</summary>
-    private void CutConsent(bool enter)
+    /// <summary>O recorte do painel: a diagonal do N, parada a 176 px do canto. Devolve o que a move: ela vem da esquerda e volta para la.</summary>
+    private TranslateTransform CutConsent()
     {
         double width = Consent.ActualWidth, height = Consent.ActualHeight;
         var move = new TranslateTransform(width - ConsentCorner, 0);
         Consent.Clip = Cut.Edge(width, height, move);
-        if (enter) Motion.To(move, TranslateTransform.XProperty, width - ConsentCorner, 280, Motion.Vai, from: -Cut.Slope * height);
+        return move;
     }
 
     private static string ProviderName(ProviderKind kind) => kind switch
@@ -334,9 +376,10 @@ public partial class MainWindow : Window
             "Tradutor: desligado", "Tradutor: ainda sem resposta");
         AutomationProperties.SetName(HealthBlock, $"Abrir o diagnóstico. {CaptureRow.ToolTip}. {ReadingRow.ToolTip}. {TranslatorRow.ToolTip}.");
 
-        // A linha acesa corre uma vez a cada vez que se liga; voltar de uma pausa ou de um erro nao a repete.
-        if (reading.Mode is VisualMode.Off or VisualMode.Starting) _sparked = false;
-        else if (!_sparked && reading.Mode is VisualMode.On or VisualMode.Busy)
+        // A linha acesa corre uma vez a cada vez que se liga, junto com a luz que sai do botao; voltar de uma
+        // pausa ou de um erro nao a repete.
+        if (reading.Mode == VisualMode.Off) _sparked = false;
+        else if (!_sparked && reading.Running)
         {
             _sparked = true;
             RunSpark();
@@ -389,6 +432,10 @@ public partial class MainWindow : Window
     private void ShowPower()
     {
         var reading = Reading.Of(_session, _shown);
+        Power.IsEnabled = CompactButton.IsEnabled = !Asking;
+        string power = reading.Failed ? "Tentar de novo" : !reading.On ? "Ligar" : reading.Mode == VisualMode.Starting ? "Cancelar" : "Desligar";
+        bool changed = Power.Content as string != power;
+        if (changed) Cut.Keep(Power, PowerBefore);
         bool lit = !reading.Running && !(_page == ShellPage.Settings && _pages[_page] is SettingsPage { Dirty: true });
         if (lit != _powerLit)
         {
@@ -396,12 +443,11 @@ public partial class MainWindow : Window
             if (lit) Power.SetResourceReference(StyleProperty, "MainButton");
             else Power.ClearValue(StyleProperty);
         }
-        Power.IsEnabled = CompactButton.IsEnabled = !Asking;
-        string power = reading.Failed ? "Tentar de novo" : !reading.On ? "Ligar" : reading.Mode == VisualMode.Starting ? "Cancelar" : "Desligar";
-        if (Power.Content as string == power) return;
+        if (!changed) return;
         Power.Content = power;
         BrandIcon.SetGlyph(Power, power switch { "Cancelar" => null, "Desligar" => "pausar", _ => "jogar" });
-        Cut.Reveal(Power, 300);
+        // A luz sai do botao, ou volta a ele, pelo corte. Desligar e mais curto que ligar.
+        Cut.Reveal(Power, power == "Ligar" ? 200 : 300, before: PowerBefore);
     }
 
     /// <summary>O ritmo ao vivo: quanto leva da mudanca na tela ate a legenda, e de que idioma para qual.</summary>
@@ -424,7 +470,7 @@ public partial class MainWindow : Window
     {
         if (!Motion.Enabled || Foot.ActualWidth <= 0) return;
         Spark.Visibility = Visibility.Visible;
-        Motion.To(SparkShift, TranslateTransform.XProperty, Foot.ActualWidth, 700, Motion.Vai, from: -Spark.Width,
+        Motion.To(SparkShift, TranslateTransform.XProperty, Foot.ActualWidth, 450, Motion.Vai, from: -Spark.Width,
             done: () => Spark.Visibility = Visibility.Collapsed);
     }
 
@@ -432,6 +478,7 @@ public partial class MainWindow : Window
 
     private void ToggleCaptions()
     {
+        EndIntro();
         _session.CaptionsHidden = !_session.CaptionsHidden;
         Show(_session.Current);
     }
@@ -442,6 +489,7 @@ public partial class MainWindow : Window
 
     private void ToggleCompact()
     {
+        EndIntro();
         if (_closing || Asking) return;
         if (_compact is { } open)
         {

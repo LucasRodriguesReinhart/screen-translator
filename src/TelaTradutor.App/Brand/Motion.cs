@@ -12,10 +12,17 @@ public static class Motion
     public static bool Reduced { get; set; }
     public static bool Enabled => !Reduced && SystemParameters.ClientAreaAnimation;
 
-    /// <summary>Acelera e freia.</summary>
-    public static readonly IEasingFunction Vai = Frozen(new CubicEase { EasingMode = EasingMode.EaseInOut });
+    /// <summary>Acelera e freia: a curva das passagens da marca, cubic-bezier(.7, 0, .2, 1).</summary>
+    public static readonly IEasingFunction Vai = Frozen(new PassageEase { EasingMode = EasingMode.EaseIn });
     /// <summary>So freia.</summary>
     public static readonly IEasingFunction Sai = Frozen(new CubicEase { EasingMode = EasingMode.EaseOut });
+
+    private sealed class PassageEase : EasingFunctionBase
+    {
+        private static readonly KeySpline Curve = new(.7, 0, .2, 1);
+        protected override double EaseInCore(double t) => Curve.GetSplineProgress(t);
+        protected override Freezable CreateInstanceCore() => new PassageEase();
+    }
 
     private static IEasingFunction Frozen(EasingFunctionBase ease)
     {

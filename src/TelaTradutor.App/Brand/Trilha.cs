@@ -23,7 +23,7 @@ public sealed class Trilha : FrameworkElement
     private static readonly DependencyProperty LightProperty = DependencyProperty.Register("Light", typeof(Brush), typeof(Trilha),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(140) };
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(180) };
     private int _lit = -1;
     private bool _walking;
 
