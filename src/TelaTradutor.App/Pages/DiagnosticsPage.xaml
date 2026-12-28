@@ -222,6 +222,12 @@
                 <TextBox x:Name="Log" Visibility="Collapsed" IsReadOnly="True" VerticalContentAlignment="Top" Margin="-2,0,-22,0" Padding="0,8,10,0" FontFamily="Consolas, Cascadia Mono, Courier New"
                          FontSize="13" TextBlock.LineHeight="20" TextBlock.LineStackingStrategy="BlockLineHeight" Foreground="{DynamicResource Tinta}"
                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Visible" AutomationProperties.Name="Registro">
+                    <TextBox.Resources>
+                        <!-- O campo de texto recua as linhas 2 px, e a margem dele desfaz isso; a barra de baixo volta ao prumo. -->
+                        <Style TargetType="ScrollBar" BasedOn="{StaticResource {x:Type ScrollBar}}">
+                            <Style.Triggers><Trigger Property="Orientation" Value="Horizontal"><Setter Property="Margin" Value="2,0,0,0"/></Trigger></Style.Triggers>
+                        </Style>
+                    </TextBox.Resources>
                     <TextBox.Template>
                         <ControlTemplate TargetType="TextBox">
                             <ScrollViewer x:Name="PART_ContentHost" Padding="{TemplateBinding Padding}" Focusable="False"/>

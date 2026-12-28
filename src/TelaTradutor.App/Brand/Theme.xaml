@@ -744,7 +744,8 @@
 
     <!-- Fechada: campo com contorno Linha e seta em V. Aberta: lista com contorno Tinta colada embaixo (ou em cima,
          com Field.OpensUp), as duas bordas uma sobre a outra: o deslocamento passa um pouco de 1,5 para o
-         arredondamento dar o mesmo que o da borda em qualquer escala. Mostra ate seis itens (6 x 44 + 3). -->
+         arredondamento dar o mesmo que o da borda em qualquer escala. Mostra ate seis itens: 6 x 44 e o
+         contorno, que o WPF arredonda para 2 px de cada lado (com 267 o sexto ficava cortado em 1 px). -->
     <Style TargetType="ComboBox">
         <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
         <Setter Property="Background" Value="{DynamicResource Fundo}"/>
@@ -753,7 +754,7 @@
         <Setter Property="FontSize" Value="15.5"/>
         <Setter Property="MinHeight" Value="44"/>
         <Setter Property="Padding" Value="14,0,12,0"/>
-        <Setter Property="MaxDropDownHeight" Value="267"/>
+        <Setter Property="MaxDropDownHeight" Value="268"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrame}"/>
         <Setter Property="Template">
@@ -823,6 +824,10 @@
 
     <!-- ===== Campo de texto e de senha ===== -->
 
+    <!-- O X de limpar e apagado como o icone da frente. -->
+    <Style x:Key="ClearButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+        <Setter Property="Foreground" Value="{DynamicResource Apagado}"/>
+    </Style>
     <!-- Qualquer foco escurece o contorno; o anel de Luz e so de quem chegou pelo teclado (Field.Ringed). O texto de
          exemplo (Field.Example) e o X de limpar (Field.Clearable) dependem de haver algo escrito (Field.Filled). -->
     <ControlTemplate x:Key="FieldTemplate" TargetType="Control">
@@ -832,13 +837,13 @@
                 <DockPanel>
                     <app:Icon x:Name="Glyph" DockPanel.Dock="Left" Kind="{TemplateBinding app:Icon.Glyph}" Foreground="{DynamicResource Apagado}" Margin="10,0,-2,0" VerticalAlignment="Center"/>
                     <!-- Alvo de 44 x 44: passa por cima do contorno do campo. -->
-                    <Button x:Name="Clear" DockPanel.Dock="Right" Style="{StaticResource IconButton}" app:Icon.Glyph="fechar" app:Icon.GlyphSize="16" Height="Auto" Margin="0,-2,-2,-2"
+                    <Button x:Name="Clear" DockPanel.Dock="Right" Style="{StaticResource ClearButton}" app:Icon.Glyph="fechar" app:Icon.GlyphSize="16" Height="Auto" Margin="0,-2,-2,-2"
                             Focusable="False" Cursor="Arrow" Command="{x:Static app:Field.Clear}" ToolTip="Limpar a busca" AutomationProperties.Name="Limpar a busca" Visibility="Collapsed"/>
                     <Grid>
                         <TextBlock x:Name="Example" Style="{StaticResource Paragraph}" Text="{TemplateBinding app:Field.Example}" Foreground="{DynamicResource Apagado}" Margin="12,8"
                                    VerticalAlignment="{TemplateBinding VerticalContentAlignment}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
                         <!-- O proprio campo passa o seu Padding para este ScrollViewer. -->
-                        <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Focusable="False"/>
+                        <ScrollViewer x:Name="PART_ContentHost" Margin="0,0,0,1" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Focusable="False"/>
                     </Grid>
                 </DockPanel>
             </Border>
@@ -1077,13 +1082,13 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Slider">
                     <Grid Background="Transparent">
-                        <Rectangle Height="3" VerticalAlignment="Center" Fill="{DynamicResource Trilho}"/>
+                        <Rectangle Height="3" Margin="0,1,0,0" VerticalAlignment="Center" Fill="{DynamicResource Trilho}"/>
                         <Track x:Name="PART_Track">
                             <Track.DecreaseRepeatButton>
                                 <RepeatButton Command="Slider.DecreaseLarge" Focusable="False" IsTabStop="False">
                                     <RepeatButton.Template>
                                         <ControlTemplate TargetType="RepeatButton">
-                                            <Grid Background="Transparent"><Rectangle x:Name="Done" Height="3" VerticalAlignment="Center" Fill="{DynamicResource Tinta}"/></Grid>
+                                            <Grid Background="Transparent"><Rectangle x:Name="Done" Height="3" Margin="0,1,0,0" VerticalAlignment="Center" Fill="{DynamicResource Tinta}"/></Grid>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsEnabled" Value="False">
                                                     <Setter TargetName="Done" Property="Fill" Value="{DynamicResource Inativo}"/>

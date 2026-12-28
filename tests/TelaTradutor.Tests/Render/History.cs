@@ -29,6 +29,7 @@ internal static class HistoryRender
         var (window, host) = sheet.Open(ShellRender.Game);
         var page = Open(window);
         Pump(500);
+        Focused(page, true);
         sheet.Shot("historico-3", host);
 
         window.Show(Live(4));
@@ -42,10 +43,12 @@ internal static class HistoryRender
         }
 
         // Pelo relogio de mentira das falas, e nao pela hora de agora.
+        Pump(600);
         Fill(list, Lines[14..]);
         list.SelectedIndex = 3;
         Shot("historico-1");
 
+        Focused(page, false);
         Fill(list, Lines);
         list.SelectedIndex = 11;
         Pump(200);
@@ -58,6 +61,7 @@ internal static class HistoryRender
         notice.Say("23 textos copiados.");
         Pump(2000);
 
+        Focused(page, true);
         search.Text = "porta";
         Field.SetRinged(search, true);
         list.SelectedIndex = 3;
@@ -69,6 +73,7 @@ internal static class HistoryRender
 
         // A menor janela permitida, com uma fala de varias linhas; e a maior, com a lista parada em 1100 px.
         var tall = Lines.Where(line => line.At != "21:19").ToList();
+        for (int i = 1; i < 7; i++) tall[i] = tall[i] with { At = "21:" + (25 - i) };
         tall.Insert(1, ("21:25", "衛兵によると、城の門は三つの封印がないと開かないそうだ。北の塔と、森の奥と、湖の底にあるらしい。",
             "O guarda diz que a porta do castelo só abre com os três selos: um na torre do norte, um no fundo da floresta e um no lago.", "ja"));
         foreach (var (name, width, height) in new[] { ("historico-7", 800.0, 540.0), ("historico-grande", 1600, 724) })
@@ -76,6 +81,8 @@ internal static class HistoryRender
             (window, host) = sheet.Open(ShellRender.Game, width, height);
             page = Open(window);
             window.Show(Live(4));
+            Pump(600);
+            Focused(page, true);
             Fill((ListBox)page.FindName("List"), tall);
             Shot(name);
             ((Notice)page.FindName("Notice")).Say("Área de transferência ocupada. Tente de novo.", problem: true);
@@ -87,6 +94,14 @@ internal static class HistoryRender
     {
         window.Navigate(ShellPage.History);
         return (HistoryPage)((ContentControl)window.FindName("Host")).Content;
+    }
+
+    /// <summary>Fora de uma janela aberta nao ha foco: aqui fica so o contorno que ele daria a busca.</summary>
+    private static void Focused(HistoryPage page, bool on)
+    {
+        var search = (TextBox)page.FindName("Search");
+        if (on) search.SetResourceReference(Control.BorderBrushProperty, "Tinta");
+        else search.ClearValue(Control.BorderBrushProperty);
     }
 
     private static void Fill(ListBox list, IEnumerable<(string At, string Original, string Translation, string? Language)> lines)

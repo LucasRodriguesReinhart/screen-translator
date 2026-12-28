@@ -102,7 +102,7 @@ internal static class ComponentScenarios
                 Assert(example.Visibility == Visibility.Visible && example.Text == "Escolha uma janela", "sem escolha, o exemplo");
                 combo.SelectedIndex = 2;
                 Equal(Visibility.Collapsed, example.Visibility, "com escolha, some");
-                Equal(267.0, combo.MaxDropDownHeight, "seis itens de 44 e o contorno");
+                Equal(6 * 44 + 2 * 2.0, combo.MaxDropDownHeight, "seis itens inteiros de 44 e o contorno, que a 100% tem 2 px");
                 Equal(200.0, ((Border)popup.Child).Width, "a largura do campo");
                 Equal(PlacementMode.Bottom, popup.Placement);
                 Assert(popup.VerticalOffset < 0 && !popup.AllowsTransparency, "colada no campo, as bordas uma sobre a outra");

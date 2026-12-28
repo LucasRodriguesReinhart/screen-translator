@@ -46,6 +46,7 @@ internal static class SettingsRender
         discard.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         // Ao vivo, a barra avisa que salvar reinicia a traducao.
         window.Show(Live(4));
+        Pump(600);
         ((Slider)page.FindName("FontScale")).Value = 1.2;
         Shot("ajustes-8", 1, at: 246);
         discard.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -66,9 +67,12 @@ internal static class SettingsRender
         Shot("ajustes-18", 4);
         Shot("ajustes-19", 5);
         window.Show(Live(4));
+        Pump(600);
         var excluded = (TextBox)page.FindName("Excluded");
         excluded.Text = "cofre-de-senhas, banco-digital, carteira, mensagens, navegador, gerenc";
+        // Fora de uma janela aberta nao ha foco: aqui ficam o anel e o contorno que ele daria.
         Field.SetRinged(excluded, true);
+        excluded.SetResourceReference(Control.BorderBrushProperty, "Tinta");
         Shot("ajustes-20", 5, at: 152);
 
         // Traducoes guardadas que o Salvar vai apagar.
@@ -88,6 +92,8 @@ internal static class SettingsRender
         (window, host) = sheet.Open(null, 800, 540);
         page = Open(window);
         Shot("ajustes-22", 1, at: 150);
+        window.Show(Live(4));
+        Pump(600);
         ((RadioButton)((Panel)page.FindName("Lights")).Children[(int)AccentColor.Violet]).IsChecked = true;
         Shot("ajustes-21", 0);
         ((Button)page.FindName("Discard")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
