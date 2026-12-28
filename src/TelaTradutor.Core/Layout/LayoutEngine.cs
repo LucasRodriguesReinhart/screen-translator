@@ -23,8 +23,13 @@ public sealed record LayoutOptions
 }
 
 /// <summary>Onde e como desenhar uma traducao.</summary>
+/// <param name="OriginalAt">Onde comeca, no texto, o original mostrado junto da traducao (0 = nao tem).</param>
 public sealed record Caption(long BlockId, RectI Box, string Text, float FontPx, bool Replaces, RectI Source,
-    int Background, int Foreground, bool Uncertain, bool Badge = false);
+    int Background, int Foreground, bool Uncertain, bool Badge = false, int OriginalAt = 0)
+{
+    /// <summary>Altura da barra acesa em cima das legendas que ficam fora do original.</summary>
+    public const int BarHeight = 3;
+}
 
 public sealed record LayoutResult(List<Caption> Captions, Dictionary<long, string> NotShown);
 
@@ -82,9 +87,8 @@ public static class LayoutEngine
                 continue;
             }
 
-            var text = options.ShowOriginal && options.Mode != DisplayMode.Below
-                ? block.Translation! + "\n" + block.Text
-                : block.Translation!;
+            bool both = options.ShowOriginal && options.Mode != DisplayMode.Below;
+            var text = both ? block.Translation! + "\n" + block.Text : block.Translation!;
             if (block.Uncertain) text += " (?)";
 
             float font = BaseFont(block, options);
@@ -108,6 +112,7 @@ public static class LayoutEngine
                             ?? Below(block, text, font, screen, sources, placed, measurer, options, strict: false);
             }
 
+            if (both && caption != null) caption = caption with { OriginalAt = block.Translation!.Length + 1 };
             if (caption == null) notShown[block.Id] = "Sem espaço para exibir com leitura";
             else { captions.Add(caption); placed.Add(caption.Box); }
         }
@@ -168,7 +173,7 @@ public static class LayoutEngine
         foreach (float size in Sizes(Math.Min(font, strict ? font : font * 0.95f), strict ? Math.Max(min, font * 0.85f) : min))
         {
             var (w, h) = measurer.Measure(text, size, Math.Min(widest, screen.W) - 2 * PadX);
-            w += 2 * PadX; h += 2 * PadY;
+            w += 2 * PadX; h += 2 * PadY + Caption.BarHeight;
             // Alinhado a esquerda, centralizado e, por fim, acima do original.
             var candidates = new List<RectI>
             {

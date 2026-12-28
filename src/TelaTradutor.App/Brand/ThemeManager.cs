@@ -36,6 +36,8 @@ public static class ThemeManager
     public static event Action? Changed;
 
     public static Color Light(AccentColor accent) => Parse(Lights[accent].Light);
+    /// <summary>O texto sobre a luz.</summary>
+    public static Color Ink(AccentColor accent) => Parse(Lights[accent].Ink);
 
     public static void Apply(AppTheme theme, AccentColor accent)
     {

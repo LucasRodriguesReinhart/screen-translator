@@ -235,7 +235,7 @@ public partial class SettingsPage : UserControl, IShellPage
     {
         int width = (int)Math.Ceiling(Preview.ActualWidth);
         if (!_ready || Panels.Children[1].Visibility != Visibility.Visible || width < 300) return;
-        var s = new AppSettings { TargetLanguage = "pt-BR" };
+        var s = new AppSettings { TargetLanguage = "pt-BR", Accent = _accent };
         StoreCaptions(s);
         PreviewBrush.ImageSource = CaptionPreview.Draw(width, (int)Preview.Height, s);
     }
