@@ -1,0 +1,96 @@
+<UserControl x:Class="TelaTradutor.App.DiagnosticsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:TelaTradutor.App">
+    <UserControl.Resources>
+        <!-- Um numero grande com o nome embaixo. -->
+        <Style x:Key="Figure" TargetType="TextBlock" BasedOn="{StaticResource Title22}">
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+        </Style>
+        <Style x:Key="FigureName" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14.5"/>
+            <Setter Property="LineHeight" Value="19"/>
+            <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Foreground" Value="{DynamicResource Apagado}"/>
+            <Setter Property="Margin" Value="0,5,8,0"/>
+        </Style>
+        <Style x:Key="First" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+            <Setter Property="Margin" Value="12,0,0,0"/>
+        </Style>
+        <Style x:Key="Number" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+            <Setter Property="TextAlignment" Value="Right"/>
+        </Style>
+        <!-- O original fica apagado (na linha escolhida, na cor do Fundo). -->
+        <Style x:Key="Faded" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+            <Setter Property="Foreground" Value="{DynamicResource Apagado}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <DockPanel Margin="36,4,32,28">
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Title28}" Text="DIAGNÓSTICO"/>
+        <UniformGrid DockPanel.Dock="Top" Rows="1" Margin="0,18,0,0">
+            <StackPanel><TextBlock x:Name="Blocks" Style="{StaticResource Figure}" Text="0"/><TextBlock Style="{StaticResource FigureName}" Text="textos lidos"/></StackPanel>
+            <StackPanel><TextBlock x:Name="Translated" Style="{StaticResource Figure}" Text="0"/><TextBlock Style="{StaticResource FigureName}" Text="traduzidos"/></StackPanel>
+            <!-- O numero aceso da pagina: o que esta na tela agora. -->
+            <StackPanel><TextBlock x:Name="Displayed" Style="{StaticResource Figure}" Foreground="{DynamicResource LuzTexto}" Text="0"/><TextBlock Style="{StaticResource FigureName}" Text="na tela"/></StackPanel>
+            <StackPanel><TextBlock x:Name="Hidden_" Style="{StaticResource Figure}" Text="0"/><TextBlock Style="{StaticResource FigureName}" Text="sem exibir"/></StackPanel>
+            <StackPanel><TextBlock x:Name="Cpu" Style="{StaticResource Figure}" Text="0%"/><TextBlock Style="{StaticResource FigureName}" Text="do processador"/></StackPanel>
+            <StackPanel><TextBlock x:Name="Memory" Style="{StaticResource Figure}" Text="0 MB"/><TextBlock Style="{StaticResource FigureName}" Text="de memória"/></StackPanel>
+        </UniformGrid>
+        <TextBlock x:Name="Details" DockPanel.Dock="Top" Style="{StaticResource Support}" Margin="0,12,0,0" Text="Ligue a tradução para ver os detalhes."/>
+        <app:Segmented x:Name="Tabs" DockPanel.Dock="Top" Tabs="True" Items="Textos na tela|Desempenho|Registro" Margin="0,4,0,0"/>
+
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
+            <Button DockPanel.Dock="Right" Content="Copiar relatório" app:Icon.Glyph="copiar" Margin="12,0,0,0" Click="OnCopy" ToolTip="Não inclui os textos da sua tela"/>
+            <Button DockPanel.Dock="Right" Content="Abrir pasta de registros" app:Icon.Glyph="pasta" Click="OnOpenLogs"/>
+            <CheckBox x:Name="Freeze" Content="Congelar a lista" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+        </DockPanel>
+
+        <Grid x:Name="Panels">
+            <DataGrid x:Name="Regions">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Binding="{Binding Status}" Width="112" ElementStyle="{StaticResource First}">
+                        <DataGridTextColumn.Header><TextBlock Text="Situação" Margin="12,0,0,0"/></DataGridTextColumn.Header>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Original" Binding="{Binding Original}" Width="2*" ElementStyle="{StaticResource Faded}"/>
+                    <DataGridTextColumn Header="Tradução" Binding="{Binding Translation}" Width="2*" ElementStyle="{StaticResource CellText}"/>
+                    <DataGridTextColumn Header="Motivo" Binding="{Binding Reason}" Width="1.5*" ElementStyle="{StaticResource CellText}"/>
+                    <DataGridTextColumn Binding="{Binding Confidence, StringFormat={}{0:P0}}" Width="76" ElementStyle="{StaticResource Number}">
+                        <DataGridTextColumn.Header><TextBlock Text="Certeza" TextAlignment="Right"/></DataGridTextColumn.Header>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Idioma" Binding="{Binding Language}" Width="66" ElementStyle="{StaticResource CellText}"/>
+                </DataGrid.Columns>
+            </DataGrid>
+            <DockPanel Visibility="Collapsed">
+                <TextBlock x:Name="Resources_" DockPanel.Dock="Bottom" Style="{StaticResource Support}" Margin="0,12,0,0"/>
+                <DataGrid x:Name="Timings">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Binding="{Binding Name}" Width="2*" ElementStyle="{StaticResource First}">
+                            <DataGridTextColumn.Header><TextBlock Text="Etapa" Margin="12,0,0,0"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding Count}" Width="*" ElementStyle="{StaticResource Number}">
+                            <DataGridTextColumn.Header><TextBlock Text="Amostras" TextAlignment="Right"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding Mean, StringFormat={}{0:F0} ms}" Width="*" ElementStyle="{StaticResource Number}">
+                            <DataGridTextColumn.Header><TextBlock Text="Média" TextAlignment="Right"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding P50, StringFormat={}{0:F0} ms}" Width="*" ElementStyle="{StaticResource Number}">
+                            <DataGridTextColumn.Header><TextBlock Text="p50" TextAlignment="Right"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding P95, StringFormat={}{0:F0} ms}" Width="*" ElementStyle="{StaticResource Number}">
+                            <DataGridTextColumn.Header><TextBlock Text="p95" TextAlignment="Right"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+            <TextBox x:Name="Log" Visibility="Collapsed" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0,8" FontSize="14.5"
+                     TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" AutomationProperties.Name="Registro"/>
+        </Grid>
+    </DockPanel>
+</UserControl>

@@ -1,0 +1,73 @@
+using System.Windows;
+using System.Windows.Controls;
+using TelaTradutor.App;
+using TelaTradutor.Core.Pipeline;
+using static TelaTradutor.Tests.HiddenWindows;
+using static TelaTradutor.Tests.Program;
+
+namespace TelaTradutor.Tests.Janelas;
+
+/// <summary>A pagina do historico. Nenhum cenario copia: a area de transferencia e de quem usa o computador.</summary>
+internal static class HistoryScenarios
+{
+    private static RegionReport[] Seen(int id, string original, string translation) =>
+        new[] { new RegionReport(id, default, original, translation, "Exibido", null, 1, "ja") };
+
+    public static void Run(Bench bench)
+    {
+        Test("historico: abrir, procurar, limpar e o estado vazio", () =>
+        {
+            var log = new HistoryLog();
+            var page = new HistoryPage(log);
+            var window = Host(page);
+            window.Show();
+            Pump(80);
+            var list = (ListBox)page.FindName("List");
+            var count = (TextBlock)page.FindName("CountLabel");
+            var empty = (FrameworkElement)page.FindName("Empty");
+            var title = (TextBlock)page.FindName("EmptyTitle");
+            var clear = (Button)page.FindName("ClearAll");
+            var copy = (Button)page.FindName("CopyAll");
+            Equal(Visibility.Visible, empty.Visibility, "comeca vazio");
+            Equal("NADA POR AQUI AINDA", title.Text);
+            Assert(!clear.IsEnabled && !copy.IsEnabled, "vazio: nada para limpar nem copiar");
+
+            log.Add(Seen(1, "はじめから", "Novo jogo"), DateTime.Now);
+            log.Add(Seen(2, "つづきから", "Continuar"), DateTime.Now);
+            Pump(80);
+            Equal(2, list.Items.Count);
+            Equal(Visibility.Collapsed, empty.Visibility, "com textos, a lista aparece");
+            Equal("2 textos nesta sessão", count.Text);
+            Assert(clear.IsEnabled && copy.IsEnabled, "com textos, limpar e copiar ligam");
+
+            var search = (TextBox)page.FindName("Search");
+            search.Text = "contin";
+            Pump(40);
+            Equal(1, list.Items.Count, "busca");
+            Equal("1 de 2", count.Text);
+            log.Add(Seen(3, "セーブする", "Salvar"), DateTime.Now);
+            Pump(40);
+            Equal(1, list.Items.Count, "texto novo respeita a busca");
+            search.Text = "つづき";
+            Pump(40);
+            Equal(1, list.Items.Count, "a busca olha tambem o original");
+            search.Text = "nada disso";
+            Pump(40);
+            Equal(Visibility.Visible, empty.Visibility, "busca sem resultado");
+            Equal("NENHUM TEXTO ENCONTRADO", title.Text);
+            Assert(clear.IsEnabled && !copy.IsEnabled, "sem resultado: nada para copiar, mas ainda da para limpar");
+
+            search.Text = "";
+            Pump(40);
+            Equal(3, list.Items.Count, "sem busca, tudo de volta");
+            Click(clear);
+            Pump(40);
+            Equal(Visibility.Visible, empty.Visibility, "estado vazio");
+            Equal("NADA POR AQUI AINDA", title.Text);
+            window.Close();
+            log.Add(Seen(4, "もういちど", "De novo"), DateTime.Now);
+            Pump(40);
+            bench.NoErrors();
+        });
+    }
+}

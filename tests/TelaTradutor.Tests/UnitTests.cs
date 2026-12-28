@@ -597,6 +597,24 @@ public static class UnitTests
             File.Delete(path);
         });
 
+        Test("copia unica: a segunda avisa a primeira e sai", () =>
+        {
+            string name = @"Local\TelaTradutor.teste." + Guid.NewGuid().ToString("N");
+            using var first = new SingleInstance(name);
+            Assert(first.IsFirst, "a primeira copia e a dona");
+            int signals = 0;
+            first.Listen(() => Interlocked.Increment(ref signals));
+            bool Told(int times) => SpinWait.SpinUntil(() => Volatile.Read(ref signals) >= times, 3000);
+            Thread.Sleep(150);
+            Equal(0, Volatile.Read(ref signals), "sem outra copia, ninguem avisa");
+            using (var second = new SingleInstance(name))
+                Assert(!second.IsFirst, "a segunda percebe que ja existe uma");
+            Assert(Told(1), "a primeira foi avisada");
+            using (var third = new SingleInstance(name))
+                Assert(!third.IsFirst, "a terceira tambem");
+            Assert(Told(2), "cada copia nova avisa de novo");
+        });
+
         Test("privacidade: palavras sensiveis so como palavra inteira", () =>
         {
             Assert(LiveTranslator.ContainsWord("Banco do Brasil - Conta", "banco"), "banco");

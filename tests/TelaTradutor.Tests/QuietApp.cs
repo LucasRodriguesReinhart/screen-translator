@@ -13,8 +13,9 @@ public static class QuietApp
     public static Application Start()
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        foreach (var name in new[] { "Palette.Light", "Theme" })
-            app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri($"/TelaTradutor;component/{name}.xaml", UriKind.Relative) });
+        // A paleta vem primeiro, como em App.xaml: e a posicao que o ThemeManager troca.
+        foreach (var name in new[] { "Palette.Dia", "Theme" })
+            app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri($"/TelaTradutor;component/Brand/{name}.xaml", UriKind.Relative) });
         return app;
     }
 

@@ -1,0 +1,9 @@
+<UserControl x:Class="TelaTradutor.App.ContextPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Margin="36,4,32,28">
+        <TextBlock Style="{StaticResource Title28}" Text="NOMES E CONTEXTO"/>
+        <TextBlock Style="{StaticResource Paragraph}" Foreground="{DynamicResource Apagado}" MaxWidth="420" HorizontalAlignment="Left" Margin="0,14,0,0"
+                   Text="Aqui vão ficar os nomes de personagens e os termos de cada jogo, para saírem sempre iguais na tradução."/>
+    </StackPanel>
+</UserControl>

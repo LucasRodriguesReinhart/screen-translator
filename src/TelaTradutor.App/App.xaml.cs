@@ -1,4 +1,3 @@
-using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
 using TelaTradutor.Core;
@@ -7,7 +6,7 @@ namespace TelaTradutor.App;
 
 public partial class App : Application
 {
-    private Mutex? _single;
+    private SingleInstance? _single;
     private DiagnosticsService? _diagnostics;
     private bool _errorShown;
 
@@ -15,10 +14,10 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
-        _single = new Mutex(true, @"Local\TelaTradutor.6", out bool first);
-        if (!first)
+        // Segunda copia: a primeira ja foi avisada e vem para a frente.
+        _single = new SingleInstance(@"Local\TelaTradutor.8");
+        if (!_single.IsFirst)
         {
-            MessageBox.Show("O TelaTradutor já está aberto.", "TelaTradutor", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown();
             return;
         }
@@ -48,8 +47,10 @@ public partial class App : Application
 
         var settings = new SettingsService();
         if (settings.LoadError != null) _diagnostics.Log(settings.LoadError);
-        MainWindow = new MainWindow(settings, _diagnostics);
-        MainWindow.Show();
+        var window = new MainWindow(settings, _diagnostics);
+        MainWindow = window;
+        window.Show();
+        _single.Listen(() => Dispatcher.BeginInvoke(window.BringToFront));
     }
 
     private void OnUiException(object sender, DispatcherUnhandledExceptionEventArgs e)

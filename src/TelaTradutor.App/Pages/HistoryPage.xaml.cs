@@ -1,42 +1,36 @@
 using System.Collections.Specialized;
-using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Threading;
+using TelaTradutor.Core.Pipeline;
 
 namespace TelaTradutor.App;
 
 /// <summary>Tudo o que foi traduzido nesta sessao, com busca e copia.</summary>
-public partial class HistoryWindow : Window
+public partial class HistoryPage : UserControl, IShellPage
 {
     private readonly HistoryLog _history;
     private readonly ListCollectionView _view;
     private readonly DispatcherTimer _notice = new() { Interval = TimeSpan.FromSeconds(1.8) };
 
-    public HistoryWindow(HistoryLog history)
+    public HistoryPage(HistoryLog history)
     {
         InitializeComponent();
         _history = history;
         _view = new ListCollectionView(history.Entries);
         List.ItemsSource = _view;
-        ((INotifyCollectionChanged)history.Entries).CollectionChanged += OnEntries;
-        Closed += (_, _) =>
-        {
-            ((INotifyCollectionChanged)history.Entries).CollectionChanged -= OnEntries;
-            _view.DetachFromSourceCollection();
-            _notice.Stop();
-        };
+        ((INotifyCollectionChanged)history.Entries).CollectionChanged += (_, _) => Dispatcher.BeginInvoke(Refresh);
         _notice.Tick += (_, _) => { _notice.Stop(); Refresh(); };
-        Activated += (_, _) => EmptyBuddy.Lively = true;
-        Deactivated += (_, _) => EmptyBuddy.Lively = false;
-        Loaded += (_, _) => Search.Focus();
         Refresh();
     }
 
-    private void OnEntries(object? sender, NotifyCollectionChangedEventArgs e) => Dispatcher.BeginInvoke(Refresh);
+    public void Enter() => Search.Focus();
+
+    /// <summary>A lista acompanha o historico sozinha; o estado da sessao nao muda nada aqui.</summary>
+    public void Update(Snapshot snapshot) { }
 
     private void OnSearch(object sender, TextChangedEventArgs e)
     {
@@ -55,7 +49,7 @@ public partial class HistoryWindow : Window
         CopyAll.IsEnabled = count > 0;
         ClearAll.IsEnabled = total > 0;
         Empty.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyTitle.Text = total == 0 ? "Nada por aqui ainda" : "Nenhum texto encontrado";
+        EmptyTitle.Text = total == 0 ? "NADA POR AQUI AINDA" : "NENHUM TEXTO ENCONTRADO";
         EmptyText.Text = total == 0
             ? "Ligue a tradução e os textos da tela aparecem nesta lista. Ela some quando você fecha o programa."
             : "Tente outra palavra, no original ou na tradução.";

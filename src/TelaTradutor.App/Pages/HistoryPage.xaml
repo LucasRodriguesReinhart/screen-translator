@@ -1,0 +1,103 @@
+<UserControl x:Class="TelaTradutor.App.HistoryPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:TelaTradutor.App">
+    <UserControl.Resources>
+        <!-- Na linha escolhida (cheia de Tinta) o apagado e o icone passam para a cor do Fundo. -->
+        <Style x:Key="Faded" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14.5"/>
+            <Setter Property="LineHeight" Value="22"/>
+            <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+            <Setter Property="Foreground" Value="{DynamicResource Apagado}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <!-- Copiar: so aparece com o mouse na linha ou com a linha escolhida. -->
+        <Style x:Key="CopyOne" TargetType="Button" BasedOn="{StaticResource IconButton}">
+            <Setter Property="Visibility" Value="Hidden"/>
+            <Setter Property="Margin" Value="0,-7"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Box" Background="Transparent">
+                            <app:Icon Kind="copiar" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Realce}"/>
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
+                            </DataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
+                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Apagado}"/>
+                            </MultiDataTrigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Tinta}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <DockPanel Margin="36,4,32,28">
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Title28}" Text="HISTÓRICO"/>
+        <Grid DockPanel.Dock="Top" Margin="0,18,0,0" MaxWidth="460" HorizontalAlignment="Left" Width="460">
+            <TextBox x:Name="Search" Padding="40,0,12,0" TextChanged="OnSearch" AutomationProperties.Name="Procurar no histórico"/>
+            <app:Icon Kind="buscar" Foreground="{DynamicResource Apagado}" Margin="12,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+            <TextBlock x:Name="SearchHint" Text="Procurar no original ou na tradução" Foreground="{DynamicResource Apagado}" Margin="42,0,12,0"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
+        </Grid>
+
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0" LastChildFill="True">
+            <Button x:Name="CopyAll" DockPanel.Dock="Right" Content="Copiar tudo" app:Icon.Glyph="copiar" Margin="12,0,0,0" Click="OnCopyAll"/>
+            <Button x:Name="ClearAll" DockPanel.Dock="Right" Content="Limpar" app:Icon.Glyph="lixeira" Click="OnClear"/>
+            <TextBlock x:Name="CountLabel" Style="{StaticResource Support}" VerticalAlignment="Center" Margin="0,0,16,0"/>
+        </DockPanel>
+
+        <Grid Margin="0,16,0,0">
+            <Border BorderBrush="{DynamicResource Linha}" BorderThickness="0,1,0,0">
+                <ListBox x:Name="List" KeyDown="OnListKey" AutomationProperties.Name="Textos traduzidos">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="60"/><ColumnDefinition/><ColumnDefinition Width="52"/></Grid.ColumnDefinitions>
+                                <TextBlock Style="{StaticResource Faded}" Text="{Binding Time}" Typography.NumeralAlignment="Tabular"/>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Style="{StaticResource Faded}" Text="{Binding Original}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Translation}" FontSize="15.5" FontWeight="SemiBold" LineHeight="23" LineStackingStrategy="BlockLineHeight"
+                                               TextWrapping="Wrap" Margin="0,1,0,0"/>
+                                </StackPanel>
+                                <Button Grid.Column="2" Style="{StaticResource CopyOne}" HorizontalAlignment="Right" Click="OnCopyOne" ToolTip="Copiar" AutomationProperties.Name="Copiar"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+            <!-- Lista vazia: um titulo curto e uma frase, embaixo e a esquerda. -->
+            <StackPanel x:Name="Empty" VerticalAlignment="Bottom" HorizontalAlignment="Left" MaxWidth="420">
+                <TextBlock x:Name="EmptyTitle" Style="{StaticResource Title22}"/>
+                <TextBlock x:Name="EmptyText" Style="{StaticResource Paragraph}" Foreground="{DynamicResource Apagado}" Margin="0,10,0,0"/>
+            </StackPanel>
+        </Grid>
+    </DockPanel>
+</UserControl>
