@@ -36,7 +36,16 @@ public static class TermTranslation
         var solved = new HashSet<int>();
         foreach (var part in again.Chunk(Math.Max(2, provider.MaxItems / 2 * 2)))
         {
-            var answers = await provider.TranslateAsync(part.Select(p => p.Text).ToList(), source, target, ct).ConfigureAwait(false);
+            IReadOnlyList<TranslationResult> answers;
+            try { answers = await provider.TranslateAsync(part.Select(p => p.Text).ToList(), source, target, ct).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is TranslationException || ex is OperationCanceledException && !ct.IsCancellationRequested)
+            {
+                // O que ja voltou certo fica. O que faltava conferir mostra a primeira resposta, so ate o servico voltar.
+                foreach (int index in again.Select(a => a.Index).Where(i => !solved.Contains(i)).Distinct())
+                    results[index] = results[index] with { Text = texts[index].Terms!.Asian != null ? results[index].Text : texts[index].Terms!.Salvage(results[index].Text) ?? "", FromBackup = true };
+                var failure = ex as TranslationException;
+                throw new TranslationException(failure?.Message ?? $"{provider.Name}: o serviço demorou demais para responder.", failure?.RateLimited ?? false, failure?.BadCredentials ?? false, ex) { Partial = results };
+            }
             for (int k = 0; k < part.Length; k++)
             {
                 var (index, _, marked) = part[k];

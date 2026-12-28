@@ -51,8 +51,6 @@ public sealed class LiveTranslator : IAsyncDisposable
 
     private readonly GameContext _game;
     private readonly GameWatcher _watcher;
-    private readonly SpeakerLabels _labels;
-    private readonly TypingCorners _corners = new();
     /// <summary>Ultima TranslationService.Revision conferida contra o que esta na tela.</summary>
     private int _revision;
 
@@ -66,7 +64,6 @@ public sealed class LiveTranslator : IAsyncDisposable
     {
         _game = game ?? new GameContext();
         _watcher = new GameWatcher(_game);
-        _labels = new SpeakerLabels(_game.IsName);
         _frameSource = frameSource;
         _testMonitor = testMonitor;
         _settings = settings;
@@ -316,7 +313,7 @@ public sealed class LiveTranslator : IAsyncDisposable
             if (b.GrewAt != 0 && b.GrewAt >= _frameAt && (latest == null || !GrewSince(frame, latest, b))) b.GrewAt = _frameAt;
             // Apareceram letras ao lado de um trecho novo enquanto ele era lido: e o primeiro pedaco de uma fala.
             else if (b.GrewAt == 0 && latest != null && b.State == BlockState.Recognized && _settings.WaitForTyping &&
-                     !previous.Contains(b) && GrewSince(frame, latest, b)) b.GrewAt = b.GrowingSince = Environment.TickCount64;
+                     !previous.Contains(b) && FreshLetters.Appeared(frame, latest, b)) b.GrewAt = b.GrowingSince = Environment.TickCount64;
         if (latest != null)
         {
             _frame = latest;
@@ -409,7 +406,7 @@ public sealed class LiveTranslator : IAsyncDisposable
 
     private void Rebuild(PixelBuffer frame, List<TextBlock> old)
     {
-        var next = _labels.Group(_lines);
+        var next = _game.Labels.Group(_lines);
         var result = new List<TextBlock>(next.Count);
         var used = new HashSet<long>();
 
@@ -438,14 +435,15 @@ public sealed class LiveTranslator : IAsyncDisposable
                 item.Uncertain = TextFilters.IsUncertain(block);
                 if (block.ReadingOnly && block.State != BlockState.Rejected && !_settings.ShowReading)
                     Reject(block, "Letra solta (leitura desligada nas configurações)");
-                if (_settings.WaitForTyping && block.State != BlockState.Rejected &&
+                if (old.Any(o => TypingGate.IsCounter(o, block))) { }
+                else if (_settings.WaitForTyping && block.State != BlockState.Rejected &&
                     old.FirstOrDefault(o => !used.Contains(o.Id) && TypingGate.IsGrowth(o, block)) is { } shorter)
                 {
                     block.GrewAt = Environment.TickCount64;
                     block.GrowingSince = shorter.GrowingSince != 0 ? shorter.GrowingSince : block.GrewAt;
-                    _corners.Remember(block);
+                    _game.Corners.Remember(block);
                 }
-                else if (_settings.WaitForTyping && block.State == BlockState.Recognized && _corners.IsFirstPiece(block))
+                else if (_settings.WaitForTyping && block.State == BlockState.Recognized && _game.Corners.IsFirstPiece(block))
                     block.GrewAt = block.GrowingSince = Environment.TickCount64;
             }
             item.Thumbprint = frame.Thumbprint(item.Bounds);
@@ -590,10 +588,27 @@ public sealed class LiveTranslator : IAsyncDisposable
     private void WatchGame(long now)
     {
         if (_frameSource != null) return;
-        if (_settings.CaptureMode == CaptureMode.Window) { _game.Open(_settings.WindowProcess); return; }
         Win32.GetWindowThreadProcessId(Win32.GetForegroundWindow(), out uint pid);
+        if (_settings.CaptureMode == CaptureMode.Window)
+        {
+            // Com o proprio programa na frente a pessoa pode ter aberto outro perfil para editar: nao o troca.
+            if (pid == Environment.ProcessId && _game.Current != null) return;
+            Win32.GetWindowThreadProcessId(_windowHandle, out pid);
+            _game.Open(pid == 0 ? _settings.WindowProcess : GameName(pid, _settings.WindowProcess));
+            return;
+        }
         var process = pid == 0 || pid == Environment.ProcessId ? "" : DesktopInfo.ProcessName(pid);
-        _watcher.See(_settings.ExcludedProcesses.Any(p => Matches(process, p)) ? "" : process, now);
+        if (_settings.ExcludedProcesses.Any(p => Matches(process, p))) process = "";
+        _watcher.See(process.Length == 0 ? "" : GameName(pid, process), now);
+    }
+
+    private (uint Pid, string Process, string Name) _named;
+
+    /// <summary>Consulta o caminho do executavel uma vez por janela, nao a cada ciclo.</summary>
+    private string GameName(uint pid, string process)
+    {
+        if (_named.Pid != pid || _named.Process != process) _named = (pid, process, GameWatcher.NameFor(process, DesktopInfo.ProcessPath(pid)));
+        return _named.Name;
     }
 
     /// <summary>
@@ -618,13 +633,26 @@ public sealed class LiveTranslator : IAsyncDisposable
     /// </summary>
     private void LearnNames(List<(string Text, double Priority)> wanted)
     {
+        // Decidido antes de comecar: as palavras que esperam vao juntas, num pedido so. Com a reserva
+        // respondendo elas nao vao: a resposta dela nao serve e gastaria a cota do dia.
+        bool idle = wanted.Count == 0 && _translation.Health == ServiceHealth.Online && !_translation.UsingBackup;
         foreach (var word in _game.Unanswered())
         {
             var text = TextFilters.ForTranslation(word);
             // A reserva nao segue a regra de maiusculas que separa nome de palavra comum.
             if (_translation.TryGetCached(text, out var result)) { if (!result.FromBackup) _game.Answer(word, result.Text); }
-            else if (wanted.Count == 0 && _translation.Health == ServiceHealth.Online) wanted.Add((text, 0));
+            else if (idle) wanted.Add((text, 0));
         }
+    }
+
+    /// <summary>Texto com numeros e ja com traducao pronta: nao ha o que esperar.</summary>
+    private bool IsKnownCounter(TextBlock block) => block.Text.Any(char.IsDigit) && _translation.TryGetCached(ForTranslation(block.Text), out _);
+
+    private string ForTranslation(string original)
+    {
+        var text = TextFilters.ForTranslation(original);
+        if (TextFilters.IsCapitals(TextFilters.CleanForTranslation(original))) _game.NoteCapitals(text);
+        return text;
     }
 
     private void UpdateTranslations()
@@ -641,7 +669,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         foreach (var block in _blocks)
         {
             if (block.State is BlockState.Rejected or BlockState.Translated && !NeedsRecheck(block)) continue;
-            if (TypingGate.Remaining(block, now) is > 0 and var left)
+            if (TypingGate.Remaining(block, now) is > 0 and var left && !IsKnownCounter(block))
             {
                 _typingWait = _typingWait == 0 ? left : Math.Min(_typingWait, left);
                 if (block.Reason != TypingReason) { block.Reason = TypingReason; _dirty = true; }
@@ -658,7 +686,7 @@ public sealed class LiveTranslator : IAsyncDisposable
                 _dirty = true;
                 continue;
             }
-            var text = TextFilters.ForTranslation(block.Text);
+            var text = ForTranslation(block.Text);
             _game.Observe(text, block.IsLabel);
             if (_translation.TryGetCached(text, out var result))
             {
@@ -706,7 +734,7 @@ public sealed class LiveTranslator : IAsyncDisposable
 
     /// <summary>"Traduzir de novo" para um texto do historico (RegionReport.Original). Ver TranslationService.RetranslateAsync.</summary>
     public async Task<string?> RetranslateAsync(string original, CancellationToken ct = default) =>
-        await _translation.RetranslateAsync(TextFilters.ForTranslation(original), ct).ConfigureAwait(false);
+        await _translation.RetranslateAsync(ForTranslation(original), ct).ConfigureAwait(false);
 
     // ---------------------------------------------------------------- exibicao
 

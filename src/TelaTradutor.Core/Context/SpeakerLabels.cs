@@ -6,11 +6,11 @@ namespace TelaTradutor.Core.Context;
 /// <summary>
 /// A plaquinha com o nome acima da fala. Colada na frase, o nome vira o sujeito dela: "王女" sobre
 /// "一人でここまで来ました。" saiu "A princesa veio aqui sozinha". Reconhecida, ela fica como trecho
-/// proprio e a fala sabe quem fala. Usada so pela thread do ciclo.
+/// proprio e a fala sabe quem fala. Usada so pela thread do ciclo; cada jogo tem a sua (GameContext.Labels).
 /// </summary>
 public sealed class SpeakerLabels
 {
-    private const string Quotes = "「『“\"«";
+    private const string Quotes = "「『“\"«", ClosingQuotes = "」』”\"»";
     private const int MaxLearned = 200;
 
     private readonly Func<string, bool> _isKnownName;
@@ -19,8 +19,6 @@ public sealed class SpeakerLabels
     private readonly Dictionary<string, (RectI Place, string Body)> _seen = new(StringComparer.Ordinal);
 
     public SpeakerLabels(Func<string, bool>? isKnownName = null) => _isKnownName = isKnownName ?? (_ => false);
-
-    public void Clear() { _learned.Clear(); _seen.Clear(); }
 
     /// <summary>Agrupa as linhas em trechos, com os rotulos separados e as falas com quem fala.</summary>
     public List<TextBlock> Group(IReadOnlyList<OcrLine> lines)
@@ -35,10 +33,31 @@ public sealed class SpeakerLabels
     /// <summary>A linha de cima e um rotulo, e nao o comeco da frase de baixo?</summary>
     public static bool Separates(string upper, string lower, SpeakerLabels? labels) =>
         IsBracketed(upper) ||
-        lower.Length > 0 && Quotes.Contains(lower[0]) && LooksLikeLabel(upper, strict: true) ||
+        IsOnlyQuotation(lower) && LooksLikeLabel(upper, strict: true) ||
         labels != null && labels.IsKnown(upper);
 
-    private bool IsKnown(string text) => _learned.Contains(text) || LooksLikeLabel(text, strict: false) && _isKnownName(TextFilters.CleanForTranslation(NameIn(text)));
+    /// <summary>
+    /// So a fala entre aspas (ou ainda sem a aspa de fechar). Texto depois dela, como em "「行こう」と彼は
+    /// 言った。", e narracao, e a linha de cima e o comeco dela.
+    /// </summary>
+    private static bool IsOnlyQuotation(string text)
+    {
+        int open = text.Length == 0 ? -1 : Quotes.IndexOf(text[0]);
+        if (open < 0) return false;
+        int end = text.IndexOf(ClosingQuotes[open], 1);
+        return end < 0 || !text.Skip(end + 1).Any(char.IsLetterOrDigit) || IsOnlyQuotation(text[(end + 1)..].TrimStart());
+    }
+
+    /// <summary>Abrem uma frase antes de uma citacao, ou se repetem no comeco de falas: nunca sao o nome de alguem.</summary>
+    private static readonly HashSet<string> Openings = new((
+        "そして すると しかし だが でも また それで そこで だから だけど けど けれど けれども それから そのとき ところが ところで やがて さらに つまり なぜなら もし たとえば " +
+        "いつも とても だって なのに それなのに では じゃあ さて ふと とつぜん いきなり " +
+        "Then Suddenly But And So However Meanwhile Finally Now Later Well Yes No If When While Because Maybe Perhaps Still Also Or").Split(' '), StringComparer.Ordinal);
+
+    private static readonly HashSet<string> Pronouns = new("I We You He She They It This That There Do Does Did Is Are Was Were What Why How Where Who Can Could Will Would Please Let".Split(' '), StringComparer.Ordinal);
+
+    /// <summary>Rotulo ja aprendido, ou nome que esta no perfil ou foi aprendido.</summary>
+    public bool IsKnown(string text) => _learned.Contains(text) || LooksLikeLabel(text, strict: false) && _isKnownName(TextFilters.CleanForTranslation(NameIn(text)));
 
     private static bool IsBracketed(string text) =>
         text.Length is > 2 and <= 26 && "【［[〈《".IndexOf(text[0]) is >= 0 and var i && "】］]〉》"[i] == text[^1] && text.Any(char.IsLetter);
@@ -53,16 +72,26 @@ public sealed class SpeakerLabels
     private static bool LooksLikeLabel(string text, bool strict)
     {
         var name = NameIn(text);
-        if (name.Length == 0 || !name.Any(char.IsLetter) || name.IndexOfAny(new[] { ',', '、', '，', '…', '"' }) >= 0 || TextGrouper.EndsSentence(name)) return false;
+        if (name.Length == 0 || !name.Any(char.IsLetter) || Openings.Contains(name) || name.IndexOfAny(new[] { ',', '、', '，', '…', '"' }) >= 0 || TextGrouper.EndsSentence(name)) return false;
         if (!name.Any(TextGrouper.IsCjk))
         {
             var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            return name.Length <= 24 && words.Length <= 3 && (!strict || words.All(w => !char.IsLower(w[0])));
+            return name.Length <= 24 && words.Length <= 3 && (words.Length == 1 || !Pronouns.Contains(words[0]) && !Openings.Contains(words[0])) &&
+                (!strict || words.All(w => !char.IsLower(w[0])));
         }
         if (name.Length > 12) return false;
         int kanji = name.Count(c => c is >= '一' and <= '鿿'), hiragana = name.Count(c => c is >= 'ぁ' and <= 'ゖ');
-        return !strict || kanji == 0 || hiragana < 3 && !"はがをにともでてった".Contains(name[^1]);
+        if (!strict) return true;
+        // Nome em hiragana pode acabar em と ou た (はると, ひなた); em は, が, を e に, nao.
+        return kanji == 0 ? !"はがをに".Contains(name[^1]) && !name.EndsWith("っと") : hiragana < 3 && !"はがをにともでてった".Contains(name[^1]);
     }
+
+    /// <summary>
+    /// Serve de prova de que a linha de cima e um rotulo? Frase que quebra em caixa estreita repete a
+    /// primeira linha ("I want to" / "go home with you."), mas ali o resto continua em minuscula.
+    /// </summary>
+    private static bool CouldBeSpeaker(string upper, string body) =>
+        LooksLikeLabel(upper, strict: upper.Any(TextGrouper.IsCjk)) && !char.IsLower(body[0]);
 
     /// <summary>
     /// A mesma primeira linha, no mesmo lugar, sobre duas falas sem relacao entre si: e um rotulo.
@@ -79,7 +108,14 @@ public sealed class SpeakerLabels
             if (block.Lines.Count > 1) body = block.Lines.Skip(1).Select(l => l.Text).Aggregate(TextGrouper.Join);
             else if (Below(block, blocks) is { } under) body = under.Text;
             else continue;
-            if (_learned.Contains(first.Text) || body.Length < 3 || !LooksLikeLabel(first.Text, strict: false)) continue;
+            if (body.Length == 0) continue;
+            if (_learned.Contains(first.Text))
+            {
+                // Ensinado por engano: esta frase comeca nele e segue em minuscula.
+                if (char.IsLower(body[0])) learned |= _learned.Remove(first.Text);
+                continue;
+            }
+            if (body.Length < 3 || !CouldBeSpeaker(first.Text, body)) continue;
             if (_seen.TryGetValue(first.Text, out var last) && Near(last.Place, first.Bounds) && Unrelated(last.Body, body))
             {
                 if (LooksLikeSpeech(last.Body))

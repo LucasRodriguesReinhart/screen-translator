@@ -84,6 +84,20 @@ public static class DesktopInfo
         }
     }
 
+    /// <summary>Caminho do executavel, ou null se o Windows nao deixa ver.</summary>
+    public static string? ProcessPath(uint pid)
+    {
+        var handle = Win32.OpenProcess(Win32.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (handle == IntPtr.Zero) return null;
+        try
+        {
+            var path = new System.Text.StringBuilder(1024);
+            int length = path.Capacity;
+            return Win32.QueryFullProcessImageName(handle, 0, path, ref length) ? path.ToString() : null;
+        }
+        finally { Win32.CloseHandle(handle); }
+    }
+
     /// <summary>Janela de topo visivel em um ponto (ignora a camada transparente).</summary>
     public static (IntPtr Root, uint ProcessId) WindowAt(int x, int y)
     {

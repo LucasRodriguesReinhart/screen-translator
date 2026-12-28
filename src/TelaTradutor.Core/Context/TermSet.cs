@@ -24,8 +24,16 @@ public sealed class TermSet
             if (!_byStart.TryGetValue(start, out var list)) _byStart[start] = list = new();
             list.Add(term);
         }
-        foreach (var c in corrections) _corrections[(c.Target, c.Original)] = c.Translation;
+        foreach (var c in corrections)
+        {
+            _corrections[(c.Target, c.Original)] = c.Translation;
+            ShowsJapanese |= WordEdges.HasKana(c.Original);
+        }
+        ShowsJapanese |= _byStart.Values.Any(list => list.Any(t => WordEdges.HasKana(t.Source)));
     }
+
+    /// <summary>Ha kana na lista: o jogo e japones, e texto so de kanji nele tambem.</summary>
+    public bool ShowsJapanese { get; }
 
     public string? Corrected(string text, string target) => _corrections.GetValueOrDefault((target, text));
 
@@ -35,49 +43,45 @@ public sealed class TermSet
     /// </summary>
     public string? NamesOnly(string text) => Find(text) is { } hits && hits.IsOnlyNames ? hits.Written() : null;
 
-    /// <summary>Os termos que aparecem no texto, sem sobreposicao; null se nenhum aparece.</summary>
-    public TermHits? Find(string text)
+    /// <summary>
+    /// Os termos que aparecem no texto, sem sobreposicao; null se nenhum aparece. capitals = na tela ele
+    /// esta todo em maiusculas, e a caixa das letras aqui nao diz nada.
+    /// </summary>
+    public TermHits? Find(string text, bool capitals = false)
     {
         if (_byStart.Count == 0) return null;
         List<TermHit>? hits = null;
+        int lastEnd = -1;
         for (int i = 0; i < text.Length; i++)
         {
             if (!_byStart.TryGetValue(char.ToUpperInvariant(text[i]), out var terms)) continue;
             foreach (var term in terms)
             {
                 int length = term.Source.Length;
-                if (string.Compare(text, i, term.Source, 0, length, StringComparison.OrdinalIgnoreCase) != 0 || !IsWhole(text, i, length)) continue;
+                if (!IsAt(text, i, term) || !WordEdges.IsWhole(text, i, length, lastEnd == i, end => StartsAt(text, end))) continue;
+                if (!capitals && IsOrdinaryWord(text, i, term)) continue;
                 if (term.CommonWord && !UsedAsName(text, i, length)) continue;
                 (hits ??= new()).Add(new TermHit(i, length, term));
                 i += length - 1;
+                lastEnd = i + 1;
                 break;
             }
         }
         return hits == null ? null : new TermHits(text, hits);
     }
 
+    private static bool IsAt(string text, int at, Term term) =>
+        string.Compare(text, at, term.Source, 0, term.Source.Length, StringComparison.OrdinalIgnoreCase) == 0;
+
+    private bool StartsAt(string text, int at) =>
+        _byStart.TryGetValue(char.ToUpperInvariant(text[at]), out var terms) && terms.Any(t => IsAt(text, at, t));
+
     /// <summary>
-    /// Em letras latinas so a palavra inteira ("Ana" nao esta em "Banana"); em katakana tambem
-    /// ("レン" nao esta em "フレンド"). Kanji, hiragana e coreano nao separam palavras: vale o trecho.
+    /// "The sun rose" com o nome Rose na lista: em minuscula, numa frase que usa maiusculas, e a palavra
+    /// comum. Frase toda em minusculas nao separa uma coisa da outra, e o nome vale.
     /// </summary>
-    private static bool IsWhole(string text, int start, int length)
-    {
-        int end = start + length;
-        return !(start > 0 && SameWord(text[start - 1], text[start])) && !(end < text.Length && SameWord(text[end - 1], text[end]));
-    }
-
-    private static bool SameWord(char a, char b) =>
-        Kana.IsKatakana(a) && Kana.IsKatakana(b) || IsSpaced(a) && IsSpaced(b);
-
-    /// <summary>Letra ou numero de escrita que separa as palavras com espaco.</summary>
-    private static bool IsSpaced(char c) => char.IsLetterOrDigit(c) && !TextGrouper.IsCjk(c) && !IsHangul(c);
-
-    private static bool IsHangul(char c) => c is >= '가' and <= '힣';
-
-    private static readonly string[] Honorifics =
-    {
-        "さん", "くん", "ちゃん", "君", "様", "さま", "殿", "先輩", "先生", "씨", "님", "小姐", "大人", "哥", "姐",
-    };
+    private static bool IsOrdinaryWord(string text, int at, Term term) =>
+        char.IsUpper(term.Source[0]) && char.IsLower(text[at]) && text.Any(char.IsUpper);
 
     /// <summary>
     /// A palavra comum esta sendo usada como nome? Sim quando esta sozinha no texto (inclusive como
@@ -89,10 +93,10 @@ public sealed class TermSet
         var before = text.AsSpan(0, start).TrimEnd();
         var after = text.AsSpan(start + length);
         if (!HasLetter(before) && !HasLetter(after)) return true;
-        foreach (var honorific in Honorifics)
+        foreach (var honorific in WordEdges.Honorifics)
             if (after.TrimStart().StartsWith(honorific)) return true;
         // 아 e 야 chamam a pessoa e fecham a palavra: "하늘아, 가자", mas nao "하늘아래".
-        if (after.Length > 0 && after[0] is '아' or '야' && (after.Length == 1 || !IsHangul(after[1]))) return true;
+        if (after.Length > 0 && after[0] is '아' or '야' && (after.Length == 1 || !WordEdges.IsHangul(after[1]))) return true;
         if (!HasLetter(before) && after.Length > 0 && IsPause(after[0])) return true;
         if (!HasLetter(after) && before.Length > 0 && IsPause(before[^1])) return true;
         return char.IsUpper(text[start]) && before.Length > 0 && (char.IsLetterOrDigit(before[^1]) || before[^1] is ',' or ';');
@@ -172,40 +176,51 @@ public sealed class TermHits : IEquatable<TermHits>
 
     private static bool Same(Term a, Term b) => a.Source.Equals(b.Source, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Troca os marcadores pelos termos; null se algum sumiu, sobrou ou apareceu outro.</summary>
+    private static readonly Regex Marker = new(@"\[\[\s*(\d{1,3})\s*\]\]", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Troca os marcadores pelos termos; null se algum sumiu, sobrou ou apareceu outro. Colchete que ja
+    /// era do texto ("[E] Falar com...") passa; um a mais ou a menos e marcador quebrado.
+    /// </summary>
     public string? Unmark(string translated)
     {
         var left = _terms.Select(t => _hits.Count(h => Same(h.Term, t))).ToArray();
-        var sb = new StringBuilder(translated.Length + 16);
-        for (int i = 0; i < translated.Length; i++)
+        bool unknown = false;
+        var rest = Marker.Replace(translated, m =>
         {
-            if (translated[i] is not ('[' or ']')) { sb.Append(translated[i]); continue; }
-            int end = translated.IndexOf("]]", i, StringComparison.Ordinal);
-            if (end < 0 || i + 2 > end || translated[i] != '[' || translated[i + 1] != '[' ||
-                !int.TryParse(translated.AsSpan(i + 2, end - i - 2).Trim(), out int n) || n < 0 || n >= _terms.Count) return null;
-            left[n]--;
-            sb.Append(_terms[n].Target);
-            i = end + 1;
-        }
-        return left.All(n => n == 0) ? sb.ToString() : null;
+            int n = int.Parse(m.Groups[1].Value);
+            if (n >= left.Length) unknown = true;
+            else left[n]--;
+            return "";
+        });
+        return unknown || left.Any(n => n != 0) || !HasOwnBrackets(rest) ? null : Fill(translated);
+    }
+
+    /// <summary>Sem poder perguntar de novo: aceita marcador a mais ou a menos, mas nunca mostra um. null se nao da.</summary>
+    public string? Salvage(string translated)
+    {
+        var filled = Fill(translated);
+        return HasOwnBrackets(filled) ? filled : null;
+    }
+
+    private string Fill(string translated) =>
+        Marker.Replace(translated, m => int.Parse(m.Groups[1].Value) is var n && n < _terms.Count ? _terms[n].Target : m.Value);
+
+    private bool HasOwnBrackets(string translated)
+    {
+        var own = Replace(_ => "");
+        return translated.Count(c => c == '[') == own.Count(c => c == '[') && translated.Count(c => c == ']') == own.Count(c => c == ']');
     }
 
     /// <summary>
-    /// Conserta o nome que voltou com outra grafia ("Yuuta" no lugar de "Yuta"). Vale para a resposta
-    /// de qualquer tradutor, na hora de mostrar, sem pedir de novo.
+    /// Poe a grafia escolhida no nome que voltou com outra ("Yuuta" ou "YUTA" no lugar de "Yuta"). Vale
+    /// para a resposta de qualquer tradutor, na hora de mostrar, sem pedir de novo.
     /// </summary>
     public string Repair(string translated)
     {
         foreach (var term in _terms)
-        {
-            if (Has(translated, term.Target) || term.Target.Contains(' ')) continue;
-            var sound = NameSound.Key(term.Target);
-            var reading = term.Source.All(Kana.IsKatakana) ? NameSound.Key(Kana.Romaji(term.Source)) : sound;
-            if (sound.Length < 2) continue;
-            // So letras latinas: um resto de japones colado no nome nao faz parte dele.
-            translated = Regex.Replace(translated, @"\p{Lu}[\p{L}-[\p{Lo}\p{Lm}]]+", m =>
-                NameSound.Key(m.Value) is var heard && (heard == sound || heard == reading) && !_terms.Any(t => t.Target == m.Value) ? term.Target : m.Value);
-        }
+            translated = NameSpelling.Repair(translated, term.Target, term.Source.All(Kana.IsKatakana) ? Kana.Romaji(term.Source) : null,
+                word => _terms.Any(t => t != term && t.Target == word));
         return translated;
     }
 
@@ -214,25 +229,8 @@ public sealed class TermHits : IEquatable<TermHits>
     /// aceita a palavra flexionada: "Poções" serve para "Poção".
     /// </summary>
     public bool KeptIn(string translated, bool exact = false) =>
-        _terms.All(t => Has(translated, t.Target) || !exact && HasStems(translated, t.Target));
+        _terms.All(t => NameSpelling.Contains(translated, t.Target) || !exact && NameSpelling.ContainsInflected(translated, t.Target));
 
-    private static bool Has(string text, string target) => IndexOfWord(NameSound.Fold(text), NameSound.Fold(target), true);
-
-    private static bool HasStems(string text, string target)
-    {
-        var folded = NameSound.Fold(text);
-        return target.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(NameSound.Fold)
-            .All(w => IndexOfWord(folded, w.Length < 5 ? w : w[..^2], w.Length < 5));
-    }
-
-    private static bool IndexOfWord(string text, string word, bool toEnd)
-    {
-        for (int i = text.IndexOf(word, StringComparison.Ordinal); i >= 0; i = text.IndexOf(word, i + 1, StringComparison.Ordinal))
-        {
-            int end = i + word.Length;
-            if ((i == 0 || !char.IsLetterOrDigit(text[i - 1])) && (!toEnd || end == text.Length || !char.IsLetterOrDigit(text[end]))) return true;
-            if (i + 1 >= text.Length) break;
-        }
-        return false;
-    }
+    /// <summary>Algum termo tem algarismo: os numeros da frase deixam de ser so valores que mudam.</summary>
+    public bool HaveDigits => _terms.Any(t => t.Source.Any(char.IsDigit) || t.Target.Any(char.IsDigit));
 }
