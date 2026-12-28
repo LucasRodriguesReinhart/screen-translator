@@ -34,7 +34,7 @@ internal static class CaptionTests
         return error == null ? result : throw error;
     }
 
-    /// <summary>A legenda e desenhada inteira: nada encosta na borda da direita e uma caixa mais alta nao mostra mais tinta.</summary>
+    /// <summary>A legenda e desenhada inteira: nada encosta na borda da direita e uma caixa mais alta mostra o mesmo desenho.</summary>
     private static void Whole(Caption c, string where)
     {
         var style = new CaptionStyle(1, MatchColors: false, Dark: true);
@@ -42,8 +42,17 @@ internal static class CaptionTests
         int bar = c.Replaces ? 0 : Caption.BarHeight, w = c.Box.W;
         var pixels = Drawn(c.Box);
         for (int y = bar; y < c.Box.H; y++) Equal(Night, pixels[y * w + w - 1], $"{where}: letra na borda direita de {c.Box}, {c.FontPx} px, '{c.Text}'");
-        int Ink(int[] drawn) => drawn.Skip(bar * w).Count(p => p != Night);
-        Equal(Ink(Drawn(c.Box with { H = c.Box.H + 60 })), Ink(pixels), $"{where}: tinta de {c.Box}, {c.FontPx} px, '{c.Text}'");
+        // Com folga o texto so desce: ponto por ponto e o mesmo desenho, e nada aparece fora do que a caixa justa mostra.
+        // A suavizacao muda ate 3 niveis em 255 quando a linha de base (letra de reserva, segunda linha) cai entre dois pixels.
+        var tall = Drawn(c.Box with { H = c.Box.H + 60 });
+        static bool Near(int a, int b) => Math.Abs((a & 255) - (b & 255)) <= 4 && Math.Abs((a >> 8 & 255) - (b >> 8 & 255)) <= 4 && Math.Abs((a >> 16) - (b >> 16)) <= 4;
+        bool Same(int down)
+        {
+            for (int i = bar * w; i < tall.Length; i++)
+                if (!Near(tall[i], i - down * w is var at && at >= bar * w && at < pixels.Length ? pixels[at] : Night)) return false;
+            return true;
+        }
+        Assert(Enumerable.Range(0, 61).Any(Same), $"{where}: letra cortada em {c.Box}, {c.FontPx} px, '{c.Text}'");
     }
 
     public static void Run()
