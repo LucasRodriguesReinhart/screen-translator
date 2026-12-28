@@ -186,7 +186,6 @@ public partial class MainWindow : Window
                 var context = new ContextPage(_settings, _session);
                 context.NavigateRequested += Navigate;
                 context.LitChanged += ShowPower;
-                context.ContextSwitched += _session.Restart;
                 created = context;
                 break;
             case ShellPage.Settings:

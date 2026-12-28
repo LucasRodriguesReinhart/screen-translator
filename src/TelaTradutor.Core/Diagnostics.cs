@@ -1,8 +1,9 @@
 using System.Text;
+using TelaTradutor.Core.Context.Ai;
 
 namespace TelaTradutor.Core;
 
-public enum Stage { Capture, Detect, Recognize, Translate, Layout, Total }
+public enum Stage { Capture, Detect, Recognize, Translate, Context, Layout, Total }
 
 public sealed record StageStats(int Count, double Mean, double P50, double P95, double Last);
 
@@ -22,6 +23,9 @@ public sealed class DiagnosticsService
     private int _repeats;
 
     public string LogPath => _logPath;
+
+    /// <summary>O que a IA fez nesta execucao. Os tempos dela estao em Stage.Context.</summary>
+    public AiNumbers Ai { get; } = new();
 
     public DiagnosticsService(string? directory = null)
     {
@@ -99,6 +103,7 @@ public sealed class DiagnosticsService
         Stage.Detect => "Detecção",
         Stage.Recognize => "Reconhecimento",
         Stage.Translate => "Tradução (por lote)",
+        Stage.Context => "IA (por fala)",
         Stage.Layout => "Posicionamento",
         _ => "Da mudança até exibir",
     };
@@ -112,6 +117,7 @@ public sealed class DiagnosticsService
             var s = Stats(stage);
             if (s != null) sb.AppendLine($"{StageName(stage),-24} {s.Count,7} {s.Mean,7:F0} {s.P50,6:F0} {s.P95,6:F0}");
         }
+        if (Ai.Report() is { } ai) sb.AppendLine().AppendLine(ai);
         return sb.ToString();
     }
 }

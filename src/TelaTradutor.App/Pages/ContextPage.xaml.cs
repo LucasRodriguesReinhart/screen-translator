@@ -43,8 +43,6 @@ public partial class ContextPage : UserControl, IShellPage
     private bool _filling;
     private TermRow? _undoFocus;
 
-    /// <summary>A pessoa ligou ou desligou o contexto da conversa (ja gravado).</summary>
-    public event Action? ContextSwitched;
     public event Action<ShellPage>? NavigateRequested;
     /// <summary>A pagina passou a ter, ou deixou de ter, algo aceso.</summary>
     public event Action? LitChanged;
@@ -87,8 +85,8 @@ public partial class ContextPage : UserControl, IShellPage
     private void OnUseContext(object sender, RoutedEventArgs e)
     {
         Current.UseContextAi(UseContext.IsChecked == true);
+        // A IA acompanha o que foi gravado: a traducao nao precisa recomecar.
         _settings.Save();
-        ContextSwitched?.Invoke();
         ShowContext();
     }
 

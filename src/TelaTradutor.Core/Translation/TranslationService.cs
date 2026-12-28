@@ -84,6 +84,15 @@ public sealed class TranslationService : IAsyncDisposable
 
     private Request Plain(string text) => new(text, _source ?? _session?.SourceFor(text), null);
 
+    /// <summary>O idioma de origem que este texto tem no pedido: o escolhido pela pessoa ou o que a sessao mostrou; null = o servico detecta.</summary>
+    public string? SourceOf(string text) => Plain(text).Source;
+
+    /// <summary>
+    /// A primeira legenda deste texto ja sai com os nomes do jogo escritos nele. A IA so entra depois disso: foi sobre
+    /// uma legenda assim que ela foi medida.
+    /// </summary>
+    public bool WritesNames(string text) => _provider.AppliesTerms || _game?.Active.Find(text) == null;
+
     private Request RequestFor(string text)
     {
         var plain = Plain(text);

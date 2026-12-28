@@ -1,4 +1,3 @@
-using System.IO;
 using System.Net.Http;
 using System.Windows.Threading;
 using TelaTradutor.App.Overlay;
@@ -38,8 +37,10 @@ public sealed class SessionController : IAsyncDisposable
     /// <summary>Perfil do jogo, nomes e correcoes; Changed chega na thread da interface.</summary>
     public GameContext Game { get; }
 
-    /// <summary>A IA que rele a fala com o contexto; Changed chega na thread da interface.</summary>
+    /// <summary>A IA que refaz falas com contexto: estado, instalacao e teste para a pagina; Changed chega na thread da interface.</summary>
     public IAiControl Ai { get; }
+    private readonly AiControl _ai;
+    private bool _restarting;
 
     public DiagnosticsService Diagnostics { get; }
     public bool IsOn => _live != null;
@@ -64,15 +65,20 @@ public sealed class SessionController : IAsyncDisposable
     /// <summary>O servico em uso agora; nulo com a traducao desligada.</summary>
     public ProviderKind? Provider => IsOn ? _running!.Provider : null;
 
-    /// <summary>Com "start" os testes trocam o motor de verdade (captura, modelos, internet) por um de mentira.</summary>
+    /// <summary>Com "start" os testes trocam o motor de verdade (captura, modelos, internet) por um de mentira, e com "ai", o que a pagina mostra da IA.</summary>
     internal SessionController(Dispatcher dispatcher, SettingsService settings, DiagnosticsService diagnostics, EngineStart? start = null, IAiControl? ai = null)
     {
         _start = start ?? StartEngine;
         _dispatcher = dispatcher;
         _settings = settings;
         Diagnostics = diagnostics;
-        Ai = ai ?? new NoAi();
-        Game = new GameContext(new ProfileStore(Path.Combine(settings.Folder, "perfis")), new DispatcherSynchronizationContext(dispatcher));
+        var ui = new DispatcherSynchronizationContext(dispatcher);
+        Game = new GameContext(new ProfileStore(System.IO.Path.Combine(settings.Folder, "perfis")), ui);
+        _ai = new AiControl(settings, Game, diagnostics, new AiControlOptions(System.IO.Path.Combine(settings.LocalFolder, "ia"))
+        {
+            Ui = ui, LogPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(diagnostics.LogPath)!, "ia-servidor.log"),
+        });
+        Ai = ai ?? _ai;
     }
 
     /// <summary>
@@ -109,6 +115,7 @@ public sealed class SessionController : IAsyncDisposable
             _live = _start(settings, snapshot => Receive(generation, snapshot));
             _running = settings;
             Set(Snapshot.Idle(EngineState.Starting, "Carregando o reconhecimento de texto..."));
+            _ai.TranslationOn();
         }
         catch (Exception ex)
         {
@@ -126,7 +133,7 @@ public sealed class SessionController : IAsyncDisposable
             throw new InvalidOperationException("O Windows não permitiu excluir as legendas da captura (exige Windows 10 versão 2004 ou mais nova).");
 
         Remember(settings.RememberTranslations);
-        var live = new LiveTranslator(settings, _ocr, provider, _cache, new WpfTextMeasurer(settings.TargetLanguage), Diagnostics, game: Game);
+        var live = new LiveTranslator(settings, _ocr, provider, _cache, new WpfTextMeasurer(settings.TargetLanguage), Diagnostics, game: Game, refiner: _ai.Refiner);
         live.Updated += publish;
         live.Start();
         return live;
@@ -146,6 +153,7 @@ public sealed class SessionController : IAsyncDisposable
         _memory.Delete();
         _cache.Clear();
         Game.Forget();
+        _ai.Refiner.Forget();
     }
 
     /// <summary>"Traduzir de novo" um texto do historico: devolve a traducao nova, ou null com a traducao desligada.</summary>
@@ -160,6 +168,7 @@ public sealed class SessionController : IAsyncDisposable
         _generation++;
         _latest = null;
         _overlay?.ClearNow();
+        if (!_restarting) _ai.TranslationOff();
         Set(Snapshot.Idle(EngineState.Off, "Tradução desligada."));
         _closing = Task.Run(async () =>
         {
@@ -171,8 +180,12 @@ public sealed class SessionController : IAsyncDisposable
     public void Restart()
     {
         if (!IsOn) return;
+        // O servidor da IA leva mais de 10 s para ficar pronto: uma preferencia trocada nao o derruba.
+        _restarting = true;
         TurnOff();
+        _restarting = false;
         TurnOn();
+        if (!IsOn) _ai.TranslationOff();
     }
 
     private void Receive(int generation, Snapshot snapshot)
@@ -220,10 +233,12 @@ public sealed class SessionController : IAsyncDisposable
     {
         TurnOff();
         _preloadCancel.Cancel();
+        var ai = _ai.DisposeAsync().AsTask();
         try { await _preload.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); }
         catch (TimeoutException) { }
         _overlay?.Dispose();
         _overlay = null;
+        await ai.ConfigureAwait(false);
         try { await _closing.WaitAsync(TimeSpan.FromSeconds(12)).ConfigureAwait(false); }
         catch (TimeoutException) { }
         if (_remembered && _settings.Current.RememberTranslations)

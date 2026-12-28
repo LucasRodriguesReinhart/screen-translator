@@ -14,10 +14,10 @@ public enum PerformanceProfile { Automatic, Precision, Performance }
 public enum AppTheme { Light, Dark, System }
 /// <summary>Cores das legendas que nao copiam o fundo do original.</summary>
 public enum CaptionTheme { Light, Dark }
+/// <summary>Quem refaz as falas com contexto: ninguem, a IA deste computador ou um servidor da propria pessoa.</summary>
+public enum ContextAiMode { Off, Local, Custom }
 /// <summary>A luz da interface: a unica cor que acende (as seis da marca LN STUDIOS).</summary>
 public enum AccentColor { Blue, Coral, Pink, Violet, Sky, Copper }
-/// <summary>Quem rele a fala com o contexto da conversa: ninguem, a IA deste computador ou o servidor da propria pessoa.</summary>
-public enum ContextAiMode { Off, Local, Custom }
 
 public sealed class AppSettings
 {
@@ -57,13 +57,16 @@ public sealed class AppSettings
     /// <summary>Guarda as traducoes entre sessoes (arquivo criptografado para este usuario).</summary>
     public bool RememberTranslations { get; set; }
 
-    // Contexto da conversa (experimental)
+    // IA com contexto
     public ContextAiMode ContextAi { get; set; } = ContextAiMode.Off;
-    /// <summary>Servidor proprio: sem endereco, nao e usado. So vale o que OwnServer.Accepts aceita.</summary>
+    /// <summary>Id do modelo local no catalogo (LocalAiCatalog).</summary>
+    public string ContextAiModel { get; set; } = LocalAiCatalog.Official.Default.Id;
+    /// <summary>Servidor proprio. AiAddress.Problem diz se o endereco serve.</summary>
     public string ContextAiBaseUrl { get; set; } = "";
     public string ContextAiModelName { get; set; } = "";
-    /// <summary>Protegida por DPAPI, como as outras chaves.</summary>
-    public string ContextAiKey { get; set; } = "";
+    /// <summary>Chave do servidor proprio, guardada em ProtectedKeys como as dos tradutores.</summary>
+    [JsonIgnore]
+    public string? ContextAiKey { get => Unprotect(nameof(ContextAi)); set => Protect(nameof(ContextAi), value); }
 
     // Exibicao
     public DisplayMode Display { get; set; } = DisplayMode.Auto;
@@ -96,31 +99,28 @@ public sealed class AppSettings
     public List<string> SensitiveTitles { get; set; } = new() { "senha", "password", "banco", "bank", "cofre" };
     public bool PauseOnSensitive { get; set; } = true;
 
-    /// <summary>Liga ou desliga o contexto da conversa. Ligado, um servidor proprio com endereco vale no lugar da IA local.</summary>
+    /// <summary>Liga ou desliga a IA com contexto. Ligada, um servidor proprio com endereco vale no lugar da IA local.</summary>
     public void UseContextAi(bool on) => ContextAi = !on ? ContextAiMode.Off : ContextAiBaseUrl.Length > 0 ? ContextAiMode.Custom : ContextAiMode.Local;
 
-    public string? GetKey(ProviderKind provider) => Unprotect(ProtectedKeys.GetValueOrDefault(provider.ToString()));
+    public string? GetKey(ProviderKind provider) => Unprotect(provider.ToString());
 
-    public void SetKey(ProviderKind provider, string? key)
+    public void SetKey(ProviderKind provider, string? key) => Protect(provider.ToString(), key);
+
+    private string? Unprotect(string name)
     {
-        if (string.IsNullOrWhiteSpace(key)) ProtectedKeys.Remove(provider.ToString());
-        else ProtectedKeys[provider.ToString()] = Protect(key);
-    }
-
-    public string? GetContextAiKey() => Unprotect(ContextAiKey);
-    public void SetContextAiKey(string? key) => ContextAiKey = string.IsNullOrWhiteSpace(key) ? "" : Protect(key);
-
-    private static string Protect(string key) =>
-        Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(key.Trim()), null, DataProtectionScope.CurrentUser));
-
-    private static string? Unprotect(string? value)
-    {
-        if (string.IsNullOrEmpty(value)) return null;
+        if (!ProtectedKeys.TryGetValue(name, out var value) || value.Length == 0) return null;
         try
         {
             return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(value), null, DataProtectionScope.CurrentUser));
         }
         catch (Exception ex) when (ex is CryptographicException or FormatException) { return null; }
+    }
+
+    private void Protect(string name, string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) ProtectedKeys.Remove(name);
+        else ProtectedKeys[name] = Convert.ToBase64String(
+            ProtectedData.Protect(Encoding.UTF8.GetBytes(key.Trim()), null, DataProtectionScope.CurrentUser));
     }
 
     public AppSettings Clone() => JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(this, SettingsService.Json), SettingsService.Json)!;
@@ -142,10 +142,15 @@ public sealed class SettingsService
     public string? LoadError { get; private set; }
     /// <summary>A pasta das preferencias: os perfis dos jogos ficam ao lado delas.</summary>
     public string Folder => Path.GetDirectoryName(_path)!;
+    /// <summary>Onde ficam os arquivos grandes, que nao viajam com a conta do Windows. Com as preferencias em outra pasta (testes), e ela.</summary>
+    public string LocalFolder { get; }
+    /// <summary>As preferencias foram gravadas (na thread de quem gravou): a IA liga e desliga por aqui, sem religar a traducao.</summary>
+    public event Action? Saved;
 
     public SettingsService(string? path = null)
     {
         _path = path ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TelaTradutor", "settings.json");
+        LocalFolder = path == null ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TelaTradutor") : Folder;
         Current = Load();
     }
 
@@ -177,10 +182,6 @@ public sealed class SettingsService
         s.Sensitivity = Math.Clamp(s.Sensitivity, 0.25f, 0.7f);
         s.MinFontSize = Math.Clamp(s.MinFontSize, 7f, 16f);
         s.ProtectedKeys ??= new();
-        if (!Enum.IsDefined(s.ContextAi)) s.ContextAi = ContextAiMode.Off;
-        (s.ContextAiBaseUrl, s.ContextAiModelName, s.ContextAiKey) = (s.ContextAiBaseUrl ?? "", s.ContextAiModelName ?? "", s.ContextAiKey ?? "");
-        if (!OwnServer.Accepts(s.ContextAiBaseUrl)) s.ContextAiBaseUrl = "";
-        s.UseContextAi(s.ContextAi != ContextAiMode.Off);
         // Versoes anteriores aceitavam servicos pagos.
         if (s.Provider is ProviderKind.Azure or ProviderKind.GoogleCloud) s.Provider = ProviderKind.GoogleWeb;
         s.ExcludedProcesses ??= new();
@@ -189,6 +190,10 @@ public sealed class SettingsService
         if (s.CompactPosition is { Length: not 2 }) s.CompactPosition = null;
         // Um numero fora da lista nao tem cor: volta a luz padrao.
         if (!Enum.IsDefined(s.Accent)) s.Accent = AccentColor.Blue;
+        if (!Enum.IsDefined(s.ContextAi)) s.ContextAi = ContextAiMode.Off;
+        if (LocalAiCatalog.Official.Models.All(m => m.Id != s.ContextAiModel)) s.ContextAiModel = LocalAiCatalog.Official.Default.Id;
+        s.ContextAiBaseUrl ??= "";
+        s.ContextAiModelName ??= "";
         return s;
     }
 
@@ -209,5 +214,6 @@ public sealed class SettingsService
                 LoadError = "Não foi possível salvar as preferências: " + ex.Message;
             }
         }
+        Saved?.Invoke();
     }
 }

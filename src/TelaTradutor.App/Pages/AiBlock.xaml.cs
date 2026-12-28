@@ -33,7 +33,7 @@ public partial class AiBlock : UserControl
         public bool Tall => Under != null;
     }
 
-    private IAiControl _ai = new NoAi();
+    private IAiControl _ai = null!;
     private bool _on, _asking, _busy, _lit;
     private AiPhase? _phase;
     private Face _face = new("");
@@ -137,16 +137,16 @@ public partial class AiBlock : UserControl
             case AiPhase.Downloading:
                 return new(view.TotalBytes > 0 ? $"{Size(view.DoneBytes)} de {Size(view.TotalBytes)}" : "Começando o download…")
                 {
-                    Bold = true, Under = "Pode sair desta página: o download continua.", Act = ("Cancelar", _ai.CancelInstall),
+                    Bold = true, Under = view.Message == null ? "Pode sair desta página: o download continua." : view.Message + " Pode sair desta página.", Act = ("Cancelar", _ai.CancelInstall),
                 };
             case AiPhase.Verifying:
-                return new("Conferindo os arquivos…") { Walking = true };
+                return new(view.Message ?? "Conferindo os arquivos…") { Walking = true };
             case AiPhase.Damaged:
                 return new(view.Message ?? "O arquivo veio diferente do original e foi apagado.", MarkKind.Problem) { Act = ("Baixar de novo", Install), Urgent = true };
             case AiPhase.Idle:
                 return new(view.Custom ? "Servidor próprio" : "IA pronta", MarkKind.Working)
                 {
-                    Bold = true, Beside = view.Custom ? "é usado quando a tradução ligar" : "carrega quando a tradução ligar", Act = ("Testar", Test), Link = remove,
+                    Bold = true, Beside = view.Message ?? (view.Custom ? "é usado quando a tradução ligar" : "carrega quando a tradução ligar"), Act = ("Testar", Test), Link = remove,
                 };
             case AiPhase.Loading:
                 return new(view.Custom ? "Chamando o servidor…" : "Carregando a IA…") { Walking = true };
@@ -237,7 +237,8 @@ public partial class AiBlock : UserControl
         string? problem = await running;
         _busy = false;
         Show();
-        if (problem == null) return;
+        // O que a placa ja diz nao se repete embaixo dela.
+        if (problem == null || problem == Main.Text || problem == Beside.Text) return;
         Notice.Visibility = Visibility.Visible;
         Aloud.Say(NoticeText, problem);
     }
