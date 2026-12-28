@@ -390,11 +390,11 @@ internal static class ShellScenarios
         {
             var stem = Named<Panel>(window, "Stem");
             var foot = Named<Panel>(window, "Foot");
-            // Por onde o Tab passa, a partir do primeiro item do menu.
+            // Por onde o Tab passa, a partir do comeco da janela.
             List<Control> Walk()
             {
-                var first = (RadioButton)Named<Panel>(window, "Menu").Children[0];
-                var stops = new List<Control> { first };
+                window.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+                var stops = new List<Control> { (Control)Keyboard.FocusedElement };
                 while (stops.Count < 80)
                 {
                     stops[^1].MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));

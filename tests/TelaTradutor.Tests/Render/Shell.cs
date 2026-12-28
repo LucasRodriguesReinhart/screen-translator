@@ -33,10 +33,13 @@ internal static class ShellRender
         sheet.Shot("principal-11", host);
         window.Show(Snapshot.Idle(EngineState.Off, ""));
 
-        // Outra luz: tudo o que acende troca junto.
-        ThemeManager.Apply(sheet.Theme, AccentColor.Coral);
-        Pump(500);
-        sheet.Shot("principal-8", host);
+        // Outra luz: tudo o que acende troca junto (a Azul e a das outras imagens).
+        foreach (var accent in Enum.GetValues<AccentColor>().Where(a => a != AccentColor.Blue))
+        {
+            ThemeManager.Apply(sheet.Theme, accent);
+            Pump(500);
+            sheet.Shot(accent == AccentColor.Coral ? "principal-8" : "luz-" + accent.ToString().ToLowerInvariant(), host);
+        }
         ThemeManager.Apply(sheet.Theme, AccentColor.Blue);
 
         window.Navigate(ShellPage.Context);
@@ -66,7 +69,8 @@ internal static class ShellRender
         live.Show(Live(4));
         ((Button)live.FindName("Captions")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         live.Show(Live(4));
-        Pump(600);
+        // A linha acesa do pe (0,7 s) corre de novo: aqui nao ha sessao, e o botao passou pelo estado desligado.
+        Pump(1000);
         sheet.Shot("principal-12", liveHost);
 
         // Uma regiao marcada, desligado.
