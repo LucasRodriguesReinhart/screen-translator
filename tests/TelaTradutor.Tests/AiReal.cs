@@ -6,7 +6,7 @@ using TelaTradutor.Core.Context.Ai;
 namespace TelaTradutor.Tests;
 
 /// <summary>
-/// --ia-real pasta [pasta da medicao [falas]]: o caminho inteiro com os arquivos de verdade. Importa o modelo padrao e o
+/// --ia-real pasta [pasta da medicao falas [--so-padrao]]: o caminho inteiro com os arquivos de verdade. Importa o modelo padrao e o
 /// servidor da pasta para uma instalacao temporaria, sobe (duas vezes: a primeira numa pasta nova e a mais lenta), traduz as tres sondas congeladas (e falas da prova, comparando
 /// com o que a bancada gravou), e remove tudo. O outro modelo roda direto da pasta. Usa a placa e cerca de 1,5 GB dela;
 /// recusa rodar se ja houver um llama-server aberto. Nao baixa nada.
@@ -28,14 +28,15 @@ public static class AiReal
         }
 
         var catalog = LocalAiCatalog.Official;
-        string root = Path.Combine(Path.GetTempPath(), "tt-ia-real-" + Guid.NewGuid().ToString("N"));
+        // Com acento e espaco, como a pasta de muita gente ("C:\Users\João Conceição").
+        string root = Path.Combine(Path.GetTempPath(), "tt ia João Conceição " + Guid.NewGuid().ToString("N"));
         var installer = new LocalAiInstaller(catalog, LocalAiServer.Http);
         try
         {
             var clock = Stopwatch.StartNew();
             var import = installer.ImportAsync(source, root, catalog.Default).GetAwaiter().GetResult();
             Check(import.Ok && installer.Probe(root).Ready(catalog.Default), $"importar da pasta: {import} em {clock.Elapsed.TotalSeconds:F1} s");
-            foreach (var model in catalog.Models.Prepend(catalog.Default))
+            foreach (var model in args.Contains("--so-padrao") ? [catalog.Default, catalog.Default] : catalog.Models.Prepend(catalog.Default))
             {
                 bool imported = model == catalog.Default;
                 string exe = imported ? LocalAiInstaller.ServerExe(root) : Directory.GetFiles(source, LocalAiInstaller.ServerExeName, SearchOption.AllDirectories)[0];
@@ -67,7 +68,7 @@ public static class AiReal
             Check(false, "nao ficou pronto\n" + File.ReadAllText(options.LogPath!));
             return;
         }
-        foreach (var line in File.ReadLines(options.LogPath!).Where(l => l.Contains("aquecimento")).TakeLast(8)) Console.WriteLine("  " + line[20..]);
+        foreach (var line in File.ReadLines(options.LogPath!).Reverse().TakeWhile(l => !l.Contains("estado: Warming")).Where(l => l.Contains("aquecimento")).Reverse()) Console.WriteLine("  " + line[20..]);
         int pid = server.ProcessId!.Value;
         Check(AiTests.VisibleWindows(pid) == 0, "nenhuma janela");
         Console.WriteLine("  memoria pronto: " + Memory(pid));

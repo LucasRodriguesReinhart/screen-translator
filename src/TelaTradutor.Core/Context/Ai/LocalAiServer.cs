@@ -52,8 +52,8 @@ public sealed record LocalAiServerOptions(string ServerExe, string ModelPath)
     public TimeSpan VideoMemoryInterval { get; init; } = TimeSpan.FromSeconds(5);
     public TimeSpan WaitingInterval { get; init; } = TimeSpan.FromSeconds(15);
 
-    public TimeSpan StartLimit { get; init; } = TimeSpan.FromSeconds(60);
-    public TimeSpan WarmupLimit { get; init; } = TimeSpan.FromSeconds(30);
+    public TimeSpan StartLimit { get; init; } = TimeSpan.FromMinutes(2);
+    public TimeSpan WarmupLimit { get; init; } = TimeSpan.FromMinutes(1);
     public IReadOnlyList<TimeSpan> RetryWaits { get; init; } = [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2)];
 
     /// <summary>Pronto por este tempo antes de cair = nao era defeito de partida: as tentativas voltam ao comeco da lista.</summary>
@@ -71,11 +71,12 @@ public sealed record LocalAiServerOptions(string ServerExe, string ModelPath)
 /// </summary>
 public sealed class LocalAiServer : IAsyncDisposable, IDisposable
 {
-    // Fala inventada do tamanho de um pedido comum, com contexto: um pedido curto nao aquece o que o longo usa.
+    // Falas inventadas, uma com contexto e uma curta: a placa prepara programas diferentes para cada tamanho de pedido.
     private static readonly AiRequest WarmupLine = new("en", "pt-BR", "I told you, we cannot stay here any longer.", "Anna",
         [new("Guard", "The gate closes at sunset, traveler.", "O portão fecha ao pôr do sol, viajante."), new("Anna", "Then we still have an hour.", "Então ainda temos uma hora.")],
         [new("Anna", "Anna", AiGender.Feminine)], "a fantasy adventure");
-    private const int WarmupRounds = 8;
+    private static readonly AiRequest ShortWarmupLine = new("en", "pt-BR", "Not yet.", null, [], [], "a fantasy adventure");
+    private const int WarmupRounds = 10;
 
     private const int DllNotFound = unchecked((int)0xC0000135), EntryPointNotFound = unchecked((int)0xC0000139);
 
@@ -269,19 +270,19 @@ public sealed class LocalAiServer : IAsyncDisposable, IDisposable
     }
 
     /// <summary>
-    /// Repete a fala de aquecimento ate ela sair depressa. Na primeira vez numa pasta a placa ainda monta os programas
+    /// Alterna as duas falas de aquecimento ate as duas sairem depressa. Na primeira vez numa pasta a placa ainda monta os programas
     /// dela pedido a pedido: sem isto, as primeiras falas do jogo estouravam todas o limite de 1 s.
     /// </summary>
     private async Task<bool> WarmUpAsync(AiEndpoint endpoint, CancellationToken ct)
     {
         var translator = new ChatCompletionsTranslator(Http, () => endpoint, _options.WarmupLimit);
-        for (int round = 1; round <= WarmupRounds; round++)
+        for (int round = 1, quick = 0; round <= WarmupRounds && quick < 2; round++)
         {
-            var result = await translator.TranslateAsync(WarmupLine, ct).ConfigureAwait(false);
+            var result = await translator.TranslateAsync(round % 2 == 1 ? WarmupLine : ShortWarmupLine, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             if (result.Rejection is AiRejection.Timeout or AiRejection.Unreachable or AiRejection.Http) return false;
             _log.Write($"aquecimento {round}: {result.Elapsed.TotalMilliseconds:F0} ms");
-            if (round > 1 && result.Elapsed < ChatCompletionsTranslator.LocalTimeout / 2) break;
+            quick = result.Elapsed < ChatCompletionsTranslator.LocalTimeout / 2 ? quick + 1 : 0;
         }
         return true;
     }
