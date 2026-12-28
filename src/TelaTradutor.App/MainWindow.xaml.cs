@@ -112,7 +112,8 @@ public partial class MainWindow : Window
         StateChanged += (_, _) => Root.Margin = new Thickness(WindowState == WindowState.Maximized ? 7 : 0);
         Root.SizeChanged += (_, e) =>
         {
-            if (e.PreviousSize.Width < NarrowWidth == e.NewSize.Width < NarrowWidth) return;
+            // Na primeira medida ainda nao ha tamanho anterior: a janela pode ja abrir estreita.
+            if (e.PreviousSize.Width > 0 && e.PreviousSize.Width < NarrowWidth == e.NewSize.Width < NarrowWidth) return;
             ConsentTitle.SetResourceReference(StyleProperty, e.NewSize.Width < NarrowWidth ? "Title34" : "Title40");
             Show(_shown);
         };

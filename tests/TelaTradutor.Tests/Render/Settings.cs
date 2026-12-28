@@ -29,7 +29,9 @@ internal static class SettingsRender
         }
 
         Shot("ajustes-1", 0);
+        page.ShowShortcuts(new[] { "Ctrl+Alt+M" });
         Shot("ajustes-4", 0, scroll: 1);
+        page.ShowShortcuts(Array.Empty<string>());
         ((RadioButton)((Panel)page.FindName("Lights")).Children[(int)AccentColor.Coral]).IsChecked = true;
         ((CheckBox)page.FindName("ReduceMotion")).IsChecked = true;
         Shot("ajustes-3", 0);

@@ -40,8 +40,13 @@ internal static class ShellScenarios
         {
             // quiet: sem atalhos globais nem carga do reconhecimento, para nao mexer no computador de quem roda os testes.
             window = Away(new MainWindow(service, bench.Diagnostics, quiet: true));
+            double wide = window.Width;
+            window.Width = 800;
             window.Show();
             Pump(400);
+            Equal("Ctrl+Alt+T", Detail(), "aberta ja estreita, o pe usa o texto curto");
+            window.Width = wide;
+            Pump(60);
             Assert(Host().Content is TranslatePage, "pagina de entrada");
             Equal("Desligado", Word(), "estado no pe");
             Equal("Ctrl+Alt+T liga e desliga", Detail(), "detalhe no pe");
