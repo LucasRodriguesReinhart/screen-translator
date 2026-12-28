@@ -13,8 +13,8 @@ public sealed class WpfTextMeasurer : ITextMeasurer
     private readonly bool _rightToLeft;
     public WpfTextMeasurer(string targetLanguage) => _rightToLeft = OverlayText.IsRightToLeft(targetLanguage);
 
-    public (int Width, int Height) Measure(string text, float fontPx, int maxWidth) =>
-        OverlayText.Measure(text, fontPx, Math.Max(1, maxWidth), _rightToLeft);
+    public (int Width, int Height) Measure(string text, float fontPx, int maxWidth, bool breakWords = false) =>
+        OverlayText.Measure(text, fontPx, Math.Max(1, maxWidth), _rightToLeft, breakWords);
 }
 
 /// <summary>
@@ -32,7 +32,7 @@ public static class OverlayText
     // O que esta na tela continua nela no ciclo seguinte, e o desenho usa a medida que o
     // posicionamento (na thread do motor) acabou de fazer.
     private const int Limit = 4000;
-    private static readonly Dictionary<(string Text, float FontPx, int MaxWidth, bool RightToLeft), (int Width, int Height)> Sizes = new();
+    private static readonly Dictionary<(string Text, float FontPx, int MaxWidth, bool RightToLeft, bool BreakWords), (int Width, int Height)> Sizes = new();
 
     static OverlayText()
     {
@@ -66,22 +66,35 @@ public static class OverlayText
     /// <summary>As letras do Archivo nunca passam da propria linha; as outras podem passar.</summary>
     internal static bool StaysInLine(string text) => FaceFor(text) == Brand;
 
-    /// <summary>Largura e altura do texto quebrado em maxWidth; uma palavra maior que isso aparece na largura.</summary>
-    public static (int Width, int Height) Measure(string text, float fontPx, int maxWidth, bool rightToLeft)
+    /// <summary>Escritas com sinais empilhados (arabe, indianas, tailandes, vietnamita): a tinta passa da linha em cima ou embaixo.</summary>
+    internal static bool IsTall(string text)
+    {
+        foreach (char c in text)
+            if (c is >= '\u0600' and < '\u2000') return true;
+        return false;
+    }
+
+    /// <summary>Largura e altura do texto quebrado em maxWidth; uma palavra maior que isso aparece na largura, se nao puder ser partida.</summary>
+    public static (int Width, int Height) Measure(string text, float fontPx, int maxWidth, bool rightToLeft, bool breakWords = false)
     {
         lock (Sizes)
         {
-            if (Sizes.TryGetValue((text, fontPx, maxWidth, rightToLeft), out var known)) return known;
+            if (Sizes.TryGetValue((text, fontPx, maxWidth, rightToLeft, breakWords), out var known)) return known;
             var ft = Create(text, fontPx, maxWidth, Brushes.White, rightToLeft);
             // Palavra maior que a largura: informa a largura real, para o layout rejeitar, e a altura
             // sem parti-la. Achar essa largura custa outra medicao; so acontece com palavra que pode
             // mesmo nao caber.
-            if (LongestWord(text) * fontPx * 1.5 > maxWidth && Math.Ceiling(ft.MinWidth) is var word && word > maxWidth) ft.MaxTextWidth = word;
+            if (!breakWords && LongestWord(text) * fontPx * 1.5 > maxWidth && Math.Ceiling(ft.MinWidth) is var word && word > maxWidth) ft.MaxTextWidth = word;
             var size = ((int)Math.Ceiling(ft.WidthIncludingTrailingWhitespace), (int)Math.Ceiling(ft.Height));
+            if (IsTall(text))
+            {
+                double bottom = ft.Height + ft.OverhangAfter;
+                size.Item2 = Math.Max(size.Item2, (int)(Math.Ceiling(bottom) - Math.Floor(bottom - ft.Extent)));
+            }
             if (Sizes.Count >= Limit) Sizes.Clear();
             // Na largura que o texto ocupou, as linhas quebram nos mesmos lugares.
-            if (size.Item1 < maxWidth) Sizes[(text, fontPx, size.Item1, rightToLeft)] = size;
-            return Sizes[(text, fontPx, maxWidth, rightToLeft)] = size;
+            if (size.Item1 < maxWidth) Sizes[(text, fontPx, size.Item1, rightToLeft, breakWords)] = size;
+            return Sizes[(text, fontPx, maxWidth, rightToLeft, breakWords)] = size;
         }
     }
 

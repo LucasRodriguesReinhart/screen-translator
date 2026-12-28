@@ -19,7 +19,7 @@ public static class CaptionPreview
     public static BitmapSource Draw(int width, int height, AppSettings settings)
     {
         var screen = new RectI(0, 0, width, height);
-        var line = Block("明日は早いから、もう寝よう。", "Amanhã acordo cedo, vou dormir.", new RectI(26, 20, 300, 26), Panel);
+        var line = Line();
         var visual = new DrawingVisual();
         TextOptions.SetTextRenderingMode(visual, TextRenderingMode.Grayscale);
         using (var dc = visual.RenderOpen())
@@ -35,15 +35,10 @@ public static class CaptionPreview
         scene.Render(visual);
         var canvas = new WriteableBitmap(scene);
 
-        var layout = LayoutEngine.Arrange(screen, new[] { line }, new WpfTextMeasurer(settings.TargetLanguage), new LayoutOptions
-        {
-            Mode = settings.Display, FontScale = settings.FontScale, FixedFontPx = settings.FixedFontSize,
-            MinFontPx = settings.MinFontSize, ShowOriginal = settings.ShowOriginal,
-        });
         var style = CaptionStyle.From(settings);
         var under = new int[width * height];
         canvas.CopyPixels(under, width * 4, 0);
-        foreach (var caption in layout.Captions)
+        foreach (var caption in Arrange(screen, line, settings))
         {
             var box = caption.Box.Intersect(screen);
             if (box != caption.Box) continue;
@@ -60,11 +55,21 @@ public static class CaptionPreview
         return canvas;
     }
 
-    private static TextBlock Block(string text, string translation, RectI bounds, Color back) => new()
+    /// <summary>A unica fala da cena, ja traduzida.</summary>
+    internal static TextBlock Line() => new()
     {
-        Text = text, Translation = translation, Bounds = bounds, Lines = new List<OcrLine>(), Confidence = 1, LineHeight = bounds.H,
-        State = BlockState.Translated, Background = back.R << 16 | back.G << 8 | back.B, Foreground = 0xFFFFFF,
+        Text = "明日は早いから、もう寝よう。", Translation = "Amanhã acordo cedo, vou dormir.", Bounds = new RectI(26, 20, 300, 26), LineHeight = 26,
+        Lines = new List<OcrLine>(), Confidence = 1, State = BlockState.Translated,
+        Background = Panel.R << 16 | Panel.G << 8 | Panel.B, Foreground = 0xFFFFFF,
     };
+
+    /// <summary>Letra grande demais para a cena encolhe ate a legenda caber inteira, como numa area pequena da tela.</summary>
+    internal static List<Caption> Arrange(RectI screen, TextBlock line, AppSettings settings) =>
+        LayoutEngine.Arrange(screen, new[] { line }, new WpfTextMeasurer(settings.TargetLanguage), new LayoutOptions
+        {
+            Mode = settings.Display, FontScale = settings.FontScale, FixedFontPx = settings.FixedFontSize,
+            MinFontPx = settings.MinFontSize, ShowOriginal = settings.ShowOriginal,
+        }).Captions;
 
     private static int Blend(int below, int above, double opacity)
     {

@@ -88,16 +88,19 @@ internal static class CaptionPainter
         // Uma palavra ate 2 px mais larga que o vao cabe na margem: o LayoutEngine aceita, e ela nao pode ser partida.
         int width = Math.Max(1, w - 8);
         var size = OverlayText.Measure(c.Text, c.FontPx, width, style.RightToLeft);
+        // Mais larga que isso, so numa area menor que a palavra: o LayoutEngine contou com ela partida.
+        if (size.Width > width + 2) size = OverlayText.Measure(c.Text, c.FontPx, width, style.RightToLeft, breakWords: true);
         var text = OverlayText.Create(c.Text, c.FontPx, Math.Max(width, size.Width), fore, style.RightToLeft);
         // O original que acompanha a traducao fica apagado: o olho acha primeiro o portugues.
         if (c.OriginalAt > 0 && !sampled) text.SetForegroundBrush(style.Dark ? Muted : MutedNight, c.OriginalAt, c.Text.Length - c.OriginalAt);
         int room = h - bar, y = Math.Max(0, (room - size.Height) / 2);
         // Caixa justa: a ponta de baixo das letras (nos ideogramas passa da linha) nao pode ser cortada
         // enquanto sobra folga em cima. Perguntar a tinta ao WPF mede o texto de novo: so quando pode faltar.
-        if (room < size.Height || room - size.Height < 4 && !OverlayText.StaysInLine(c.Text))
+        if (room < size.Height || room - size.Height < 4 && !OverlayText.StaysInLine(c.Text) || OverlayText.IsTall(c.Text))
         {
-            double bottom = text.Height + text.OverhangAfter, inkTop = bottom - text.Extent;
-            y = (int)Math.Max(Math.Min(y, Math.Floor(room - bottom)), Math.Min(0, Math.Ceiling(-inkTop)));
+            double bottom = text.Height + text.OverhangAfter;
+            int highest = (int)Math.Ceiling(text.Extent - bottom), lowest = (int)Math.Floor(room - bottom);
+            y = highest <= lowest ? Math.Clamp(y, highest, lowest) : Math.Max(Math.Min(y, lowest), Math.Min(0, highest));
         }
         double x = style.RightToLeft ? w - 4 - text.MaxTextWidth : 4;
         dc.PushClip(new RectangleGeometry(new Rect(0, top + bar, w, room)));

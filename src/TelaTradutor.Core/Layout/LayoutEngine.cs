@@ -6,8 +6,11 @@ public enum DisplayMode { Auto, Below, Replace }
 
 public interface ITextMeasurer
 {
-    /// <summary>Tamanho do texto quebrado em no maximo maxWidth pixels.</summary>
-    (int Width, int Height) Measure(string text, float fontPx, int maxWidth);
+    /// <summary>
+    /// Tamanho do texto quebrado em no maximo maxWidth pixels. Uma palavra maior que isso aparece
+    /// na largura, inteira, a nao ser que breakWords deixe parti-la.
+    /// </summary>
+    (int Width, int Height) Measure(string text, float fontPx, int maxWidth, bool breakWords = false);
 }
 
 public sealed record LayoutOptions
@@ -191,6 +194,7 @@ public static class LayoutEngine
         {
             var (w, h) = measurer.Measure(text, size, Math.Min(widest, screen.W) - 2 * PadX);
             w += 2 * PadX; h += 2 * PadY + Caption.BarHeight;
+            if (w > screen.W) continue; // palavra maior que a area: so com letra menor
             // Alinhado a esquerda, centralizado e, por fim, acima do original.
             var candidates = new List<RectI>
             {
@@ -225,8 +229,12 @@ public static class LayoutEngine
         foreach (float size in Sizes(inside, min))
         {
             var (w, h) = measurer.Measure(text, size, Math.Max(8, src.W - 2 * PadX));
-            if (w + 2 * PadX <= src.W + 2 && h <= src.H + 2 && Free(src, placed))
-                return Make(src, size);
+            if (w + 2 * PadX > src.W + 2 || h > src.H + 2) continue;
+            // Ate 2 px mais alto que o original ainda vale, mas a caixa acompanha: sem isso cortaria a ponta das letras.
+            int extra = Math.Max(0, h - src.H);
+            var box = Clamp(new RectI(src.X, src.Y - extra / 2, src.W, src.H + extra), screen);
+            if (box.H >= h && Free(box, placed) && (extra == 0 || !CoversOtherText(box, block.Id, sources)))
+                return Make(box, size);
         }
 
         // 2) Cresce o minimo necessario para o espaco livre ao redor.
@@ -236,6 +244,7 @@ public static class LayoutEngine
             {
                 var (w, h) = measurer.Measure(text, size, Math.Max(8, Math.Min(width, screen.W) - 2 * PadX));
                 int bw = Math.Max(src.W, w + 2 * PadX), bh = Math.Max(src.H, h + 2 * PadY);
+                if (bw > screen.W || bh > screen.H) continue; // sairia cortada
                 if (withReading)
                 {
                     // Com a leitura, a caixa so cresce para a direita.
@@ -261,29 +270,39 @@ public static class LayoutEngine
 
         if (withReading) return null;
 
-        // 3) Ultimo recurso para telas densas: varias larguras, fonte um pouco menor e
-        //    muitas posicoes encostadas no original. Pode cobrir texto sem traducao ao
-        //    redor, nunca outra legenda; escolhe a que menos cobre outros textos.
-        foreach (float size in new[] { min, Math.Max(8f * (float)o.DpiScale, min * 0.85f) })
+        // 3) Ultimo recurso para telas densas: varias larguras, fonte um pouco menor e muitas
+        //    posicoes. Pode cobrir texto sem traducao ao redor, nunca outra legenda; escolhe a que
+        //    menos cobre outros textos. Primeiro por cima do original inteiro; so sem lugar assim,
+        //    encostada nele, com a barra das que ficam fora: pela metade, sobraria texto dos lados.
+        float small = Math.Max(8f * (float)o.DpiScale, min * 0.85f);
+        int room = Math.Max(8, screen.W - 2 * PadX);
+        // Nem na menor letra a palavra mais longa cabe na area: ai, e so ai, ela e partida.
+        bool breakWords = measurer.Measure(text, small, room).Width > room;
+        foreach (bool cover in new[] { true, false })
+        foreach (float size in new[] { min, small })
         {
             RectI best = default;
             long bestCost = long.MaxValue;
             foreach (var width in new[] { src.W, (int)(110 * o.DpiScale), (int)(170 * o.DpiScale), (int)(260 * o.DpiScale) })
             {
-                var (mw, mh) = measurer.Measure(text, size, Math.Max(8, Math.Min(width, screen.W) - 2 * PadX));
-                int lw = mw + 2 * PadX, lh = mh + 2 * PadY;
+                var (mw, mh) = measurer.Measure(text, size, breakWords ? room : Math.Max(8, Math.Min(width, screen.W) - 2 * PadX), breakWords);
+                int lw = mw + 2 * PadX, lh = mh + 2 * PadY + (cover ? 0 : Caption.BarHeight);
+                if (cover) (lw, lh) = (Math.Max(lw, src.W), Math.Max(lh, src.H));
+                if (lw > screen.W || lh > screen.H) continue;
                 foreach (int x in Slots(src.X, src.W, lw))
                 foreach (int y in Slots(src.Y, src.H, lh))
                 {
                     var box = Clamp(new RectI(x, y, lw, lh), screen);
-                    if (!Touches(box, block.Bounds) || !Free(box, placed)) continue;
+                    if (cover ? !box.Contains(src) : box.Intersects(block.Bounds) || !Touches(box, block.Bounds)) continue;
+                    if (!Free(box, placed)) continue;
                     // Custo: area de outros textos coberta, depois distancia ao original.
                     long cost = sources.Where(other => other.Id != block.Id).Sum(other => other.Bounds.Intersect(box).Area) * 4
                                 + Math.Abs(box.CenterX - src.CenterX) + Math.Abs(box.CenterY - src.CenterY);
                     if (cost < bestCost) { bestCost = cost; best = box; }
                 }
+                if (breakWords) break;
             }
-            if (bestCost != long.MaxValue) return Make(best, size);
+            if (bestCost != long.MaxValue) return Make(best, size) with { Replaces = cover };
         }
         return null;
 
@@ -304,8 +323,8 @@ public static class LayoutEngine
         yield return start - size - 1;
     }
 
-    /// <summary>A legenda sobrepoe ou encosta (ate 3 px) no texto original.</summary>
-    private static bool Touches(RectI box, RectI source) => box.Inflate(3, 3).Intersects(source);
+    /// <summary>A legenda encosta (ate 3 px) no texto original.</summary>
+    private static bool Touches(RectI box, RectI source) => box.Inflate(4, 4).Intersects(source);
 
     private static IEnumerable<float> Sizes(float from, float to)
     {
