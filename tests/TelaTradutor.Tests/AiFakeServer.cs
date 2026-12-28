@@ -42,6 +42,14 @@ public sealed class AiFakeServer : IDisposable
 
     public void Dispose() => _listener.Stop();
 
+    /// <summary>Derruba as ligacoes abertas agora; as proximas sao atendidas.</summary>
+    public void Drop()
+    {
+        foreach (var client in _open.Keys) client.Dispose();
+    }
+
+    private readonly ConcurrentDictionary<TcpClient, bool> _open = new();
+
     private async Task AcceptAsync()
     {
         try
@@ -58,6 +66,7 @@ public sealed class AiFakeServer : IDisposable
     private async Task ServeAsync(TcpClient client)
     {
         using var _ = client;
+        _open[client] = true;
         try
         {
             var stream = client.GetStream();
@@ -89,6 +98,7 @@ public sealed class AiFakeServer : IDisposable
                 if (reply.PauseMs > 0) await Task.Delay(reply.PauseMs);
             }
         }
-        catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException) { }
+        catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException or InvalidOperationException) { }
+        finally { _open.TryRemove(client, out bool _); }
     }
 }
