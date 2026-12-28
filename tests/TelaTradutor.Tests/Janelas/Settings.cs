@@ -67,6 +67,32 @@ internal static class SettingsScenarios
             bench.NoErrors();
         });
 
+        Test("ajustes: a chave do registro vem desligada, e ao salvar o programa passa a gravar ou para na hora", () =>
+        {
+            var folder = Path.Combine(bench.Temp, "registro-" + Guid.NewGuid().ToString("N"));
+            var service = new SettingsService(Path.Combine(folder, "settings.json"));
+            var log = new DiagnosticsService(Path.Combine(folder, "logs"));
+            _ = new SessionController(System.Windows.Threading.Dispatcher.CurrentDispatcher, service, log);
+            With(service, page =>
+            {
+                page.OpenPage(5);
+                Pump(60);
+                var keep = Named<CheckBox>(page, "KeepLog");
+                Assert(keep.IsChecked == false && !page.Dirty, "de fabrica, desligada");
+                log.Log("antes");
+                Assert(!File.Exists(log.LogPath), "desligada, nada no disco");
+                keep.IsChecked = true;
+                Click(Named<Button>(page, "Save"));
+                log.Log("durante");
+                Assert(File.ReadAllText(log.LogPath).Contains("durante"), "ligada, grava");
+                keep.IsChecked = false;
+                Click(Named<Button>(page, "Save"));
+                log.Log("depois");
+                Assert(!File.ReadAllText(log.LogPath).Contains("depois"), "desligada, para na hora");
+            });
+            bench.NoErrors();
+        });
+
         Test("ajustes: um arquivo com valores fora da faixa dos controles nao abre com mudanca por salvar", () =>
         {
             var file = Path.Combine(bench.Temp, "faixas.json");

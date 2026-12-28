@@ -46,6 +46,8 @@ public sealed record LocalAiServerOptions(string ServerExe, string ModelPath)
 
     /// <summary>Arquivo de registro do servidor, sem texto de tela; null = nao registra.</summary>
     public string? LogPath { get; init; }
+    /// <summary>Perguntado a cada linha: a pessoa pediu o registro? Null = sempre.</summary>
+    public Func<bool>? LogOn { get; init; }
 
     /// <summary>Bytes livres de memoria de video, ou null quando nao se sabe (ai o servidor sobe assim mesmo). Chamada fora da thread da interface.</summary>
     public Func<long?>? FreeVideoMemory { get; init; }
@@ -132,7 +134,7 @@ public sealed class LocalAiServer : IAsyncDisposable, IDisposable
     public LocalAiServer(LocalAiServerOptions options)
     {
         _options = options;
-        _log = new AiServerLog(options.LogPath);
+        _log = new AiServerLog(options.LogPath, options.LogOn);
     }
 
     /// <summary>Liga (ou tenta de novo ja, depois de uma falha, ate de dentro do aviso dela). Volta na hora; sem efeito se ja esta ligado.</summary>

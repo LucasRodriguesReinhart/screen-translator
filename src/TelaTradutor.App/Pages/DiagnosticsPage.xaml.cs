@@ -53,7 +53,12 @@ public partial class DiagnosticsPage : UserControl, IShellPage
         SizeChanged += (_, e) => Timings.Tag = MeanHead.Visibility = SamplesHead.Visibility = e.NewSize.Width < 728 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    public void Enter() => _entered = true;
+    public void Enter()
+    {
+        _entered = true;
+        // Sem registro gravado nao ha pasta para mostrar.
+        OpenLogs.Visibility = _diagnostics.ToDisk || Directory.Exists(Path.GetDirectoryName(_diagnostics.LogPath)) ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     internal void OpenPage(int index)
     {

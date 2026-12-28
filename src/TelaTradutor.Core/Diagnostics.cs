@@ -17,8 +17,8 @@ public enum Counter { LinesRead, CacheHits, DetectRuns, DetectSlowRuns, Recogniz
 public sealed record StageStats(int Count, double Mean, double P50, double P95, double Last);
 
 /// <summary>
-/// Registro de erros e medicoes. Por privacidade, o arquivo nunca recebe imagens
-/// nem os textos lidos ou traduzidos.
+/// Registro de erros e medicoes. Fica na memoria e some ao fechar; so vai para um arquivo quando a pessoa pede
+/// (ToDisk). O arquivo nunca recebe imagens nem os textos lidos ou traduzidos.
 /// </summary>
 public sealed class DiagnosticsService
 {
@@ -37,6 +37,10 @@ public sealed class DiagnosticsService
 
     public string LogPath => _logPath;
 
+    /// <summary>Gravar no arquivo, alem da memoria. Desligado ate a pessoa ligar em Ajustes; segue as preferencias.</summary>
+    public bool ToDisk { get => _toDisk; set => _toDisk = value; }
+    private volatile bool _toDisk;
+
     /// <summary>O que a IA fez nesta execucao. Os tempos dela estao em Stage.Context.</summary>
     public AiNumbers Ai { get; } = new();
 
@@ -44,13 +48,6 @@ public sealed class DiagnosticsService
     {
         directory ??= Path.Combine(UserFolders.Local, "logs");
         _logPath = Path.Combine(directory, "telatradutor.log");
-        try
-        {
-            Directory.CreateDirectory(directory);
-            if (File.Exists(_logPath) && new FileInfo(_logPath).Length > 2_000_000)
-                File.Move(_logPath, _logPath + ".1", overwrite: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private static readonly string UserFolder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -79,7 +76,13 @@ public sealed class DiagnosticsService
             var line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}";
             _recent.Enqueue(line);
             while (_recent.Count > 200) _recent.Dequeue();
-            try { File.AppendAllText(_logPath, line + Environment.NewLine, Encoding.UTF8); }
+            if (!_toDisk) return;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(_logPath)!);
+                if (File.Exists(_logPath) && new FileInfo(_logPath).Length > 2_000_000) File.Move(_logPath, _logPath + ".1", overwrite: true);
+                File.AppendAllText(_logPath, line + Environment.NewLine, Encoding.UTF8);
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }

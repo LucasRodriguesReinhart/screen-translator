@@ -111,6 +111,15 @@ public static partial class AiTests
             Assert(run.Server.Endpoint!.ApiKey != endpoint.ApiKey, "chave repetida");
         });
 
+        Test("ia servidor: sem a pessoa pedir o registro, nada vai para o disco", () =>
+        {
+            using var run = new ServerRun("normal", o => o with { LogOn = () => false });
+            run.Server.Start();
+            run.WaitState(AiServerState.Ready);
+            run.Server.StopAsync().GetAwaiter().GetResult();
+            Assert(!File.Exists(run.LogPath), "gravou o registro");
+        });
+
         Test("ia servidor: queda vira nova tentativa, as seguidas ficam espacadas, e Start nao espera a hora", () =>
         {
             using var run = new ServerRun("cai");

@@ -63,7 +63,9 @@ public partial class App : Application
         e.Handled = true;
         if (_errorShown) return;
         _errorShown = true;
-        MessageBox.Show($"Ocorreu um erro: {e.Exception.Message}\n\nDetalhes em:\n{_diagnostics?.LogPath}",
+        var details = _diagnostics is { ToDisk: true } ? $"Detalhes em:\n{_diagnostics.LogPath}"
+            : "Os detalhes estão em Diagnóstico > Registro até você fechar o programa.";
+        MessageBox.Show($"Ocorreu um erro: {e.Exception.Message}\n\n{details}",
             "TelaTradutor", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 

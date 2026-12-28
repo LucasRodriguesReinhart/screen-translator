@@ -8,6 +8,8 @@ public sealed record AiControlOptions(string Root)
     public LocalAiCatalog Catalog { get; init; } = LocalAiCatalog.Official;
     /// <summary>Registro do servidor local, sem texto de tela; null = nao registra.</summary>
     public string? LogPath { get; init; }
+    /// <summary>Perguntado a cada linha: a pessoa pediu o registro? Null = sempre.</summary>
+    public Func<bool>? LogOn { get; init; }
     /// <summary>Onde Changed toca (a thread da interface); null = na de quem mudou.</summary>
     public SynchronizationContext? Ui { get; init; }
     public Func<long?>? FreeVideoMemory { get; init; } = VideoMemory.Free;
@@ -182,7 +184,7 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
                 if (old != null) old.StatusChanged -= OnServer;
                 var fresh = new LocalAiServer(_options.Server(new LocalAiServerOptions(LocalAiInstaller.ServerExe(_options.Root), LocalAiInstaller.ModelPath(_options.Root, choice.Model))
                 {
-                    LogPath = _options.LogPath, FreeVideoMemory = _options.FreeVideoMemory,
+                    LogPath = _options.LogPath, LogOn = _options.LogOn, FreeVideoMemory = _options.FreeVideoMemory,
                 }));
                 fresh.StatusChanged += OnServer;
                 (_server, _serverModel, _wanted) = (fresh, choice.Model, true);

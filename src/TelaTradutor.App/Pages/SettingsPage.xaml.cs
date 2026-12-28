@@ -232,6 +232,7 @@ public partial class SettingsPage : UserControl, IShellPage
 
         Consent.IsChecked = _savedConsent = s.OnlineConsent;
         PauseSensitive.IsChecked = s.PauseOnSensitive;
+        KeepLog.IsChecked = s.KeepLog;
         SensitiveTitles.Text = string.Join(", ", s.SensitiveTitles);
         Excluded.Text = string.Join(", ", s.ExcludedProcesses);
 
@@ -453,6 +454,7 @@ public partial class SettingsPage : UserControl, IShellPage
         // Com a funcao ligada, por ou tirar o endereco troca quem a faz.
         s.UseContextAi(s.ContextAi != ContextAiMode.Off);
         s.PauseOnSensitive = PauseSensitive.IsChecked == true;
+        s.KeepLog = KeepLog.IsChecked == true;
         s.SensitiveTitles = Split(SensitiveTitles.Text);
         s.ExcludedProcesses = Split(Excluded.Text);
         return s;

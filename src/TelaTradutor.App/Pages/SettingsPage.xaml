@@ -232,13 +232,15 @@
                               app:Field.Hint="Vão para a internet o texto lido e os nomes que você fixou, nunca a imagem. Vale também para o servidor próprio de IA. Desligado, o programa pergunta de novo ao ligar."/>
                     <CheckBox x:Name="PauseSensitive" Content="Pausar quando uma janela sensível estiver na frente"
                               app:Field.Hint="Ao lado do jogo ela não pausa nada, mas o texto dela também não é enviado."/>
+                    <CheckBox x:Name="KeepLog" Content="Guardar um registro neste computador"
+                              app:Field.Hint="Erros, horários e a última janela escolhida, para investigar um problema. Os textos lidos não entram. Desligado, nada disso é gravado."/>
                     <TextBlock x:Name="SensitiveLabel" Style="{StaticResource Label}" Margin="0,10,0,7" Text="Palavras no título que marcam uma janela sensível"/>
                     <TextBox x:Name="SensitiveTitles" Style="{StaticResource Area}" AutomationProperties.LabeledBy="{Binding ElementName=SensitiveLabel}"/>
                     <TextBlock x:Name="ExcludedLabel" Style="{StaticResource Label}" Text="Programas que nunca são traduzidos"/>
                     <TextBox x:Name="Excluded" Style="{StaticResource Area}" AutomationProperties.LabeledBy="{Binding ElementName=ExcludedLabel}"/>
                     <TextBlock Style="{StaticResource Hint}" Text="Separe por vírgulas. Use o nome do processo, como aparece no Gerenciador de Tarefas."/>
                     <Border Style="{StaticResource Footer}">
-                        <TextBlock Style="{StaticResource Hint}" Margin="0" Text="Nenhuma imagem da tela é salva, e o registro de erros não guarda os textos lidos."/>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0" Text="Nenhuma imagem da tela é salva."/>
                     </Border>
                 </StackPanel>
             </ScrollViewer>

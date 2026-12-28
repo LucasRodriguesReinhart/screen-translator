@@ -118,7 +118,7 @@ Desligada por padrão. A regra que manda em tudo: **a IA nunca atrasa nem derrub
 - **Servidor local.** `LocalAiServer` roda o `llama-server` do llama.cpp como processo escondido, só em `127.0.0.1`, em uma porta livre e com uma chave nova a cada partida. O Windows encerra o processo junto com o programa, mesmo em uma queda.
 - **Memória de vídeo.** Sobe com 2,4 GB livres, desce abaixo de 0,5 GB e dorme depois de 10 minutos sem fala.
 - **Instalação.** `LocalAiInstaller` baixa de endereços com versão fixa e confere tamanho e SHA-256 de cada arquivo (`LocalAiCatalog`). Arquivo diferente é apagado. Um download interrompido continua depois.
-- **Registro.** Depois que o servidor fica pronto, só passam para `ia-servidor.log` as linhas da camada da placa, para nenhuma fala chegar ao disco.
+- **Registro.** Só grava com `KeepLog` ligado, e ele vem desligado (`DiagnosticsService.ToDisk`, `AiServerLog`). Depois que o servidor fica pronto, só passam para `ia-servidor.log` as linhas da camada da placa, para nenhuma fala chegar ao disco.
 - **Servidor próprio.** Qualquer servidor compatível com `/v1/chat/completions`. Exige `https`; `http` só vale neste computador ou na rede local, e nunca passa pelo proxy do Windows.
 
 O modelo padrão é o Hy-MT3 1.8B. O Index-Translate 2B está no catálogo e quase empatou com ele na prova (ver o [relatório](RELATORIO_DE_TESTES.md)); o programa não tem uma tela para escolher.

@@ -99,6 +99,11 @@ public sealed class AppSettings
     public List<string> ExcludedProcesses { get; set; } = new() { "KeePass", "KeePassXC", "1Password", "Bitwarden" };
     public List<string> SensitiveTitles { get; set; } = new() { "senha", "password", "banco", "bank", "cofre" };
     public bool PauseOnSensitive { get; set; } = true;
+    /// <summary>
+    /// Guardar no computador o registro de erros e a janela escolhida. So se a pessoa pedir; desligado, o que ja estava
+    /// gravado fica como esta, e nada novo entra.
+    /// </summary>
+    public bool KeepLog { get; set; }
 
     /// <summary>Liga ou desliga a IA com contexto. Ligada, um servidor proprio com endereco vale no lugar da IA local.</summary>
     public void UseContextAi(bool on) => ContextAi = !on ? ContextAiMode.Off : ContextAiBaseUrl.Length > 0 ? ContextAiMode.Custom : ContextAiMode.Local;
@@ -140,6 +145,8 @@ public sealed class SettingsService
     private readonly object _gate = new();
     /// <summary>O arquivo existe e nao foi lido, por estar preso: o que o programa usava no lugar dele. Null = lido, ou nao existe.</summary>
     private JsonObject? _instead;
+    /// <summary>A janela que esta no arquivo. Sem KeepLog, a escolhida agora vale so ate fechar, e esta continua la.</summary>
+    private (string Title, string Process) _window = ("", "");
     /// <summary>O arquivo esta estragado: antes de gravar, ele e guardado de lado.</summary>
     private bool _damaged;
 
@@ -158,6 +165,7 @@ public sealed class SettingsService
         _path = path ?? Path.Combine(UserFolders.Roaming, "settings.json");
         LocalFolder = path == null ? UserFolders.Local : Folder;
         Current = Load();
+        _window = (Current.WindowTitle, Current.WindowProcess);
     }
 
     private AppSettings Load()
@@ -204,6 +212,8 @@ public sealed class SettingsService
         try { saved = Read(); }
         catch (JsonException) { (_damaged, saved) = (true, null); }
         if (saved == null) return Current;
+        var stored = saved.Deserialize<AppSettings>(Json)!;
+        _window = (stored.WindowTitle ?? "", stored.WindowProcess ?? "");
         foreach (var (name, value) in ToJson(Current))
             if (!JsonNode.DeepEquals(value, instead[name])) saved[name] = value?.DeepClone();
         return Sanitize(saved.Deserialize<AppSettings>(Json)!);
@@ -252,9 +262,13 @@ public sealed class SettingsService
                 if (_damaged && File.Exists(_path)) File.Move(_path, _path + ".antigo", overwrite: true);
                 _damaged = false;
                 Current.Version = AppSettings.CurrentVersion;
+                var window = Current.KeepLog ? (Current.WindowTitle, Current.WindowProcess) : _window;
+                var json = ToJson(Current);
+                (json[nameof(AppSettings.WindowTitle)], json[nameof(AppSettings.WindowProcess)]) = window;
                 var temp = _path + ".tmp";
-                File.WriteAllText(temp, JsonSerializer.Serialize(Current, Json));
+                File.WriteAllText(temp, json.ToJsonString(Json));
                 File.Move(temp, _path, overwrite: true);
+                _window = window;
                 LoadError = null;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

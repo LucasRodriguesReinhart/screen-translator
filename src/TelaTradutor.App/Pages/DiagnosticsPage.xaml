@@ -245,7 +245,7 @@
                         <ToolTip CustomPopupPlacementCallback="{x:Static app:Tips.AboveRight}" Content="Não inclui os textos da sua tela"/>
                     </Button.ToolTip>
                 </Button>
-                <Button DockPanel.Dock="Right" TabIndex="1" Style="{StaticResource LinkButton}" Content="Abrir pasta de registros" VerticalAlignment="Center" Click="OnOpenLogs"/>
+                <Button DockPanel.Dock="Right" TabIndex="1" Style="{StaticResource LinkButton}" x:Name="OpenLogs" Content="Abrir pasta de registros" VerticalAlignment="Center" Click="OnOpenLogs"/>
                 <Grid Margin="0,0,16,0" VerticalAlignment="Center">
                     <Grid x:Name="Tools">
                         <CheckBox x:Name="Freeze" TabIndex="0" Content="Congelar a lista" HorizontalAlignment="Left"/>

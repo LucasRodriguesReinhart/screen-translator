@@ -220,7 +220,7 @@ public static class OfflineSpeed
     /// </summary>
     private static void Metrics()
     {
-        var diagnostics = new DiagnosticsService(Path.Combine(Path.GetTempPath(), "tt-offline-velocidade-" + Environment.ProcessId));
+        var diagnostics = new DiagnosticsService(Path.Combine(Path.GetTempPath(), "tt-offline-velocidade-" + Environment.ProcessId)) { ToDisk = true };
         using var host = new OcrHost(Models, diagnostics, freeMb: Plenty);
         var frame = Scene(1);
         var latest = Snapshot.Idle(EngineState.Off, "");

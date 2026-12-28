@@ -121,14 +121,14 @@ Programas da lista **Programas que nunca são traduzidos** ficam de fora, e a tr
 
 | Onde | O que é |
 |---|---|
-| `%APPDATA%\TelaTradutor\settings.json` | Suas preferências. As chaves ficam criptografadas para o seu usuário do Windows |
+| `%APPDATA%\TelaTradutor\settings.json` | Suas preferências. As chaves ficam criptografadas para o seu usuário do Windows. O nome da última janela escolhida só entra se você ligar o registro (veja abaixo) |
 | `%APPDATA%\TelaTradutor\perfis` | Um arquivo de texto por jogo: nomes, correções, sugestões dispensadas e **Sobre o jogo**. Não é criptografado. Uma correção guarda também a fala original |
 | `%LOCALAPPDATA%\TelaTradutor\traducoes.dat` | Traduções guardadas, criptografadas. Só existe se você ligar **Lembrar traduções entre sessões**. **Apagar traduções guardadas** remove |
-| `%LOCALAPPDATA%\TelaTradutor\logs` | Registro de erros, sem os textos lidos, e `ia-servidor.log`, da IA local |
+| `%LOCALAPPDATA%\TelaTradutor\logs` | Registro de erros e horários, sem os textos lidos, e `ia-servidor.log`, da IA local. **Desligado de fábrica**: só existe se você ligar **Guardar um registro neste computador** em **Ajustes > Privacidade** |
 | `%LOCALAPPDATA%\TelaTradutor\models-6.0.0` | Modelos de leitura |
 | `%LOCALAPPDATA%\TelaTradutor\ia` | A IA local, se você instalar. **Remover** apaga |
 
-O Histórico, os nomes aprendidos sozinhos e as últimas falas ficam só na memória e somem ao fechar o programa.
+O Histórico, os nomes aprendidos sozinhos, as últimas falas e, com o registro desligado, a lista de erros do Diagnóstico ficam só na memória e somem ao fechar o programa. Desligar o registro não apaga o que já estava gravado, e no modo **Janela** você escolhe o jogo de novo a cada vez que abre o programa.
 
 ## Requisitos e limites
 

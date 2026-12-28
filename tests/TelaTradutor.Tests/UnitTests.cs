@@ -2,6 +2,7 @@ using System.Text.Json;
 using TelaTradutor.App;
 using TelaTradutor.App.Overlay;
 using TelaTradutor.Core;
+using TelaTradutor.Core.Context.Ai;
 using TelaTradutor.Core.Layout;
 using TelaTradutor.Core.Ocr;
 using TelaTradutor.Core.Pipeline;
@@ -768,13 +769,72 @@ public static class UnitTests
             var dir = Path.Combine(Path.GetTempPath(), "tt-registro-" + Guid.NewGuid().ToString("N"));
             try
             {
-                var log = new DiagnosticsService(dir);
+                var log = new DiagnosticsService(dir) { ToDisk = true };
                 log.Log("Falha", new IOException($@"arquivo '{home.ToUpperInvariant()}\a.json' e '{home.Replace('\\', '/')}/b.gguf'"));
                 var written = string.Join("\n", log.Recent()) + string.Concat(Directory.GetFiles(dir).Select(File.ReadAllText));
                 Assert(!written.Contains(home, StringComparison.OrdinalIgnoreCase) && !written.Contains(home.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase), "a pasta apareceu");
                 Assert(written.Contains(@"%USERPROFILE%\a.json") && written.Contains("%USERPROFILE%/b.gguf"), "o resto do caminho fica");
             }
             finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+        });
+
+        Test("privacidade: sem a pessoa pedir, o registro fica so na memoria e o arquivo que ja existe nao muda", () =>
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "tt-registro-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var log = new DiagnosticsService(dir);
+                var server = Path.Combine(dir, "ia-servidor.log");
+                bool on = false;
+                var ai = new AiServerLog(server, () => on);
+                log.Log("primeira");
+                ai.Write("primeira");
+                Assert(!Directory.Exists(dir) && log.Recent().Single().EndsWith("primeira"), "de fabrica, nem a pasta e criada");
+                (log.ToDisk, on) = (true, true);
+                log.Log("segunda");
+                ai.Write("segunda");
+                string[] files = { log.LogPath, server };
+                foreach (var file in files)
+                    Assert(File.ReadAllText(file) is var text && text.Contains("segunda") && !text.Contains("primeira"), "ligado, grava dali em diante: " + file);
+                var before = files.Select(File.ReadAllText).ToArray();
+                (log.ToDisk, on) = (false, false);
+                log.Log("terceira");
+                ai.Write("terceira");
+                Assert(files.Select(File.ReadAllText).SequenceEqual(before), "desligado, o que estava gravado fica e nada entra");
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+        });
+
+        Test("privacidade: sem o registro, a janela escolhida vale so ate fechar e a que ja estava gravada fica", () =>
+        {
+            var path = Path.Combine(Path.GetTempPath(), "tt-" + Guid.NewGuid() + ".json");
+            try
+            {
+                (string, string) Stored() => new SettingsService(path).Current is var c ? (c.WindowTitle, c.WindowProcess) : default;
+                var settings = new SettingsService(path);
+                void Choose(string title, string process)
+                {
+                    (settings.Current.WindowTitle, settings.Current.WindowProcess) = (title, process);
+                    settings.Save();
+                }
+                Assert(!settings.Current.KeepLog, "de fabrica, desligado");
+                Choose("Jogo A", "a");
+                Equal(("", ""), Stored(), "a primeira escolha nao vai para o disco");
+                Equal("Jogo A", settings.Current.WindowTitle, "mas vale na sessao");
+
+                // Preferencias da 7.0 ou da 8.0: a janela ja esta no arquivo.
+                File.WriteAllText(path, "{ \"Version\": 2, \"WindowTitle\": \"Antigo\", \"WindowProcess\": \"antigo\" }");
+                settings = new SettingsService(path);
+                Choose("Jogo B", "b");
+                Equal(("Antigo", "antigo"), Stored(), "a gravada antes nao e apagada nem trocada");
+                settings.Current.KeepLog = true;
+                settings.Save();
+                Equal(("Jogo B", "b"), Stored(), "ligado, grava");
+                settings.Current.KeepLog = false;
+                Choose("Jogo C", "c");
+                Equal(("Jogo B", "b"), Stored(), "desligado de novo, para na ultima gravada");
+            }
+            finally { File.Delete(path); }
         });
 
         Test("privacidade: palavras sensiveis so como palavra inteira", () =>

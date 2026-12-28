@@ -2,14 +2,14 @@ using System.Text;
 
 namespace TelaTradutor.Core.Context.Ai;
 
-/// <summary>Registro do que o servidor escreve: um arquivo pequeno e o anterior (".1"). Falha ao gravar nunca atrapalha a IA.</summary>
-internal sealed class AiServerLog(string? path, long limit = 256 * 1024)
+/// <summary>Registro do que o servidor escreve, enquanto "on" deixar: um arquivo pequeno e o anterior (".1"). Falha ao gravar nunca atrapalha a IA.</summary>
+public sealed class AiServerLog(string? path, Func<bool>? on = null, long limit = 256 * 1024)
 {
     private readonly object _gate = new();
 
     public void Write(string line)
     {
-        if (path == null) return;
+        if (path == null || on?.Invoke() == false) return;
         lock (_gate)
         {
             try

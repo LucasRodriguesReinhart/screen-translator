@@ -79,7 +79,11 @@ public sealed class SessionController : IAsyncDisposable
         _ai = new AiControl(settings, Game, diagnostics, new AiControlOptions(System.IO.Path.Combine(settings.LocalFolder, "ia"))
         {
             Ui = ui, LogPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(diagnostics.LogPath)!, "ia-servidor.log"),
+            LogOn = () => settings.Current.KeepLog,
         });
+        void Follow() => diagnostics.ToDisk = settings.Current.KeepLog;
+        Follow();
+        settings.Saved += Follow;
         Ai = ai ?? _ai;
     }
 

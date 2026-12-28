@@ -6,9 +6,9 @@
 
 | Verificação | Resultado |
 |---|---|
-| Lógica (`.\testar.ps1`) | 331 de 331 |
+| Lógica (`.\testar.ps1`) | 334 de 334 |
 | Ciclo simulado (`.\testar.ps1 -Simulado`) | 25 de 25 cenários |
-| Janelas abertas fora da área visível (`--janelas`) | 111 de 111 |
+| Janelas abertas fora da área visível (`--janelas`) | 112 de 112 |
 | Todas as telas desenhadas nos temas Dia e Noite (`--render`) | geradas; nem todas as do tema Noite foram olhadas uma a uma |
 | Texto lido, 7.0 contra 8.0 | igual: 542 cenas, 5.842 linhas, 0 diferenças (perfil preciso) |
 
