@@ -58,7 +58,7 @@ public static class CaptionPreview
     /// <summary>A unica fala da cena, ja traduzida. Curta e no alto: a legenda cabe embaixo, numa linha, ate no maior tamanho e na previa baixa (12 px a menos em cada ponta).</summary>
     internal static TextBlock Line() => new()
     {
-        Text = "もう寝よう。", Translation = "Vou dormir.", Bounds = new RectI(26, 14, 120, 26), LineHeight = 25,
+        Text = "もう寝よう。", Translation = "Vou dormir.", Bounds = new RectI(26, 15, 120, 26), LineHeight = 24,
         Lines = new List<OcrLine>(), Confidence = 1, State = BlockState.Translated,
         Background = Panel.R << 16 | Panel.G << 8 | Panel.B, Foreground = 0xFFFFFF,
     };
