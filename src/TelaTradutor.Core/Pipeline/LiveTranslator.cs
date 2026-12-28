@@ -435,15 +435,15 @@ public sealed class LiveTranslator : IAsyncDisposable
                 item.Uncertain = TextFilters.IsUncertain(block);
                 if (block.ReadingOnly && block.State != BlockState.Rejected && !_settings.ShowReading)
                     Reject(block, "Letra solta (leitura desligada nas configurações)");
-                if (old.Any(o => TypingGate.IsCounter(o, block))) { }
-                else if (_settings.WaitForTyping && block.State != BlockState.Rejected &&
+                bool mayGrow = _settings.WaitForTyping && !old.Any(o => TypingGate.IsCounter(o, block));
+                if (mayGrow && block.State != BlockState.Rejected &&
                     old.FirstOrDefault(o => !used.Contains(o.Id) && TypingGate.IsGrowth(o, block)) is { } shorter)
                 {
                     block.GrewAt = Environment.TickCount64;
                     block.GrowingSince = shorter.GrowingSince != 0 ? shorter.GrowingSince : block.GrewAt;
                     _game.Corners.Remember(block);
                 }
-                else if (_settings.WaitForTyping && block.State == BlockState.Recognized && _game.Corners.IsFirstPiece(block))
+                else if (mayGrow && block.State == BlockState.Recognized && _game.Corners.IsFirstPiece(block))
                     block.GrewAt = block.GrowingSince = Environment.TickCount64;
             }
             item.Thumbprint = frame.Thumbprint(item.Bounds);
@@ -594,7 +594,7 @@ public sealed class LiveTranslator : IAsyncDisposable
             // Com o proprio programa na frente a pessoa pode ter aberto outro perfil para editar: nao o troca.
             if (pid == Environment.ProcessId && _game.Current != null) return;
             Win32.GetWindowThreadProcessId(_windowHandle, out pid);
-            _game.Open(pid == 0 ? _settings.WindowProcess : GameName(pid, _settings.WindowProcess));
+            if (pid != 0) _game.Open(GameName(pid, _settings.WindowProcess));
             return;
         }
         var process = pid == 0 || pid == Environment.ProcessId ? "" : DesktopInfo.ProcessName(pid);
