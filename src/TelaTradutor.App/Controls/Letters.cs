@@ -24,10 +24,10 @@ public static class Letters
         // A leitura diz so "zh"; quem escolheu o idioma na lista tem o codigo inteiro.
         var (tag, own) = language switch
         {
-            "ja" => ("ja-JP", "Yu Gothic UI"),
+            "ja" => ("ja", "Yu Gothic UI"),
             "zh-TW" => ("zh-TW", "Microsoft JhengHei UI"),
             "zh" or "zh-CN" => ("zh-CN", "Microsoft YaHei UI"),
-            "ko" => ("ko-KR", "Malgun Gothic"),
+            "ko" => ("ko", "Malgun Gothic"),
             _ => (null, null),
         };
         if (tag == null || own == null)

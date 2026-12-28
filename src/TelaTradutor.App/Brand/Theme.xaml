@@ -129,12 +129,12 @@
         <Setter Property="RenderTransform"><Setter.Value><TranslateTransform Y="-2"/></Setter.Value></Setter>
     </Style>
 
-    <!-- Nota curta: um quadrado de 8 px e a frase, na cor Tinta. -->
     <!-- Legendas de duas linhas, juntas: 20 px por linha. -->
     <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource Support}">
         <Setter Property="LineHeight" Value="20"/>
         <Setter Property="RenderTransform"><Setter.Value><TranslateTransform Y="-1"/></Setter.Value></Setter>
     </Style>
+    <!-- Nota curta: um quadrado de 8 px e a frase, na cor Tinta. -->
     <Style x:Key="Note" TargetType="TextBlock" BasedOn="{StaticResource Support}">
         <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
     </Style>
@@ -1141,9 +1141,12 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Thumb">
                     <Border Background="Transparent">
-                        <Border x:Name="Bar" Margin="3" Background="{DynamicResource Trilho}"/>
+                        <Border x:Name="Bar" Margin="3,0" Background="{DynamicResource Trilho}"/>
                     </Border>
                     <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Orientation, RelativeSource={RelativeSource AncestorType=ScrollBar}}" Value="Horizontal">
+                            <Setter TargetName="Bar" Property="Margin" Value="0,3"/>
+                        </DataTrigger>
                         <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ScrollBar}}" Value="True">
                             <Setter TargetName="Bar" Property="Background" Value="{DynamicResource Apagado}"/>
                         </DataTrigger>
@@ -1323,7 +1326,7 @@
                                 <app:Icon x:Name="Arrow" Size="16" HorizontalAlignment="Right" Margin="0,0,-20,0" VerticalAlignment="Center" Visibility="Collapsed"/>
                             </Grid>
                         </Border>
-                        <Thumb x:Name="PART_RightHeaderGripper" Width="6" HorizontalAlignment="Right" Cursor="SizeWE">
+                        <Thumb x:Name="PART_RightHeaderGripper" Width="8" HorizontalAlignment="Right" Cursor="SizeWE">
                             <Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate></Thumb.Template>
                         </Thumb>
                     </Grid>

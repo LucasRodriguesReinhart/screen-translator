@@ -454,7 +454,7 @@ public partial class TranslatePage : UserControl, IShellPage
     {
         var small = new TextBlock { Text = text, TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
         small.SetResourceReference(StyleProperty, "Support");
-        Letters.Speak(small, language);
+        Letters.SetLanguage(small, language);
         return small;
     }
 
