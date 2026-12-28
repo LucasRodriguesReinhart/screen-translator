@@ -1,0 +1,28 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Tema Noite da marca LN STUDIOS: as mesmas chaves do tema Dia. -->
+    <SolidColorBrush x:Key="Fundo" Color="#05081A"/>
+    <SolidColorBrush x:Key="Tinta" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Apagado" Color="#A9AFC8"/>
+    <SolidColorBrush x:Key="Inativo" Color="#555C79"/>
+    <SolidColorBrush x:Key="Suave" Color="#0E1330"/>
+    <SolidColorBrush x:Key="Realce" Color="#232842"/>
+    <SolidColorBrush x:Key="Linha" Color="#2C345C"/>
+
+    <SolidColorBrush x:Key="Moldura" Color="#151B40"/>
+    <SolidColorBrush x:Key="MolduraTinta" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="MolduraApagado" Color="#C9CEE3"/>
+    <SolidColorBrush x:Key="MolduraInativo" Color="#6B7290"/>
+    <SolidColorBrush x:Key="MolduraLinha" Color="#3F4462"/>
+    <SolidColorBrush x:Key="MolduraRealce" Color="#2C345C"/>
+
+    <SolidColorBrush x:Key="Padrao" Color="#141A3A"/>
+    <SolidColorBrush x:Key="PadraoFundo" Color="#05081A"/>
+
+    <SolidColorBrush x:Key="Luz" Color="#2A4DFF"/>
+    <SolidColorBrush x:Key="LuzTinta" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="LuzTexto" Color="#AEB8FF"/>
+
+    <SolidColorBrush x:Key="Problema" Color="#FF5236"/>
+    <SolidColorBrush x:Key="Aviso" Color="#C97A00"/>
+</ResourceDictionary>

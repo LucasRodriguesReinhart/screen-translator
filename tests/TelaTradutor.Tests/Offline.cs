@@ -6,7 +6,9 @@ using OcrBench;
 using TelaTradutor.App.Overlay;
 using TelaTradutor.Core;
 using TelaTradutor.Core.Capture;
+using TelaTradutor.Core.Context;
 using TelaTradutor.Core.Pipeline;
+using TelaTradutor.Core.Translation;
 using static TelaTradutor.Tests.Program;
 
 namespace TelaTradutor.Tests;
@@ -15,7 +17,7 @@ namespace TelaTradutor.Tests;
 /// Cenarios do ciclo ao vivo com quadros simulados: nada aparece na tela e nada vai
 /// para a internet (tradutor falso). Uso: --offline [cenario,...]
 /// </summary>
-public static class Offline
+public static partial class Offline
 {
     private static string _root = "";
     private static OcrHost _ocr = null!;
@@ -36,6 +38,9 @@ public static class Offline
             ("paginas", "Troca rapida de paginas", Pages),
             ("precarga", "Ligar depois da carga feita ao abrir o programa", Preloaded),
             ("digitado", "Dialogo de jogo digitado letra a letra", Typed),
+            ("contador", "Placar e vida mudando de valor", Counters),
+            ("rotulo", "Nome e fala com a mesma altura de letra", Speakers),
+            ("nomes", "Termo novo com a fala na tela", LiveTerm),
             ("parado", "Tela parada: custo de ficar ligado", Idle),
             ("animado", "Fundo animado com textos fixos", Animated),
             ("sessoes", "Sessoes proprias e medicoes novas do ciclo", OfflineSpeed.Run),
@@ -59,7 +64,7 @@ public static class Offline
         public volatile PixelBuffer? Frame;
         public readonly List<Snapshot> History = new();
 
-        public Session(PixelBuffer first, FakeProvider? provider = null, OcrHost? host = null, int interval = 150, bool likeDxgi = false, string source = "auto")
+        public Session(PixelBuffer first, ITranslationProvider? provider = null, OcrHost? host = null, int interval = 150, bool likeDxgi = false, string source = "auto", GameContext? game = null)
         {
             Frame = first;
             PixelBuffer? delivered = null;
@@ -73,7 +78,7 @@ public static class Offline
             var settings = new AppSettings { PauseOnSensitive = false, IntervalMs = interval, SourceLanguage = source };
             var monitor = new MonitorInfo("TESTE", new RectI(0, 0, first.Width, first.Height), true, 1.0);
             _live = new LiveTranslator(settings, host ?? _ocr, provider ?? new FakeProvider(), new(4000), new WpfTextMeasurer("pt-BR"),
-                _diagnostics, Next, monitor);
+                _diagnostics, Next, monitor, game);
             _live.Updated += s => { lock (_gate) _latest = s; lock (History) History.Add(s); };
             _live.Start();
         }
@@ -235,9 +240,11 @@ public static class Offline
             "わかった。じゃあ明日の朝、駅の前で待っているね。",
         };
         int partial = 0, requests = 0, flashes = 0;
+        var halves = new List<int>();
         var delays = new List<long>();
         foreach (var speech in speeches)
         {
+            int before = partial + flashes;
             lock (provider.Batches) provider.Batches.Clear();
             lock (run.History) run.History.Clear();
             for (int n = 1; n <= speech.Length; n++)
@@ -257,11 +264,16 @@ public static class Offline
             List<Snapshot> seen;
             lock (run.History) seen = run.History.ToList();
             var shown = seen.SelectMany(s => s.Captions).Select(c => c.Text).Where(t => !t.Contains("ユウタ")).Distinct().ToList();
-            flashes += shown.Count(t => !t.Contains(ending));
+            // A legenda da fala anterior ainda aparece ate a primeira leitura desta: nao e um pedaco dela.
+            var last = speech == speeches[0] ? null : speeches[Array.IndexOf(speeches, speech) - 1][^6..^1];
+            flashes += shown.Count(t => !t.Contains(ending) && (last == null || !t.Contains(last)));
+            halves.Add(partial + flashes - before);
         }
         delays.Sort();
         Console.WriteLine($"   {speeches.Length} falas: {requests} pedidos ao tradutor, {partial} de falas pela metade; {flashes} legendas pela metade na tela");
         Console.WriteLine($"   da ultima letra ate a legenda completa: mediana {delays[delays.Count / 2]} ms, maximo {delays[^1]} ms");
+        Assert(requests <= 4 && partial <= 1, $"pedidos demais: {requests}, {partial} pela metade");
+        Equal(0, halves.Skip(1).Sum(), "pedidos e legendas pela metade a partir da segunda fala");
     }
 
     private static double CpuPercent(int milliseconds, Action? during = null)

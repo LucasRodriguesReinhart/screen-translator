@@ -421,7 +421,8 @@ public static class UnitTests
             var provider = new FakeProvider();
             var cache = new LruCache<string, TranslationResult>(100);
             var service = new TranslationService(provider, null, "pt", cache);
-            var texts = Enumerable.Range(0, 25).Select(i => "t" + i).ToList();
+            // Letras, nao numeros: textos que so mudam no numero viram molde e so um deles e enviado.
+            var texts = Enumerable.Range(0, 25).Select(i => "t" + (char)('a' + i)).ToList();
             service.SetWanted(texts.Concat(texts).ToList());
             Assert(SpinWait.SpinUntil(() => texts.All(t => service.TryGetCached(t, out _)), 3000), "nao traduziu tudo");
             Equal(25, provider.Batches.Sum(b => b.Length), "textos enviados");
@@ -437,7 +438,7 @@ public static class UnitTests
         {
             var provider = new FakeProvider { DelayMs = 300 };
             var service = new TranslationService(provider, null, "pt", new(100), concurrency: 1);
-            service.SetWanted(Enumerable.Range(0, 30).Select(i => "old" + i).ToList());
+            service.SetWanted(Enumerable.Range(0, 30).Select(i => "old" + (char)('A' + i)).ToList());
             Thread.Sleep(80);
             service.SetWanted(new[] { "new" });
             Assert(SpinWait.SpinUntil(() => service.TryGetCached("new", out _), 3000), "novo nao chegou");
@@ -540,6 +541,9 @@ public static class UnitTests
             Equal(1, primary.Batches.Count, "principal descansando");
         });
 
+        TranslationTests.Run();
+        ContextTests.Run();
+
         Test("mudancas: quadro igual nao reprocessa; mudanca local gera faixa", () =>
         {
             var detector = new ChangeDetector();
@@ -574,6 +578,98 @@ public static class UnitTests
             File.WriteAllText(path, "{ \"Version\": 2, \"MinConfidence\": 0.55 }");
             Equal(0.55f, new SettingsService(path).Current.MinConfidence);
             File.Delete(path);
+        });
+
+        Test("preferencias: luz e abertura tem padrao, gravam e um arquivo antigo abre sem elas", () =>
+        {
+            var path = Path.Combine(Path.GetTempPath(), "tt-" + Guid.NewGuid() + ".json");
+            // Arquivo da versao 7.0: nao conhece a luz nem a abertura.
+            File.WriteAllText(path, "{ \"Version\": 2, \"Theme\": \"Dark\", \"ReduceMotion\": true }");
+            var old = new SettingsService(path);
+            Assert(old.LoadError == null, "arquivo antigo abre");
+            Equal(AppTheme.Dark, old.Current.Theme, "o que ja existia continua");
+            Equal(AccentColor.Blue, old.Current.Accent, "luz padrao");
+            Assert(old.Current.ShowIntro && !old.Current.IntroSeen, "abertura ligada e ainda nao vista");
+            (old.Current.Accent, old.Current.ShowIntro, old.Current.IntroSeen) = (AccentColor.Copper, false, true);
+            old.Save();
+            var again = new SettingsService(path).Current;
+            Equal(AccentColor.Copper, again.Accent, "luz gravada");
+            Assert(!again.ShowIntro && again.IntroSeen, "abertura gravada");
+            Equal(AccentColor.Copper, again.Clone().Accent, "copia");
+            File.WriteAllText(path, "{ \"Accent\": 42 }");
+            Equal(AccentColor.Blue, new SettingsService(path).Current.Accent, "numero fora da lista volta ao padrao");
+            File.Delete(path);
+        });
+
+        Test("preferencias: valores fora do alcance dos controles entram na faixa deles", () =>
+        {
+            var path = Path.Combine(Path.GetTempPath(), "tt-" + Guid.NewGuid() + ".json");
+            string Read(string interval, string scale, string fixedFont, string opacity, string confidence, string sensitivity, string minFont)
+            {
+                File.WriteAllText(path, $"{{ \"Version\": 2, \"IntervalMs\": {interval}, \"FontScale\": {scale}, \"FixedFontSize\": {fixedFont}, \"BackgroundOpacity\": {opacity}, " +
+                                        $"\"MinConfidence\": {confidence}, \"Sensitivity\": {sensitivity}, \"MinFontSize\": {minFont} }}");
+                var s = new SettingsService(path).Current;
+                return FormattableString.Invariant($"{s.IntervalMs} {s.FontScale} {s.FixedFontSize} {s.BackgroundOpacity} {s.MinConfidence} {s.Sensitivity} {s.MinFontSize}");
+            }
+            Equal("100 0.7 0 0.5 0.3 0.25 7", Read("50", "0.6", "-3", "0.4", "0.2", "0.2", "5"), "baixos demais");
+            Equal("2000 1.8 32 1 0.9 0.7 16", Read("5000", "2", "50", "3", "0.95", "0.8", "20"), "altos demais");
+            Equal("150 1.25 18 0.8 0.6 0.4 9", Read("150", "1.25", "18", "0.8", "0.6", "0.4", "9"), "dentro da faixa ficam como estao");
+            File.Delete(path);
+        });
+
+        Test("copia unica: quem abre enquanto a primeira fecha fica anotado", () =>
+        {
+            string name = @"Local\TelaTradutor.teste." + Guid.NewGuid().ToString("N");
+            int signals = 0;
+            using (var first = new SingleInstance(name))
+            {
+                first.Listen(() => Interlocked.Increment(ref signals));
+                first.StopListening();
+                Assert(!first.CalledAgain(), "ninguem chamou");
+                using (var second = new SingleInstance(name)) Assert(!second.IsFirst, "a primeira ainda esta aberta");
+                Thread.Sleep(150);
+                Equal(0, Volatile.Read(ref signals), "fechando, a janela nao e chamada");
+                Assert(first.CalledAgain(), "o pedido fica guardado ate o fim");
+                Assert(!first.CalledAgain(), "e vale uma vez so");
+            }
+            using var next = new SingleInstance(name);
+            Assert(next.IsFirst, "depois de fechar, a proxima e a primeira");
+        });
+
+        Test("copia unica: percebe a versao anterior aberta e nao deixa ela abrir depois", () =>
+        {
+            string name = @"Local\TelaTradutor.teste." + Guid.NewGuid().ToString("N"), older = name + ".antiga";
+            // Como a 7.0 faz.
+            using (new Mutex(true, older, out bool alone))
+            using (var current = new SingleInstance(name, older))
+            {
+                Assert(alone, "a antiga abriu primeiro");
+                Assert(current.IsFirst && current.OlderIsOpen, "a nova percebe a antiga");
+            }
+            using (var current = new SingleInstance(name, older))
+            {
+                Assert(current.IsFirst && !current.OlderIsOpen, "sem a antiga, abre");
+                using var late = new Mutex(true, older, out bool alone);
+                Assert(!alone, "a antiga ve que o programa ja esta aberto");
+            }
+        });
+
+        Test("copia unica: a segunda avisa a primeira e sai", () =>
+        {
+            string name = @"Local\TelaTradutor.teste." + Guid.NewGuid().ToString("N");
+            using var first = new SingleInstance(name);
+            Assert(first.IsFirst, "a primeira copia e a dona");
+            int signals = 0;
+            first.Listen(() => Interlocked.Increment(ref signals));
+            bool Told(int times) => SpinWait.SpinUntil(() => Volatile.Read(ref signals) >= times, 3000);
+            Thread.Sleep(150);
+            Equal(0, Volatile.Read(ref signals), "sem outra copia, ninguem avisa");
+            using (var second = new SingleInstance(name))
+                Assert(!second.IsFirst, "a segunda percebe que ja existe uma");
+            Assert(Told(1), "a primeira foi avisada");
+            using (var third = new SingleInstance(name))
+                Assert(!third.IsFirst, "a terceira tambem");
+            Assert(Told(2), "cada copia nova avisa de novo");
         });
 
         Test("privacidade: palavras sensiveis so como palavra inteira", () =>

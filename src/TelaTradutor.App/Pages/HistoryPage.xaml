@@ -1,0 +1,131 @@
+<UserControl x:Class="TelaTradutor.App.HistoryPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:TelaTradutor.App">
+    <UserControl.Resources>
+        <!-- Celula de uma linha: 14 px a esquerda e 4 a direita (18 entre duas colunas), 6 em cima e embaixo.
+             Na linha escolhida (cheia de Tinta) todo o texto passa para a cor do Fundo. -->
+        <Style x:Key="Cell" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+            <Setter Property="FontSize" Value="15.5"/>
+            <Setter Property="Margin" Value="14,6,4,6"/>
+            <Setter Property="app:Found.Search" Value="{Binding Text, ElementName=Search}"/>
+            <Setter Property="app:Found.Selected" Value="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}"/>
+        </Style>
+        <Style x:Key="Faded" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+            <Setter Property="Foreground" Value="{DynamicResource Apagado}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <!-- Copiar: botao de icone de 44 x 36 (a altura da linha); so aparece com o mouse, a escolha ou o foco. -->
+        <Style x:Key="CopyOne" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
+            <Setter Property="Width" Value="44"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="Visibility" Value="Hidden"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrameInside}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Box" Background="Transparent">
+                            <app:Icon Kind="copiar" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Linha}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Tinta}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
+                            </DataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
+                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Apagado}"/>
+                            </MultiDataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
+                                    <Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Fundo}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
+                            </MultiDataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="64"/></Grid.RowDefinitions>
+        <DockPanel Margin="36,4,32,0">
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Title28}" Text="HISTÓRICO"/>
+            <Grid DockPanel.Dock="Top" Width="312" Margin="0,10,0,0" HorizontalAlignment="Left">
+                <TextBox x:Name="Search" app:Icon.Glyph="buscar" TextChanged="OnSearch" AutomationProperties.Name="Procurar no histórico"/>
+                <TextBlock x:Name="SearchHint" Text="Procurar no original ou na tradução" Foreground="{DynamicResource Apagado}" Margin="42,0,12,0"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
+            </Grid>
+
+            <Grid Margin="0,12,0,0">
+                <!-- A lista tem a largura da pagina; a barra de rolagem fica na margem direita, encostada na borda
+                     da janela, e tem o lugar guardado para a lista nao mudar de largura. -->
+                <Grid x:Name="Rows">
+                    <Rectangle Height="1" VerticalAlignment="Top" Fill="{DynamicResource Linha}"/>
+                    <!-- Sem o IsSynchronizedWithCurrentItem a primeira linha ja nasceria escolhida. -->
+                    <ListBox x:Name="List" IsSynchronizedWithCurrentItem="False" Margin="0,1,-32,0" Padding="0,0,20,0" ScrollViewer.VerticalScrollBarVisibility="Visible" KeyDown="OnListKey"
+                             AutomationProperties.Name="Textos traduzidos">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="58"/><ColumnDefinition Width="254*"/><ColumnDefinition Width="304*"/><ColumnDefinition Width="44"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Style="{StaticResource Faded}" FontSize="14.5" Text="{Binding Time}" Typography.NumeralAlignment="Tabular"/>
+                                    <TextBlock Grid.Column="1" Style="{StaticResource Faded}" app:Found.Text="{Binding Original}"/>
+                                    <TextBlock Grid.Column="2" Style="{StaticResource Cell}" FontWeight="SemiBold" app:Found.Text="{Binding Translation}"/>
+                                    <Button Grid.Column="3" Style="{StaticResource CopyOne}" Click="OnCopyOne" ToolTip="Copiar" AutomationProperties.Name="Copiar"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+                <!-- Lista vazia: um titulo curto e uma frase, embaixo e a esquerda, 20 px acima da barra. -->
+                <StackPanel x:Name="Empty" VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="0,0,0,20">
+                    <TextBlock x:Name="EmptyTitle" Style="{StaticResource Title22}"/>
+                    <TextBlock x:Name="EmptyText" Style="{StaticResource Paragraph}" Foreground="{DynamicResource Apagado}" Margin="0,8,0,0"/>
+                </StackPanel>
+            </Grid>
+        </DockPanel>
+
+        <!-- Barra de baixo: a esquerda a contagem (ou, por um instante, o aviso depois de copiar); nenhum botao acende. -->
+        <Border Grid.Row="1" BorderBrush="{DynamicResource Linha}" BorderThickness="0,1,0,0" Padding="36,0,32,0">
+            <DockPanel KeyboardNavigation.TabNavigation="Local">
+                <Button x:Name="CopyAll" TabIndex="1" DockPanel.Dock="Right" Content="Copiar tudo" Margin="20,0,0,0" VerticalAlignment="Center" Click="OnCopyAll"/>
+                <Button x:Name="ClearAll" TabIndex="0" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Limpar" VerticalAlignment="Center" Click="OnClear"/>
+                <TextBlock x:Name="CountLabel" Style="{StaticResource Support}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,0,16,0" VerticalAlignment="Center"
+                           Typography.NumeralAlignment="Tabular"/>
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>

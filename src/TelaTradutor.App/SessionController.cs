@@ -3,22 +3,27 @@ using System.Windows.Threading;
 using TelaTradutor.App.Overlay;
 using TelaTradutor.Core;
 using TelaTradutor.Core.Capture;
+using TelaTradutor.Core.Context;
 using TelaTradutor.Core.Pipeline;
 using TelaTradutor.Core.Translation;
 
 namespace TelaTradutor.App;
+
+/// <summary>Da a partida no motor com estas preferencias; os retratos do que ele le saem por "publish". Descartar o que volta o encerra.</summary>
+internal delegate IAsyncDisposable EngineStart(AppSettings settings, Action<Snapshot> publish);
 
 /// <summary>Liga e desliga a traducao e leva os resultados para a camada e a janela.</summary>
 public sealed class SessionController : IAsyncDisposable
 {
     private readonly Dispatcher _dispatcher;
     private readonly SettingsService _settings;
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(12) };
+    private readonly HttpClient _http = TranslationHttp.Create(MainWindow.Product.Replace(' ', '/'));
     private readonly LruCache<string, TranslationResult> _cache = new(8000);
     private readonly TranslationMemory _memory = new();
     private bool _remembered;
     private OcrHost? _ocr;
-    private LiveTranslator? _live;
+    private readonly EngineStart _start;
+    private IAsyncDisposable? _live;
     private OverlayWindow? _overlay;
     private AppSettings? _running;
     private Task _closing = Task.CompletedTask;
@@ -27,6 +32,9 @@ public sealed class SessionController : IAsyncDisposable
     private Snapshot? _latest;
     private bool _renderQueued;
     private int _generation;
+
+    /// <summary>Perfil do jogo, nomes e correcoes; Changed chega na thread da interface.</summary>
+    public GameContext Game { get; }
 
     public DiagnosticsService Diagnostics { get; }
     public bool IsOn => _live != null;
@@ -45,15 +53,20 @@ public sealed class SessionController : IAsyncDisposable
         }
     }
 
-    public Snapshot Current { get; private set; } = Snapshot.Idle(EngineState.Off, "Pressione LIGAR para traduzir a tela.");
+    public Snapshot Current { get; private set; } = Snapshot.Idle(EngineState.Off, "Ligue para traduzir a tela.");
     public event Action<Snapshot>? Changed;
 
-    public SessionController(Dispatcher dispatcher, SettingsService settings, DiagnosticsService diagnostics)
+    /// <summary>O servico em uso agora; nulo com a traducao desligada.</summary>
+    public ProviderKind? Provider => IsOn ? _running!.Provider : null;
+
+    /// <summary>Com "start" os testes trocam o motor de verdade (captura, modelos, internet) por um de mentira.</summary>
+    internal SessionController(Dispatcher dispatcher, SettingsService settings, DiagnosticsService diagnostics, EngineStart? start = null)
     {
+        _start = start ?? StartEngine;
         _dispatcher = dispatcher;
         _settings = settings;
         Diagnostics = diagnostics;
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("TelaTradutor/7.0");
+        Game = new GameContext(new ProfileStore(), new DispatcherSynchronizationContext(dispatcher));
     }
 
     /// <summary>
@@ -86,26 +99,31 @@ public sealed class SessionController : IAsyncDisposable
         var settings = _settings.Current.Clone();
         try
         {
-            var provider = ProviderFactory.Create(settings.Provider, _http, settings.GetKey(settings.Provider), settings.AzureRegion);
-            _ocr ??= new OcrHost(ModelStore.Resolve, Diagnostics);
-            _overlay ??= new OverlayWindow();
-            if (!_overlay.ExcludedFromCapture)
-                throw new InvalidOperationException("O Windows não permitiu excluir as legendas da captura (exige Windows 10 versão 2004 ou mais nova).");
-
-            Remember(settings.RememberTranslations);
             int generation = ++_generation;
-            var live = new LiveTranslator(settings, _ocr, provider, _cache, new WpfTextMeasurer(settings.TargetLanguage), Diagnostics);
-            live.Updated += snapshot => Receive(generation, snapshot);
+            _live = _start(settings, snapshot => Receive(generation, snapshot));
             _running = settings;
-            _live = live;
             Set(Snapshot.Idle(EngineState.Starting, "Carregando o reconhecimento de texto..."));
-            live.Start();
         }
         catch (Exception ex)
         {
             Diagnostics.Log("Não foi possível ligar", ex);
             Set(Snapshot.Idle(EngineState.Error, ex.Message));
         }
+    }
+
+    private IAsyncDisposable StartEngine(AppSettings settings, Action<Snapshot> publish)
+    {
+        var provider = ProviderFactory.Create(settings.Provider, _http, settings.GetKey(settings.Provider), settings.AzureRegion);
+        _ocr ??= new OcrHost(ModelStore.Resolve, Diagnostics);
+        _overlay ??= new OverlayWindow();
+        if (!_overlay.ExcludedFromCapture)
+            throw new InvalidOperationException("O Windows não permitiu excluir as legendas da captura (exige Windows 10 versão 2004 ou mais nova).");
+
+        Remember(settings.RememberTranslations);
+        var live = new LiveTranslator(settings, _ocr, provider, _cache, new WpfTextMeasurer(settings.TargetLanguage), Diagnostics, game: Game);
+        live.Updated += publish;
+        live.Start();
+        return live;
     }
 
     /// <summary>Le as traducoes guardadas na primeira vez; desligada a opcao, apaga o arquivo.</summary>
@@ -121,7 +139,11 @@ public sealed class SessionController : IAsyncDisposable
     {
         _memory.Delete();
         _cache.Clear();
+        Game.Forget();
     }
+
+    /// <summary>"Traduzir de novo" um texto do historico: devolve a traducao nova, ou null com a traducao desligada.</summary>
+    public Task<string?> RetranslateAsync(string original) => _live is LiveTranslator live ? live.RetranslateAsync(original) : Task.FromResult<string?>(null);
 
     /// <summary>As legendas somem na hora; o encerramento dos servicos segue em segundo plano.</summary>
     public void TurnOff()

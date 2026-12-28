@@ -22,6 +22,8 @@
     <EmbeddedResource Include="$(ModelsDir)\PP-OCRv6_small_det\inference.*;$(ModelsDir)\PP-OCRv6_medium_det\inference.*;$(ModelsDir)\PP-OCRv6_small_rec\inference.*;$(ModelsDir)\PP-OCRv6_medium_rec\inference.*;$(ModelsDir)\korean_*\inference.*;$(ModelsDir)\eslav_*\inference.*;$(ModelsDir)\arabic_*\inference.*"
                       LogicalName="models/$([System.IO.Directory]::GetParent('%(FullPath)').Name)/%(Filename)%(Extension)" />
     <Resource Include="app.ico" />
+    <!-- Letras da marca (LN Caminho e Archivo, com a licenca OFL) embutidas no executavel. -->
+    <Resource Include="Fonts\*" />
     <InternalsVisibleTo Include="TelaTradutor.Tests" />
   </ItemGroup>
   <!-- Fora do pacote: a DirectML.Debug.dll nao e redistribuivel; pdb e lib nao sao usados. -->

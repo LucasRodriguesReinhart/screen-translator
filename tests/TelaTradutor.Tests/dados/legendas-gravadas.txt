@@ -1,0 +1,325 @@
+Eu estava muito cansado.	Eu estava muito cansada.
+Minha irmã foi ao hospital ontem. Eu estava muito cansado.	Minha irmã foi ao hospital ontem. Eu estava muito cansada.
+Minha irmã foi ao hospital ontem.
+Meu nome é Chuva. Ele é um espadachim viajante. Para onde foi a chuva?
+Meu nome é Chuva. Ele é um espadachim viajante.
+Para onde foi a chuva?
+Esta ponte foi construída pelos aldeões para atravessar o rio há cem anos.
+Esta ponte foi construída pelos aldeões há cem anos.
+Foi construído para atravessar um rio.
+princesa
+Cheguei até aqui sozinho.	Cheguei até aqui sozinha.
+Princesa, vim aqui sozinha.
+Certo.
+Para que lado vamos na bifurcação? Certo.
+Para que lado vamos na bifurcação?
+Tenho estado à espera de alguém corajoso o suficiente para acender o antigo farol.
+Eu estive esperando por alguém corajoso o suficiente para
+acenda o antigo farol.
+Você sabe onde você está?
+Eu estava muito cansado da longa viagem.	Eu estava muito cansada da longa viagem.
+Parece muito antigo.
+não, obrigado.	não, obrigada.
+"Eu vou embora."
+O gerente já está aqui.
+carregar
+Foi sobre esta caverna?
+Mint é bom em magia.
+Doutor, por favor, me dê um remédio.
+Tanaka se mudará para Tóquio na próxima semana.
+legal.
+Você está bem.
+Salvar
+Guarde-os para o chefe.
+Abra o baú.
+Retomar
+Estava velho e enferrujado.
+Estou pronto.	Estou pronta.
+Estou bem.
+A esperança irá guiá-lo pela floresta.
+Todos vocês são bem-vindos aqui.
+Meu irmão não voltou para casa desde ontem. Você sabe onde você está?
+Eu sou a rainha deste país. Esta manhã voltei de uma cidade distante. Demorou três dias em carruagem puxada por cavalos. Eu estava muito cansado da longa viagem.	Eu sou a rainha deste país. Esta manhã voltei de uma cidade distante. Demorou três dias em carruagem puxada por cavalos. Eu estava muito cansada da longa viagem.
+Há uma espada sobre a mesa. Parece muito antigo.
+Você gostaria de outra xícara de café? Isso é bom.
+"O telefone está tocando." "Eu responderei."
+O clube de tênis pratica depois da escola. Não se atrase hoje. O gerente já está aqui.
+salvar opções carregar
+Essa caverna era o lugar secreto de que ele estava falando?
+Este é meu novo amigo Mint. obrigado. Mint é bom em magia.	Este é meu novo amigo Mint. obrigada. Mint é bom em magia.
+Vim para o hospital porque minha febre não baixava. Doutor, por favor, me dê um remédio.
+A Sra. Tanaka é mãe de três filhos. Tanaka se mudará para Tóquio na próxima semana.
+Você gostaria de ir ver um filme comigo amanhã? Muito legal.
+Você está ferido? Tudo bem.
+Novo salvamento de carga de jogo
+Só nos restam duas poções. Guarde-os para o chefe.
+A sala do tesouro estava vazia, exceto por uma caixa de madeira no canto. Abra o baú.
+Resumo de opções pausadas
+Encontrei uma chave no jardim. Estava velho e enferrujado.
+Rainha, estou pronta.
+Você gostaria de mais um pouco de chá? Estou bem.
+Esta é minha amiga Esperança. A esperança irá guiá-lo pela floresta.
+As três irmãs ficaram diante do rei. Ele sorriu para eles. Então ele falou. Todos vocês são bem-vindos aqui.
+Meu irmão não voltou para casa desde ontem.
+Eu sou a rainha deste país.
+Esta manhã voltei de uma cidade distante.
+Demorou três dias em carruagem puxada por cavalos.
+Há uma espada sobre a mesa.
+Gostaria de uma segunda porção de café?
+"O telefone está tocando."
+O clube de tênis pratica depois da escola.
+Não se atrase hoje.
+salvar
+opção
+O lugar secreto de que ele estava falando era
+Este é meu novo amigo Mint.
+obrigado.	obrigada.
+Vim para o hospital porque minha febre não baixava.
+A Sra. Tanaka é mãe de três filhos.
+Você gostaria de ir ver um filme comigo amanhã?
+Você está ferido?
+Novo jogo
+Carregar
+Só nos restam duas poções.
+A sala do tesouro estava vazia, exceto por uma caixa de madeira no canto.
+Pausado
+Opções
+Encontrei uma chave no jardim.
+Rainha
+Você gostaria de mais um pouco de chá?
+Esta é minha amiga Esperança.
+As três irmãs ficaram diante do rei.
+Ele sorriu para eles.
+Então ele falou.
+``Minha irmã foi ao hospital ontem.'' ``Ela estava muito cansada.''
+``Minha irmã foi ao hospital ontem.'' ``Ela estava muito cansada.''
+Minha irmã foi ontem ao hospital, estava muito cansada.
+Minha irmã foi ao hospital ontem | Ela estava muito cansada.
+Minha irmã foi ao hospital ontem. | Eu estava muito cansado.	Minha irmã foi ao hospital ontem. | Eu estava muito cansada.
+Minha irmã foi ao hospital ontem. Ela estava muito cansada.
+Minha irmã foi ontem ao hospital - ela estava muito cansada.
+"Encontrei uma chave no jardim." "Era velho e enferrujado."
+Encontrei uma chave no jardim; estava velho e enferrujado.
+Encontrei uma chave no jardim | Estava velho e enferrujado.
+Encontrei uma chave no jardim. | Estava velho e enferrujado.
+Encontrei uma chave no jardim. Estava velha e enferrujada.
+Encontrei uma chave no jardim – era velha e enferrujada.
+[Minha irmã foi ao hospital ontem. ] Eu estava muito cansado.	[Minha irmã foi ao hospital ontem. ] Eu estava muito cansada.
+[Há uma espada na mesa. ] Parece muito antigo.
+[Meu nome é Chuva. Ele é um espadachim viajante. ] Para onde foi a chuva?
+[Princesa] Eu vim aqui sozinha.
+[Encontrei uma chave no jardim.] Estava velha e enferrujada.
+[Rainha] Estou pronta.
+[Esta é minha amiga Hope.] Hope irá guiá-lo pela floresta.
+[Só nos restam duas poções.] Guarde-as para o chefe.
+(Minha irmã foi ao hospital ontem.) Ela estava muito cansada.
+(Há uma espada sobre a mesa.) Parece muito antiga.
+(Meu nome é Rain. Sou um espadachim viajante.) Para onde foi Rain?
+(Princesa) Cheguei até aqui sozinha.
+(Meu irmão não voltou para casa desde ontem.) Você sabe onde ele está?
+(“O telefone está tocando.”) “Vou atender.”
+[Minha irmã foi ao hospital ontem. ]Eu estava muito cansado.	[Minha irmã foi ao hospital ontem. ]Eu estava muito cansada.
+[Há uma espada na mesa. ]Parece muito antigo.
+Há uma espada na mesa | Parece muito antigo.
+Meu nome é Chuva. Um espadachim viajante | Para onde foi a chuva?
+Princesa | Eu vim aqui sozinho.	Princesa | Eu vim aqui sozinha.
+Rainha | Estou pronto.	Rainha | Estou pronta.
+Esta é minha amiga Hope | A esperança irá guiá-lo pela floresta.
+Só nos restam duas poções | Guarde-os para o chefe.
+``Há uma espada sobre a mesa.'' ``Parece muito antiga.''
+"Meu nome é Rain. Sou um espadachim viajante." "Para onde foi Rain?"
+Ainda não voltei.
+Ele viajou por todo o mundo.
+Está bastante velho e rasgado.
+Parece que está prestes a quebrar.
+Basta perguntar a Skye.
+Desde pequeno gostava de brincar sozinho.
+Já basta.
+Ainda é doce.
+Você está perdido?
+Stone tem um nariz bonito.
+Ele ainda não voltou.
+Você está perdido?
+Então ele largou o taco.
+River conhece todos os caminhos destas colinas.
+Um casal.
+Eu nasci cego.
+Para onde __N0__ foi?
+Eu vi __N0__ na estação ontem.
+Dê a espada de __N0__ para __N1__.
+__N0__, cuidado!
+Meu nome é __N0__.
+Para onde foi o ZXQ0?
+Eu vi ZXQ0 na estação ontem.
+Dê a espada de ZXQ0 para ZXQ1.
+ZXQ0, cuidado!
+Meu nome é ZXQ0.
+Para onde [0] foi?
+Eu vi [0] na estação ontem.
+Por favor, dê a espada de [0] para [1].
+[0], Cuidado!
+Meu nome é [0].
+Para onde {0} foi?
+Eu vi {0} na estação ontem.
+Por favor, dê a espada de {0} para {1}.
+{0}, tome cuidado!
+Meu nome é {0}.
+__N0__ irá guiá-lo pela floresta.
+Ontem vi __N0__ na estação.
+Dê a espada de __N0__ para __N1__, por favor.
+__N0__, cuidado!
+Meu nome é __N0__.
+ZXQ0 irá guiá-lo pela floresta.
+Ontem vi ZXQ0 na estação.
+Dê a espada de ZXQ0 para ZXQ1, por favor.
+ZXQ0, cuidado!
+Meu nome é ZXQ0.
+[0] irá guiá-lo pela floresta.
+Ontem vi [0] na estação.
+Dê a espada de [0] para [1], por favor.
+[0], cuidado!
+Meu nome é [0].
+{0} guiará você pela floresta.
+Ontem vi {0} na estação.
+Dê a espada de {0} para {1}, por favor.
+{0}, tome cuidado!
+Meu nome é {0}.
+"Sr. __N0__, __N1__ estava procurando por __N2__."
+__N0__:__N1__, fuja rápido!
+__N0__ pegou emprestadas três espadas de __N1__, mas ainda não as devolveu para __N1__.
+“ZXQ0-sama, ZXQ1-chan estava procurando por ZXQ2.”
+ZXQ0:ZXQ1, fuja rápido!
+ZXQ0 pegou emprestadas três espadas do ZXQ1, mas ainda não as devolveu ao ZXQ1.
+"Sr. {0}, {1}-chan estava procurando por {2}."
+{0}:{1}, fuja rápido!
+{0} pegou emprestadas três espadas de {1}, mas ainda não as devolveu a {1}.
+__N0__, você sabia que __N1__ esteve procurando por __N2__ a manhã toda?
+__N0__: __N1__, corre!
+__N0__ pegou emprestadas 3 espadas de __N1__, mas __N0__ ainda não as devolveu para __N1__.
+ZXQ0, você sabia que ZXQ1 esteve procurando por ZXQ2 a manhã toda?
+ZXQ0: ZXQ1, corra!
+ZXQ0 pegou emprestadas 3 espadas de ZXQ1, mas ZXQ0 ainda não as devolveu para ZXQ1.
+{0}, você sabia que {1} esteve procurando por {2} a manhã toda?
+{0}: {1}, corra!
+{0} pegou emprestadas 3 espadas de {1}, mas {0} ainda não as devolveu a {1}.
+__N0__
+ZXQ0
+{0}
+Para onde foi __N12__?
+Para onde foi o ZXQ12?
+Para onde foi {12}?
+Para onde Rein foi?
+Para onde foi a chuva?
+Mint é bom em magia.
+Eu vi Rein na estação ontem.
+Dê a espada de Hope para Stone.
+__N0____N1__ viu __N2__ semelhante a __N3__.
+__N0__, __N1__, __N2__, __N3__ e __N4__ foram reunidos.
+Os amigos de __N0__ chamam monstros parecidos com __N1__ de "__N2__s".
+isso é realmente __N0__?! eu pensei que __N1__ tinha ido embora...
+ZXQ0ZXQ1 e outros viram um ZXQ3 que parecia um ZXQ2.
+ZXQ0, ZXQ1, ZXQ2, ZXQ3 e ZXQ4 reunidos.
+Os amigos de ZXQ0 chamam monstros semelhantes a ZXQ1 de "ZXQ2s".
+isso é realmente ZXQ0?! pensei que o ZXQ1 tivesse sumido...
+O telefone está tocando. Estou indo embora.
+"O telefone está tocando." "Eu responderei."
+Estou indo embora.
+Você gostaria de outra xícara de café? Isso é bom.
+Você está ferido? Tudo bem.
+Pausado. Opções. Retomar.
+Você finalmente chegou à aldeia.
+Sim, não consigo mais mover minhas pernas.
+A pousada deveria ficar do outro lado daquela ponte.
+Vá em frente e pegue um quarto.
+O que você vai fazer?
+Irei comprar ervas medicinais no mercado.
+tome cuidado. Aparentemente há muitos ladrões por aqui.
+Está tudo bem, já volto.
+O portão está trancado novamente.
+Você trouxe a chave que a velha lhe deu?
+Deixei-o no meu outro casaco.
+Então temos que escalar.
+Não com a minha perna assim.
+Multar. Espere aqui e fique de olho.
+E se os guardas voltarem?
+Assobie duas vezes e se esconda atrás do carrinho.
+Parece muito cansado.
+Parece muito antigo.
+Ele parecia muito cansado.
+Parece muito antigo.
+Meu irmão não voltou para casa desde ontem. Vamos partir amanhã de manhã.
+Não toque nessa caixa.
+Minha irmã foi ao hospital ontem. A chave está na prateleira da cozinha.
+Este mapa parece um pouco antigo.
+Há uma espada sobre a mesa. O pão daquela loja é muito delicioso.
+Posso fechar a janela?
+Ele é um espadachim viajante.
+Estou dormindo agora.
+Estou cansado também.	Estou cansada também.
+Sou professor.
+Estou exausto também.	Estou exausta também.
+Não, estou muito feliz.
+"Por favor me ajude!"
+Eu sou um soldado.
+Para onde ⟦0⟧ foi?
+Ontem vi ⟦0⟧ na estação.
+Por favor, dê a espada de ⟦0⟧ a ⟦1⟧.
+⟦0⟧, cuidado!
+Meu nome é ⟦0⟧.
+“Querido ⟦0⟧, ⟦1⟧ estava procurando por ⟦2⟧.”
+⟦0⟧:⟦1⟧, fuja rápido!
+⟦0⟧ pegou emprestadas três espadas de ⟦1⟧, mas ainda não as devolveu para ⟦1⟧.
+⟦0⟧ irá guiá-lo pela floresta.
+Ontem vi ⟦0⟧ na estação.
+Dê a espada de ⟦0⟧ para ⟦1⟧, por favor.
+⟦0⟧, cuidado!
+Meu nome é ⟦0⟧.
+⟦0⟧, você sabia que ⟦1⟧ esteve procurando por ⟦2⟧ a manhã toda?
+⟦0⟧: ⟦1⟧, corra!
+⟦0⟧ pegou emprestadas 3 espadas de ⟦1⟧, mas ⟦0⟧ ainda não as devolveu para ⟦1⟧.
+carta
+estudar
+Você está bem
+Impossível
+Mais alto
+senhores
+aprender
+cônjuge
+A princesa veio aqui sozinha.
+Você está ferido? Você está bem.
+Gostaria de uma segunda porção de café? não, obrigado.	Gostaria de uma segunda porção de café? não, obrigada.
+incrível! Faça de novo.
+Incrível! Faça de novo.
+Minha irmã foi ao hospital ontem. Eu estava muito cansado.	Minha irmã foi ao hospital ontem. Eu estava muito cansada.
+Sua irmã foi ao hospital ontem? Eu estava muito cansado.	Sua irmã foi ao hospital ontem? Eu estava muito cansada.
+Sua irmã foi ao hospital ontem? Ela estava muito cansada.
+o melhor
+professor
+entendido
+amante
+Fuja quando HP &lt; 50 e MP &gt; 20.
+Pressione &lt;A&gt; para pular e segure &lt;B&gt; para correr.
+Ele pegou o taco.
+Fui ontem a Pequim.
+Fui para Seul ontem.
+Parece que ele pegou um resfriado.
+Você usa Poção?
+Ganhei 3 Poções!
+Essa Lâmina Lunar é muito antiga.
+Midgar fica ao norte de Nibelheim.
+obrigado.	obrigada.
+Eu estava preocupado.	Eu estava preocupada.
+Fiquei surpreso.	Fiquei surpresa.
+Eu mesmo farei isso.	Eu mesma farei isso.
+Sou um médico.
+Eu não estou com raiva.
+É constrangedor.
+Desculpe, estou atrasado.	Desculpe, estou atrasada.
+Use Poção
+Equipado com Lâmina Lunar
+Para Midgar
+Poção ×3
+A espada de Tifa
+Não existe Poção!
+Lâmina Lunar
+tifa

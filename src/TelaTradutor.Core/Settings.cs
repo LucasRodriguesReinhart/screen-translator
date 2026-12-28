@@ -13,6 +13,8 @@ public enum PerformanceProfile { Automatic, Precision, Performance }
 public enum AppTheme { Light, Dark, System }
 /// <summary>Cores das legendas que nao copiam o fundo do original.</summary>
 public enum CaptionTheme { Light, Dark }
+/// <summary>A luz da interface: a unica cor que acende (as seis da marca LN STUDIOS).</summary>
+public enum AccentColor { Blue, Coral, Pink, Violet, Sky, Copper }
 
 public sealed class AppSettings
 {
@@ -70,7 +72,11 @@ public sealed class AppSettings
 
     // Aparencia
     public AppTheme Theme { get; set; } = AppTheme.Light;
+    public AccentColor Accent { get; set; } = AccentColor.Blue;
     public bool ReduceMotion { get; set; }
+    /// <summary>Mostra a abertura da marca ao iniciar; a primeira vez (IntroSeen falso) e a mais longa.</summary>
+    public bool ShowIntro { get; set; } = true;
+    public bool IntroSeen { get; set; }
     /// <summary>Canto da barra compacta (pontos logicos da area de trabalho).</summary>
     public double[]? CompactPosition { get; set; }
 
@@ -136,14 +142,17 @@ public sealed class SettingsService
 
     private static AppSettings Sanitize(AppSettings s)
     {
-        s.IntervalMs = Math.Clamp(s.IntervalMs, 50, 5000);
-        s.FontScale = Math.Clamp(s.FontScale, 0.6f, 2f);
-        s.BackgroundOpacity = Math.Clamp(s.BackgroundOpacity, 0.4f, 1f);
+        // As faixas sao as dos controles de Ajustes: um valor que eles nao alcancam deixaria a pagina
+        // sempre com mudanca por salvar.
+        s.IntervalMs = Math.Clamp(s.IntervalMs, 100, 2000);
+        s.FontScale = Math.Clamp(s.FontScale, 0.7f, 1.8f);
+        s.FixedFontSize = Math.Clamp(s.FixedFontSize, 0f, 32f);
+        s.BackgroundOpacity = Math.Clamp(s.BackgroundOpacity, 0.5f, 1f);
         // Versao 1 tinha 0,55 como padrao: quem nunca mexeu passa ao novo padrao.
         if (s.Version < 2 && Math.Abs(s.MinConfidence - 0.55f) < 0.001f) s.MinConfidence = 0.7f;
-        s.MinConfidence = Math.Clamp(s.MinConfidence, 0.2f, 0.95f);
-        s.Sensitivity = Math.Clamp(s.Sensitivity, 0.2f, 0.8f);
-        s.MinFontSize = Math.Clamp(s.MinFontSize, 7f, 20f);
+        s.MinConfidence = Math.Clamp(s.MinConfidence, 0.3f, 0.9f);
+        s.Sensitivity = Math.Clamp(s.Sensitivity, 0.25f, 0.7f);
+        s.MinFontSize = Math.Clamp(s.MinFontSize, 7f, 16f);
         s.ProtectedKeys ??= new();
         // Versoes anteriores aceitavam servicos pagos.
         if (s.Provider is ProviderKind.Azure or ProviderKind.GoogleCloud) s.Provider = ProviderKind.GoogleWeb;
@@ -151,6 +160,8 @@ public sealed class SettingsService
         s.SensitiveTitles ??= new();
         if (s.Region is { Length: not 4 }) s.Region = null;
         if (s.CompactPosition is { Length: not 2 }) s.CompactPosition = null;
+        // Um numero fora da lista nao tem cor: volta a luz padrao.
+        if (!Enum.IsDefined(s.Accent)) s.Accent = AccentColor.Blue;
         return s;
     }
 

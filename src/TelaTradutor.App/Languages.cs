@@ -4,6 +4,9 @@ public sealed record LangOption(string Code, string Name)
 {
     public override string ToString() => Name;
 
+    /// <summary>Nome curto, para o estado no pe ("japonês para português"): sem o pais entre parenteses.</summary>
+    public string Short => Name.Split(" (")[0];
+
     public static readonly LangOption[] Targets =
     {
         new("pt-BR", "Português (Brasil)"), new("en", "Inglês"), new("es", "Espanhol"), new("ja", "Japonês"),

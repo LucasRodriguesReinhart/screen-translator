@@ -1,0 +1,30 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Tema Dia da marca LN STUDIOS. O L segura (tons neutros); o N acende (so a Luz tem cor). -->
+    <SolidColorBrush x:Key="Fundo" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Tinta" Color="#05081A"/>
+    <SolidColorBrush x:Key="Apagado" Color="#555C79"/>
+    <SolidColorBrush x:Key="Inativo" Color="#8B91A8"/>
+    <SolidColorBrush x:Key="Suave" Color="#EEF0F6"/>
+    <SolidColorBrush x:Key="Realce" Color="#EEF0F6"/>
+    <SolidColorBrush x:Key="Linha" Color="#CDD2E0"/>
+
+    <!-- A moldura (haste e pe) e escura nos dois temas. -->
+    <SolidColorBrush x:Key="Moldura" Color="#05081A"/>
+    <SolidColorBrush x:Key="MolduraTinta" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="MolduraApagado" Color="#C9CEE3"/>
+    <SolidColorBrush x:Key="MolduraInativo" Color="#555C79"/>
+    <SolidColorBrush x:Key="MolduraLinha" Color="#323543"/>
+    <SolidColorBrush x:Key="MolduraRealce" Color="#232842"/>
+
+    <SolidColorBrush x:Key="Padrao" Color="#DFE3EE"/>
+    <SolidColorBrush x:Key="PadraoFundo" Color="#EEF0F6"/>
+
+    <!-- A luz padrao (Azul LN); ThemeManager grava por cima a que a pessoa escolheu. -->
+    <SolidColorBrush x:Key="Luz" Color="#2A4DFF"/>
+    <SolidColorBrush x:Key="LuzTinta" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="LuzTexto" Color="#2A4DFF"/>
+
+    <SolidColorBrush x:Key="Problema" Color="#FF5236"/>
+    <SolidColorBrush x:Key="Aviso" Color="#C97A00"/>
+</ResourceDictionary>
