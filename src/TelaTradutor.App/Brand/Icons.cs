@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Media;
 
 namespace TelaTradutor.App;
@@ -9,7 +10,37 @@ namespace TelaTradutor.App;
 /// </summary>
 public static class Icons
 {
-    public sealed record Drawing(Geometry Base, Geometry? Light);
+    public sealed record Drawing(Geometry Base, Geometry? Light)
+    {
+        private readonly Dictionary<double, GuidelineSet> _guides = new();
+
+        /// <summary>
+        /// As retas verticais e horizontais do desenho, na escala pedida: com elas o WPF encosta cada borda
+        /// num pixel inteiro (sem isso os icones de 20 e de 16 saem borrados).
+        /// </summary>
+        public GuidelineSet Guides(double scale)
+        {
+            if (_guides.TryGetValue(scale, out var guides)) return guides;
+            var (xs, ys) = (new SortedSet<double>(), new SortedSet<double>());
+            foreach (var shape in Light == null ? new[] { Base } : new[] { Base, Light })
+                foreach (var figure in PathGeometry.CreateFromGeometry(shape).Figures)
+                {
+                    var points = new List<Point> { figure.StartPoint };
+                    foreach (var segment in figure.Segments)
+                        if (segment is PolyLineSegment many) points.AddRange(many.Points);
+                        else if (segment is LineSegment one) points.Add(one.Point);
+                    for (int i = 0; i < points.Count; i++)
+                    {
+                        var (a, b) = (points[i], points[(i + 1) % points.Count]);
+                        if (Math.Abs(a.X - b.X) < .001 && a.Y != b.Y) xs.Add(a.X * scale);
+                        if (Math.Abs(a.Y - b.Y) < .001 && a.X != b.X) ys.Add(a.Y * scale);
+                    }
+                }
+            guides = new GuidelineSet(xs.ToArray(), ys.ToArray());
+            guides.Freeze();
+            return _guides[scale] = guides;
+        }
+    }
 
     private static readonly Dictionary<string, (string Base, string Light)> Paths = new()
     {
@@ -53,12 +84,9 @@ public static class Icons
         ["buscar"] = ("M2 14L12.11 14L12.88 15L15 15L15 12.84L14 11.54L14 2L2 2ZM5 11L5 5L11 5L11 11Z", "M18.25 22L22.04 22L14 11.54L14 14L12.11 14Z"),
         ["lixeira"] = ("M4.5 10.3L7.5 10.3L7.5 19L16.5 19L16.5 10.3L19.5 10.3L19.5 22L4.5 22ZM10.5 10.3L13.5 10.3L13.5 16.2L10.5 16.2Z", "M2 4.5L9 4.5L9 2L15 2L15 4.5L22 4.5L22 7.5L2 7.5Z"),
         ["adicionar"] = ("M2 2L2 22L22 22L22 19L5 19L5 2Z", "M13.8 2.3L16.8 2.3L16.8 7.5L22 7.5L22 10.5L16.8 10.5L16.8 15.7L13.8 15.7L13.8 10.5L8.6 10.5L8.6 7.5L13.8 7.5Z"),
-        ["remover"] = ("M2 2L2 22L22 22L22 19L5 19L5 2Z", "M8.6 7.5L22 7.5L22 10.5L8.6 10.5Z"),
-        ["editar"] = ("M13.89 2L20.83 2L10.7 15.19L3.77 15.19Z", "M2 17.49L8.93 17.49L5.47 22L2 22Z"),
+        ["editar"] = ("M10.11 2L3.17 2L13.3 15.19L20.23 15.19Z", "M22 17.49L15.07 17.49L18.53 22L22 22Z"),
         ["confirmar"] = ("M2.1 11L5.89 11L9.4 15.57L18.29 4L22.07 4L9.4 20.5Z", "M9.4 15.57L18.29 4L22.07 4L9.4 20.5Z"),
         ["mais"] = ("M2 9.6L6.8 9.6L6.8 14.4L2 14.4ZM9.6 9.6L14.4 9.6L14.4 14.4L9.6 14.4Z", "M17.2 9.6L22 9.6L22 14.4L17.2 14.4Z"),
-        ["problema"] = ("M2 2L2 22L22 22L22 19L5 19L5 2Z", "M13.5 2L17.1 2L17.1 9.8L13.5 9.8ZM13.5 12.6L17.1 12.6L17.1 16L13.5 16Z"),
-        ["info"] = ("M2 2L2 22L22 22L22 19L5 19L5 2Z", "M13.5 2L17.1 2L17.1 5.4L13.5 5.4ZM13.5 8.2L17.1 8.2L17.1 16L13.5 16Z"),
         ["teclado"] = ("M2 2.9L6.8 2.9L6.8 7.7L2 7.7ZM9.6 2.9L14.4 2.9L14.4 7.7L9.6 7.7ZM17.2 2.9L22 2.9L22 7.7L17.2 7.7ZM2 10.5L6.8 10.5L6.8 15.3L2 15.3ZM9.6 10.5L14.4 10.5L14.4 15.3L9.6 15.3ZM17.2 10.5L22 10.5L22 15.3L17.2 15.3Z", "M2 18.1L22 18.1L22 21.1L2 21.1Z"),
         ["tema"] = ("M2 2L2.82 2L18.18 22L2 22ZM5 9.76L12.09 19L5 19Z", "M5.82 2L22 2L22 22L21.18 22Z"),
         ["pasta"] = ("M2 9.3L22 9.3L22 21.5L2 21.5Z", "M2 3L8.5 3L11.19 6.5L2 6.5Z"),

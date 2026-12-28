@@ -35,7 +35,6 @@ public partial class HistoryPage : UserControl, IShellPage
     private void OnSearch(object sender, TextChangedEventArgs e)
     {
         var text = Search.Text.Trim();
-        SearchHint.Visibility = Search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         _view.Filter = text.Length == 0 ? null : item => item is HistoryEntry entry &&
             (entry.Original.Contains(text, StringComparison.CurrentCultureIgnoreCase) || entry.Translation.Contains(text, StringComparison.CurrentCultureIgnoreCase));
         Refresh();

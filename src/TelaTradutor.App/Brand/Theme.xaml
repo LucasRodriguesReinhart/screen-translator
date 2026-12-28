@@ -22,21 +22,33 @@
         <Setter Property="UseLayoutRounding" Value="True"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="TextOptions.TextFormattingMode" Value="Ideal"/>
+        <Setter Property="TextOptions.TextRenderingMode" Value="ClearType"/>
     </Style>
 
-    <!-- Foco do teclado: 3 px de Luz, afastado 3 px; para dentro onde a borda da janela cortaria. -->
+    <!-- Listas, menus e dicas abrem e fecham na hora. -->
+    <PopupAnimation x:Key="{x:Static SystemParameters.ToolTipPopupAnimationKey}">None</PopupAnimation>
+    <PopupAnimation x:Key="{x:Static SystemParameters.MenuPopupAnimationKey}">None</PopupAnimation>
+
+    <!-- Foco do teclado: 3 px de Luz, afastado 3 px; para dentro onde a borda da janela cortaria. O anel e
+         desenhado fora do controle e le as cores da janela: dentro da moldura usa a cor propria dela. -->
     <Style x:Key="FocusFrame">
         <Setter Property="Control.Template">
-            <Setter.Value>
-                <ControlTemplate><Rectangle Margin="-6" Stroke="{DynamicResource Luz}" StrokeThickness="3" SnapsToDevicePixels="True"/></ControlTemplate>
-            </Setter.Value>
+            <Setter.Value><ControlTemplate><Border Margin="-6" BorderBrush="{DynamicResource Luz}" BorderThickness="3"/></ControlTemplate></Setter.Value>
         </Setter>
     </Style>
     <Style x:Key="FocusFrameInside">
         <Setter Property="Control.Template">
-            <Setter.Value>
-                <ControlTemplate><Rectangle Stroke="{DynamicResource Luz}" StrokeThickness="3" SnapsToDevicePixels="True"/></ControlTemplate>
-            </Setter.Value>
+            <Setter.Value><ControlTemplate><Border BorderBrush="{DynamicResource Luz}" BorderThickness="3"/></ControlTemplate></Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="MolduraFocusFrame">
+        <Setter Property="Control.Template">
+            <Setter.Value><ControlTemplate><Border Margin="-6" BorderBrush="{DynamicResource MolduraFoco}" BorderThickness="3"/></ControlTemplate></Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="MolduraFocusFrameInside">
+        <Setter Property="Control.Template">
+            <Setter.Value><ControlTemplate><Border BorderBrush="{DynamicResource MolduraFoco}" BorderThickness="3"/></ControlTemplate></Setter.Value>
         </Setter>
     </Style>
 
@@ -49,40 +61,41 @@
         <Setter Property="TextWrapping" Value="Wrap"/>
     </Style>
     <!-- O recuo a esquerda e o ajuste optico da letra (0,045 do tamanho). O deslocamento para baixo poe a
-         linha de base onde os esbocos a tem: com altura de linha fixa o WPF sobe o texto dentro da linha. -->
+         linha de base onde os esbocos a tem: com altura de linha fixa o WPF sobe o texto dentro da linha. E a
+         correcao da tabela da especificacao: quem usa o estilo nao a repete na margem. -->
     <Style x:Key="Title40" TargetType="TextBlock" BasedOn="{StaticResource Title}">
         <Setter Property="FontSize" Value="40"/>
-        <Setter Property="LineHeight" Value="40.8"/>
+        <Setter Property="LineHeight" Value="41"/>
         <Setter Property="Margin" Value="-2,0,0,0"/>
         <Setter Property="RenderTransform"><Setter.Value><TranslateTransform Y="4"/></Setter.Value></Setter>
     </Style>
     <Style x:Key="Title34" TargetType="TextBlock" BasedOn="{StaticResource Title}">
         <Setter Property="FontSize" Value="34"/>
-        <Setter Property="LineHeight" Value="34.7"/>
+        <Setter Property="LineHeight" Value="35"/>
         <Setter Property="Margin" Value="-2,0,0,0"/>
         <Setter Property="RenderTransform"><Setter.Value><TranslateTransform Y="3"/></Setter.Value></Setter>
     </Style>
     <Style x:Key="Title28" TargetType="TextBlock" BasedOn="{StaticResource Title}">
         <Setter Property="FontSize" Value="28"/>
-        <Setter Property="LineHeight" Value="28.6"/>
+        <Setter Property="LineHeight" Value="29"/>
         <Setter Property="Margin" Value="-1,0,0,0"/>
         <Setter Property="RenderTransform"><Setter.Value><TranslateTransform Y="2"/></Setter.Value></Setter>
     </Style>
     <Style x:Key="Title24" TargetType="TextBlock" BasedOn="{StaticResource Title}">
         <Setter Property="FontSize" Value="24"/>
-        <Setter Property="LineHeight" Value="24.5"/>
+        <Setter Property="LineHeight" Value="24"/>
         <Setter Property="Margin" Value="-1,0,0,0"/>
         <Setter Property="RenderTransform"><Setter.Value><TranslateTransform Y="2"/></Setter.Value></Setter>
     </Style>
     <Style x:Key="Title22" TargetType="TextBlock" BasedOn="{StaticResource Title}">
         <Setter Property="FontSize" Value="22"/>
-        <Setter Property="LineHeight" Value="22.4"/>
+        <Setter Property="LineHeight" Value="22"/>
         <Setter Property="Margin" Value="-1,0,0,0"/>
         <Setter Property="RenderTransform"><Setter.Value><TranslateTransform Y="2"/></Setter.Value></Setter>
     </Style>
     <Style x:Key="Title16" TargetType="TextBlock" BasedOn="{StaticResource Title}">
         <Setter Property="FontSize" Value="16"/>
-        <Setter Property="LineHeight" Value="16.3"/>
+        <Setter Property="LineHeight" Value="16"/>
         <Setter Property="Margin" Value="-1,0,0,0"/>
         <Setter Property="RenderTransform"><Setter.Value><TranslateTransform Y="1"/></Setter.Value></Setter>
     </Style>
@@ -95,13 +108,16 @@
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
         <Setter Property="RenderTransform"><Setter.Value><TranslateTransform Y="-2"/></Setter.Value></Setter>
     </Style>
-    <!-- Rotulo em cima de um controle. -->
+    <!-- Rotulo em cima de um controle, a 7 px dele. -->
     <Style x:Key="FieldLabel" TargetType="TextBlock">
         <Setter Property="FontSize" Value="14.5"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Foreground" Value="{DynamicResource Apagado}"/>
         <Setter Property="TextWrapping" Value="Wrap"/>
-        <Setter Property="Margin" Value="0,3,0,10"/>
+        <Setter Property="LineHeight" Value="22"/>
+        <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+        <Setter Property="RenderTransform"><Setter.Value><TranslateTransform Y="-2"/></Setter.Value></Setter>
+        <Setter Property="Margin" Value="0,0,0,7"/>
     </Style>
     <!-- Frase de apoio: 14,5 px (nunca menor), apagada. -->
     <Style x:Key="Support" TargetType="TextBlock">
@@ -111,6 +127,11 @@
         <Setter Property="LineHeight" Value="22"/>
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
         <Setter Property="RenderTransform"><Setter.Value><TranslateTransform Y="-2"/></Setter.Value></Setter>
+    </Style>
+
+    <!-- Nota curta: um quadrado de 8 px e a frase, na cor Tinta. -->
+    <Style x:Key="Note" TargetType="TextBlock" BasedOn="{StaticResource Support}">
+        <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
     </Style>
 
     <!-- Tecla de atalho: uma caixa por tecla (o controle Keys monta a fileira). -->
@@ -124,7 +145,8 @@
 
     <!-- ===== Botoes ===== -->
 
-    <!-- Neutro: contorno de 1,5 px na cor Tinta. Mouse em cima: o L aparece (esquerda e base mais grossas). -->
+    <!-- Neutro: contorno de 1,5 px na cor Tinta. Mouse em cima: o L aparece, 3 px a mais por dentro do contorno
+         (numa borda so de 4,5 o arredondamento do WPF daria 4). Com icone, 16 px a esquerda em vez de 20. -->
     <Style TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
         <Setter Property="Background" Value="Transparent"/>
@@ -132,17 +154,18 @@
         <Setter Property="FontWeight" Value="Bold"/>
         <Setter Property="FontSize" Value="16"/>
         <Setter Property="MinHeight" Value="44"/>
-        <Setter Property="Padding" Value="20,0"/>
+        <Setter Property="Padding" Value="16,0,20,0"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrame}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Grid>
-                        <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1.5"/>
-                        <Border x:Name="Corner" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="4.5,0,0,4.5" Visibility="Collapsed"/>
+                        <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1.5">
+                            <Border x:Name="Corner" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="3,0,0,3" Visibility="Collapsed"/>
+                        </Border>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}">
-                            <app:Icon x:Name="Glyph" Kind="{TemplateBinding app:Icon.Glyph}" Margin="-4,0,10,0" VerticalAlignment="Center"/>
+                            <app:Icon x:Name="Glyph" Kind="{TemplateBinding app:Icon.Glyph}" Margin="0,0,10,0" VerticalAlignment="Center"/>
                             <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="False"/>
                         </StackPanel>
                     </Grid>
@@ -153,22 +176,34 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Corner" Property="Visibility" Value="Visible"/>
                         </Trigger>
-                        <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Tinta}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
-                        </Trigger>
                         <Trigger Property="app:Field.Marked" Value="True">
                             <Setter TargetName="Box" Property="Background" Value="{DynamicResource Tinta}"/>
+                            <Setter TargetName="Corner" Property="Visibility" Value="Collapsed"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
+                        </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions><Condition Property="app:Field.Marked" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Apagado}"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Apagado}"/>
+                        </MultiTrigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Tinta}"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Tinta}"/>
+                            <Setter TargetName="Corner" Property="Visibility" Value="Collapsed"/>
                             <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="BorderBrush" Value="{DynamicResource Linha}"/>
+                            <Setter TargetName="Box" Property="Background" Value="Transparent"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Linha}"/>
                             <Setter Property="Foreground" Value="{DynamicResource Inativo}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <Style.Triggers>
+            <Trigger Property="app:Icon.Glyph" Value="{x:Null}"><Setter Property="Padding" Value="20,0"/></Trigger>
+        </Style.Triggers>
     </Style>
 
     <!-- Principal: cheio de Luz. E a unica coisa acesa da vista. -->
@@ -182,7 +217,7 @@
                         <Border x:Name="Box" Background="{TemplateBinding Background}"/>
                         <Border x:Name="Corner" BorderBrush="{DynamicResource Tinta}" BorderThickness="3,0,0,3" Visibility="Collapsed"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}">
-                            <app:Icon x:Name="Glyph" Kind="{TemplateBinding app:Icon.Glyph}" Margin="-4,0,10,0" VerticalAlignment="Center"/>
+                            <app:Icon x:Name="Glyph" Kind="{TemplateBinding app:Icon.Glyph}" Margin="0,0,10,0" VerticalAlignment="Center"/>
                             <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="False"/>
                         </StackPanel>
                     </Grid>
@@ -235,6 +270,7 @@
                             <Setter TargetName="Under" Property="Visibility" Value="Visible"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Under" Property="Visibility" Value="Visible"/>
                             <Setter Property="Foreground" Value="{DynamicResource Apagado}"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
@@ -257,15 +293,14 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Box" Background="{TemplateBinding Background}">
-                        <app:Icon Kind="{TemplateBinding app:Icon.Glyph}" Size="{TemplateBinding app:Icon.GlyphSize}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Grid>
+                            <Border x:Name="Corner" BorderBrush="{DynamicResource Tinta}" BorderThickness="3,0,0,3" Visibility="Collapsed"/>
+                            <app:Icon Kind="{TemplateBinding app:Icon.Glyph}" Size="{TemplateBinding app:Icon.GlyphSize}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Box" Property="Background" Value="{DynamicResource Realce}"/>
-                        </Trigger>
-                        <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Tinta}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
                         </Trigger>
                         <!-- Marcado (o que ele liga esta valendo): cheio de Tinta; com o mouse em cima, Apagado. -->
                         <Trigger Property="app:Field.Marked" Value="True">
@@ -276,14 +311,29 @@
                             <MultiTrigger.Conditions><Condition Property="app:Field.Marked" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>
                             <Setter TargetName="Box" Property="Background" Value="{DynamicResource Apagado}"/>
                         </MultiTrigger>
-                        <!-- Aceso: cheio de Luz, com mouse ou sem. -->
+                        <!-- Aceso: cheio de Luz; com o mouse em cima ganha o L, como o principal. -->
                         <Trigger Property="app:Field.Lit" Value="True">
                             <Setter TargetName="Box" Property="Background" Value="{DynamicResource Luz}"/>
                             <Setter Property="Foreground" Value="{DynamicResource LuzTinta}"/>
                         </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions><Condition Property="app:Field.Lit" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>
+                            <Setter TargetName="Corner" Property="Visibility" Value="Visible"/>
+                        </MultiTrigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Tinta}"/>
+                            <Setter TargetName="Corner" Property="Visibility" Value="Collapsed"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
+                        </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Box" Property="Background" Value="Transparent"/>
                             <Setter Property="Foreground" Value="{DynamicResource Inativo}"/>
                         </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions><Condition Property="app:Field.Marked" Value="True"/><Condition Property="IsEnabled" Value="False"/></MultiTrigger.Conditions>
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Linha}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Apagado}"/>
+                        </MultiTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -296,6 +346,120 @@
         <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
     </Style>
 
+    <!-- Botao de uma linha de lista: 44 x 36, a altura da linha; so aparece com o mouse, a escolha ou o foco, e o
+         lugar dele fica guardado. -->
+    <Style x:Key="RowButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
+        <Setter Property="Width" Value="44"/>
+        <Setter Property="Height" Value="36"/>
+        <Setter Property="VerticalAlignment" Value="Top"/>
+        <Setter Property="Visibility" Value="Hidden"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrameInside}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Box" Background="Transparent">
+                        <app:Icon Kind="{TemplateBinding app:Icon.Glyph}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Linha}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Tinta}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
+                        </Trigger>
+                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
+                        </DataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
+                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Apagado}"/>
+                        </MultiDataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
+                                <Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Fundo}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
+                        </MultiDataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                <Setter Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                <Setter Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                <Setter Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Secao que abre: o nome e, a 6 px, a seta; com o mouse em cima sublinha. -->
+    <Style x:Key="Section" TargetType="ToggleButton">
+        <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="FontSize" Value="15.5"/>
+        <Setter Property="MinHeight" Value="44"/>
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrame}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border Background="Transparent">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Grid VerticalAlignment="Center">
+                                <TextBlock Text="{TemplateBinding Content}"/>
+                                <Rectangle x:Name="Under" Height="1.5" Margin="0,0,0,-2.5" VerticalAlignment="Bottom" Fill="{TemplateBinding Foreground}" Visibility="Collapsed"/>
+                            </Grid>
+                            <app:Icon x:Name="Arrow" Kind="v-baixo" Size="16" Foreground="{DynamicResource Apagado}" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Under" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource Apagado}"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Arrow" Property="Kind" Value="v-cima"/>
+                            <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource Tinta}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Inativo}"/>
+                            <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource Inativo}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Progresso: 6 px; a parte feita e a unica coisa acesa da vista. -->
+    <Style TargetType="ProgressBar">
+        <Setter Property="Height" Value="6"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Grid>
+                        <Border x:Name="PART_Track" Background="{DynamicResource Linha}"/>
+                        <Border x:Name="PART_Indicator" Background="{DynamicResource Luz}" HorizontalAlignment="Left"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- ===== Segmentado, abas e menu (Segmented e a haste da janela) ===== -->
 
     <!-- A escolhida fica cheia de Tinta; as divisorias sao a borda esquerda de cada opcao. -->
@@ -304,13 +468,15 @@
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="FontSize" Value="15.5"/>
         <Setter Property="MinHeight" Value="44"/>
+        <Setter Property="Padding" Value="14,0"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Tinta}"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrame}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Box" Background="Transparent" BorderBrush="{DynamicResource Tinta}" BorderThickness="{TemplateBinding BorderThickness}" Padding="14,0">
+                    <Border x:Name="Box" Background="Transparent" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <app:Icon x:Name="Glyph" Kind="{TemplateBinding app:Icon.Glyph}" Margin="0,0,8,0" VerticalAlignment="Center"/>
                             <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="False"/>
@@ -331,10 +497,26 @@
                             <Setter TargetName="Box" Property="Background" Value="{DynamicResource Tinta}"/>
                             <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
                         </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Inativo}"/>
+                        </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsEnabled" Value="False"/></MultiTrigger.Conditions>
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Linha}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Apagado}"/>
+                        </MultiTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+    <!-- Pequeno, dentro de uma linha de lista: o anel de foco vai por dentro. -->
+    <Style x:Key="SegmentSmall" TargetType="RadioButton" BasedOn="{StaticResource Segment}">
+        <Setter Property="FontSize" Value="14.5"/>
+        <Setter Property="Width" Value="44"/>
+        <Setter Property="MinHeight" Value="36"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrameInside}"/>
     </Style>
 
     <!-- Aba: a atual tem a barra acesa de 3 px embaixo, sobre a divisoria. -->
@@ -363,30 +545,41 @@
                             <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
                             <Setter TargetName="Bar" Property="Fill" Value="{DynamicResource Luz}"/>
                         </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Inativo}"/>
+                            <Setter TargetName="Bar" Property="Fill" Value="Transparent"/>
+                        </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
     </Style>
 
-    <!-- Item do menu da haste: o atual fica na cor Tinta, com a parte de luz do icone acesa. -->
+    <!-- Item do menu da haste: o atual fica na cor Tinta, com a parte de luz do icone acesa. Com mudanca por
+         salvar na pagina dele, um quadrado de 8 px so com contorno, a 26 px da borda da haste. -->
     <Style x:Key="MenuEntry" TargetType="RadioButton">
         <Setter Property="Foreground" Value="{DynamicResource Apagado}"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="FontSize" Value="15.5"/>
         <Setter Property="Height" Value="44"/>
         <Setter Property="Margin" Value="0,0,0,1"/>
-        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrameInside}"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource MolduraFocusFrameInside}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Box" Background="Transparent" Padding="26,0,0,0">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <app:Icon x:Name="Glyph" Kind="{TemplateBinding app:Icon.Glyph}" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                            <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="False"/>
-                        </StackPanel>
+                    <Border x:Name="Box" Background="Transparent" Padding="26,0">
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <app:Icon x:Name="Glyph" Kind="{TemplateBinding app:Icon.Glyph}" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="False"/>
+                            </StackPanel>
+                            <app:StateMark x:Name="Pending" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed"/>
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="app:Field.Pending" Value="True">
+                            <Setter TargetName="Pending" Property="Visibility" Value="Visible"/>
+                        </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
                             <Setter TargetName="Box" Property="Background" Value="{DynamicResource Realce}"/>
@@ -428,6 +621,10 @@
                             <Setter TargetName="Ring" Property="Margin" Value="3"/>
                             <Setter TargetName="Ring" Property="BorderThickness" Value="3"/>
                         </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Ring" Property="Margin" Value="3"/>
+                            <Setter TargetName="Ring" Property="BorderThickness" Value="3"/>
+                        </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -436,7 +633,9 @@
 
     <!-- ===== Marcador de estado ===== -->
 
-    <!-- Quadrado de 12 px (8 na saude das etapas). Apagado = contorno; aceso = cheio; preparando = a luz entra pelo corte. -->
+    <!-- Quadrado de 12 px no estado, de 8 na saude das etapas e nas notas. Cada estado tem forma propria, nunca so a
+         cor: contorno, cheio de Luz com contorno, meio cheio (ate a diagonal do N), cheio de Tinta, e o problema com o
+         sinal "!" (com a luz Coral ele teria a cor do ao vivo). O de 8 px tem contorno de 1 px e nao leva o sinal. -->
     <Style TargetType="app:StateMark">
         <Setter Property="Width" Value="12"/>
         <Setter Property="Height" Value="12"/>
@@ -448,51 +647,51 @@
                 <ControlTemplate TargetType="app:StateMark">
                     <Grid>
                         <Border x:Name="Box" BorderBrush="{DynamicResource Apagado}" BorderThickness="1.5"/>
-                        <!-- Meio cheio: o canto de baixo a esquerda enche ate a diagonal do N (0,768). -->
-                        <Viewbox x:Name="Half" Stretch="Fill" Visibility="Collapsed">
-                            <Path x:Name="Slice" Width="1000" Height="1000" Data="M0,0 L768,1000 L0,1000 Z" Fill="{DynamicResource Tinta}"/>
-                        </Viewbox>
-                        <!-- Problema e aviso levam o sinal "!", para nao depender so da cor: com a luz Coral ou
-                             Cobre o quadrado de problema teria a cor do "ao vivo". O de 8 px nao leva o sinal. -->
+                        <Path x:Name="Half" Data="M0,0 L9.2,12 L0,12 Z" Fill="{DynamicResource Tinta}" Visibility="Collapsed"/>
                         <Path x:Name="Sign" Data="M5,2 h2 v5 h-2 Z M5,8 h2 v2 h-2 Z" Fill="{StaticResource Noite}" Visibility="Collapsed"/>
                     </Grid>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="Kind" Value="Starting">
-                            <Setter TargetName="Half" Property="Visibility" Value="Visible"/>
-                            <Setter TargetName="Slice" Property="Fill" Value="{DynamicResource Luz}"/>
-                        </Trigger>
                         <Trigger Property="Kind" Value="Live">
                             <Setter TargetName="Box" Property="Background" Value="{DynamicResource Luz}"/>
-                            <Setter TargetName="Box" Property="BorderThickness" Value="0"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Tinta}"/>
                         </Trigger>
                         <Trigger Property="Kind" Value="Working">
                             <Setter TargetName="Box" Property="Background" Value="{DynamicResource Tinta}"/>
-                            <Setter TargetName="Box" Property="BorderThickness" Value="0"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Tinta}"/>
                         </Trigger>
-                        <!-- No quadrado de 12 px a diagonal passa pelo meio; no de 8 sai do canto de cima. -->
                         <Trigger Property="Kind" Value="Attention">
                             <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Tinta}"/>
                             <Setter TargetName="Half" Property="Visibility" Value="Visible"/>
-                            <Setter TargetName="Slice" Property="Data" Value="M0,0 L116,0 L884,1000 L0,1000 Z"/>
                         </Trigger>
                         <Trigger Property="Kind" Value="Warning">
                             <Setter TargetName="Box" Property="Background" Value="{DynamicResource Aviso}"/>
-                            <Setter TargetName="Box" Property="BorderThickness" Value="0"/>
-                            <Setter TargetName="Sign" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Aviso}"/>
                         </Trigger>
                         <Trigger Property="Kind" Value="Problem">
                             <Setter TargetName="Box" Property="Background" Value="{DynamicResource Problema}"/>
-                            <Setter TargetName="Box" Property="BorderThickness" Value="0"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Problema}"/>
                             <Setter TargetName="Sign" Property="Visibility" Value="Visible"/>
                         </Trigger>
                         <Trigger Property="Width" Value="8">
+                            <Setter TargetName="Box" Property="BorderThickness" Value="1"/>
+                            <Setter TargetName="Half" Property="Data" Value="M0,0 L6.1,8 L0,8 Z"/>
                             <Setter TargetName="Sign" Property="Visibility" Value="Collapsed"/>
-                            <Setter TargetName="Slice" Property="Data" Value="M0,0 L768,1000 L0,1000 Z"/>
                         </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions><Condition Property="Kind" Value="Attention"/><Condition Property="Width" Value="8"/></MultiTrigger.Conditions>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Apagado}"/>
+                        </MultiTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+    <!-- O quadrado de uma nota (estilo Note), no meio da primeira linha dela. -->
+    <Style x:Key="NoteMark" TargetType="app:StateMark" BasedOn="{StaticResource {x:Type app:StateMark}}">
+        <Setter Property="Width" Value="8"/>
+        <Setter Property="Height" Value="8"/>
+        <Setter Property="Margin" Value="0,7,10,0"/>
+        <Setter Property="VerticalAlignment" Value="Top"/>
     </Style>
 
     <!-- ===== Lista suspensa ===== -->
@@ -502,7 +701,7 @@
         <Setter Property="FontWeight" Value="Normal"/>
         <Setter Property="MinHeight" Value="44"/>
         <Setter Property="Padding" Value="12.5,0"/>
-        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrameInside}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBoxItem">
@@ -522,6 +721,10 @@
                             <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
                             <Setter Property="FontWeight" Value="SemiBold"/>
                         </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions><Condition Property="IsSelected" Value="True"/><Condition Property="IsHighlighted" Value="True"/></MultiTrigger.Conditions>
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Apagado}"/>
+                        </MultiTrigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Foreground" Value="{DynamicResource Inativo}"/>
                         </Trigger>
@@ -531,7 +734,9 @@
         </Setter>
     </Style>
 
-    <!-- Fechada: campo com contorno Linha e seta em V. Aberta: lista com contorno Tinta colada embaixo. -->
+    <!-- Fechada: campo com contorno Linha e seta em V. Aberta: lista com contorno Tinta colada embaixo (ou em cima,
+         com Field.OpensUp), as duas bordas uma sobre a outra: o deslocamento passa um pouco de 1,5 para o
+         arredondamento dar o mesmo que o da borda em qualquer escala. Mostra ate seis itens (6 x 44 + 3). -->
     <Style TargetType="ComboBox">
         <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
         <Setter Property="Background" Value="{DynamicResource Fundo}"/>
@@ -540,7 +745,7 @@
         <Setter Property="FontSize" Value="15.5"/>
         <Setter Property="MinHeight" Value="44"/>
         <Setter Property="Padding" Value="14,0,12,0"/>
-        <Setter Property="MaxDropDownHeight" Value="320"/>
+        <Setter Property="MaxDropDownHeight" Value="267"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrame}"/>
         <Setter Property="Template">
@@ -563,22 +768,33 @@
                                 </ContentPresenter.Resources>
                             </ContentPresenter>
                         </DockPanel>
-                        <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" VerticalOffset="-2"
+                        <!-- Sem escolha: o texto de exemplo. -->
+                        <TextBlock x:Name="Example" Text="{TemplateBinding app:Field.Example}" FontWeight="Normal" Foreground="{DynamicResource Apagado}" Margin="14,0,44,0"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" IsHitTestVisible="False" Visibility="Collapsed"/>
+                        <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" VerticalOffset="-1.6"
                                AllowsTransparency="False" PopupAnimation="None" Focusable="False">
                             <Border Background="{DynamicResource Fundo}" BorderBrush="{DynamicResource Tinta}" BorderThickness="1.5"
-                                    MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxWidth="460"
-                                    MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                                    Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                    UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType">
                                 <!-- Sem o Disabled valeria o Auto do estilo padrao da ComboBox: um nome comprido rolaria para o lado em vez de terminar em reticencias. -->
                                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
                             </Border>
                         </Popup>
                     </Grid>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="SelectedItem" Value="{x:Null}">
+                            <Setter TargetName="Example" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="app:Field.OpensUp" Value="True">
+                            <Setter TargetName="PART_Popup" Property="Placement" Value="Top"/>
+                            <Setter TargetName="PART_Popup" Property="VerticalOffset" Value="1.6"/>
+                        </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter Property="BorderBrush" Value="{DynamicResource Tinta}"/>
                         </Trigger>
                         <Trigger SourceName="Toggle" Property="IsPressed" Value="True">
                             <Setter TargetName="Box" Property="Background" Value="{DynamicResource Realce}"/>
+                            <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource Tinta}"/>
                         </Trigger>
                         <Trigger Property="IsDropDownOpen" Value="True">
                             <Setter Property="BorderBrush" Value="{DynamicResource Tinta}"/>
@@ -589,6 +805,7 @@
                             <Setter Property="Background" Value="{DynamicResource Suave}"/>
                             <Setter Property="Foreground" Value="{DynamicResource Inativo}"/>
                             <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource Inativo}"/>
+                            <Setter TargetName="Example" Property="Foreground" Value="{DynamicResource Inativo}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -598,14 +815,23 @@
 
     <!-- ===== Campo de texto e de senha ===== -->
 
+    <!-- Qualquer foco escurece o contorno; o anel de Luz e so de quem chegou pelo teclado (Field.Ringed). O texto de
+         exemplo (Field.Example) e o X de limpar (Field.Clearable) dependem de haver algo escrito (Field.Filled). -->
     <ControlTemplate x:Key="FieldTemplate" TargetType="Control">
         <Grid>
-            <Rectangle x:Name="Ring" Margin="-6" Stroke="{DynamicResource Luz}" StrokeThickness="3" Visibility="Collapsed"/>
+            <Border x:Name="Ring" Margin="-6" BorderBrush="{DynamicResource Luz}" BorderThickness="3" Visibility="Collapsed"/>
             <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
                 <DockPanel>
                     <app:Icon x:Name="Glyph" DockPanel.Dock="Left" Kind="{TemplateBinding app:Icon.Glyph}" Foreground="{DynamicResource Apagado}" Margin="10,0,-2,0" VerticalAlignment="Center"/>
-                    <!-- O proprio campo passa o seu Padding para este ScrollViewer. -->
-                    <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Focusable="False"/>
+                    <!-- Alvo de 44 x 44: passa por cima do contorno do campo. -->
+                    <Button x:Name="Clear" DockPanel.Dock="Right" Style="{StaticResource IconButton}" app:Icon.Glyph="fechar" app:Icon.GlyphSize="16" Height="Auto" Margin="0,-2,-2,-2"
+                            Focusable="False" Cursor="Arrow" Command="{x:Static app:Field.Clear}" ToolTip="Limpar a busca" AutomationProperties.Name="Limpar a busca" Visibility="Collapsed"/>
+                    <Grid>
+                        <TextBlock x:Name="Example" Style="{StaticResource Paragraph}" Text="{TemplateBinding app:Field.Example}" Foreground="{DynamicResource Apagado}" Margin="12,8"
+                                   VerticalAlignment="{TemplateBinding VerticalContentAlignment}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
+                        <!-- O proprio campo passa o seu Padding para este ScrollViewer. -->
+                        <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Focusable="False"/>
+                    </Grid>
                 </DockPanel>
             </Border>
         </Grid>
@@ -613,20 +839,42 @@
             <Trigger Property="app:Icon.Glyph" Value="{x:Null}">
                 <Setter TargetName="Glyph" Property="Visibility" Value="Collapsed"/>
             </Trigger>
+            <Trigger Property="app:Field.Filled" Value="True">
+                <Setter TargetName="Example" Property="Visibility" Value="Collapsed"/>
+            </Trigger>
+            <MultiTrigger>
+                <MultiTrigger.Conditions><Condition Property="app:Field.Clearable" Value="True"/><Condition Property="app:Field.Filled" Value="True"/></MultiTrigger.Conditions>
+                <Setter TargetName="Clear" Property="Visibility" Value="Visible"/>
+            </MultiTrigger>
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter Property="BorderBrush" Value="{DynamicResource Tinta}"/>
             </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True">
                 <Setter Property="BorderBrush" Value="{DynamicResource Tinta}"/>
+            </Trigger>
+            <Trigger Property="app:Field.Ringed" Value="True">
                 <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <!-- Com erro: a mensagem vai embaixo do campo, no lugar da frase de apoio (NoteMark e Note). -->
+            <Trigger Property="app:Field.Wrong" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource Problema}"/>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Background" Value="{DynamicResource Suave}"/>
                 <Setter Property="Foreground" Value="{DynamicResource Inativo}"/>
                 <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Inativo}"/>
+                <Setter TargetName="Example" Property="Foreground" Value="{DynamicResource Inativo}"/>
+                <Setter TargetName="Clear" Property="Visibility" Value="Collapsed"/>
             </Trigger>
         </ControlTemplate.Triggers>
     </ControlTemplate>
+
+    <!-- O unico menu de contexto dos campos. -->
+    <ContextMenu x:Key="FieldMenu">
+        <MenuItem Header="Recortar" InputGestureText="Ctrl+X" Command="ApplicationCommands.Cut"/>
+        <MenuItem Header="Copiar" InputGestureText="Ctrl+C" Command="ApplicationCommands.Copy"/>
+        <MenuItem Header="Colar" InputGestureText="Ctrl+V" Command="ApplicationCommands.Paste"/>
+    </ContextMenu>
 
     <Style x:Key="Field" TargetType="Control">
         <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
@@ -638,23 +886,33 @@
         <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="ContextMenu" Value="{StaticResource FieldMenu}"/>
         <Setter Property="Template" Value="{StaticResource FieldTemplate}"/>
     </Style>
+    <!-- O texto escolhido troca de cor com o fundo: depende do UseAdornerForTextboxSelectionRendering do projeto. -->
     <Style TargetType="TextBox" BasedOn="{StaticResource Field}">
         <Setter Property="CaretBrush" Value="{DynamicResource Tinta}"/>
         <Setter Property="SelectionBrush" Value="{DynamicResource Tinta}"/>
-        <Setter Property="SelectionOpacity" Value="0.25"/>
+        <Setter Property="SelectionTextBrush" Value="{DynamicResource Fundo}"/>
+        <Setter Property="SelectionOpacity" Value="1"/>
+        <Setter Property="IsInactiveSelectionHighlightEnabled" Value="False"/>
     </Style>
     <Style TargetType="PasswordBox" BasedOn="{StaticResource Field}">
         <Setter Property="CaretBrush" Value="{DynamicResource Tinta}"/>
         <Setter Property="SelectionBrush" Value="{DynamicResource Tinta}"/>
-        <Setter Property="SelectionOpacity" Value="0.25"/>
+        <Setter Property="SelectionTextBrush" Value="{DynamicResource Fundo}"/>
+        <Setter Property="SelectionOpacity" Value="1"/>
+        <Setter Property="IsInactiveSelectionHighlightEnabled" Value="False"/>
+        <!-- Um quadrado de cerca de 8 px a cada 10. -->
         <Setter Property="PasswordChar" Value="■"/>
+        <Setter Property="FontFamily" Value="Segoe UI Symbol"/>
+        <Setter Property="FontSize" Value="12"/>
     </Style>
 
     <!-- ===== Caixa de marcar e chave ===== -->
 
-    <!-- Quadrado de 20 px; marcada = cheia de Tinta com o sinal na cor do Fundo. A linha inteira e o alvo. -->
+    <!-- Quadrado de 20 px; marcada = cheia de Tinta com o sinal na cor do Fundo. A linha inteira e o alvo.
+         Desabilitada, a frase de apoio continua legivel: e ela que diz o motivo. -->
     <Style TargetType="CheckBox">
         <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
         <Setter Property="Background" Value="Transparent"/>
@@ -666,7 +924,7 @@
                 <ControlTemplate TargetType="CheckBox">
                     <DockPanel Background="Transparent">
                         <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,12,12,0" VerticalAlignment="Top">
-                            <Rectangle x:Name="Ring" Margin="-6" Stroke="{DynamicResource Luz}" StrokeThickness="3" Visibility="Collapsed"/>
+                            <Border x:Name="Ring" Margin="-6" BorderBrush="{DynamicResource Luz}" BorderThickness="3" Visibility="Collapsed"/>
                             <Border x:Name="Box" Background="Transparent" BorderBrush="{DynamicResource Tinta}" BorderThickness="1.5"/>
                             <Path x:Name="Sign" Data="M3.69,9.2 L6.46,9.2 L8.3,11.59 L13.51,4.8 L16.29,4.8 L8.3,15.2 Z" Fill="{DynamicResource Fundo}" Visibility="Collapsed"/>
                         </Grid>
@@ -704,12 +962,11 @@
                             <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Tinta}"/>
                             <Setter TargetName="Sign" Property="Fill" Value="{DynamicResource Tinta}"/>
                         </MultiTrigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
+                        <Trigger Property="app:Field.Ringed" Value="True">
                             <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Foreground" Value="{DynamicResource Inativo}"/>
-                            <Setter TargetName="Hint" Property="Foreground" Value="{DynamicResource Inativo}"/>
                             <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Linha}"/>
                             <Setter TargetName="Box" Property="Background" Value="Transparent"/>
                         </Trigger>
@@ -735,7 +992,7 @@
                 <ControlTemplate TargetType="CheckBox">
                     <DockPanel Background="Transparent">
                         <Grid DockPanel.Dock="Left" Width="44" Height="24" Margin="0,10,12,0" VerticalAlignment="Top">
-                            <Rectangle x:Name="Ring" Margin="-6" Stroke="{DynamicResource Luz}" StrokeThickness="3" Visibility="Collapsed"/>
+                            <Border x:Name="Ring" Margin="-6" BorderBrush="{DynamicResource Luz}" BorderThickness="3" Visibility="Collapsed"/>
                             <Border x:Name="Rail" Background="Transparent" BorderBrush="{DynamicResource Tinta}" BorderThickness="1.5"/>
                             <Rectangle x:Name="Knob" Width="16" Height="16" Margin="4,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" Fill="{DynamicResource Tinta}"/>
                         </Grid>
@@ -775,7 +1032,7 @@
                             <Setter TargetName="Rail" Property="BorderBrush" Value="{DynamicResource Tinta}"/>
                             <Setter TargetName="Knob" Property="Fill" Value="{DynamicResource Tinta}"/>
                         </MultiTrigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
+                        <Trigger Property="app:Field.Ringed" Value="True">
                             <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
@@ -797,19 +1054,22 @@
 
     <!-- ===== Controle deslizante ===== -->
 
-    <!-- Linha de 3 px, parte percorrida em Tinta, botao quadrado de 16 px; alvo de 44 px de altura. -->
+    <!-- Linha de 3 px, parte percorrida em Tinta, botao quadrado de 16 px; alvo de 44 px de altura. As setas andam um
+         passo (TickFrequency); Page Up e Page Down, cinco. -->
     <Style TargetType="Slider">
         <Setter Property="Height" Value="44"/>
         <Setter Property="MinWidth" Value="120"/>
         <Setter Property="IsSnapToTickEnabled" Value="True"/>
         <Setter Property="IsMoveToPointEnabled" Value="True"/>
+        <Setter Property="SmallChange" Value="{Binding TickFrequency, RelativeSource={RelativeSource Self}}"/>
+        <Setter Property="LargeChange" Value="{Binding TickFrequency, RelativeSource={RelativeSource Self}, Converter={x:Static app:Field.FiveSteps}}"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Slider">
                     <Grid Background="Transparent">
-                        <Rectangle Height="3" VerticalAlignment="Center" Fill="{DynamicResource Linha}"/>
+                        <Rectangle Height="3" VerticalAlignment="Center" Fill="{DynamicResource Trilho}"/>
                         <Track x:Name="PART_Track">
                             <Track.DecreaseRepeatButton>
                                 <RepeatButton Command="Slider.DecreaseLarge" Focusable="False" IsTabStop="False">
@@ -837,7 +1097,7 @@
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
                                             <Grid>
-                                                <Rectangle x:Name="Ring" Margin="-6" Stroke="{DynamicResource Luz}" StrokeThickness="3" Visibility="Collapsed"/>
+                                                <Border x:Name="Ring" Margin="-6" BorderBrush="{DynamicResource Luz}" BorderThickness="3" Visibility="Collapsed"/>
                                                 <Border x:Name="Knob" Background="{DynamicResource Tinta}" BorderBrush="{DynamicResource Tinta}" BorderThickness="0"/>
                                             </Grid>
                                             <ControlTemplate.Triggers>
@@ -848,7 +1108,7 @@
                                                     <Setter TargetName="Knob" Property="Background" Value="{DynamicResource Fundo}"/>
                                                     <Setter TargetName="Knob" Property="BorderThickness" Value="3"/>
                                                 </Trigger>
-                                                <DataTrigger Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource AncestorType=Slider}}" Value="True">
+                                                <DataTrigger Binding="{Binding Path=(app:Field.Ringed), RelativeSource={RelativeSource AncestorType=Slider}}" Value="True">
                                                     <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
                                                 </DataTrigger>
                                                 <Trigger Property="IsEnabled" Value="False">
@@ -868,18 +1128,20 @@
 
     <!-- ===== Rolagem ===== -->
 
-    <!-- Fina e quadrada: faixa de 12 px sem trilho; a barra tem 6 px (Linha, Apagado com o mouse, Tinta arrastando). -->
+    <!-- Fina e quadrada: faixa de 12 px sem trilho desenhado, mas clicavel inteira; a barra tem 6 px (Trilho,
+         Apagado com o mouse na faixa, Tinta arrastando). Na janela a faixa acaba a 10 px da borda direita: os
+         ultimos 6 sao da borda de redimensionar. -->
     <Style x:Key="ScrollThumb" TargetType="Thumb">
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Thumb">
                     <Border Background="Transparent">
-                        <Border x:Name="Bar" Margin="3" Background="{DynamicResource Linha}"/>
+                        <Border x:Name="Bar" Margin="3" Background="{DynamicResource Trilho}"/>
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
+                        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ScrollBar}}" Value="True">
                             <Setter TargetName="Bar" Property="Background" Value="{DynamicResource Apagado}"/>
-                        </Trigger>
+                        </DataTrigger>
                         <Trigger Property="IsDragging" Value="True">
                             <Setter TargetName="Bar" Property="Background" Value="{DynamicResource Tinta}"/>
                         </Trigger>
@@ -959,6 +1221,9 @@
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+        <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+        <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+        <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
         <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel"/>
         <Setter Property="Template">
             <Setter.Value>
@@ -1078,7 +1343,8 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <!-- A linha traz, embaixo das celulas, o detalhe dela (quando a tabela tem um). -->
+    <!-- A linha traz, embaixo das celulas, o detalhe dela (quando a tabela tem um). O foco do teclado e um anel de
+         Luz por dentro, em volta da linha inteira (o foco mesmo fica numa celula). -->
     <Style TargetType="DataGridRow">
         <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
         <Setter Property="Background" Value="Transparent"/>
@@ -1087,11 +1353,19 @@
             <Setter.Value>
                 <ControlTemplate TargetType="DataGridRow">
                     <Border x:Name="DGR_Border" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Linha}" BorderThickness="0,0,0,1">
-                        <StackPanel>
-                            <DataGridCellsPresenter ItemsPanel="{TemplateBinding ItemsPanel}"/>
-                            <DataGridDetailsPresenter Visibility="{TemplateBinding DetailsVisibility}"/>
-                        </StackPanel>
+                        <Grid>
+                            <StackPanel>
+                                <DataGridCellsPresenter ItemsPanel="{TemplateBinding ItemsPanel}"/>
+                                <DataGridDetailsPresenter Visibility="{TemplateBinding DetailsVisibility}"/>
+                            </StackPanel>
+                            <Border x:Name="Ring" BorderBrush="{DynamicResource Luz}" BorderThickness="3" IsHitTestVisible="False" Visibility="Collapsed"/>
+                        </Grid>
                     </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="app:Field.Ringed" Value="True">
+                            <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -1131,29 +1405,37 @@
 
     <!-- ===== Dica e menu de contexto ===== -->
 
-    <!-- Placa Noite; o contorno na cor Tinta so aparece no tema Noite (e na barra compacta), onde a placa sumiria.
-         Abre colada no controle, nunca na ponta do mouse: embaixo dele, a 6 px. -->
+    <!-- Placa Noite; o contorno so aparece no tema Noite, na moldura e sobre o jogo, onde a placa sumiria. Abre colada no
+         controle, nunca na ponta do mouse: embaixo dele, a 4 px; perto do fim da janela, em cima (Tips.Above). -->
     <Style TargetType="ToolTip">
         <Setter Property="Placement" Value="Custom"/>
         <Setter Property="CustomPopupPlacementCallback" Value="{x:Static app:Tips.Below}"/>
-        <Setter Property="VerticalOffset" Value="6"/>
+        <Setter Property="VerticalOffset" Value="4"/>
         <Setter Property="FontFamily" Value="{StaticResource LetraTexto}"/>
         <Setter Property="FontSize" Value="14.5"/>
         <Setter Property="FontWeight" Value="Normal"/>
         <Setter Property="Foreground" Value="{DynamicResource MolduraTinta}"/>
         <Setter Property="Background" Value="{StaticResource Noite}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource Tinta}"/>
-        <Setter Property="Padding" Value="12,8"/>
-        <Setter Property="MaxWidth" Value="320"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource DicaContorno}"/>
+        <Setter Property="Padding" Value="10,6"/>
+        <Setter Property="MaxWidth" Value="324"/>
+        <Setter Property="UseLayoutRounding" Value="True"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="HasDropShadow" Value="False"/>
         <Setter Property="TextOptions.TextFormattingMode" Value="Ideal"/>
+        <Setter Property="TextOptions.TextRenderingMode" Value="ClearType"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ToolTip">
                     <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1.5" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
                         <ContentPresenter>
                             <ContentPresenter.Resources>
-                                <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="TextWrapping" Value="Wrap"/>
+                                    <Setter Property="LineHeight" Value="20"/>
+                                    <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+                                    <Setter Property="RenderTransform"><Setter.Value><TranslateTransform Y="-1"/></Setter.Value></Setter>
+                                </Style>
                             </ContentPresenter.Resources>
                         </ContentPresenter>
                     </Border>
@@ -1168,12 +1450,14 @@
         <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
         <Setter Property="Background" Value="{DynamicResource Fundo}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource Tinta}"/>
+        <Setter Property="UseLayoutRounding" Value="True"/>
         <Setter Property="HasDropShadow" Value="False"/>
         <Setter Property="TextOptions.TextFormattingMode" Value="Ideal"/>
+        <Setter Property="TextOptions.TextRenderingMode" Value="ClearType"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ContextMenu">
-                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1.5" Padding="1.5" MinWidth="220" SnapsToDevicePixels="True">
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1.5" MinWidth="220" SnapsToDevicePixels="True">
                         <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
                     </Border>
                 </ControlTemplate>

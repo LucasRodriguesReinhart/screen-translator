@@ -19,4 +19,8 @@
   <ItemGroup>
     <Compile Include="..\..\tools\OcrBench\TestPages.cs" Link="TestPages.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Como no projeto App: o texto escolhido num campo troca de cor com o fundo (SelectionTextBrush), em vez de ficar sob um veu. -->
+    <RuntimeHostConfigurationOption Include="Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering" Value="false" />
+  </ItemGroup>
 </Project>

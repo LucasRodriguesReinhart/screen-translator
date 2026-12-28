@@ -48,9 +48,11 @@ public sealed class Icon : FrameworkElement
     {
         if (Kind is not { Length: > 0 } kind) return;
         var drawing = Icons.Get(kind);
+        dc.PushGuidelineSet(drawing.Guides(Size / 24));
         dc.PushTransform(new ScaleTransform(Size / 24, Size / 24));
         dc.DrawGeometry(Foreground, null, drawing.Base);
         if (drawing.Light != null) dc.DrawGeometry(Lit ? (Brush)GetValue(LightProperty) : Foreground, null, drawing.Light);
+        dc.Pop();
         dc.Pop();
     }
 }

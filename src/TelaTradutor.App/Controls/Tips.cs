@@ -9,17 +9,28 @@ namespace TelaTradutor.App;
 
 /// <summary>
 /// Onde as dicas abrem: coladas no controle, nunca na ponta do mouse. A distancia e o
-/// VerticalOffset da dica (6 px no tema; 4 nos botoes da janela e das barras de baixo).
+/// VerticalOffset da dica (4 px no tema). Abrem meio segundo depois de o mouse parar.
 /// </summary>
 public static class Tips
 {
+    static Tips()
+    {
+        ToolTipService.InitialShowDelayProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(500));
+        // A dica fica fora da arvore do dono: a cor do contorno, que muda na moldura, e buscada onde ela esta pendurada.
+        EventManager.RegisterClassHandler(typeof(ToolTip), ToolTip.OpenedEvent, new RoutedEventHandler((sender, _) =>
+        {
+            var tip = (ToolTip)sender;
+            if (tip.PlacementTarget is FrameworkElement owner) tip.Resources["DicaContorno"] = owner.TryFindResource("DicaContorno");
+        }));
+    }
+
     /// <summary>Embaixo do controle, as bordas esquerdas no mesmo prumo; sem lugar embaixo, em cima.</summary>
     public static readonly CustomPopupPlacementCallback Below = (popup, target, gap) => new[] { At(0, target.Height + gap.Y), At(0, -popup.Height - gap.Y) };
 
     /// <summary>Botoes da janela: embaixo, as bordas direitas no mesmo prumo.</summary>
     public static readonly CustomPopupPlacementCallback BelowRight = (popup, target, gap) => new[] { At(target.Width - popup.Width, target.Height + gap.Y) };
 
-    /// <summary>Botoes da barra de baixo de uma pagina: em cima (embaixo fica o pe), a esquerda ou a direita como o botao.</summary>
+    /// <summary>A menos de 60 px do fim da janela (o pe, a barra de baixo de uma pagina): em cima, a esquerda ou a direita como o controle.</summary>
     public static readonly CustomPopupPlacementCallback Above = (popup, _, gap) => new[] { At(0, -popup.Height - gap.Y) };
     public static readonly CustomPopupPlacementCallback AboveRight = (popup, target, gap) => new[] { At(target.Width - popup.Width, -popup.Height - gap.Y) };
 

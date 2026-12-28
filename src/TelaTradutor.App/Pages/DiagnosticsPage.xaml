@@ -116,10 +116,10 @@
 
             <Grid x:Name="Panels">
                 <!-- Textos na tela, de cima para baixo como na tela; clicar num nome de coluna ordena por ela. A barra
-                     de rolagem fica encostada na borda direita da janela, com o lugar guardado: a tabela nao muda de
+                     de rolagem fica a 10 px da borda direita da janela, com o lugar guardado: a tabela nao muda de
                      largura. O motivo nao cabe numa coluna: e a segunda linha, do prumo do original ate o fim. -->
                 <Grid>
-                    <DataGrid x:Name="Regions" Margin="0,0,-32,0" Padding="0,0,20,0" VerticalScrollBarVisibility="Visible" RowDetailsVisibilityMode="Visible"
+                    <DataGrid x:Name="Regions" Margin="0,0,-22,0" Padding="0,0,10,0" VerticalScrollBarVisibility="Visible" RowDetailsVisibilityMode="Visible"
                               SelectionMode="Extended" CanUserReorderColumns="True" Sorting="OnSort" CopyingRowClipboardContent="OnCopyRow" AutomationProperties.Name="Textos na tela">
                         <DataGrid.Columns>
                             <DataGridTextColumn x:Name="StatusColumn" Header="Situação" Width="116" Binding="{Binding Status}" ElementStyle="{StaticResource Strong}"/>
@@ -184,7 +184,7 @@
                     </Border>
                     <TextBlock x:Name="NoTimings" DockPanel.Dock="Top" Style="{StaticResource Paragraph}" Foreground="{DynamicResource Apagado}" Margin="0,12,0,0"
                                Text="Ligue a tradução para ver quanto tempo cada etapa leva."/>
-                    <ScrollViewer VerticalScrollBarVisibility="Visible" Margin="0,0,-32,0" Padding="0,0,20,0">
+                    <ScrollViewer VerticalScrollBarVisibility="Visible" Margin="0,0,-22,0" Padding="0,0,10,0">
                         <ItemsControl x:Name="Timings" FocusVisualStyle="{StaticResource FocusFrameInside}" KeyDown="OnTimingsKey" AutomationProperties.Name="Tempo de cada etapa, em milissegundos">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -218,9 +218,8 @@
                 <!-- Registro: a unica excecao as duas letras da marca, letra de largura fixa do sistema. Linhas
                      inteiras (as compridas rolam para o lado), as mais novas embaixo; da para selecionar e copiar.
                      Nunca traz os textos da tela. -->
-                <TextBox x:Name="Log" Visibility="Collapsed" IsReadOnly="True" VerticalContentAlignment="Top" Margin="-2,0,-32,0" Padding="0,10,20,0" FontFamily="Consolas, Cascadia Mono, Courier New"
+                <TextBox x:Name="Log" Visibility="Collapsed" IsReadOnly="True" VerticalContentAlignment="Top" Margin="-2,0,-22,0" Padding="0,10,10,0" FontFamily="Consolas, Cascadia Mono, Courier New"
                          FontSize="13" TextBlock.LineHeight="20" TextBlock.LineStackingStrategy="BlockLineHeight" Foreground="{DynamicResource Tinta}"
-                         CaretBrush="{DynamicResource Tinta}" SelectionBrush="{DynamicResource Tinta}" SelectionOpacity="0.25"
                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Visible" AutomationProperties.Name="Registro">
                     <TextBox.Template>
                         <ControlTemplate TargetType="TextBox">
@@ -236,7 +235,7 @@
             <DockPanel KeyboardNavigation.TabNavigation="Local">
                 <Button DockPanel.Dock="Right" TabIndex="2" Content="Copiar relatório" Margin="20,0,0,0" VerticalAlignment="Center" Click="OnCopy">
                     <Button.ToolTip>
-                        <ToolTip CustomPopupPlacementCallback="{x:Static app:Tips.AboveRight}" VerticalOffset="4" Content="Não inclui os textos da sua tela"/>
+                        <ToolTip CustomPopupPlacementCallback="{x:Static app:Tips.AboveRight}" Content="Não inclui os textos da sua tela"/>
                     </Button.ToolTip>
                 </Button>
                 <Button DockPanel.Dock="Right" TabIndex="1" Style="{StaticResource LinkButton}" Content="Abrir pasta de registros" VerticalAlignment="Center" Click="OnOpenLogs"/>

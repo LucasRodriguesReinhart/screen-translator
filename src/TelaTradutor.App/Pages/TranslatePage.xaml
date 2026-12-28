@@ -23,17 +23,14 @@
                 <TextBlock x:Name="Sentence" Style="{StaticResource Paragraph}" Foreground="{DynamicResource Apagado}" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
 
-            <TextBlock x:Name="ModeLabel" Style="{StaticResource FieldLabel}" Text="O que ler" Margin="0,21,0,10"/>
+            <TextBlock x:Name="ModeLabel" Style="{StaticResource FieldLabel}" Text="O que ler" Margin="0,18,0,7"/>
             <app:Segmented x:Name="ModeBox" Items="tela:Tela|janela:Janela|regiao:Região" AutomationProperties.Name="O que traduzir"/>
             <!-- A linha que muda com o modo: o monitor (texto, se so ha um), a janela ou a regiao. -->
             <Grid Height="44" Margin="0,7,0,0">
                 <TextBlock x:Name="MonitorText" Style="{StaticResource Support}" VerticalAlignment="Center"/>
                 <ComboBox x:Name="MonitorBox" SelectionChanged="OnCaptureChanged" DropDownOpened="OnMonitorsOpened" AutomationProperties.Name="Tela a traduzir"/>
-                <Grid x:Name="WindowRow">
-                    <ComboBox x:Name="WindowBox" SelectionChanged="OnCaptureChanged" DropDownOpened="OnWindowsOpened" DropDownClosed="OnWindowsClosed"
-                              AutomationProperties.Name="Janela a traduzir"/>
-                    <TextBlock x:Name="WindowHint" Text="Escolha uma janela" FontSize="15.5" Foreground="{DynamicResource Apagado}" Margin="14,0,44,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
-                </Grid>
+                <ComboBox x:Name="WindowBox" app:Field.Example="Escolha uma janela" SelectionChanged="OnCaptureChanged" DropDownOpened="OnWindowsOpened" DropDownClosed="OnWindowsClosed"
+                          AutomationProperties.Name="Janela a traduzir"/>
                 <DockPanel x:Name="RegionRow">
                     <Button DockPanel.Dock="Right" Content="Marcar de novo" Margin="8,0,0,0" Click="OnPickRegion"/>
                     <Border Background="{DynamicResource Suave}" Padding="14,0">
@@ -42,13 +39,13 @@
                 </DockPanel>
             </Grid>
 
-            <TextBlock x:Name="LanguageLabel" Style="{StaticResource FieldLabel}" Text="Idiomas" Margin="0,21,0,10"/>
+            <TextBlock x:Name="LanguageLabel" Style="{StaticResource FieldLabel}" Text="Idiomas" Margin="0,18,0,7"/>
             <!-- Duas listas iguais com a seta no meio; na janela estreita, uma embaixo da outra e a seta dentro da segunda. -->
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <ComboBox x:Name="SourceBox" SelectionChanged="OnSourceChanged" ToolTip="Idioma do texto na tela" AutomationProperties.Name="Idioma de origem"/>
-                <ComboBox x:Name="TargetBox" Grid.Column="2" SelectionChanged="OnTargetChanged" ToolTip="Traduzir para" AutomationProperties.Name="Idioma de destino"/>
+                <ComboBox x:Name="SourceBox" app:Field.OpensUp="True" SelectionChanged="OnSourceChanged" ToolTip="Idioma do texto na tela" AutomationProperties.Name="Idioma de origem"/>
+                <ComboBox x:Name="TargetBox" app:Field.OpensUp="True" Grid.Column="2" SelectionChanged="OnTargetChanged" ToolTip="Traduzir para" AutomationProperties.Name="Idioma de destino"/>
                 <app:Icon x:Name="Arrow" Grid.Column="1" Kind="seta-direita" Foreground="{DynamicResource Apagado}" Margin="6,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
             </Grid>
         </StackPanel>

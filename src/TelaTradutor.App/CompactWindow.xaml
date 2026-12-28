@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:app="clr-namespace:TelaTradutor.App"
         Style="{StaticResource BrandWindow}" Title="TelaTradutor" Icon="app.ico" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        ResizeMode="NoResize" Topmost="True" ShowActivated="False" SizeToContent="WidthAndHeight">
+        ResizeMode="NoResize" Topmost="True" TextOptions.TextRenderingMode="Grayscale" ShowActivated="False" SizeToContent="WidthAndHeight">
     <!-- Barra para deixar por cima do jogo: o estado, ligar, esconder as legendas e voltar a janela.
          E a placa Noite da marca, escura nos dois temas, de 336 x 44, com a ponta direita cortada na inclinacao
          do N. Largura fixa: os botoes nao andam quando a palavra muda. A placa inteira arrasta. -->

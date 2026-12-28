@@ -65,6 +65,7 @@ public static class RenderPreview
                 var sheet = new Sheet(folder, temp, theme);
                 // Primeiro o diagnostico: as medicoes inventadas dele aparecem no pe das outras.
                 DiagnosticsRender.Run(sheet);
+                ComponentRender.Run(sheet);
                 ShellRender.Run(sheet);
                 HistoryRender.Run(sheet);
                 SettingsRender.Run(sheet);

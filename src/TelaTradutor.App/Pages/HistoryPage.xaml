@@ -19,81 +19,22 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <!-- Copiar: botao de icone de 44 x 36 (a altura da linha); so aparece com o mouse, a escolha ou o foco. -->
-        <Style x:Key="CopyOne" TargetType="Button">
-            <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
-            <Setter Property="Width" Value="44"/>
-            <Setter Property="Height" Value="36"/>
-            <Setter Property="VerticalAlignment" Value="Top"/>
-            <Setter Property="Visibility" Value="Hidden"/>
-            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrameInside}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Box" Background="Transparent">
-                            <app:Icon Kind="copiar" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Linha}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Tinta}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
-                            </Trigger>
-                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                                <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
-                            </DataTrigger>
-                            <MultiDataTrigger>
-                                <MultiDataTrigger.Conditions>
-                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
-                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
-                                </MultiDataTrigger.Conditions>
-                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Apagado}"/>
-                            </MultiDataTrigger>
-                            <MultiDataTrigger>
-                                <MultiDataTrigger.Conditions>
-                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
-                                    <Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True"/>
-                                </MultiDataTrigger.Conditions>
-                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Fundo}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
-                            </MultiDataTrigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                    <Setter Property="Visibility" Value="Visible"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                    <Setter Property="Visibility" Value="Visible"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                    <Setter Property="Visibility" Value="Visible"/>
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
     </UserControl.Resources>
 
     <Grid>
         <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="64"/></Grid.RowDefinitions>
         <DockPanel Margin="36,4,32,0">
             <TextBlock DockPanel.Dock="Top" Style="{StaticResource Title28}" Text="HISTÓRICO"/>
-            <Grid DockPanel.Dock="Top" Width="312" Margin="0,10,0,0" HorizontalAlignment="Left">
-                <TextBox x:Name="Search" app:Icon.Glyph="buscar" TextChanged="OnSearch" AutomationProperties.Name="Procurar no histórico"/>
-                <TextBlock x:Name="SearchHint" Text="Procurar no original ou na tradução" Foreground="{DynamicResource Apagado}" Margin="42,0,12,0"
-                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
-            </Grid>
+            <TextBox x:Name="Search" DockPanel.Dock="Top" Width="312" Margin="0,10,0,0" HorizontalAlignment="Left" app:Icon.Glyph="buscar" app:Field.Example="Procurar no original ou na tradução"
+                     app:Field.Clearable="True" TextChanged="OnSearch" AutomationProperties.Name="Procurar no histórico"/>
 
             <Grid Margin="0,12,0,0">
-                <!-- A lista tem a largura da pagina; a barra de rolagem fica na margem direita, encostada na borda
-                     da janela, e tem o lugar guardado para a lista nao mudar de largura. -->
+                <!-- A lista tem a largura da pagina; a barra de rolagem fica na margem direita, a 10 px da
+                     borda da janela, e tem o lugar guardado para a lista nao mudar de largura. -->
                 <Grid x:Name="Rows">
                     <Rectangle Height="1" VerticalAlignment="Top" Fill="{DynamicResource Linha}"/>
                     <!-- Sem o IsSynchronizedWithCurrentItem a primeira linha ja nasceria escolhida. -->
-                    <ListBox x:Name="List" IsSynchronizedWithCurrentItem="False" Margin="0,1,-32,0" Padding="0,0,20,0" ScrollViewer.VerticalScrollBarVisibility="Visible" KeyDown="OnListKey"
+                    <ListBox x:Name="List" IsSynchronizedWithCurrentItem="False" Margin="0,1,-22,0" Padding="0,0,10,0" ScrollViewer.VerticalScrollBarVisibility="Visible" KeyDown="OnListKey"
                              AutomationProperties.Name="Textos traduzidos">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
@@ -104,7 +45,7 @@
                                     <TextBlock Style="{StaticResource Faded}" FontSize="14.5" Text="{Binding Time}" Typography.NumeralAlignment="Tabular"/>
                                     <TextBlock Grid.Column="1" Style="{StaticResource Faded}" app:Found.Text="{Binding Original}"/>
                                     <TextBlock Grid.Column="2" Style="{StaticResource Cell}" FontWeight="SemiBold" app:Found.Text="{Binding Translation}"/>
-                                    <Button Grid.Column="3" Style="{StaticResource CopyOne}" Click="OnCopyOne" ToolTip="Copiar" AutomationProperties.Name="Copiar"/>
+                                    <Button Grid.Column="3" Style="{StaticResource RowButton}" app:Icon.Glyph="copiar" Click="OnCopyOne" ToolTip="Copiar" AutomationProperties.Name="Copiar"/>
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>

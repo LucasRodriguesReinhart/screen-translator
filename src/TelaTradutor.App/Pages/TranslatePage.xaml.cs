@@ -61,7 +61,7 @@ public partial class TranslatePage : UserControl, IShellPage
         TitleText.SetResourceReference(StyleProperty, narrow ? "Title34" : "Title40");
         double gap = narrow ? 12 : 18;
         SentenceRow.Margin = new Thickness(0, gap, 0, 0);
-        ModeLabel.Margin = LanguageLabel.Margin = new Thickness(0, gap + 3, 0, 10);
+        ModeLabel.Margin = LanguageLabel.Margin = new Thickness(0, gap, 0, 7);
         Grid.SetColumnSpan(SourceBox, narrow ? 3 : 1);
         Grid.SetRow(TargetBox, narrow ? 1 : 0);
         Grid.SetColumn(TargetBox, narrow ? 0 : 2);
@@ -99,7 +99,7 @@ public partial class TranslatePage : UserControl, IShellPage
         // Com um monitor so nao ha o que escolher: fica o texto.
         MonitorText.Visibility = Shown(mode == CaptureMode.Monitor && monitors.Count == 1);
         MonitorBox.Visibility = Shown(mode == CaptureMode.Monitor && monitors.Count > 1);
-        WindowRow.Visibility = Shown(mode == CaptureMode.Window);
+        WindowBox.Visibility = Shown(mode == CaptureMode.Window);
         RegionRow.Visibility = Shown(mode == CaptureMode.Region);
         if (mode == CaptureMode.Monitor)
         {
@@ -120,7 +120,6 @@ public partial class TranslatePage : UserControl, IShellPage
             }
             WindowBox.ItemsSource = items;
             WindowBox.SelectedItem = selected;
-            WindowHint.Visibility = Shown(selected == null);
         }
         // A regiao fica no monitor lembrado do modo Tela; com mais de um, o texto diz qual.
         else RegionText.Text = Current.Region is not { } r ? "Nenhuma área marcada"
@@ -197,7 +196,6 @@ public partial class TranslatePage : UserControl, IShellPage
 
     private void Use(CaptureChoice choice)
     {
-        WindowHint.Visibility = Visibility.Collapsed;
         if (choice.Monitor != null)
         {
             Current.CaptureMode = CaptureMode.Monitor;
@@ -333,7 +331,7 @@ public partial class TranslatePage : UserControl, IShellPage
         if (latest.Count == 0) Lines.Children.Add(Line(Strong("Nada traduzido ainda"), Small("As traduções aparecem aqui.")));
         foreach (var entry in latest) Lines.Children.Add(Line(Small(entry.Original.ReplaceLineEndings(" ")), Strong(entry.Translation.ReplaceLineEndings(" "))));
         // A fala nova entra com o corte.
-        if (fresh && Lines.Children[0] is FrameworkElement first) first.Loaded += (_, _) => Cut.Reveal(first, 200);
+        if (fresh && Lines.Children[0] is FrameworkElement first) first.Loaded += (_, _) => Cut.Reveal(first, 200, Motion.Sai);
     }
 
     /// <summary>Uma fala (o original em cima, numa linha so; a traducao embaixo, em ate duas) ou o aviso de lista vazia.</summary>
