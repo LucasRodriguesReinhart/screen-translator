@@ -67,6 +67,8 @@ public sealed class ShapePlan
     private readonly Dictionary<long, (long Until, long Wait)> _failed = new();
     private readonly int _slots;
     private int[]? _seat;
+    /// <summary>O primeiro assento, o formato pequeno do aquecimento.</summary>
+    private int[]? _first;
     private int _seatUses, _counted;
     /// <summary>
     /// Tamanho da entrada do primeiro assento. Entrada maior que ela (e que nao seja o
@@ -146,7 +148,7 @@ public sealed class ShapePlan
     {
         if (_seat == null)
         {
-            _seat = (int[])shape.Clone();
+            _first = _seat = (int[])shape.Clone();
             _normal = Volume(shape);
         }
         else if (!IsSeat(shape) && Volume(shape) > _normal) _bulkAt = now;
@@ -173,13 +175,21 @@ public sealed class ShapePlan
     public Decision Excess(long freeMb) => freeMb < 0 && Coldest is { } coldest ? new Decision(Job.Drop, Evict: coldest.Shape) : default;
 
     /// <summary>Ha o que devolver com a traducao desligada ha um tempo.</summary>
-    public bool HasSpare => HasOwn || _bulkAt != null;
+    public bool HasSpare => HasOwn || _bulkAt != null || BigSeat;
+
+    /// <summary>O assento e ele mesmo um lote grande (no detector, a tela cheia mais lida que as faixas): a reserva dele nao sai sem trocar de assento.</summary>
+    private bool BigSeat => _seat != null && Volume(_seat) > _normal;
 
     /// <summary>
     /// Traducao desligada ha um tempo: devolve as sessoes proprias e depois a reserva que a sessao
     /// geral fez para os lotes grandes (no detector, a da tela cheia).
     /// </summary>
-    public Decision Rest(long freeMb) => Coldest is { } coldest ? new Decision(Job.Drop, Evict: coldest.Shape) : Trim(freeMb);
+    public Decision Rest(long now, long freeMb)
+    {
+        if (Coldest is { } coldest) return new Decision(Job.Drop, Evict: coldest.Shape);
+        if (!BigSeat) return Trim(freeMb);
+        return MayTry(_first!, now) && freeMb >= CostMb(_first!) ? new Decision(Job.Reseat, _first) : default;
+    }
 
     /// <summary>Recriar a sessao geral no mesmo assento, para ela perder a reserva dos lotes grandes. Termina com mais folga do que comecou: basta a nova caber.</summary>
     private Decision Trim(long freeMb) => _bulkAt != null && _seat != null && freeMb >= CostMb(_seat) ? new Decision(Job.Reseat, _seat) : default;
@@ -230,7 +240,9 @@ public sealed class ShapePlan
     {
         // O novo assento entra com os usos que o trouxeram: zerado, perderia o lugar para o
         // segundo colocado logo em seguida. (Recriada no mesmo assento, a conta nao muda.)
+        // O que volta sem pedidos entra zerado: o formato que saiu retoma o lugar se for usado de novo.
         if (_slow.Remove(Key(shape), out var tally)) _seatUses = tally.Uses;
+        else if (!IsSeat(shape)) _seatUses = 0;
         _failed.Remove(Key(shape));
         _wanted.Remove(Key(shape));
         _seat = (int[])shape.Clone();

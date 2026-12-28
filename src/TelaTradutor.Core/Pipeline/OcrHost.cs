@@ -29,7 +29,7 @@ public sealed class OcrHost : IDisposable
     public const int WatchMs = 5000, RestAfterMs = 5 * 60_000;
     private readonly Timer _watch;
     private readonly Func<long>? _freeMb;
-    /// <summary>A ultima vez em que o motor estava em uso (ou foi carregado).</summary>
+    /// <summary>A ultima vez em que o motor estava em uso (ou foi pedido).</summary>
     private long _usedAt;
 
     /// <summary>Apenas uma sessao usa o motor por vez.</summary>
@@ -81,7 +81,6 @@ public sealed class OcrHost : IDisposable
         _onGpu = engine.UsingGpu;
         _gpuSince = _clock();
         if (device == ComputeDevice.Cpu) _retryAt = null;
-        _usedAt = _clock();
         _watch.Change(WatchMs, WatchMs);
         return _engine = engine;
     }
@@ -91,6 +90,8 @@ public sealed class OcrHost : IDisposable
     /// <summary>Motor e opcoes prontos para este monitor (carrega e aquece se preciso). Chamar com o Gate.</summary>
     public (OcrEngine Engine, OcrOptions Options) Ready(AppSettings settings, MonitorInfo monitor, CancellationToken ct)
     {
+        // Uma traducao curta cabe inteira entre duas olhadas do relogio.
+        _usedAt = _clock();
         bool recovering = Degraded;
         if (Fell) NoteFall();
         Get(settings.Profile, settings.Device);

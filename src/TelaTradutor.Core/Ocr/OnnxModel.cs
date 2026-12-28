@@ -148,7 +148,7 @@ public sealed class OnnxModel : IDisposable
     public Task Shrink() => Start(plan => plan.HasOwn ? plan.Excess(_freeMb()) : default);
 
     /// <summary>Para chamar com a traducao desligada ha um tempo: devolve, uma coisa por vez, o que so serve para ler depressa.</summary>
-    public Task Rest() => Start(plan => plan.HasSpare ? plan.Rest(_freeMb()) : default);
+    public Task Rest() => Start(plan => plan.HasSpare ? plan.Rest(Environment.TickCount64, _freeMb()) : default);
 
     private Task Start(Func<ShapePlan, ShapePlan.Decision> decide)
     {

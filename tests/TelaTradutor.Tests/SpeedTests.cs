@@ -152,7 +152,11 @@ public static class SpeedTests
             Equal((1, 1), (fakes[0].Alive, fakes[1].Alive), "os modelos continuam carregados");
 
             for (int i = 0; i < 3; i++) engine.Tend().Wait();
-            Equal(2, Own(), "de volta");
+            host.Gate.Wait();
+            host.Ready(settings, monitor, CancellationToken.None);
+            host.Gate.Release();
+            Watch();
+            Equal(2, Own(), "ligou por um instante, entre duas olhadas: a conta do tempo desligado recomeca");
             using var paused = new ManualResetEventSlim();
             var live = new LiveTranslator(settings, host, new FakeProvider(), new(10), new TelaTradutor.App.Overlay.WpfTextMeasurer("pt-BR"), new DiagnosticsService(Path.Combine(folder, "log")),
                 () => new PixelBuffer(640, 480), monitor) { SensitiveNow = () => "banco" };
@@ -441,6 +445,35 @@ public static class SpeedTests
             Equal("geral 8x160x48", model.Sessions, "o mesmo formato guardado");
         });
 
+        Test("modelo: desligado ha um tempo, a tela cheia guardada pelo detector tambem e devolvida", () =>
+        {
+            var fake = new FakeSessions();
+            using var model = new OnnxModel(fake.Create, ComputeDevice.Auto, 0, () => Room);
+            int[] band = Band(1920, 256), screen = Band(1920, 1088);
+            Run(model, band);
+            for (int i = 0; i < 4; i++) Run(model, screen);
+            model.Tend().Wait();
+            Equal("geral 1x1920x1088", model.Sessions, "a tela cheia, mais lida, tomou o lugar da faixa");
+            fake.FailCreate = _ => true;
+            model.Rest().Wait();
+            Equal(Task.CompletedTask, model.Rest(), "falhou: nao fica tentando a cada olhada");
+            Equal("geral 1x1920x1088; 1 sem caminho rápido por falha", model.Sessions, "e a de antes continua servindo");
+
+            var plan = new ShapePlan(0);
+            void Read(int[] shape, int times) { for (int i = 0; i < times; i++) plan.RanGeneral(shape, 0); }
+            Read(band, 1);
+            Read(screen, 4);
+            plan.Reseated(plan.Next(0, Room).Shape!);
+            Read(screen, 20);
+            Equal(ShapePlan.Job.None, plan.Rest(0, ShapePlan.CostMb(band) - 1).Job, "a nova nao cabe");
+            var rest = plan.Rest(0, ShapePlan.CostMb(band));
+            Equal((ShapePlan.Job.Reseat, Name(band)), (rest.Job, Name(rest.Shape!)), "volta ao formato pequeno do aquecimento");
+            plan.Reseated(rest.Shape!);
+            Assert(!plan.HasSpare, "e acabou");
+            Read(screen, 3);
+            Equal(Name(screen), Name(plan.Next(0, Room).Shape!), "ligado de novo, a tela cheia retoma o lugar como da primeira vez");
+        });
+
         Test("modelo: ler e fechar com uma sessao sendo criada", () =>
         {
             var fake = new FakeSessions();
@@ -497,6 +530,9 @@ public static class SpeedTests
             VideoMemory.MeasureSlackMb();
             VideoMemory.Outdated();
             Equal(0L, VideoMemory.SlackMb(), "sem medida nova nao se cria nem se devolve nada");
+            long real = VideoMemory.MeasureSlackMb();
+            VideoMemory.Outdated();
+            Assert(real == 0 || SpinWait.SpinUntil(() => VideoMemory.SlackMb() != 0, 10_000), "a medida seguinte vem sozinha");
         });
 
         Test("motor: com a traducao desligada ou pausada a memoria e devolvida", IdleHost);

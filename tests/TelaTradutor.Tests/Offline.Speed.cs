@@ -130,8 +130,12 @@ public static class OfflineSpeed
         Equal(string.Join("|", before.Lines.Select(l => l.Text)), string.Join("|", ReadAll().Lines.Select(l => l.Text)), "a leitura sem elas");
 
         // Desligado ha um tempo: tambem a reserva da tela cheia. A primeira leitura depois disso a refaz.
-        Volatile.Write(ref taken, 0);
-        for (int i = 0; i < 6; i++) engine.Rest().Wait();
+        // Com a tela cheia no lugar guardado do detector (varias paginas seguidas e espaco na placa) e o pior caso.
+        Volatile.Write(ref taken, -CutBudgetMb);
+        for (int i = 0; i < 12; i++) First();
+        TendAll(engine);
+        Assert(engine.Sessions.StartsWith("detector: geral 1x1920x1088"), "a tela cheia devia estar guardada: " + engine.Sessions);
+        for (int i = 0; i < 8; i++) engine.Rest().Wait();
         long rested = UsedMb() - others;
         double First() { var watch = Stopwatch.StartNew(); engine.Detect(new PixelBuffer(1920, 1080), new RectI(0, 0, 1920, 1080), options); return watch.Elapsed.TotalMilliseconds; }
         Console.WriteLine($"   desligado ha um tempo: {rested} MB; a primeira deteccao de tela cheia depois disso leva {First():F0} ms, as seguintes {First():F0} e {First():F0}");
