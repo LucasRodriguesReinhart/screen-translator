@@ -32,7 +32,17 @@ public sealed class HistoryLog
             if (r.Translation is not { Length: > 0 } translation || !IsWorthKeeping(r.Original) ||
                 string.Equals(translation, r.Original, StringComparison.OrdinalIgnoreCase)) continue;
             visible.Add(r.Original);
-            if (_visible.Contains(r.Original)) continue; // continua na tela desde a leitura anterior
+            if (_visible.Contains(r.Original))
+            {
+                // Continua na tela desde a leitura anterior; a legenda pode ter sido trocada (IA, nome novo, correcao).
+                for (int i = 0; i < Math.Min(Entries.Count, 40); i++)
+                    if (Entries[i].Original == r.Original)
+                    {
+                        if (Entries[i].Translation != translation) Entries[i] = Entries[i] with { Translation = translation };
+                        break;
+                    }
+                continue;
+            }
             var entry = new HistoryEntry(now, r.Original, translation, r.Language);
             // O mesmo texto volta muito (menus): sobe para o topo em vez de repetir. Fala que
             // cresceu substitui o pedaco anterior.

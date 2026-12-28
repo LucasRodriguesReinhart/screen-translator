@@ -106,7 +106,7 @@ public partial class DiagnosticsPage : UserControl, IShellPage
         CaptureNote.Text = s.CaptureFailures switch { 0 => "", 1 => "1 falha", _ => $"{s.CaptureFailures} falhas" };
         ReadingText.Text = Stage(s.Device, "Desligada");
         TranslatorText.Text = Stage(s.TranslatorName, "Desligado");
-        TranslatorNote.Text = string.Join(" · ", new[] { s.Pending > 0 ? $"{s.Pending} na fila" : null, s.Failed > 0 ? $"{s.Failed} com falha" : null }.Where(note => note != null));
+        TranslatorNote.Text = string.Join(" · ", new[] { s.Pending > 0 ? $"{s.Pending} na fila" : null, s.Failed > 0 ? $"{s.Failed} com falha" : null, off ? null : _diagnostics.Ai.Summary }.Where(note => note != null));
         ErrorRow.Visibility = s.TranslatorError == null ? Visibility.Collapsed : Visibility.Visible;
         ErrorText.Text = "Erro do tradutor: " + s.TranslatorError?.ReplaceLineEndings(" ");
 
@@ -195,6 +195,7 @@ public partial class DiagnosticsPage : UserControl, IShellPage
                           (s.Device.Length > 0 ? "  ·  Leitura: " + s.Device : "") +
                           (s.TranslatorName.Length > 0 ? "  ·  Tradutor: " + s.TranslatorName : "") +
                           (s.Pending > 0 ? $"  ·  {s.Pending} na fila" : "") + (s.Failed > 0 ? $"  ·  {s.Failed} com falha" : "") +
+                          (_diagnostics.Ai.Summary is { } ai ? "  ·  " + ai : "") +
                           (s.TranslatorError != null ? "\nErro do tradutor: " + s.TranslatorError : ""));
             sb.AppendLine(_resources).AppendLine().AppendLine(_diagnostics.Report());
             // Sem os textos da tela: o relatorio pode ser compartilhado.
