@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Bancada de velocidade do motor de leitura: compara duas compilacoes do Core lado a lado
+    e mede formatos de entrada, memoria e texto lido. Modo de usar no inicio de Program.cs.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- Mesmo coletor do aplicativo (estacao de trabalho, concorrente). -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TelaTradutor.Core\TelaTradutor.Core.csproj" />
+    <Compile Include="..\OcrBench\TestPages.cs" Link="TestPages.cs" />
+    <Compile Include="..\OcrBench\HardPages.cs" Link="HardPages.cs" />
+  </ItemGroup>
+</Project>

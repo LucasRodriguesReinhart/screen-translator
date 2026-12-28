@@ -54,3 +54,17 @@ public sealed class OcrTimings
     public int CacheHits { get; set; }
     public int Recognized { get; set; }
 }
+
+/// <summary>Trabalho acumulado de um modelo: preparar a entrada, rodar e ler a saida.</summary>
+public record struct ModelWork(double PrepareMs, double RunMs, double DecodeMs, int Runs, int SlowRuns)
+{
+    /// <summary>
+    /// SlowRuns: execucoes na placa de video com um formato que nenhuma sessao guarda
+    /// compilado (cada uma recompila o modelo).
+    /// </summary>
+    public static ModelWork operator +(ModelWork a, ModelWork b) =>
+        new(a.PrepareMs + b.PrepareMs, a.RunMs + b.RunMs, a.DecodeMs + b.DecodeMs, a.Runs + b.Runs, a.SlowRuns + b.SlowRuns);
+
+    public static ModelWork operator -(ModelWork a, ModelWork b) =>
+        new(a.PrepareMs - b.PrepareMs, a.RunMs - b.RunMs, a.DecodeMs - b.DecodeMs, a.Runs - b.Runs, a.SlowRuns - b.SlowRuns);
+}

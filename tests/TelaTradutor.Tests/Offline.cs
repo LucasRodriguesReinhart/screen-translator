@@ -38,6 +38,7 @@ public static class Offline
             ("digitado", "Dialogo de jogo digitado letra a letra", Typed),
             ("parado", "Tela parada: custo de ficar ligado", Idle),
             ("animado", "Fundo animado com textos fixos", Animated),
+            ("sessoes", "Sessoes de formato fixo e medicoes novas do ciclo", OfflineSpeed.Run),
         })
         {
             if (only != null && !only.Contains(id)) continue;

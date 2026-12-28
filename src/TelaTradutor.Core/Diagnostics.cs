@@ -2,7 +2,15 @@ using System.Text;
 
 namespace TelaTradutor.Core;
 
-public enum Stage { Capture, Detect, Recognize, Translate, Layout, Total }
+public enum Stage
+{
+    Capture, FrameAge,
+    Detect, DetectPrepare, DetectRun, DetectDecode,
+    Recognize, RecognizePrepare, RecognizeRun, RecognizeDecode,
+    Translate, Layout, Total,
+}
+
+public enum Counter { LinesRead, CacheHits, DetectRuns, DetectSlowRuns, RecognizeRuns, RecognizeSlowRuns }
 
 public sealed record StageStats(int Count, double Mean, double P50, double P95, double Last);
 
@@ -15,9 +23,13 @@ public sealed class DiagnosticsService
     private const int Window = 400;
     private readonly Dictionary<Stage, Queue<double>> _samples = new();
     private readonly Dictionary<Stage, int> _counted = new();
+    private readonly Dictionary<Counter, long> _totals = new();
+    private readonly SortedDictionary<string, string> _notes = new();
     private readonly Queue<string> _recent = new();
     private readonly object _gate = new();
     private readonly string _logPath;
+    private readonly int _collections = GC.CollectionCount(2);
+    private readonly TimeSpan _paused = GC.GetTotalPauseDuration();
     private string _lastMessage = "";
     private int _repeats;
 
@@ -65,6 +77,22 @@ public sealed class DiagnosticsService
         }
     }
 
+    public void Count(Counter counter, int amount)
+    {
+        lock (_gate) _totals[counter] = _totals.GetValueOrDefault(counter) + amount;
+    }
+
+    public long Counted(Counter counter)
+    {
+        lock (_gate) return _totals.GetValueOrDefault(counter);
+    }
+
+    /// <summary>Uma linha de estado no relatorio (ex.: quais sessoes o motor mantem). Nunca texto lido da tela.</summary>
+    public void Note(string name, string text)
+    {
+        lock (_gate) _notes[name] = text;
+    }
+
     /// <summary>Quantas vezes a etapa rodou desde o inicio (as amostras guardadas sao limitadas).</summary>
     public int Counted(Stage stage)
     {
@@ -96,8 +124,12 @@ public sealed class DiagnosticsService
     public static string StageName(Stage s) => s switch
     {
         Stage.Capture => "Captura",
+        Stage.FrameAge => "Idade do quadro capturado",
         Stage.Detect => "Detecção",
         Stage.Recognize => "Reconhecimento",
+        Stage.DetectPrepare or Stage.RecognizePrepare => "  preparar a entrada",
+        Stage.DetectRun or Stage.RecognizeRun => "  rodar o modelo",
+        Stage.DetectDecode or Stage.RecognizeDecode => "  ler a saída",
         Stage.Translate => "Tradução (por lote)",
         Stage.Layout => "Posicionamento",
         _ => "Da mudança até exibir",
@@ -112,6 +144,18 @@ public sealed class DiagnosticsService
             var s = Stats(stage);
             if (s != null) sb.AppendLine($"{StageName(stage),-24} {s.Count,7} {s.Mean,7:F0} {s.P50,6:F0} {s.P95,6:F0}");
         }
+        lock (_gate)
+        {
+            long lines = _totals.GetValueOrDefault(Counter.LinesRead), hits = _totals.GetValueOrDefault(Counter.CacheHits);
+            if (lines + hits > 0) sb.AppendLine($"Linhas: {lines} lidas pelo modelo, {hits} reaproveitadas ({100.0 * hits / (lines + hits):F0}%)");
+            foreach (var (name, all, slow) in new[] { ("Detector", Counter.DetectRuns, Counter.DetectSlowRuns), ("Reconhecedor", Counter.RecognizeRuns, Counter.RecognizeSlowRuns) })
+            {
+                long runs = _totals.GetValueOrDefault(all), off = _totals.GetValueOrDefault(slow);
+                if (runs > 0) sb.AppendLine($"{name}: {runs} execuções, {off} fora dos formatos prontos ({100.0 * off / runs:F0}%)");
+            }
+            foreach (var (name, text) in _notes) sb.AppendLine($"{name}: {text}");
+        }
+        sb.AppendLine($"Coletas de memória de geração 2: {GC.CollectionCount(2) - _collections}; pausas somadas: {(GC.GetTotalPauseDuration() - _paused).TotalMilliseconds:F0} ms");
         return sb.ToString();
     }
 }

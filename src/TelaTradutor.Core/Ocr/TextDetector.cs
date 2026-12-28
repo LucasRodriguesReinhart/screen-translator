@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace TelaTradutor.Core.Ocr;
 
 /// <summary>Localiza regioes com texto (modelo PP-OCR det).</summary>
@@ -6,9 +8,15 @@ public sealed class TextDetector : IDisposable
     private static readonly float[] Mean = { 0.485f, 0.456f, 0.406f };
     private static readonly float[] Std = { 0.229f, 0.224f, 0.225f };
     private readonly OnnxModel _model;
+    private double _prepareMs;
 
     public bool UsingGpu => _model.UsingGpu;
     public string? GpuFailure => _model.GpuFailure;
+    public ModelWork Work => _model.Work with { PrepareMs = _prepareMs };
+    public string Sessions => _model.Sessions;
+
+    /// <summary>Ver <see cref="OnnxModel.Tend"/>.</summary>
+    public Task Tend() => _model.Tend();
 
     public TextDetector(string modelDir, ComputeDevice device) =>
         _model = new OnnxModel(Path.Combine(modelDir, "inference.onnx"), device);
@@ -30,6 +38,7 @@ public sealed class TextDetector : IDisposable
         int w = (sw + 31) / 32 * 32, h = (sh + 31) / 32 * 32;
         w = Math.Max(w, 64); h = Math.Max(h, 64);
 
+        long start = Stopwatch.GetTimestamp();
         var input = new float[3 * w * h];
         float inv = 1f / scale;
         // Sem reducao (monitores ate 2560 px) cada pixel da entrada e um pixel da tela: a
@@ -47,9 +56,14 @@ public sealed class TextDetector : IDisposable
             }
         });
 
-        var (prob, shape) = _model.Run(input, new[] { 1, 3, h, w });
-        int ph = shape[^2], pw = shape[^1];
-        var boxes = DbPostProcessor.Extract(prob, pw, ph, options.DetThreshold, options.DetBoxThreshold, options.DetUnclipRatio);
+        _prepareMs += Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+
+        int ph = 0, pw = 0;
+        var boxes = _model.Run(input, new[] { 1, 3, h, w }, (prob, shape) =>
+        {
+            (ph, pw) = ((int)shape[^2], (int)shape[^1]);
+            return DbPostProcessor.Extract(prob, pw, ph, options.DetThreshold, options.DetBoxThreshold, options.DetUnclipRatio);
+        });
 
         float kx = (float)w / pw * inv, ky = (float)h / ph * inv;
         var result = new List<DetectedBox>(boxes.Count);

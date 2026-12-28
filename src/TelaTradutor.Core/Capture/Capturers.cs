@@ -26,6 +26,9 @@ public sealed class DxgiCapturer : IMonitorCapturer
 
     public string Name => "DXGI Desktop Duplication";
 
+    /// <summary>Quanto tempo o ultimo quadro entregue ja tinha quando foi pego (ms desde a apresentacao).</summary>
+    public double FrameAgeMs { get; private set; }
+
     public DxgiCapturer(string deviceName)
     {
         using var factory = DXGI.CreateDXGIFactory1<IDXGIFactory1>();
@@ -67,6 +70,8 @@ public sealed class DxgiCapturer : IMonitorCapturer
             // LastPresentTime zero = nenhum quadro novo (so o cursor, ou o primeiro
             // retorno ainda vazio logo apos criar a duplicacao).
             if (info.LastPresentTime == 0) return null;
+            // LastPresentTime usa o mesmo relogio do Stopwatch (QueryPerformanceCounter).
+            FrameAgeMs = System.Diagnostics.Stopwatch.GetElapsedTime(info.LastPresentTime).TotalMilliseconds;
             using var texture = resource!.QueryInterface<ID3D11Texture2D>();
             var d = texture.Description;
             if (d.Format != Format.B8G8R8A8_UNorm)
@@ -171,6 +176,8 @@ public sealed class ScreenCaptureService : IDisposable
     public string Backend => _capturer?.Name ?? "-";
     public MonitorInfo Monitor => _monitor;
     public int Failures { get; private set; }
+    /// <summary>Idade do quadro que <see cref="Capture"/> acabou de entregar; null se nao veio do DXGI.</summary>
+    public double? FrameAgeMs { get; private set; }
 
     public ScreenCaptureService(MonitorInfo monitor, Action<string> log, bool forceGdi = false)
     {
@@ -206,6 +213,7 @@ public sealed class ScreenCaptureService : IDisposable
         try
         {
             var frame = _capturer.Capture();
+            FrameAgeMs = frame != null && _capturer is DxgiCapturer dxgi ? dxgi.FrameAgeMs : null;
             // Tela parada: o DXGI pode demorar a entregar o primeiro quadro.
             if (frame == null && !_delivered) frame = new GdiCapturer(_monitor.Bounds).Capture();
             _delivered |= frame != null;
@@ -215,10 +223,11 @@ public sealed class ScreenCaptureService : IDisposable
         {
             Failures++;
             _log($"Falha de captura ({_capturer.Name}): {ex.Message}");
-            bool dxgi = _capturer is DxgiCapturer;
+            bool wasDxgi = _capturer is DxgiCapturer;
+            FrameAgeMs = null;
             _capturer.Dispose();
             _capturer = null;
-            if (!dxgi) throw;
+            if (!wasDxgi) throw;
             if (ex is NotSupportedException) _dxgiFailures = 3; else _dxgiFailures++;
             _retryDxgiAt = Environment.TickCount64 + 5_000;
             _capturer = new GdiCapturer(_monitor.Bounds);

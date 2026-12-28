@@ -1,0 +1,197 @@
+namespace TelaTradutor.Core.Ocr;
+
+/// <summary>
+/// Quais formatos de entrada de um modelo merecem caminho rapido na placa de video.
+///
+/// No DirectML uma sessao so guarda compilado o primeiro formato que rodou (o "assento");
+/// qualquer outro e recompilado a cada execucao, 40 a 100 ms a mais. Ha dois remedios: uma
+/// sessao de formato fixo por formato (cada uma com a sua copia dos pesos na memoria de
+/// video) e recriar a sessao geral para o assento ser outro. Esta classe so faz a conta de
+/// quem e mais usado; quem cria e destroi sessoes e o <see cref="OnnxModel"/>.
+/// </summary>
+public sealed class ShapePlan
+{
+    public enum Job { None, AddFixed, Reseat }
+
+    /// <summary>O que fazer com a tela calma: no maximo uma coisa por vez.</summary>
+    public readonly record struct Decision(Job Job, int[]? Shape = null, int[]? Evict = null);
+
+    private sealed class Tally(int[] shape)
+    {
+        public readonly int[] Shape = shape;
+        public int Uses;
+    }
+
+    /// <summary>Menos usos que isto e acaso, nao habito.</summary>
+    public const int MinUses = 3;
+    /// <summary>A cada tantos usos contados, todos caem pela metade: vale o habito recente.</summary>
+    private const int AgeEvery = 64;
+    /// <summary>
+    /// Ate tantas linhas vao uma a uma pelo assento da sessao geral; acima disso o lote,
+    /// mesmo recompilado, sai mais barato (medido: 8 linhas de 320 px, 109 ms contra 92).
+    /// </summary>
+    public const int SeatLines = 4;
+    /// <summary>
+    /// Tempo sem lote grande para a sessao geral ser recriada e devolver a reserva. Folgado:
+    /// cada recriacao e meio segundo de trabalho em segundo plano, e a reserva so cabe no
+    /// limite de memoria por pouco.
+    /// </summary>
+    public const int TrimAfterMs = 15000;
+
+    private readonly Dictionary<long, Tally> _fixed = new(), _wanted = new(), _slow = new();
+    private readonly HashSet<long> _failed = new();
+    private readonly int _slots;
+    private int[]? _seat;
+    private int _seatUses, _counted;
+    /// <summary>
+    /// Tamanho da entrada do primeiro assento. Entrada maior que ela (e que nao seja o
+    /// assento) e um lote grande: faz a reserva de memoria da sessao geral crescer (medido
+    /// no reconhecedor medio: de 164 para ate 261 MB de memoria de video).
+    /// </summary>
+    private long _normal;
+    /// <summary>Quando a sessao geral de agora rodou o ultimo lote grande.</summary>
+    private long? _bulkAt;
+
+    /// <param name="slots">Quantas sessoes de formato fixo cabem na memoria (0 = nenhuma).</param>
+    public ShapePlan(int slots) => _slots = slots;
+
+    /// <summary>Para o diagnostico: o assento da sessao geral e os formatos com sessao propria.</summary>
+    public string Describe() => $"geral {Name(_seat)}"
+        + (_fixed.Count == 0 ? "" : "; fixas " + string.Join(" ", _fixed.Values.Select(t => Name(t.Shape)).Order()))
+        + (_failed.Count == 0 ? "" : $"; {_failed.Count} sem caminho rápido por falha");
+
+    private static string Name(int[]? shape) => shape == null ? "-" : $"{shape[0]}x{shape[^1]}x{shape[^2]}";
+
+    public static long Key(ReadOnlySpan<int> shape)
+    {
+        long key = 17;
+        foreach (int d in shape) key = key * 65537 + d;
+        return key;
+    }
+
+    private static long Volume(int[] shape)
+    {
+        long v = 1;
+        foreach (int d in shape) v *= d;
+        return v;
+    }
+
+    /// <summary>Mesmo formato, sem contar o tamanho do lote (a primeira dimensao).</summary>
+    private static bool SameItem(int[] a, int[] b) => a.AsSpan(1).SequenceEqual(b.AsSpan(1));
+
+    private bool IsSeat(int[] shape) => _seat != null && _seat.AsSpan().SequenceEqual(shape);
+
+    private void Count(Dictionary<long, Tally> where, int[] shape, int uses)
+    {
+        long key = Key(shape);
+        if (!where.TryGetValue(key, out var tally)) where[key] = tally = new Tally((int[])shape.Clone());
+        tally.Uses += uses;
+        Age(uses);
+    }
+
+    private void Age(int uses)
+    {
+        if ((_counted += uses) < AgeEvery) return;
+        _counted = 0;
+        _seatUses /= 2;
+        foreach (var group in new[] { _fixed, _wanted, _slow })
+            foreach (var tally in group.Values) tally.Uses /= 2;
+    }
+
+    /// <summary>
+    /// Estas linhas, todas com o formato <paramref name="shape"/> (uma linha), devem rodar
+    /// uma a uma? Sim quando o formato tem sessao propria, ou e o assento da sessao geral e
+    /// as linhas sao poucas. Se nao ha caminho rapido, fica anotado o pedido de sessao
+    /// propria, a nao ser que o formato seja grande demais para ter uma (<paramref name="mayOwn"/>).
+    /// </summary>
+    public bool OneByOne(int[] shape, int lines, bool mayOwn = true)
+    {
+        long key = Key(shape);
+        if (_fixed.TryGetValue(key, out var own))
+        {
+            own.Uses += lines;
+            Age(lines);
+            return true;
+        }
+        if (IsSeat(shape)) return lines <= SeatLines;
+        if (mayOwn && _slots > 0 && !_failed.Contains(key)) Count(_wanted, shape, lines);
+        return false;
+    }
+
+    /// <summary>Conta uma execucao na sessao geral; devolve true se ela foi fora do assento (lenta).</summary>
+    public bool RanGeneral(int[] shape, long now)
+    {
+        if (_seat == null)
+        {
+            _seat = (int[])shape.Clone();
+            _normal = Volume(shape);
+        }
+        else if (!IsSeat(shape) && Volume(shape) > _normal) _bulkAt = now;
+        if (IsSeat(shape))
+        {
+            _seatUses++;
+            Age(1);
+            return false;
+        }
+        Count(_slow, shape, 1);
+        return true;
+    }
+
+    public Decision Next(long now)
+    {
+        // 1) Sessao de formato fixo para o formato mais pedido; cheio, so troca se o novo
+        //    for bem mais usado que o menos usado (senao ficaria trocando a toda hora).
+        if (_wanted.Values.MaxBy(t => t.Uses) is { Uses: >= MinUses } wanted)
+        {
+            if (_fixed.Count < _slots) return new Decision(Job.AddFixed, wanted.Shape);
+            if (_fixed.Values.MinBy(t => t.Uses) is { } coldest && wanted.Uses > 2 * coldest.Uses + MinUses)
+                return new Decision(Job.AddFixed, wanted.Shape, coldest.Shape);
+        }
+        // 2) O formato lento mais usado passa a ser o assento da sessao geral. Onde ha sessoes
+        //    fixas so vale o de uma linha, que serve a qualquer leitura de poucas linhas; um
+        //    lote no assento so serviria aos lotes daquele tamanho exato.
+        var slow = _slow.Values.Where(t => (_slots == 0 || t.Shape[0] == 1) && !_failed.Contains(Key(t.Shape))).MaxBy(t => t.Uses);
+        if (slow is { Uses: >= MinUses } && slow.Uses > 2 * _seatUses) return new Decision(Job.Reseat, slow.Shape);
+        // 3) A sessao geral rodou lotes grandes (a leitura de uma tela cheia de texto) e a
+        //    reserva de memoria deles nao encolhe sozinha: recria-la devolve. So onde ha
+        //    sessoes fixas, que e essa devolucao que paga a memoria delas.
+        if (_slots > 0 && _seat != null && _bulkAt is { } at && now - at >= TrimAfterMs) return new Decision(Job.Reseat, _seat);
+        return default;
+    }
+
+    public void Added(int[] shape)
+    {
+        // Entra com os pedidos que a trouxeram: sem isso, a recem-criada seria a primeira a sair.
+        _wanted.Remove(Key(shape), out var wanted);
+        _fixed[Key(shape)] = new Tally((int[])shape.Clone()) { Uses = wanted?.Uses ?? 0 };
+        // Os lotes dessa largura deixam de passar pela sessao geral.
+        foreach (var (key, tally) in _slow.ToList())
+            if (SameItem(tally.Shape, shape)) _slow.Remove(key);
+    }
+
+    public void Removed(int[] shape) => _fixed.Remove(Key(shape));
+
+    public void Reseated(int[] shape)
+    {
+        // O novo assento entra com os usos que o trouxeram: zerado, perderia o lugar para o
+        // segundo colocado logo em seguida. (Recriada no mesmo assento, a conta nao muda.)
+        if (_slow.Remove(Key(shape), out var tally)) _seatUses = tally.Uses;
+        _wanted.Remove(Key(shape));
+        _seat = (int[])shape.Clone();
+        _bulkAt = null;
+    }
+
+    /// <summary>
+    /// A sessao deste formato nao pode ser criada, ou falhou ao rodar (memoria de video
+    /// curta, por exemplo): ele segue pela sessao geral e nao se tenta de novo.
+    /// </summary>
+    public void Failed(int[] shape)
+    {
+        long key = Key(shape);
+        _failed.Add(key);
+        _fixed.Remove(key);
+        _wanted.Remove(key);
+        _slow.Remove(key);
+        if (IsSeat(shape)) _bulkAt = null;
+    }
+}

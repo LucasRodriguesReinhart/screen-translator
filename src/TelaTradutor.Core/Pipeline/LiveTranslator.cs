@@ -37,7 +37,12 @@ public sealed class LiveTranslator : IAsyncDisposable
     private OcrOptions _options = new();
     private bool _dirty;
     private string _lastPublished = "";
+    /// <summary>Quando a mudanca que esta sendo lida foi vista.</summary>
     private long _changeStamp;
+    /// <summary>Por trecho novo: quando a mudanca que o trouxe foi vista, ate a legenda dele sair.</summary>
+    private readonly Dictionary<long, long> _awaited = new();
+    /// <summary>O motor esta arrumando sessoes em segundo plano.</summary>
+    private bool _tending;
     /// <summary>O quadro guardado ainda nao passou pela comparacao.</summary>
     private bool _unseen;
     private long _frameAt, _quietSince;
@@ -209,6 +214,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         var watch = Stopwatch.StartNew();
         var fresh = CaptureFrame();
         _diagnostics.Record(Stage.Capture, watch.Elapsed.TotalMilliseconds);
+        if (fresh != null && _capture?.FrameAgeMs is { } age) _diagnostics.Record(Stage.FrameAge, age);
         if (fresh != null) { _frame = fresh; _unseen = true; _frameAt = Environment.TickCount64; }
         if (_frame == null) return interval;
 
@@ -231,6 +237,14 @@ public sealed class LiveTranslator : IAsyncDisposable
             ReadChanges(change, ct);
             _calmReads = before.SetEquals(_blocks.Select(b => b.Text)) ? _calmReads + 1 : 0;
         }
+        // Tela parada, ou so o fundo se mexendo: o motor aproveita para preparar, em segundo
+        // plano, o caminho rapido dos formatos de entrada mais usados.
+        if (!change.Any || _calmReads >= CalmAfter)
+        {
+            bool busy = !_engine!.Tend().IsCompleted;
+            if (_tending && !busy) _diagnostics.Note("Formatos prontos", _engine.Sessions);
+            _tending = busy;
+        }
 
         UpdateTranslations();
 
@@ -238,11 +252,6 @@ public sealed class LiveTranslator : IAsyncDisposable
         {
             _dirty = false;
             ArrangeAndPublish();
-            if (_changeStamp != 0 && _translation.Pending == 0)
-            {
-                _diagnostics.Record(Stage.Total, Stopwatch.GetElapsedTime(_changeStamp).TotalMilliseconds);
-                _changeStamp = 0;
-            }
         }
         else
         {
@@ -270,6 +279,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         // 2) Decide onde reler.
         var rois = PlanRegions(change);
         var watch = Stopwatch.StartNew();
+        var work = _engine!.DetectionWork;
         var boxes = new List<DetectedBox>();
         foreach (var roi in rois)
         {
@@ -278,6 +288,7 @@ public sealed class LiveTranslator : IAsyncDisposable
                 if (!boxes.Any(other => other.Box.Bounds.IoU(box.Box.Bounds) > 0.5)) boxes.Add(box);
         }
         _diagnostics.Record(Stage.Detect, watch.Elapsed.TotalMilliseconds);
+        RecordWork(_engine.DetectionWork - work, Stage.DetectPrepare, Stage.DetectRun, Stage.DetectDecode, Counter.DetectRuns, Counter.DetectSlowRuns);
 
         // Casa de grade com os mesmos pixels fica, mesmo dentro da faixa: so a casa sob o
         // cursor e lida de novo (a grade usa as casas mantidas como ancoras).
@@ -289,12 +300,16 @@ public sealed class LiveTranslator : IAsyncDisposable
         var pendingBoxes = boxes.Where(b => !kept.Any(l => l.Bounds.IoU(b.Box.Bounds) > 0.4 ||
             l.Bounds.Intersect(b.Box.Bounds).Area > b.Box.Bounds.Area * 0.5)).ToList();
         watch.Restart();
+        work = _engine.RecognitionWork;
         var timings = new OcrTimings();
         var read = _engine!.Recognize(frame, pendingBoxes, _options, timings, ct);
         // A releitura das casas de grade de kana tambem e reconhecimento: entra na conta.
         _lines = _engine!.SplitGrids(frame, kept.Concat(read).ToList(), _options, ct);
         _linesFrame = frame;
         _diagnostics.Record(Stage.Recognize, watch.Elapsed.TotalMilliseconds);
+        RecordWork(_engine.RecognitionWork - work, Stage.RecognizePrepare, Stage.RecognizeRun, Stage.RecognizeDecode, Counter.RecognizeRuns, Counter.RecognizeSlowRuns);
+        _diagnostics.Count(Counter.LinesRead, timings.Recognized);
+        _diagnostics.Count(Counter.CacheHits, timings.CacheHits);
         Rebuild(frame, previous);
 
         // 3) A tela pode ter mudado durante a leitura: nada atrasado e exibido.
@@ -310,6 +325,17 @@ public sealed class LiveTranslator : IAsyncDisposable
             _frameAt = Environment.TickCount64;
             _blocks.RemoveAll(b => HasChanged(latest, b));
         }
+    }
+
+    /// <summary>Onde foi o tempo dos modelos nesta leitura (so quando algum rodou).</summary>
+    private void RecordWork(ModelWork work, Stage prepare, Stage run, Stage decode, Counter runs, Counter slowRuns)
+    {
+        if (work.Runs == 0) return;
+        _diagnostics.Record(prepare, work.PrepareMs);
+        _diagnostics.Record(run, work.RunMs);
+        _diagnostics.Record(decode, work.DecodeMs);
+        _diagnostics.Count(runs, work.Runs);
+        _diagnostics.Count(slowRuns, work.SlowRuns);
     }
 
     private static bool HasChanged(PixelBuffer frame, TextBlock block) =>
@@ -415,6 +441,7 @@ public sealed class LiveTranslator : IAsyncDisposable
             else
             {
                 item = block;
+                _awaited[block.Id] = _changeStamp;
                 if (TextFilters.RejectReason(block, _settings.MinConfidence) is { } reason) Reject(block, reason);
                 else if (TextFilters.GuessLanguage(block.Text) == BaseLanguage(_settings.TargetLanguage)
                          && BaseLanguage(_settings.TargetLanguage) is "ko" or "ru" or "ar" or "ja")
@@ -660,6 +687,16 @@ public sealed class LiveTranslator : IAsyncDisposable
         };
         var layout = LayoutEngine.Arrange(_area, _blocks, _measurer, options);
         _diagnostics.Record(Stage.Layout, watch.Elapsed.TotalMilliseconds);
+        // Da mudanca na tela ate a legenda, trecho por trecho: cada legenda que sai pela
+        // primeira vez conta o seu proprio tempo, sem esperar as outras.
+        foreach (var caption in layout.Captions)
+            if (_awaited.Remove(caption.BlockId, out long seen))
+                _diagnostics.Record(Stage.Total, Stopwatch.GetElapsedTime(seen).TotalMilliseconds);
+        if (_awaited.Count > 0)
+        {
+            var alive = _blocks.Select(b => b.Id).ToHashSet();
+            foreach (long id in _awaited.Keys.Where(id => !alive.Contains(id)).ToList()) _awaited.Remove(id);
+        }
 
         var message = _translation.LastError ?? (_blocks.Count == 0 ? "Procurando textos na tela..." : "Cada texto que aparecer ganha uma legenda.");
         _lastPublished = StatusKey();

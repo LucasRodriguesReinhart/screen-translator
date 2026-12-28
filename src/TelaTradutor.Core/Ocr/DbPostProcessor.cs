@@ -7,7 +7,7 @@ namespace TelaTradutor.Core.Ocr;
 /// </summary>
 public static class DbPostProcessor
 {
-    public static List<DetectedBox> Extract(float[] prob, int width, int height,
+    public static List<DetectedBox> Extract(ReadOnlySpan<float> prob, int width, int height,
         float threshold, float boxThreshold, float unclipRatio, int maxCandidates = 3000)
     {
         var labels = new int[width * height];
@@ -182,7 +182,7 @@ public static class DbPostProcessor
         return new RotatedBox(cx, cy, w, h, angle);
     }
 
-    private static float MeanScore(float[] prob, int width, int height, RotatedBox r)
+    private static float MeanScore(ReadOnlySpan<float> prob, int width, int height, RotatedBox r)
     {
         var b = r.Bounds.Intersect(new RectI(0, 0, width, height));
         float c = MathF.Cos(r.Angle), s = MathF.Sin(r.Angle);

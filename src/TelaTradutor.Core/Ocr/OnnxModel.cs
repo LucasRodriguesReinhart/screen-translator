@@ -1,117 +1,192 @@
+using System.Diagnostics;
 using Microsoft.ML.OnnxRuntime;
-using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace TelaTradutor.Core.Ocr;
 
 public enum ComputeDevice { Auto, Cpu, Gpu }
 
-/// <summary>Sessao ONNX com DirectML quando disponivel e retorno automatico para CPU.</summary>
+/// <summary>
+/// Modelo ONNX com DirectML quando disponivel e retorno automatico para CPU.
+///
+/// Na placa de video ha a sessao geral, que aceita qualquer formato de entrada, e, para os
+/// formatos mais usados, sessoes de formato fixo (ver <see cref="ShapePlan"/>). Nenhuma
+/// sessao e criada durante uma leitura: so em <see cref="Tend"/>, em segundo plano.
+/// </summary>
 public sealed class OnnxModel : IDisposable
 {
-    private InferenceSession _session;
-    private readonly string _path;
+    /// <summary>Le a saida direto da memoria do ONNX Runtime, valida so durante a chamada.</summary>
+    public delegate T Reader<T>(ReadOnlySpan<float> data, ReadOnlySpan<long> shape);
+
+    private readonly SessionFactory _create;
+    private IModelSession _session;
+    private readonly Dictionary<long, IModelSession> _fixed = new();
+    private readonly ShapePlan _plan;
+    private readonly int _fixedSlots;
     private readonly object _gate = new();
+    private Task _tending = Task.CompletedTask;
+    private ModelWork _work;
     private bool _disposed;
 
     public bool UsingGpu { get; private set; }
     public string? GpuFailure { get; private set; }
 
-    static OnnxModel() => PreloadDirectML();
+    /// <summary>Trabalho acumulado desde a criacao (rodar e ler a saida).</summary>
+    public ModelWork Work { get { lock (_gate) return _work; } }
 
-    /// <summary>
-    /// O Windows 10 tem um DirectML.dll antigo em System32, que o ONNX Runtime
-    /// pegaria quando o nosso nao esta ao lado do .exe (publicacao em arquivo unico,
-    /// em que as DLLs nativas sao extraidas para outra pasta). Carregar antes, pelo
-    /// caminho completo, garante a versao empacotada.
-    /// </summary>
-    private static void PreloadDirectML()
-    {
-        var folders = (AppContext.GetData("NATIVE_DLL_SEARCH_DIRECTORIES") as string ?? "")
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Prepend(AppContext.BaseDirectory);
-        var system = Environment.SystemDirectory;
-        foreach (var folder in folders)
-        {
-            if (folder.StartsWith(system, StringComparison.OrdinalIgnoreCase)) continue;
-            var candidate = Path.Combine(folder, "DirectML.dll");
-            if (File.Exists(candidate) && System.Runtime.InteropServices.NativeLibrary.TryLoad(candidate, out _)) return;
-        }
-    }
+    /// <summary>O modelo esta na placa de video e pode manter sessoes de formato fixo.</summary>
+    public bool Pooled => UsingGpu && _fixedSlots > 0;
 
-    public OnnxModel(string path, ComputeDevice device)
+    /// <summary>Para o diagnostico: os formatos de entrada que rodam sem recompilar.</summary>
+    public string Sessions { get { lock (_gate) return UsingGpu ? _plan.Describe() : "CPU"; } }
+
+    /// <param name="fixedSlots">Quantas sessoes de formato fixo o modelo pode manter na placa de video.</param>
+    public OnnxModel(string path, ComputeDevice device, int fixedSlots = 0)
+        : this(OrtSession.Factory(path), device, fixedSlots) { }
+
+    public OnnxModel(SessionFactory create, ComputeDevice device, int fixedSlots = 0)
     {
-        if (!File.Exists(path)) throw new FileNotFoundException("Modelo de OCR ausente: " + path);
-        _path = path;
+        _create = create;
+        _fixedSlots = fixedSlots;
+        _plan = new ShapePlan(fixedSlots);
+        IModelSession? session = null;
         if (device != ComputeDevice.Cpu)
         {
             try
             {
-                using var o = Options();
-                // Na placa de video a CPU so prepara os dados: sem isto, as threads do ONNX
-                // ficavam girando em vazio entre uma leitura e outra, disputando CPU com o jogo.
-                o.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
-                o.IntraOpNumThreads = 2;
-                o.EnableMemoryPattern = false;
-                o.AppendExecutionProvider_DML(0);
-                _session = new InferenceSession(path, o);
+                session = create(true, null);
                 UsingGpu = true;
-                return;
             }
             catch (Exception ex) when (ex is OnnxRuntimeException or DllNotFoundException or EntryPointNotFoundException)
             {
                 GpuFailure = ex.Message;
             }
         }
-        _session = CpuSession();
+        _session = session ?? create(false, null);
     }
 
-    private static SessionOptions Options() => new()
+    /// <summary>
+    /// Estas linhas, todas com o formato <paramref name="shape"/> (uma linha), devem rodar
+    /// uma a uma? Sim quando ha caminho rapido para ele. Se nao ha, fica anotado o pedido:
+    /// os formatos mais pedidos ganham sessao propria em <see cref="Tend"/>, a nao ser os
+    /// grandes demais para isso (<paramref name="mayOwn"/> falso).
+    /// </summary>
+    public bool OneByOne(int[] shape, int lines, bool mayOwn = true)
     {
-        GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
-        LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR,
-    };
-
-    private InferenceSession CpuSession()
-    {
-        using var o = Options();
-        // Sem a arena, a memoria dos quadros grandes volta ao sistema apos cada leitura.
-        o.EnableCpuMemArena = false;
-        // Deixa nucleos livres para o jogo/aplicativo em uso.
-        o.IntraOpNumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
-        o.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
-        return new InferenceSession(_path, o);
+        lock (_gate) return UsingGpu && _plan.OneByOne(shape, lines, mayOwn);
     }
 
-    public (float[] Data, int[] Shape) Run(float[] input, int[] shape)
+    public T Run<T>(float[] input, int[] shape, Reader<T> read)
     {
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_fixed.TryGetValue(ShapePlan.Key(shape), out var own))
+            {
+                try
+                {
+                    return Timed(own, input, shape, read, slow: false);
+                }
+                catch (OnnxRuntimeException)
+                {
+                    // So a sessao propria sai de cena: o formato volta para a sessao geral.
+                    DropFixed(shape);
+                    _plan.Failed(shape);
+                }
+            }
             try
             {
-                return RunCore(input, shape);
+                return Timed(_session, input, shape, read, UsingGpu && _plan.RanGeneral(shape, Environment.TickCount64));
             }
             catch (OnnxRuntimeException ex) when (UsingGpu)
             {
                 // Falha do driver ou memoria de video: continua em CPU.
                 GpuFailure = ex.Message;
+                foreach (var session in _fixed.Values) session.Dispose();
+                _fixed.Clear();
                 _session.Dispose();
-                _session = CpuSession();
+                _session = _create(false, null);
                 UsingGpu = false;
-                return RunCore(input, shape);
+                return Timed(_session, input, shape, read, slow: false);
             }
         }
     }
 
-    private (float[], int[]) RunCore(float[] input, int[] shape)
+    private T Timed<T>(IModelSession session, float[] input, int[] shape, Reader<T> read, bool slow)
     {
-        var tensor = new DenseTensor<float>(input, shape);
-        var name = _session.InputMetadata.Keys.First();
-        using var results = _session.Run(new[] { NamedOnnxValue.CreateFromTensor(name, tensor) });
-        var output = results[0].AsTensor<float>();
-        var dims = output.Dimensions.ToArray();
-        var data = output is DenseTensor<float> dense ? dense.Buffer.ToArray() : output.ToArray();
-        return (data, dims);
+        long start = Stopwatch.GetTimestamp(), ran = 0;
+        var result = session.Run(input, shape, (data, dims) =>
+        {
+            ran = Stopwatch.GetTimestamp();
+            return read(data, dims);
+        });
+        _work.RunMs += Stopwatch.GetElapsedTime(start, ran).TotalMilliseconds;
+        _work.DecodeMs += Stopwatch.GetElapsedTime(ran).TotalMilliseconds;
+        _work.Runs++;
+        if (slow) _work.SlowRuns++;
+        return result;
+    }
+
+    /// <summary>
+    /// Para chamar com a tela calma: faz, em segundo plano e uma de cada vez, a proxima
+    /// arrumacao que o uso recente pede (sessao de formato fixo para o formato mais pedido,
+    /// ou outro formato guardado pela sessao geral). As leituras continuam enquanto isso.
+    /// </summary>
+    public Task Tend()
+    {
+        lock (_gate)
+        {
+            if (!_tending.IsCompleted) return _tending;
+            var next = _disposed || !UsingGpu ? default : _plan.Next(Environment.TickCount64);
+            return next.Job == ShapePlan.Job.None ? Task.CompletedTask : _tending = Task.Run(() => Arrange(next));
+        }
+    }
+
+    private void DropFixed(int[] shape)
+    {
+        if (!_fixed.Remove(ShapePlan.Key(shape), out var session)) return;
+        session.Dispose();
+        _plan.Removed(shape);
+    }
+
+    private void Arrange(ShapePlan.Decision next)
+    {
+        var shape = next.Shape!;
+        bool own = next.Job == ShapePlan.Job.AddFixed;
+        // Sai a menos usada antes de entrar a nova: as duas juntas passariam do limite de memoria.
+        if (next.Evict != null)
+            lock (_gate) DropFixed(next.Evict);
+        IModelSession? session = null;
+        try
+        {
+            session = _create(true, own ? shape : null);
+            // A primeira execucao e a que compila: fica feita aqui, fora de qualquer leitura.
+            session.Run(new float[shape.Aggregate(1, (a, b) => a * b)], shape, (data, dims) => 0);
+        }
+        catch (Exception)
+        {
+            // Qualquer que seja o motivo (memoria de video curta, por exemplo), e so um atalho
+            // que nao saiu: o formato segue na sessao geral, como antes.
+            session?.Dispose();
+            session = null;
+        }
+        lock (_gate)
+        {
+            // Marcado para nao tentar de novo a cada pausa da tela.
+            if (session == null) _plan.Failed(shape);
+            else if (_disposed || !UsingGpu) session.Dispose();
+            else if (own)
+            {
+                _fixed[ShapePlan.Key(shape)] = session;
+                _plan.Added(shape);
+            }
+            else
+            {
+                // A sessao geral antiga leva embora a reserva de memoria que tinha crescido.
+                _session.Dispose();
+                _session = session;
+                _plan.Reseated(shape);
+            }
+        }
     }
 
     public void Dispose()
@@ -120,6 +195,8 @@ public sealed class OnnxModel : IDisposable
         {
             if (_disposed) return;
             _disposed = true;
+            foreach (var session in _fixed.Values) session.Dispose();
+            _fixed.Clear();
             _session.Dispose();
         }
     }

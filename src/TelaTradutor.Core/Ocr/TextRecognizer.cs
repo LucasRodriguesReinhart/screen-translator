@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 
 namespace TelaTradutor.Core.Ocr;
@@ -171,12 +172,31 @@ public sealed class TextRecognizer : IDisposable
     private static readonly int[] WidthBuckets = { 160, 320, 480, 640, 960, 1280, 1920, 2560, 3200 };
     private readonly OnnxModel _model;
     private readonly List<string> _chars;
+    /// <summary>Entrada de uma linha so, por largura: reaproveitada a cada leitura.</summary>
+    private readonly Dictionary<int, float[]> _single = new();
+    private double _prepareMs;
 
     public bool UsingGpu => _model.UsingGpu;
+    public ModelWork Work => _model.Work with { PrepareMs = _prepareMs };
+    public string Sessions => _model.Sessions;
 
-    public TextRecognizer(string modelDir, ComputeDevice device)
+    /// <summary>Ver <see cref="OnnxModel.Tend"/>.</summary>
+    public Task Tend() => _model.Tend();
+
+    /// <summary>
+    /// Roda em branco o lote de linhas curtas, que fica sendo o formato compilado da sessao
+    /// geral. Sem passar por <see cref="Recognize"/>: aquecimento nao conta como uso de largura nenhuma.
+    /// </summary>
+    public void Warmup()
     {
-        _model = new OnnxModel(Path.Combine(modelDir, "inference.onnx"), device);
+        var blank = Enumerable.Range(0, 8).Select(_ => new LineImage(160)).ToList();
+        Run(blank, Enumerable.Range(0, 8).ToArray(), 8, 160, new float[8 * 3 * LineImage.Height * 160], new RecognizedText[8], null);
+    }
+
+    /// <param name="fixedSlots">Larguras que podem ter sessao propria na placa de video (uma linha por execucao).</param>
+    public TextRecognizer(string modelDir, ComputeDevice device, int fixedSlots = 0)
+    {
+        _model = new OnnxModel(Path.Combine(modelDir, "inference.onnx"), device, fixedSlots);
         _chars = CharDictionary.Load(Path.Combine(modelDir, "inference.yml"));
         _notJapanese = NotJapanese(_chars);
         _japanese = MaskFor(s => !(s.Length == 1 && _notJapanese.Contains(s[0])));
@@ -234,6 +254,21 @@ public sealed class TextRecognizer : IDisposable
     /// <summary>Medido: lotes de ate ~5000 colunas de pixels rendem bem na GPU.</summary>
     private const int PixelBudget = 5120;
 
+    /// <summary>
+    /// Linhas por lote numa largura. Onde ha sessoes de formato fixo o lote e a metade: a
+    /// reserva de memoria de video da sessao geral cresce com o maior lote que ja passou por
+    /// ela (medido no modelo medio: 395 MB com os lotes inteiros, 261 MB com as metades), e
+    /// e essa diferenca que deixa as sessoes fixas caberem no limite de memoria.
+    /// </summary>
+    public static int BatchSize(int width, bool pooled) => Math.Clamp((pooled ? PixelBudget / 2 : PixelBudget) / width, 1, 16);
+
+    /// <summary>
+    /// Maior largura com direito a sessao de formato fixo. Medido no modelo medio: a sessao
+    /// de uma linha custa de 87 MB (160 px) a 134 MB (640 e 960 px) de memoria de video; nas
+    /// larguras acima, de 172 a 257 MB cada, e duas delas ja estourariam o limite.
+    /// </summary>
+    private const int FixedMaxWidth = 960;
+
     public RecognizedText[] Recognize(IReadOnlyList<LineImage> lines, CancellationToken ct = default, bool[]? allowed = null)
     {
         var results = new RecognizedText[lines.Count];
@@ -241,7 +276,7 @@ public sealed class TextRecognizer : IDisposable
         // lotes (mais lento e lia pior) e faixas mais finas (mais execucoes).
         foreach (var group in Enumerable.Range(0, lines.Count).GroupBy(i => Bucket(lines[i].Width)))
         {
-            int batchSize = Math.Clamp(PixelBudget / group.Key, 1, 16);
+            int batchSize = BatchSize(group.Key, _model.Pooled);
             foreach (var chunk in group.Chunk(batchSize))
             {
                 ct.ThrowIfCancellationRequested();
@@ -254,10 +289,29 @@ public sealed class TextRecognizer : IDisposable
     private void RunBatch(IReadOnlyList<LineImage> lines, int[] indexes, int width, int batchSize, RecognizedText[] results, bool[]? allowed)
     {
         const int h = LineImage.Height;
-        // Na GPU cada formato novo custa caro na primeira vez: o lote e completado ate a
-        // proxima potencia de 2 (1, 2, 4, 8, 16), e nao sempre ate o maximo.
+        // Largura com caminho rapido: uma linha por execucao, sempre no mesmo formato. Medido:
+        // 7 a 22 ms por linha, contra 55 a 90 ms de qualquer lote fora do formato guardado.
+        if (_model.OneByOne(new[] { 1, 3, h, width }, indexes.Length, mayOwn: width <= FixedMaxWidth))
+        {
+            if (!_single.TryGetValue(width, out var one)) _single[width] = one = new float[3 * h * width];
+            foreach (int index in indexes)
+            {
+                Array.Clear(one);
+                Run(lines, new[] { index }, 1, width, one, results, allowed);
+            }
+            return;
+        }
+        // Na GPU o lote e completado ate a proxima potencia de 2 (1, 2, 4, 8, 16), e nao sempre
+        // ate o maximo: sao menos formatos diferentes, e so o que a sessao geral guarda
+        // compilado roda sem o pedagio de 40 a 100 ms por execucao (ver ShapePlan).
         int n = _model.UsingGpu ? Math.Min(batchSize, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)indexes.Length)) : indexes.Length;
-        var input = new float[n * 3 * h * width];
+        Run(lines, indexes, n, width, new float[n * 3 * h * width], results, allowed);
+    }
+
+    private void Run(IReadOnlyList<LineImage> lines, int[] indexes, int n, int width, float[] input, RecognizedText[] results, bool[]? allowed)
+    {
+        const int h = LineImage.Height;
+        long start = Stopwatch.GetTimestamp();
         for (int b = 0; b < indexes.Length; b++)
         {
             var line = lines[indexes[b]];
@@ -266,27 +320,31 @@ public sealed class TextRecognizer : IDisposable
                 for (int y = 0; y < h; y++)
                     Array.Copy(line.Data, (c * h + y) * line.Width, input, ((b * 3 + c) * h + y) * width, copy);
         }
+        _prepareMs += Stopwatch.GetElapsedTime(start).TotalMilliseconds;
 
-        var (data, shape) = _model.Run(input, new[] { n, 3, h, width });
-        int steps = shape[1], classes = shape[2];
-        for (int b = 0; b < indexes.Length; b++)
+        _model.Run(input, new[] { n, 3, h, width }, (data, shape) =>
         {
-            var read = Decode(data, b * steps * classes, steps, classes, allowed);
-            // Japones lido com ideogramas chineses: decodifica de novo (sem rodar o modelo)
-            // so com caracteres japoneses; o modelo costuma ter o certo logo atras.
-            if (allowed == null && LooksMixedJapanese(read.Text))
-                read = Decode(data, b * steps * classes, steps, classes, _japanese);
-            results[indexes[b]] = read;
-        }
+            int steps = (int)shape[1], classes = (int)shape[2];
+            for (int b = 0; b < indexes.Length; b++)
+            {
+                var read = Decode(data, b * steps * classes, steps, classes, allowed);
+                // Japones lido com ideogramas chineses: decodifica de novo (sem rodar o modelo)
+                // so com caracteres japoneses; o modelo costuma ter o certo logo atras.
+                if (allowed == null && LooksMixedJapanese(read.Text))
+                    read = Decode(data, b * steps * classes, steps, classes, _japanese);
+                results[indexes[b]] = read;
+            }
+            return indexes.Length;
+        });
     }
 
-    private RecognizedText Decode(float[] data, int offset, int steps, int classes, bool[]? allowed = null)
+    private RecognizedText Decode(ReadOnlySpan<float> data, int offset, int steps, int classes, bool[]? allowed = null)
     {
         var sb = new StringBuilder();
         double sum = 0; int count = 0, previous = 0;
         for (int t = 0; t < steps; t++)
         {
-            var row = data.AsSpan(offset + t * classes, classes);
+            var row = data.Slice(offset + t * classes, classes);
             int best = System.Numerics.Tensors.TensorPrimitives.IndexOfMax(row);
             // Com mascara: se o mais provavel e um caractere proibido, fica o melhor permitido.
             if (allowed != null && best != 0 && !(best < allowed.Length && allowed[best]))

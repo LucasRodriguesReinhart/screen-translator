@@ -19,6 +19,7 @@ public sealed class OcrEngine : IDisposable
     private readonly LruCache<ulong, (RecognizedText Text, OcrScript Script, bool Vertical)> _cache = new(4000);
     private string _cacheSignature = "";
     private readonly LruCache<ulong, RecognizedText[]> _gridCache = new(2000);
+    private Task _tending = Task.CompletedTask;
 
     public OcrProfile Profile { get; }
     public bool UsingGpu => _detector.UsingGpu && _universal.UsingGpu;
@@ -33,7 +34,37 @@ public sealed class OcrEngine : IDisposable
         det = detModel ?? det;
         rec = recModel ?? rec;
         _detector = new TextDetector(Path.Combine(modelsDir, det), device);
-        _universal = new TextRecognizer(Path.Combine(modelsDir, rec), device);
+        _universal = new TextRecognizer(Path.Combine(modelsDir, rec), device, FixedSlots(Path.Combine(modelsDir, rec, "inference.onnx")));
+    }
+
+    /// <summary>
+    /// Quantas larguras de linha podem ter sessao propria na placa de video. Medido (RX 6600):
+    /// cada sessao segura os pesos do modelo e mais uns 40 MB, e as sessoes juntas cabem nos
+    /// 230 MB que a sessao geral deixa de reservar por nao aquecer mais os lotes grandes (2 no
+    /// modelo medio, 3 no pequeno): com a tela calma a memoria de video fica como era. O
+    /// detector nao tem nenhuma: uma so custaria de 330 MB (faixa) a 1,1 GB (tela cheia).
+    /// </summary>
+    private static int FixedSlots(string model) =>
+        File.Exists(model) ? (int)(230 / (new FileInfo(model).Length / 1048576.0 + 40)) : 0;
+
+    /// <summary>Trabalho acumulado dos modelos (preparar, rodar, ler a saida), para o diagnostico.</summary>
+    public ModelWork DetectionWork => _detector.Work;
+    public ModelWork RecognitionWork => _extra.Values.Aggregate(_universal.Work, (sum, r) => sum + r.Work);
+
+    /// <summary>Formatos de entrada que hoje rodam sem recompilar (lote x largura x altura), para o diagnostico.</summary>
+    public string Sessions => $"detector: {_detector.Sessions}. reconhecedor: {_universal.Sessions}";
+
+    /// <summary>
+    /// Para chamar com a tela calma: prepara em segundo plano o caminho rapido dos formatos
+    /// de entrada mais usados (ver <see cref="ShapePlan"/>), uma sessao por vez entre os dois
+    /// modelos, para nao disputar a placa de video com a proxima leitura.
+    /// </summary>
+    public Task Tend()
+    {
+        if (!_tending.IsCompleted) return _tending;
+        _tending = _detector.Tend();
+        if (_tending.IsCompleted) _tending = _universal.Tend();
+        return _tending;
     }
 
     // Em imagens limpas small e medium empatam; borradas ou comprimidas, o detector
@@ -57,8 +88,9 @@ public sealed class OcrEngine : IDisposable
     }
 
     /// <summary>
-    /// Na GPU a primeira execucao de um formato novo custa varias vezes mais. Aquece so
-    /// os formatos mais comuns: cada formato reservado ocupa memoria ate fechar.
+    /// Na GPU cada sessao so guarda compilado o primeiro formato que roda: a faixa de
+    /// mudanca no detector e o lote de linhas curtas no reconhecedor. A tela inteira roda
+    /// uma vez para a primeira leitura nao pagar a reserva de memoria dela.
     /// </summary>
     public void Warmup(int width, int height, OcrOptions options, CancellationToken ct = default)
     {
@@ -68,12 +100,8 @@ public sealed class OcrEngine : IDisposable
             ct.ThrowIfCancellationRequested();
             if (h <= blank.Height) _detector.Detect(blank, new RectI(0, 0, blank.Width, h), options);
         }
-        var recognizer = Recognizer(options.ForcedScript ?? OcrScript.Universal);
-        foreach (int w in new[] { 160, 320, 480 })
-        {
-            ct.ThrowIfCancellationRequested();
-            recognizer.Recognize(Enumerable.Range(0, Math.Clamp(3200 / w, 1, 8)).Select(_ => new LineImage(w)).ToList(), ct);
-        }
+        ct.ThrowIfCancellationRequested();
+        Recognizer(options.ForcedScript ?? OcrScript.Universal).Warmup();
         // Modelos das outras escritas (CPU): carregar e rodar uma vez aqui, e nao na
         // primeira linha duvidosa da tela.
         if (options.ForcedScript == null)
