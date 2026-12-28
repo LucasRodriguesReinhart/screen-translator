@@ -13,6 +13,8 @@ using MotorBench;
 //       tests\TelaTradutor.Tests\bin\Release\net10.0-windows de outra copia do repositorio).
 //   texto --antes <pasta> [--variantes accurate,fast,fast-cpu] [--so parte-do-nome]
 //       O texto lido pelas duas compilacoes, linha por linha, em todas as imagens de teste.
+//   ciclo --antes rotulo=pasta [--antes ...] [--rodadas 3] [--partes fala,parado,animado,cheio]
+//       O ciclo ao vivo com tela e tradutor de mentira: do quadro a legenda e uso de CPU.
 //   formato --modelo M --formatos a,b,c
 //       Um formato de entrada na sessao comum x em sessao propria x em sessao de formato fixo.
 //   copia --modelo M --formatos a,b,c
@@ -41,14 +43,16 @@ switch (args.FirstOrDefault())
 {
     case "comparar" when Opcao("--antes") is { } antes: Lados.Comparar(antes, int.Parse(Opcao("--rodadas") ?? "5"), perfil, cpu, Opcao("--monitores")?.Split(',')); break;
     case "texto" when Opcao("--antes") is { } antes: Texto.Comparar(antes, (Opcao("--variantes") ?? "accurate,fast,fast-cpu").Split(','), Opcao("--so")); break;
+    case "ciclo": CicloVivo.Comparar(Opcoes("--antes"), int.Parse(Opcao("--rodadas") ?? "3"), Opcao("--partes") ?? "fala,parado,animado"); break;
     case "formato": Formatos.Rodar(Opcao("--modelo") ?? "PP-OCRv6_medium_rec", (Opcao("--formatos") ?? "8x160,1x320").Split(',')); break;
     case "copia": Formatos.Copia(Opcao("--modelo") ?? "PP-OCRv6_medium_rec", (Opcao("--formatos") ?? "1x320").Split(',')); break;
     case "memoria": Formatos.Memoria(Opcoes("--sessoes")); break;
     case "rotatividade": Formatos.Rotatividade(Opcao("--modelo") ?? "PP-OCRv6_medium_rec", (Opcao("--passos") ?? "fix:1x320,fix:1x640,fix:1x320,geral,geral").Split(',')); break;
     // Processos filhos dos comandos acima.
     case "lado": Lados.Lado(Opcao("--monitor")!, perfil, cpu, Opcao("--resultado")!); break;
+    case "ciclo-lado": CicloVivo.Lado(Opcao("--resultado")!, Opcao("--partes")!.Split(',')); break;
     case "texto-lado": Texto.Lado(perfil, cpu, Opcao("--resultado")!, Opcao("--so")); break;
     case "sessoes": Formatos.Sessoes(args[1]); break;
-    default: Console.WriteLine("uso: MotorBench <comparar|texto|formato|copia|memoria|rotatividade> [opcoes] (ver o inicio de Program.cs)"); return 1;
+    default: Console.WriteLine("uso: MotorBench <comparar|texto|ciclo|formato|copia|memoria|rotatividade> [opcoes] (ver o inicio de Program.cs)"); return 1;
 }
 return 0;
