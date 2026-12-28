@@ -769,20 +769,7 @@ public static class UnitTests
             Equal(HistoryLog.Limit, log.Entries.Count, "limite");
         });
 
-        Test("legenda: tema escuro, cantos arredondados e cores do original", () =>
-        {
-            var box = new RectI(0, 0, 200, 30);
-            var below = new Caption(1, box, "Ola", 16, false, box, 0x203040, 0xFFFFFF, false);
-            var light = OverlayWindow.Rasterize(below, new CaptionStyle(1));
-            var dark = OverlayWindow.Rasterize(below, new CaptionStyle(1, Dark: true));
-            int middle = 15 * 200 + 150;
-            Assert((light[middle] >> 16 & 0xFF) > 220 && (dark[middle] >> 16 & 0xFF) < 60, $"fundo {light[middle]:X6} / {dark[middle]:X6}");
-            Equal(LayeredWindow.KeyColor, dark[0], "canto transparente");
-            Assert(dark[10] != LayeredWindow.KeyColor && dark[10 * 200] != LayeredWindow.KeyColor, "bordas continuam cheias");
-            var replace = OverlayWindow.Rasterize(below with { Replaces = true }, new CaptionStyle(1, Dark: true));
-            Equal(0x203040, replace[middle], "no lugar do texto, a cor e a do original");
-            Assert(replace[0] != LayeredWindow.KeyColor, "quem cobre o original nao pode deixar canto a mostra");
-        });
+        CaptionTests.Run();
 
         Test("legenda: a nova se abre, a que so mudou troca direto", () =>
         {

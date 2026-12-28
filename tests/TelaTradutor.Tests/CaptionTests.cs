@@ -1,0 +1,346 @@
+using System.Windows;
+using System.Windows.Media;
+using TelaTradutor.App;
+using TelaTradutor.App.Overlay;
+using TelaTradutor.Core;
+using TelaTradutor.Core.Layout;
+using TelaTradutor.Core.Ocr;
+using TelaTradutor.Core.Text;
+using static TelaTradutor.Tests.Program;
+
+namespace TelaTradutor.Tests;
+
+/// <summary>As legendas sobre o jogo: letra, tons, encaixe do texto e a abertura.</summary>
+internal static class CaptionTests
+{
+    private const int Night = 0x05081A, White = 0xFFFFFF, Blue = 0x2A4DFF;
+
+    private static TextBlock Block(string text, RectI bounds, string translation) => new()
+    {
+        Text = text, Translation = translation, Bounds = bounds, Lines = new List<OcrLine>(), Confidence = 1, LineHeight = bounds.H,
+        State = BlockState.Translated, Background = 0x203040, Foreground = 0xF0F0F0,
+    };
+
+    private static string FileOf(Typeface face) =>
+        face.TryGetGlyphTypeface(out var glyphs) ? Path.GetFileName(glyphs.FontUri.ToString()).ToLowerInvariant() : "nenhuma";
+
+    private static T OnThread<T>(Func<T> work)
+    {
+        T result = default!;
+        Exception? error = null;
+        var thread = new Thread(() => { try { result = work(); } catch (Exception ex) { error = ex; } });
+        thread.Start();
+        thread.Join();
+        return error == null ? result : throw error;
+    }
+
+    /// <summary>A legenda e desenhada inteira: nada encosta na borda da direita e uma caixa mais alta nao mostra mais tinta.</summary>
+    private static void Whole(Caption c, string where)
+    {
+        var style = new CaptionStyle(1, MatchColors: false, Dark: true);
+        int[] Drawn(RectI box) => OverlayWindow.Rasterize(c with { Box = box, Uncertain = false }, style);
+        int bar = c.Replaces ? 0 : Caption.BarHeight, w = c.Box.W;
+        var pixels = Drawn(c.Box);
+        for (int y = bar; y < c.Box.H; y++) Equal(Night, pixels[y * w + w - 1], $"{where}: letra na borda direita de {c.Box}, {c.FontPx} px, '{c.Text}'");
+        int Ink(int[] drawn) => drawn.Skip(bar * w).Count(p => p != Night);
+        Equal(Ink(Drawn(c.Box with { H = c.Box.H + 60 })), Ink(pixels), $"{where}: tinta de {c.Box}, {c.FontPx} px, '{c.Text}'");
+    }
+
+    public static void Run()
+    {
+        Test("legenda: a Archivo de verdade, sem Application e na thread do motor; senao, a legenda inteira em Segoe UI Semibold", () =>
+        {
+            Assert(Application.Current == null, "este teste vale sem Application");
+            Equal("archivo-600.ttf", OnThread(() => FileOf(OverlayText.LoadBrand())), "carregada na thread");
+            foreach (var text in new[] { "Olá, você aí!", "É só um \"sonho\"… não?\nAÇÃO – R$ 10", "Muito obrigado (?)" })
+                Equal("archivo-600.ttf", FileOf(OverlayText.FaceFor(text)), text);
+            foreach (var text in new[] { "Salvar\nセーブ", "Cześć, żaba", "Được rồi", "Привет", "مرحبا", "Lindo ♪", "Festa \U0001F389" })
+                Equal("seguisb.ttf", FileOf(OverlayText.FaceFor(text)), text);
+            // Uma troca calada daria a largura da outra letra.
+            double Width(string family) => new FormattedText("Finalmente nos encontramos", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                new Typeface(new FontFamily(family), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 40, Brushes.White, null, TextFormattingMode.Display, 1).Width;
+            var drawn = OnThread(() => OverlayText.Measure("Finalmente nos encontramos", 40, 2000, false).Width);
+            Assert(Math.Abs(drawn - Width("Segoe UI")) > 5, $"largura {drawn}, igual a da Segoe UI");
+        });
+
+        Test("legenda: Escuras, Claras e cores do jogo; cantos cheios, barra e marca de incerto", () =>
+        {
+            const int w = 200, h = 33;
+            var box = new RectI(0, 0, w, h);
+            var below = new Caption(1, box, "Ola", 16, false, box, 0x203040, White, false);
+            var light = OverlayWindow.Rasterize(below, new CaptionStyle(1));
+            var dark = OverlayWindow.Rasterize(below, new CaptionStyle(1, Dark: true));
+            foreach (var (pixels, back) in new[] { (light, White), (dark, Night) })
+            {
+                Assert(pixels.Take(3 * w).All(p => p == Blue), "barra de 3 px em cima, na largura toda");
+                foreach (int i in new[] { 3 * w, 4 * w - 1, (h - 1) * w, h * w - 1, 15 * w + 150 }) Equal(back, pixels[i], "fundo cheio ate os cantos");
+                Assert(!pixels.Contains(LayeredWindow.KeyColor), "nenhum ponto deixa ver o jogo");
+            }
+            Equal(0xFF5236, OverlayWindow.Rasterize(below, new CaptionStyle(1, Accent: AccentColor.Coral))[0], "a barra segue a luz escolhida");
+            Assert(light.Contains(Night) && dark.Contains(White), "texto Noite no claro e branco no escuro");
+
+            var replace = below with { Replaces = true, Uncertain = true };
+            var imitated = OverlayWindow.Rasterize(replace, new CaptionStyle(1, Dark: true));
+            Equal(0x203040, imitated[0], "no lugar do texto, a cor e a do original, sem barra");
+            for (int y = 0; y < 5; y++)
+                for (int x = w - 5; x < w; x++)
+                    Equal(y < 4 && x >= w - 4 ? 0xC97A00 : 0x203040, imitated[y * w + x], "quadrado de 4 px de cobre");
+            Equal(Night, OverlayWindow.Rasterize(replace, new CaptionStyle(1, MatchColors: false, Dark: true))[0], "sem imitar, o tom do tema");
+
+            // A cor que o Windows torna transparente nunca sai de uma legenda.
+            var key = OverlayWindow.Rasterize(replace with { Background = LayeredWindow.KeyColor }, new CaptionStyle(1));
+            Assert(!key.Contains(LayeredWindow.KeyColor), "cor transparente");
+
+            var badge = OverlayWindow.Rasterize(new Caption(1, new RectI(0, 0, 24, 16), "ka", 11, true, box, 0, 0, false, Badge: true), new CaptionStyle(1, Accent: AccentColor.Coral));
+            Assert(badge[0] == 0xFF5236 && badge.Contains(Night), "etiqueta: celula de luz com o texto por cima dela");
+        });
+
+        Test("legenda: o original que vai junto fica apagado", () =>
+        {
+            var block = Block("やっと会えたね。", new RectI(100, 100, 300, 60), "Enfim nos vimos.");
+            var options = new LayoutOptions { Mode = DisplayMode.Replace, ShowOriginal = true };
+            var caption = LayoutEngine.Arrange(new RectI(0, 0, 800, 600), new[] { block }, new WpfTextMeasurer("pt-BR"), options).Captions.Single();
+            Equal("やっと会えたね。", caption.Text[caption.OriginalAt..], "onde comeca o original");
+            var style = new CaptionStyle(1, MatchColors: false, Dark: true);
+            var pixels = OverlayWindow.Rasterize(caption, style);
+            int half = caption.Box.W * (caption.Box.H / 2);
+            Assert(pixels.Take(half).Contains(White) && !pixels.Skip(half).Contains(White) && pixels.Skip(half).Contains(0xA9AFC8), "traducao branca, original apagado");
+            Assert(OverlayWindow.Rasterize(caption, style with { MatchColors = true }).Skip(half).Contains(0xF0F0F0), "imitando as cores, uma cor so");
+            Equal(0, LayoutEngine.Arrange(new RectI(0, 0, 800, 600), new[] { block }, new WpfTextMeasurer("pt-BR"), new LayoutOptions()).Captions.Single().OriginalAt, "sem original");
+        });
+
+        Test("legenda: a leitura entre parenteses so entra se couber a 12 px na altura do original", () =>
+        {
+            var measurer = new WpfTextMeasurer("pt-BR");
+            var screen = new RectI(0, 0, 800, 600);
+            // Um menu com pouco espaco entre as linhas.
+            List<TextBlock> Menu(int lineHeight, int neighbour) => new()
+            {
+                Block("セーブ", new RectI(100, 100, lineHeight * 3, lineHeight), "Salvar (seebu)"),
+                Block("地図", new RectI(100, 100 - lineHeight - 6, lineHeight * 2, lineHeight), "Mapa"),
+                Block("設定", new RectI(100, 100 + lineHeight + 6, lineHeight * 2, lineHeight), "Opções"),
+                Block("装備", new RectI(neighbour, 100, 60, lineHeight), "Armas"),
+            };
+            Caption Save(List<TextBlock> blocks, LayoutOptions options) =>
+                LayoutEngine.Arrange(screen, blocks, measurer, options).Captions.Single(c => c.BlockId == blocks[0].Id);
+
+            var roomy = Save(Menu(24, 400), new LayoutOptions());
+            Assert(roomy.Text == "Salvar (seebu)" && roomy.FontPx >= 12 && roomy.Box.H == 26 && roomy.Box.X == 98, $"cabe para a direita: {roomy}");
+            var tight = Save(Menu(24, 178), new LayoutOptions());
+            Assert(tight.Text == "Salvar" && tight.FontPx > 12, $"sem lugar, so a traducao, na letra dela: {tight}");
+            var both = Save(Menu(24, 400), new LayoutOptions { ShowOriginal = true });
+            Equal("Salvar\nセーブ", both.Text, "duas linhas com leitura nao cabem a 12 px");
+            Equal("セーブ", both.Text[both.OriginalAt..]);
+            // Um parentese que nao e a leitura fica.
+            var other = Block("セーブ", new RectI(100, 100, 72, 24), "Salvar (o jogo)");
+            Equal("Salvar (o jogo)", LayoutEngine.Arrange(screen, new[] { other }, measurer, new LayoutOptions()).Captions.Single().Text);
+        });
+
+        Test("legenda: o texto cabe na caixa e nenhuma palavra e partida, nas duas letras", () =>
+        {
+            var random = new Random(8);
+            string[] words = { "Extraordinariamente", "a", "ponte", "caiu", "ontem,", "Responsabilidade", "à", "noite!", "Mina", "não", "équipement", "żaba" };
+            int captions = 0;
+            foreach (var mode in new[] { DisplayMode.Auto, DisplayMode.Below, DisplayMode.Replace })
+                foreach (bool original in new[] { false, true })
+                    foreach (var scale in new[] { 0.7f, 1f, 1.8f })
+                    {
+                        var blocks = Enumerable.Range(0, 24).Select(i => Block("原文のテキスト", new RectI(30 + i % 4 * 310, 20 + i / 4 * 115, 40 + random.Next(200), 16 + random.Next(24)),
+                            string.Join(" ", Enumerable.Range(0, 1 + random.Next(6)).Select(_ => words[random.Next(words.Length)])))).ToList();
+                        var layout = LayoutEngine.Arrange(new RectI(0, 0, 1280, 720), blocks, new WpfTextMeasurer("pt-BR"),
+                            new LayoutOptions { Mode = mode, FontScale = scale, ShowOriginal = original });
+                        foreach (var c in layout.Captions)
+                        {
+                            captions++;
+                            var (width, height) = OverlayText.Measure(c.Text, c.FontPx, c.Box.W - 8, false);
+                            Assert(OverlayText.Create(c.Text, c.FontPx, width, Brushes.White, false).MinWidth <= width + 0.01, "a medida nao parte palavras");
+                            int room = c.Box.H - (c.Replaces ? 0 : Caption.BarHeight);
+                            Assert(height <= room + 2, $"altura {height} em {room}: {c.Text}");
+                            Assert(width <= c.Box.W - 8 + 2, $"largura {width} em {c.Box.W - 8}: {c.Text}");
+                            Assert(!c.Replaces && !c.Box.Intersects(c.Source) || c.Replaces, "abaixo, o original continua a vista");
+                        }
+                    }
+            Assert(captions > 300, $"legendas conferidas: {captions}");
+        });
+
+        Test("legenda: numa area estreita a letra diminui e nenhuma legenda sai cortada", () =>
+        {
+            var measurer = new WpfTextMeasurer("pt-BR");
+            int captions = 0, broken = 0;
+            foreach (var (w, h) in new[] { (64, 64), (100, 100), (220, 120), (300, 160) })
+                foreach (var mode in Enum.GetValues<DisplayMode>())
+                    foreach (float scale in new[] { 1f, 1.8f })
+                        foreach (bool original in new[] { false, true })
+                            foreach (var text in new[] { "Responsabilidade", "Equipamento", "Configurações", "A responsabilidade é sua" })
+                            {
+                                var area = new RectI(500, 300, w, h);
+                                var block = Block("装備", new RectI(500 + w / 5, 300 + h / 4, w * 2 / 5, w > 200 ? 60 : 24), text);
+                                var where = $"{w}x{h}, {mode}, letra {scale}, original {original}";
+                                var layout = LayoutEngine.Arrange(area, new[] { block }, measurer, new LayoutOptions { Mode = mode, FontScale = scale, ShowOriginal = original });
+                                Assert(layout.Captions.Count == 1, $"{where}: '{text}' sem legenda");
+                                var c = layout.Captions[0];
+                                Assert(area.Contains(c.Box), $"{where}: fora da area");
+                                Whole(c, where);
+                                captions++;
+                                // Partir a palavra e so para a area em que ela nao cabe nem na menor letra.
+                                if (OverlayText.Measure(c.Text, c.FontPx, c.Box.W - 8, false).Width <= c.Box.W - 6) continue;
+                                broken++;
+                                Assert(OverlayText.Measure(c.Text, 8.5f, w - 8, false).Width > w - 8, $"{where}: '{text}' partida sem precisar");
+                            }
+            Assert(captions == 192 && broken > 0, $"{captions} legendas, {broken} com palavra partida");
+        });
+
+        Test("legenda: em tela cheia, a que fica no lugar cobre o original inteiro; a outra nao encosta nele", () =>
+        {
+            var random = new Random(31);
+            string[] words = { "a", "ponte", "caiu", "ontem", "Responsabilidade", "à", "noite", "Mina", "não", "Configurações", "Được", "rồi", "żaba", "AÇÃO" };
+            var area = new RectI(0, 0, 1280, 720);
+            int inPlace = 0, beside = 0, notShown = 0;
+            foreach (double dpi in new[] { 1, 1.5 })
+                foreach (float scale in new[] { 1f, 1.4f })
+                    foreach (bool original in new[] { false, true })
+                        for (int round = 0; round < 6; round++)
+                        {
+                            var blocks = new List<TextBlock>();
+                            for (int i = 0; i < 60; i++)
+                            {
+                                var bounds = new RectI(random.Next(1200), random.Next(690), 30 + random.Next(220), 16 + random.Next(30)).Intersect(area);
+                                if (blocks.Any(b => b.Bounds.Inflate(3, 3).Intersects(bounds))) continue;
+                                blocks.Add(Block("原文です", bounds, string.Join(" ", Enumerable.Range(0, 1 + random.Next(6)).Select(_ => words[random.Next(words.Length)]))));
+                            }
+                            var layout = LayoutEngine.Arrange(area, blocks, new WpfTextMeasurer("pt-BR"),
+                                new LayoutOptions { Mode = (DisplayMode)(round % 3), DpiScale = dpi, FontScale = scale, ShowOriginal = original });
+                            Equal(blocks.Count, layout.Captions.Count + layout.NotShown.Count, "todo texto tem destino");
+                            notShown += layout.NotShown.Count;
+                            foreach (var c in layout.Captions)
+                            {
+                                if (c.Replaces) inPlace++; else beside++;
+                                Assert(c.Replaces ? c.Box.Contains(c.Source) : !c.Box.Intersects(c.Source), $"original pela metade: {c}");
+                                Whole(c, "tela cheia");
+                            }
+                        }
+            Console.WriteLine($"       no lugar {inPlace}, ao lado {beside}, sem lugar {notShown}");
+            Assert(inPlace > 300 && beside > 300, $"no lugar {inPlace}, ao lado {beside}");
+        });
+
+        Test("legenda: numa caixa justa nenhum pedaco de letra e cortado", () =>
+        {
+            foreach (var text in new[] { "Opções\n設定", "Mapa\n地図", "Itens\n持ち物", "Ação, já!", "ÀÇgjpq", "AÇÃO", "Ấn Ỗi Ặc", "Được rồi\n設定", "إلى آخر مرحبًا", "हिन्दी में ठीक", "ที่นี่ ปู่ ญี่ปุ่น" })
+                foreach (float font in new[] { 10f, 11.8f, 14f, 21f, 40f })
+                    foreach (bool dark in new[] { true, false })
+                    {
+                        var (w, h) = OverlayText.Measure(text, font, 600, false);
+                        int Ink(int height)
+                        {
+                            var pixels = OverlayWindow.Rasterize(new Caption(1, new RectI(0, 0, w + 8, height), text, font, true, default, 0, 0, false), new CaptionStyle(1, MatchColors: false, Dark: dark));
+                            return pixels.Count(p => p != (dark ? Night : White));
+                        }
+                        foreach (int extra in new[] { 0, 4, 9 }) Equal(Ink(h + 40), Ink(h + extra), $"{text} em {font} px, folga {extra}");
+                    }
+        });
+
+        Test("legenda: a medida guardada e a da medicao inteira, sem partir palavras", () =>
+        {
+            foreach (var text in new[] { "Extraordinariamente a ponte", "Itens", "Salvar\nセーブ", "Não dá para voltar agora, a ponte caiu.", "WWWWWWWW iiii", "żaba nad rzeką " })
+                foreach (float font in new[] { 10f, 17.3f, 40f })
+                    foreach (int width in new[] { 8, 60, 140, 900 })
+                    {
+                        var ft = OverlayText.Create(text, font, width, Brushes.White, false);
+                        ft.MaxTextWidth = Math.Max(width, Math.Ceiling(ft.MinWidth));
+                        var full = ((int)Math.Ceiling(ft.WidthIncludingTrailingWhitespace), (int)Math.Ceiling(ft.Height));
+                        Equal(full, OverlayText.Measure(text, font, width, false), $"{text} {font} {width}");
+                        // O desenho usa a altura medida na largura que o texto ocupou.
+                        if (full.Item1 < width)
+                            Equal(Math.Ceiling(OverlayText.Create(text, font, full.Item1, Brushes.White, false).Height), (double)OverlayText.Measure(text, font, full.Item1, false).Height, "altura na largura ocupada");
+                    }
+        });
+
+        Test("legenda: a abertura segue o corte do N, tambem da direita para a esquerda, e termina inteira", () =>
+        {
+            foreach (bool rightToLeft in new[] { false, true })
+            {
+                using var layer = new LayeredWindow(excludeFromCapture: false);
+                layer.SetBounds(new RectI(-30000, -30000, 200, 100));
+                var box = new RectI(10, 20, 150, 50);
+                var pixels = Enumerable.Range(1, box.W * box.H).Select(i => i | 0x400000).ToArray();
+                bool Drawn(int x, int y) => layer.PixelAt(box.X + x, box.Y + y) != LayeredWindow.KeyColor;
+                var part = layer.CopyCut(pixels, box, 0, 0.5, rightToLeft);
+                int Edge(int y) => rightToLeft ? Enumerable.Range(0, box.W).First(x => Drawn(x, y)) : Enumerable.Range(0, box.W).Count(x => Drawn(x, y));
+                Assert(Math.Abs(Edge(49) - Edge(0) - 0.768 * 49) <= 1, $"inclinacao {Edge(0)} a {Edge(49)}");
+                Assert(box.Contains(part) && part.W < box.W, "so a faixa nova e redesenhada: " + part);
+                layer.CopyCut(pixels, box, 0.5, 1, rightToLeft);
+                for (int y = 0; y < box.H; y++)
+                    for (int x = 0; x < box.W; x++)
+                        Equal(pixels[y * box.W + x], layer.PixelAt(box.X + x, box.Y + y), $"ponto {x},{y}");
+                Equal(LayeredWindow.KeyColor, layer.PixelAt(box.X - 1, box.Y), "fora da caixa nada muda");
+            }
+            // Uma caixa que passa da borda da tela nao escreve fora dela.
+            using var small = new LayeredWindow(excludeFromCapture: false);
+            small.SetBounds(new RectI(-30000, -30000, 40, 30));
+            var outside = new RectI(-5, -5, 60, 50);
+            small.CopyCut(new int[60 * 50], outside, 0, 1, false);
+            small.Copy(new int[60 * 50], outside);
+            Equal(0, small.PixelAt(39, 29));
+        });
+
+        Test("legenda: quem muda de lugar, some ou volta fica certo na tela", () =>
+        {
+            using var overlay = new OverlayWindow();
+            overlay.Cover(new RectI(-30000, -30000, 400, 200));
+            var style = new CaptionStyle(1, MatchColors: false, Dark: true);
+            var a = new Caption(1, new RectI(10, 10, 120, 30), "Itens", 16, true, default, 1, 2, false);
+            var b = new Caption(2, new RectI(200, 10, 120, 30), "Mapa", 16, true, default, 1, 2, false);
+            var expected = OverlayWindow.Rasterize(a, style);
+            void Same(RectI at)
+            {
+                for (int y = 0; y < at.H; y++)
+                    for (int x = 0; x < at.W; x++) Equal(expected[y * at.W + x], overlay.PixelAt(at.X + x, at.Y + y), $"ponto {x},{y}");
+            }
+            overlay.Render(new[] { a, b }, style);
+            Same(a.Box);
+            var moved = a with { Box = new RectI(14, 90, 120, 30), BlockId = 9 };
+            overlay.Render(new[] { moved, b }, style);
+            Same(moved.Box);
+            Equal(LayeredWindow.KeyColor, overlay.PixelAt(12, 12), "o lugar antigo fica livre");
+            overlay.ClearNow();
+            Equal(LayeredWindow.KeyColor, overlay.PixelAt(210, 20), "tudo some");
+            overlay.Render(new[] { a }, style);
+            Same(a.Box);
+            overlay.Render(new[] { a }, style with { Dark = false });
+            Equal(White, overlay.PixelAt(10, 10), "outro tema redesenha");
+        });
+
+        Test("legenda: a previa dos Ajustes tem os tons e a luz escolhidos", () =>
+        {
+            var settings = new AppSettings { TargetLanguage = "pt-BR", Display = DisplayMode.Below, MatchColors = false, CaptionTheme = CaptionTheme.Dark, Accent = AccentColor.Coral };
+            var image = CaptionPreview.Draw(500, 150, settings);
+            var seen = new int[500 * 150];
+            image.CopyPixels(seen, 500 * 4, 0);
+            var colors = seen.Select(p => p & 0xFFFFFF).ToHashSet();
+            Assert(colors.Contains(0xFF5236) && colors.Contains(Night), "tons das legendas na previa");
+        });
+
+        Test("legenda: a previa dos Ajustes mostra a legenda com qualquer opcao", () =>
+        {
+            foreach (int height in new[] { 96, 72 })
+                foreach (var mode in Enum.GetValues<DisplayMode>())
+                    foreach (var scale in new[] { 0.7f, 1, 1.8f })
+                        foreach (bool original in new[] { false, true })
+                        {
+                            var settings = new AppSettings { TargetLanguage = "pt-BR", Display = mode, FontScale = scale, ShowOriginal = original, MatchColors = false, CaptionTheme = CaptionTheme.Light };
+                            var seen = new int[468 * height];
+                            CaptionPreview.Draw(468, height, settings).CopyPixels(seen, 468 * 4, 0);
+                            foreach (var (smallest, fixedSize) in new[] { (7, 0), (10, 0), (16, 0), (16, 14), (16, 32), (7, 32) })
+                            {
+                                (settings.MinFontSize, settings.FixedFontSize) = (smallest, fixedSize);
+                                var captions = CaptionPreview.Arrange(new RectI(0, 0, 468, height), CaptionPreview.Line(), settings);
+                                Assert(captions.Count == 1, $"previa sem legenda: {mode}, letra {scale}, menor {smallest}, fixa {fixedSize}, altura {height}");
+                                Whole(captions[0], $"previa {height}, {mode}, letra {scale}, menor {smallest}, fixa {fixedSize}");
+                            }
+                            // O fundo branco da legenda ocupa muito mais que as letras do original.
+                            int white = seen.Count(p => p == unchecked((int)0xFFFFFFFF));
+                            Assert(white > 2500, $"{mode}, letra {scale}, original {original}, altura {height}: {white} brancos");
+                        }
+        });
+    }
+}

@@ -70,6 +70,7 @@ public static class RenderPreview
                 SettingsRender.Run(sheet);
                 CompactRender.Run(sheet);
                 RegionRender.Run(sheet);
+                CaptionsRender.Run(sheet);
             }
         }
         finally { Directory.Delete(temp, true); }

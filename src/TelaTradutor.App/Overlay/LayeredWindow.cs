@@ -144,16 +144,41 @@ public sealed class LayeredWindow : IDisposable
     }
 
     /// <summary>Copia um bloco ja composto (0x00RRGGBB por pixel) para o quadro.</summary>
-    public void Copy(int[] pixels, RectI area) => Copy(pixels, area, area);
-
-    /// <summary>Copia so a parte do bloco que cai dentro de <paramref name="part"/>.</summary>
-    public unsafe void Copy(int[] pixels, RectI area, RectI part)
+    public void Copy(int[] pixels, RectI area)
     {
-        if (_bits == IntPtr.Zero) return;
-        var clipped = area.Intersect(part).Intersect(new RectI(0, 0, _bounds.W, _bounds.H));
-        for (int y = clipped.Y; y < clipped.Bottom; y++)
-            pixels.AsSpan((y - area.Y) * area.W + (clipped.X - area.X), clipped.W)
-                .CopyTo(new Span<int>((void*)(_bits + (nint)(y * _bounds.W + clipped.X) * 4), clipped.W));
+        for (int y = 0; y < area.H; y++) CopyRow(pixels, area, y, 0, area.W);
+    }
+
+    /// <summary>
+    /// Copia a faixa que o corte do N descobre ao andar de um ponto a outro (0 = nada, 1 = tudo)
+    /// e devolve a area que mudou. A borda desce para a direita, como a diagonal do N.
+    /// </summary>
+    public RectI CopyCut(int[] pixels, RectI area, double from, double to, bool rightToLeft)
+    {
+        double lean = Cut.Slope * area.H, sweep = area.W + lean;
+        int left = area.W, right = 0;
+        for (int y = 0; y < area.H; y++)
+        {
+            int Edge(double at) => Math.Clamp((int)Math.Round(rightToLeft ? area.W - sweep * at + Cut.Slope * y : sweep * at - lean + Cut.Slope * y), 0, area.W);
+            int start = Edge(rightToLeft ? to : from), end = Edge(rightToLeft ? from : to);
+            // No fim, a linha inteira: o arredondamento nao pode deixar um pixel do original a vista.
+            if (to >= 1) (start, end) = rightToLeft ? (0, end) : (start, area.W);
+            if (start >= end) continue;
+            CopyRow(pixels, area, y, start, end);
+            left = Math.Min(left, start);
+            right = Math.Max(right, end);
+        }
+        return right > left ? new RectI(area.X + left, area.Y, right - left, area.H) : default;
+    }
+
+    private unsafe void CopyRow(int[] pixels, RectI area, int row, int start, int end)
+    {
+        int y = area.Y + row;
+        start = Math.Max(start, -area.X);
+        end = Math.Min(end, _bounds.W - area.X);
+        if (_bits == IntPtr.Zero || start >= end || y < 0 || y >= _bounds.H) return;
+        pixels.AsSpan(row * area.W + start, end - start)
+            .CopyTo(new Span<int>((void*)(_bits + (nint)(y * _bounds.W + area.X + start) * 4), end - start));
     }
 
     /// <summary>Le o quadro (para os testes).</summary>

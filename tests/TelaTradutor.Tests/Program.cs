@@ -5,7 +5,7 @@ namespace TelaTradutor.Tests;
 /// <summary>
 /// Uso: (sem argumentos) testes de logica; --janelas abre as janelas fora da area visivel;
 /// --so-ia so os da IA local; --render pasta desenha cada estado das janelas em imagens, sem mostrar nada;
-/// --offline ciclo completo com imagens; --integration cenarios na tela real;
+/// --legendas-tempo mede o desenho das legendas; --offline ciclo completo com imagens; --integration cenarios na tela real;
 /// --rede conferencia da rede do tradutor (servidor de mentira; "--rede real" usa o Google);
 /// --page modo interno que exibe a janela de teste em outro processo.
 /// </summary>
@@ -24,6 +24,7 @@ public static class Program
         if (args.Contains("--rede")) return NetworkCheck.Run(args);
         if (args.Contains("--preview")) return ImagePreview.Run(args[^2], args[^1]);
         if (args.Contains("--render")) return RenderPreview.Run(args[Array.IndexOf(args, "--render") + 1]);
+        if (args.Contains("--legendas-tempo")) return CaptionBench.Run(args.Length > 1 ? int.Parse(args[^1]) : 200);
         if (args.Contains("--memory")) return MemoryProbe.Run(args);
         if (args.Contains("--integration")) return Integration.Run(args);
         if (args.Contains("--janelas")) HiddenWindows.Run(); else { if (!args.Contains("--so-ia")) UnitTests.Run(); AiTests.Run(); }
