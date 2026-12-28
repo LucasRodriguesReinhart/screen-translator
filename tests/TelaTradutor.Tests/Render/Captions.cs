@@ -102,11 +102,19 @@ internal static class CaptionsRender
         }
 
         var preview = new AppSettings { TargetLanguage = "pt-BR" };
-        Shot("previa-ajustes-1", CaptionPreview.Draw(468, 150, preview));
+        Shot("previa-ajustes-1", CaptionPreview.Draw(468, 96, preview));
         preview.MatchColors = false;
         preview.CaptionTheme = CaptionTheme.Dark;
-        Shot("previa-ajustes-2", CaptionPreview.Draw(468, 150, preview));
+        Shot("previa-ajustes-2", CaptionPreview.Draw(468, 96, preview));
         preview.Display = DisplayMode.Below;
-        Shot("previa-ajustes-3", CaptionPreview.Draw(468, 150, preview));
+        Shot("previa-ajustes-3", CaptionPreview.Draw(468, 96, preview));
+        preview.CaptionTheme = CaptionTheme.Light;
+        preview.ShowOriginal = true;
+        Shot("previa-ajustes-4", CaptionPreview.Draw(468, 96, preview));
+        preview.Display = DisplayMode.Replace;
+        Shot("previa-ajustes-5", CaptionPreview.Draw(468, 96, preview));
+        preview.MatchColors = true;
+        preview.ShowOriginal = false;
+        Shot("previa-ajustes-6", CaptionPreview.Draw(468, 96, preview));
     }
 }

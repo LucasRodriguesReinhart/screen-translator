@@ -106,7 +106,7 @@
 
             <ScrollViewer Style="{StaticResource Panel}" Visibility="Collapsed">
                 <StackPanel Style="{StaticResource Column}">
-                    <app:NamedGroup x:Name="Preview" Height="132" ClipToBounds="True" AutomationProperties.Name="Prévia das legendas">
+                    <app:NamedGroup x:Name="Preview" Height="96" ClipToBounds="True" AutomationProperties.Name="Prévia das legendas">
                         <Border.Background><ImageBrush x:Name="PreviewBrush" Stretch="None" AlignmentX="Left" AlignmentY="Top"/></Border.Background>
                     </app:NamedGroup>
                     <TextBlock Style="{StaticResource Label}" Text="Onde mostrar"/>

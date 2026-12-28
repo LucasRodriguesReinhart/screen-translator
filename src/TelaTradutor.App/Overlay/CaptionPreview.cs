@@ -14,37 +14,28 @@ namespace TelaTradutor.App.Overlay;
 /// </summary>
 public static class CaptionPreview
 {
-    private static readonly Color Sky = Color.FromRgb(0x2B, 0x3A, 0x55), Ground = Color.FromRgb(0x46, 0x5B, 0x6E), Panel = Color.FromRgb(0x17, 0x1F, 0x33);
+    private static readonly Color Sky = Color.FromRgb(0x2B, 0x3A, 0x55), Panel = Color.FromRgb(0x17, 0x1F, 0x33);
 
     public static BitmapSource Draw(int width, int height, AppSettings settings)
     {
         var screen = new RectI(0, 0, width, height);
-        // (texto, traducao, lugar, altura da linha, cores do lugar)
-        var blocks = new[]
-        {
-            Block("明日は早いから、もう寝よう。", "Amanhã acordo cedo, vou dormir.", new RectI(26, 72, 300, 26), Panel),
-            Block("セーブする", "Salvar jogo", new RectI(380, 22, 98, 22), Sky),
-        };
+        var line = Block("明日は早いから、もう寝よう。", "Amanhã acordo cedo, vou dormir.", new RectI(26, 20, 300, 26), Panel);
         var visual = new DrawingVisual();
         TextOptions.SetTextRenderingMode(visual, TextRenderingMode.Grayscale);
         using (var dc = visual.RenderOpen())
         {
-            dc.DrawRectangle(new LinearGradientBrush(Sky, Ground, 90), null, new Rect(0, 0, width, height));
-            // Serras ao fundo e a caixa de dialogo.
-            var hills = Geometry.Parse($"M0,{height} L0,58 L70,26 L128,54 L196,16 L282,60 L352,34 L430,62 L{width},40 L{width},{height} Z");
-            dc.DrawGeometry(new SolidColorBrush(Color.FromRgb(0x34, 0x46, 0x5E)), null, hills);
-            dc.DrawRoundedRectangle(new SolidColorBrush(Panel), new Pen(new SolidColorBrush(Color.FromRgb(0x8F, 0xA3, 0xC4)), 1.5), new Rect(12, 60, width - 24, height - 70), 7, 7);
-            foreach (var b in blocks)
-            {
-                var text = OverlayText.Create(b.Text, b.LineHeight * 0.8, 400, Brushes.White, false);
-                dc.DrawText(text, new Point(b.Bounds.X, b.Bounds.Y + (b.Bounds.H - text.Height) / 2));
-            }
+            // A caixa de dialogo, com o contorno por dentro.
+            dc.DrawRectangle(new SolidColorBrush(Sky), null, new Rect(0, 0, width, height));
+            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x8F, 0xA3, 0xC4)), null, new Rect(12, 12, width - 24, height - 24));
+            dc.DrawRectangle(new SolidColorBrush(Panel), null, new Rect(13.5, 13.5, width - 27, height - 27));
+            var text = OverlayText.Create(line.Text, 20, 400, Brushes.White, false);
+            dc.DrawText(text, new Point(line.Bounds.X, line.Bounds.Y + (line.Bounds.H - text.Height) / 2));
         }
         var scene = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
         scene.Render(visual);
         var canvas = new WriteableBitmap(scene);
 
-        var layout = LayoutEngine.Arrange(screen, blocks, new WpfTextMeasurer(settings.TargetLanguage), new LayoutOptions
+        var layout = LayoutEngine.Arrange(screen, new[] { line }, new WpfTextMeasurer(settings.TargetLanguage), new LayoutOptions
         {
             Mode = settings.Display, FontScale = settings.FontScale, FixedFontPx = settings.FixedFontSize,
             MinFontPx = settings.MinFontSize, ShowOriginal = settings.ShowOriginal,

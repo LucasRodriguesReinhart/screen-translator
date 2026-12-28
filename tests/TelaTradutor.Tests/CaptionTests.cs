@@ -247,5 +247,21 @@ internal static class CaptionTests
             var colors = seen.Select(p => p & 0xFFFFFF).ToHashSet();
             Assert(colors.Contains(0xFF5236) && colors.Contains(Night), "tons das legendas na previa");
         });
+
+        Test("legenda: a previa dos Ajustes mostra a legenda com qualquer opcao", () =>
+        {
+            foreach (int height in new[] { 96, 72 })
+                foreach (var mode in Enum.GetValues<DisplayMode>())
+                    foreach (var scale in new[] { 0.7f, 1, 1.8f })
+                        foreach (bool original in new[] { false, true })
+                        {
+                            var settings = new AppSettings { TargetLanguage = "pt-BR", Display = mode, FontScale = scale, ShowOriginal = original, MatchColors = false, CaptionTheme = CaptionTheme.Light };
+                            var seen = new int[468 * height];
+                            CaptionPreview.Draw(468, height, settings).CopyPixels(seen, 468 * 4, 0);
+                            // O fundo branco da legenda ocupa muito mais que as letras do original.
+                            int white = seen.Count(p => p == unchecked((int)0xFFFFFFFF));
+                            Assert(white > 2500, $"{mode}, letra {scale}, original {original}, altura {height}: {white} brancos");
+                        }
+        });
     }
 }
