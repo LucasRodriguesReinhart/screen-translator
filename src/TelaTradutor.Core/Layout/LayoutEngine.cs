@@ -44,6 +44,9 @@ public static class LayoutEngine
 {
     private const int PadX = 4, PadY = 1;
     private const float MinReadingPx = 12;
+    private const string NoRoom = "Sem espaço para uma legenda legível";
+    /// <summary>Preso a ultima palavra: nunca cai sozinho na linha de baixo.</summary>
+    private const string DoubtMark = "\u00A0(?)";
 
     public static LayoutResult Arrange(RectI screen, IReadOnlyList<TextBlock> blocks, ITextMeasurer measurer, LayoutOptions options)
     {
@@ -86,46 +89,49 @@ public static class LayoutEngine
             if (block.ReadingOnly)
             {
                 caption = Badge(block, screen, placed, measurer, options);
-                if (caption == null) notShown[block.Id] = "Sem espaço para exibir com leitura";
+                if (caption == null) notShown[block.Id] = NoRoom;
                 else { captions.Add(caption); placed.Add(caption.Box); }
                 continue;
             }
 
-            // A leitura entre parenteses ajuda, mas nao espreme a traducao: sem lugar para ela em letra
-            // legivel, na altura do original, so a traducao e colocada.
+            // A leitura entre parenteses e a marca de duvida ajudam, mas nao espremem a traducao: sem lugar para
+            // elas na altura do original (a leitura em letra legivel, a marca na de sempre), so a traducao e
+            // colocada. A duvida continua marcada no canto da legenda.
             var translation = block.Translation!;
             caption = null;
+            var full = options with { MinFontPx = BaseFont(block, options) / (float)options.DpiScale };
             if (ReadingAt(block) is > 0 and var at)
             {
-                caption = Find(block, translation, options with { MinFontPx = Math.Max(MinReadingPx, options.MinFontPx) }, withReading: true);
+                if (block.Uncertain) caption = Find(block, translation, full, DoubtMark, extra: true);
+                caption ??= Find(block, translation, options with { MinFontPx = Math.Max(MinReadingPx, options.MinFontPx) }, "", extra: true);
                 translation = translation[..at];
             }
-            caption ??= Find(block, translation, options, withReading: false);
-            if (caption == null) notShown[block.Id] = "Sem espaço para exibir com leitura";
+            if (block.Uncertain) caption ??= Find(block, translation, full, DoubtMark, extra: true);
+            caption ??= Find(block, translation, options, "", extra: false);
+            if (caption == null) notShown[block.Id] = NoRoom;
             else { captions.Add(caption); placed.Add(caption.Box); }
         }
         return new LayoutResult(captions, notShown);
 
-        Caption? Find(TextBlock block, string translation, LayoutOptions options, bool withReading)
+        Caption? Find(TextBlock block, string translation, LayoutOptions options, string mark, bool extra)
         {
             bool both = options.ShowOriginal && options.Mode != DisplayMode.Below;
-            var text = both ? translation + "\n" + block.Text : translation;
-            if (block.Uncertain) text += " (?)";
+            var text = (both ? translation + "\n" + block.Text : translation) + mark;
 
             float font = BaseFont(block, options);
             Caption? caption = null;
             if (options.Mode == DisplayMode.Below)
             {
                 caption = Below(block, text, font, screen, sources, placed, measurer, options, strict: false);
-                if (!withReading) caption ??= Replace(block, text, font, screen, placed, sources, measurer, options, withReading);
+                if (!extra) caption ??= Replace(block, text, font, screen, placed, sources, measurer, options, extra);
             }
             else
             {
                 // Automatico: abaixo so quando cabe bem sem cobrir nada; senao no lugar.
                 if (options.Mode == DisplayMode.Auto && !block.Vertical)
                     caption = Below(block, text, font, screen, sources, placed, measurer, options, strict: true);
-                caption ??= Replace(block, text, font, screen, placed, sources, measurer, options, withReading);
-                if (!withReading) caption ??= Below(block, text, font, screen, sources, placed, measurer, options, strict: false);
+                caption ??= Replace(block, text, font, screen, placed, sources, measurer, options, extra);
+                if (!extra) caption ??= Below(block, text, font, screen, sources, placed, measurer, options, strict: false);
             }
             return both && caption != null ? caption with { OriginalAt = translation.Length + 1 } : caption;
         }
@@ -219,37 +225,48 @@ public static class LayoutEngine
     }
 
     private static Caption? Replace(TextBlock block, string text, float font, RectI screen,
-        List<RectI> placed, List<(long Id, RectI Bounds)> sources, ITextMeasurer measurer, LayoutOptions o, bool withReading)
+        List<RectI> placed, List<(long Id, RectI Bounds)> sources, ITextMeasurer measurer, LayoutOptions o, bool extra)
     {
         var src = block.Bounds.Inflate(2, 1).Intersect(screen);
         float min = o.MinFontPx * (float)o.DpiScale;
 
-        // 1) Dentro da area do original, com a maior fonte que couber.
-        float inside = block.Vertical ? Math.Min(font, Math.Max(min, src.W * 0.55f)) : font;
-        foreach (float size in Sizes(inside, min))
+        // 1) Dentro da area do original e 2) crescendo o minimo necessario para o espaco livre ao redor, sempre com
+        //    a maior letra que couber. Quem pediu letra maior (ou de tamanho fixo) quer a letra: a caixa cresce
+        //    antes de ela encolher, sem encostar nos outros textos, que precisam do lugar deles. No tamanho de
+        //    sempre, ou se nem assim ela ganha nada, a legenda so passa do original quando nao ha outro jeito.
+        float usual = Math.Max(min, font / Math.Max(1, o.FontScale));
+        float inside = block.Vertical ? Math.Max(min, src.W * 0.55f) : font;
+        var caption = o.FontScale > 1 || o.FixedFontPx > 0
+            ? Largest(font, min, size => (size <= inside ? Inside(size) : null) ?? Around(size, apart: true)) : null;
+        if (caption == null || caption.FontPx < usual * 0.85f)
+        {
+            var plain = Largest(Math.Min(usual, inside), min, Inside) ?? Largest(Math.Max(min, usual * 0.85f), min, size => Around(size, apart: false));
+            if (caption == null || plain?.FontPx > caption.FontPx) caption = plain;
+        }
+        if (caption != null || extra) return caption;
+
+        Caption? Inside(float size)
         {
             var (w, h) = measurer.Measure(text, size, Math.Max(8, src.W - 2 * PadX));
-            if (w + 2 * PadX > src.W + 2 || h > src.H + 2) continue;
+            if (w + 2 * PadX > src.W + 2 || h > src.H + 2) return null;
             // Ate 2 px mais alto que o original ainda vale, mas a caixa acompanha: sem isso cortaria a ponta das letras.
-            int extra = Math.Max(0, h - src.H);
-            var box = Clamp(new RectI(src.X, src.Y - extra / 2, src.W, src.H + extra), screen);
-            if (box.H >= h && Free(box, placed) && (extra == 0 || !CoversOtherText(box, block.Id, sources)))
-                return Make(box, size);
+            int over = Math.Max(0, h - src.H);
+            var box = Clamp(new RectI(src.X, src.Y - over / 2, src.W, src.H + over), screen);
+            return box.H >= h && Free(box, placed) && (over == 0 || !CoversOtherText(box, block.Id, sources)) ? Make(box, size) : null;
         }
 
-        // 2) Cresce o minimo necessario para o espaco livre ao redor.
-        foreach (float size in Sizes(Math.Max(min, font * 0.85f), min))
+        Caption? Around(float size, bool apart)
         {
             foreach (var width in new[] { src.W, (int)(src.W * 1.35), Math.Max(src.W, (int)(220 * o.DpiScale)), Math.Max(src.W, (int)(340 * o.DpiScale)) })
             {
                 var (w, h) = measurer.Measure(text, size, Math.Max(8, Math.Min(width, screen.W) - 2 * PadX));
                 int bw = Math.Max(src.W, w + 2 * PadX), bh = Math.Max(src.H, h + 2 * PadY);
                 if (bw > screen.W || bh > screen.H) continue; // sairia cortada
-                if (withReading)
+                if (extra)
                 {
-                    // Com a leitura, a caixa so cresce para a direita.
+                    // Com a leitura ou a marca, a caixa so cresce para a direita.
                     var wider = new RectI(src.X, src.Y, bw, bh);
-                    if (bh == src.H && screen.Contains(wider) && Free(wider, placed) && !CoversOtherText(wider, block.Id, sources)) return Make(wider, size);
+                    if (bh == src.H && screen.Contains(wider) && Fits(wider)) return Make(wider, size);
                     continue;
                 }
                 // Crescimento para baixo/direita, para cima, e centralizado.
@@ -263,12 +280,14 @@ public static class LayoutEngine
                 })
                 {
                     var box = Clamp(candidate, screen);
-                    if (Free(box, placed) && !CoversOtherText(box, block.Id, sources)) return Make(box, size);
+                    if (Fits(box)) return Make(box, size);
                 }
             }
-        }
+            return null;
 
-        if (withReading) return null;
+            bool Fits(RectI box) => Free(box, placed) &&
+                !(apart ? sources.Any(s => s.Id != block.Id && s.Bounds.Inflate(2, 1).Intersects(box)) : CoversOtherText(box, block.Id, sources));
+        }
 
         // 3) Ultimo recurso para telas densas: varias larguras, fonte um pouco menor e muitas
         //    posicoes. Pode cobrir texto sem traducao ao redor, nunca outra legenda; escolhe a que
@@ -325,6 +344,28 @@ public static class LayoutEngine
 
     /// <summary>A legenda encosta (ate 3 px) no texto original.</summary>
     private static bool Touches(RectI box, RectI source) => box.Inflate(4, 4).Intersects(source);
+
+    /// <summary>
+    /// A legenda com a maior letra, de <paramref name="from"/> ate <paramref name="to"/>, em que ha lugar. Desce em
+    /// degraus e afina entre o que coube e o de cima: so com os degraus, que comecam no tamanho pedido, pedir uma letra
+    /// maior podia dar uma menor.
+    /// </summary>
+    private static Caption? Largest(float from, float to, Func<float, Caption?> place)
+    {
+        float tooBig = 0;
+        foreach (float size in Sizes(from, to))
+        {
+            if (place(size) is not { } best) { tooBig = size; continue; }
+            for (float fits = size; tooBig - fits > 0.5f;)
+            {
+                float middle = (fits + tooBig) / 2;
+                if (place(middle) is { } larger) (best, fits) = (larger, middle);
+                else tooBig = middle;
+            }
+            return best;
+        }
+        return null;
+    }
 
     private static IEnumerable<float> Sizes(float from, float to)
     {

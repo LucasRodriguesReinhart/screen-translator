@@ -105,7 +105,7 @@ public static class ProviderFactory
     }
 
     private static string Require(string? key, string name) => string.IsNullOrWhiteSpace(key)
-        ? throw new TranslationException($"Informe a chave de API do {name} nas configurações.", badCredentials: true)
+        ? throw new TranslationException($"Falta a chave de API do {name}.", badCredentials: true)
         : key.Trim();
 }
 
@@ -117,6 +117,8 @@ public abstract class HttpProvider : ITranslationProvider
     public abstract string Name { get; }
     public abstract string CacheId { get; }
     public virtual bool AppliesTerms => false;
+    /// <summary>O servico usa uma chave da pessoa: so ai um pedido recusado e culpa da chave.</summary>
+    protected virtual bool UsesKey => false;
     public virtual int MaxItems => 50;
     public virtual int MaxChars => 5000;
 
@@ -170,7 +172,9 @@ public abstract class HttpProvider : ITranslationProvider
             if (response.StatusCode == HttpStatusCode.TooManyRequests || (int)response.StatusCode == 456)
                 throw new TranslationException($"{Name}: limite de uso atingido.", rateLimited: true);
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                throw new TranslationException($"{Name}: chave de API recusada.", badCredentials: true);
+                // Sem chave, e o servico barrando este endereco por um tempo: descansa como num limite, e a reserva assume.
+                throw UsesKey ? new TranslationException($"{Name}: chave de API recusada.", badCredentials: true)
+                    : new TranslationException($"{Name}: o serviço recusou o pedido.", rateLimited: true);
             if (!response.IsSuccessStatusCode)
                 throw new TranslationException($"{Name}: erro HTTP {(int)response.StatusCode}.");
             try
@@ -245,6 +249,7 @@ public sealed class DeepLProvider : HttpProvider
 
     public override string Name => "DeepL Free";
     public override string CacheId => "deepl";
+    protected override bool UsesKey => true;
 
     public static string TargetCode(string code) => code switch
     {

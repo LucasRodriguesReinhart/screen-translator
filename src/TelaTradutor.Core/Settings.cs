@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using TelaTradutor.Core.Context.Ai;
 using TelaTradutor.Core.Layout;
@@ -132,11 +133,15 @@ public sealed class SettingsService
     internal static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,
-        Converters = { new JsonStringEnumConverter() },
+        Converters = { new ForgivingEnums() },
     };
 
     private readonly string _path;
     private readonly object _gate = new();
+    /// <summary>O arquivo existe e nao foi lido, por estar preso: o que o programa usava no lugar dele. Null = lido, ou nao existe.</summary>
+    private JsonObject? _instead;
+    /// <summary>O arquivo esta estragado: antes de gravar, ele e guardado de lado.</summary>
+    private bool _damaged;
 
     public AppSettings Current { get; private set; }
     public string? LoadError { get; private set; }
@@ -156,16 +161,51 @@ public sealed class SettingsService
 
     private AppSettings Load()
     {
+        var plain = new AppSettings();
+        try { return Read() is { } json ? Sanitize(json.Deserialize<AppSettings>(Json)!) : plain; }
+        catch (JsonException)
+        {
+            _damaged = true;
+            LoadError = "O arquivo de preferências está danificado: por enquanto vale o padrão. Ele será guardado com o final “.antigo” quando algo for gravado.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _instead = ToJson(plain);
+            LoadError = "Não foi possível abrir as preferências agora: outro programa está usando o arquivo. Por enquanto vale o padrão; o que estava guardado não foi apagado.";
+        }
+        return plain;
+    }
+
+    private static JsonObject ToJson(AppSettings settings) => JsonSerializer.SerializeToNode(settings, Json)!.AsObject();
+
+    /// <summary>O que esta gravado, ou null se nao ha arquivo.</summary>
+    private JsonObject? Read()
+    {
+        if (UserFile.Read(_path) is not { } bytes) return null;
+        using var text = new StreamReader(new MemoryStream(bytes));
         try
         {
-            if (File.Exists(_path))
-                return Sanitize(JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(_path), Json) ?? new AppSettings());
+            var json = JsonNode.Parse(text.ReadToEnd()) as JsonObject ?? throw new JsonException("vazio");
+            json.Deserialize<AppSettings>(Json);
+            // So ao contar os campos ele percebe um repetido.
+            return json.Count > 0 ? json : null;
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
-        {
-            LoadError = "Preferências ilegíveis; usando o padrão. " + ex.Message;
-        }
-        return new AppSettings();
+        catch (ArgumentException ex) { throw new JsonException(ex.Message, ex); }
+    }
+
+    /// <summary>
+    /// O arquivo que estava preso ao abrir, com as mudancas feitas desde entao por cima. Ele continua preso: solta o
+    /// erro, e nada e gravado.
+    /// </summary>
+    private AppSettings Recover(JsonObject instead)
+    {
+        JsonObject? saved;
+        try { saved = Read(); }
+        catch (JsonException) { (_damaged, saved) = (true, null); }
+        if (saved == null) return Current;
+        foreach (var (name, value) in ToJson(Current))
+            if (!JsonNode.DeepEquals(value, instead[name])) saved[name] = value?.DeepClone();
+        return Sanitize(saved.Deserialize<AppSettings>(Json)!);
     }
 
     private static AppSettings Sanitize(AppSettings s)
@@ -204,6 +244,10 @@ public sealed class SettingsService
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+                if (_instead is { } instead) Current = Recover(instead);
+                _instead = null;
+                if (_damaged && File.Exists(_path)) File.Move(_path, _path + ".antigo", overwrite: true);
+                _damaged = false;
                 Current.Version = AppSettings.CurrentVersion;
                 var temp = _path + ".tmp";
                 File.WriteAllText(temp, JsonSerializer.Serialize(Current, Json));
@@ -211,9 +255,33 @@ public sealed class SettingsService
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                LoadError = "Não foi possível salvar as preferências: " + ex.Message;
+                // Preso desde que o programa abriu: a proxima gravacao tenta de novo, sem perder nada.
+                LoadError = "Não foi possível gravar as preferências: o arquivo está em uso por outro programa ou o disco está cheio.";
             }
         }
         Saved?.Invoke();
+    }
+}
+
+/// <summary>
+/// Opcoes gravadas pelo nome. Um nome que esta versao nao conhece (arquivo de outra versao) vale a primeira opcao da
+/// lista, que e a padrao em todas: recusar so ele jogaria fora as preferencias inteiras.
+/// </summary>
+internal sealed class ForgivingEnums : JsonConverterFactory
+{
+    public override bool CanConvert(Type type) => type.IsEnum;
+
+    public override JsonConverter CreateConverter(Type type, JsonSerializerOptions options) =>
+        (JsonConverter)Activator.CreateInstance(typeof(Of<>).MakeGenericType(type))!;
+
+    private sealed class Of<T> : JsonConverter<T> where T : struct, Enum
+    {
+        public override T Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray) reader.Skip();
+            return reader.TokenType == JsonTokenType.String && Enum.TryParse<T>(reader.GetString(), ignoreCase: true, out var value) && Enum.IsDefined(value) ? value : default;
+        }
+
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
     }
 }
