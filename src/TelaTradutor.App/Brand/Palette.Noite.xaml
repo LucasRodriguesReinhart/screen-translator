@@ -8,6 +8,7 @@
     <SolidColorBrush x:Key="Suave" Color="#0E1330"/>
     <SolidColorBrush x:Key="Realce" Color="#232842"/>
     <SolidColorBrush x:Key="Linha" Color="#2C345C"/>
+    <SolidColorBrush x:Key="Trilho" Color="#6B7290"/>
 
     <SolidColorBrush x:Key="Moldura" Color="#151B40"/>
     <SolidColorBrush x:Key="MolduraTinta" Color="#FFFFFF"/>
@@ -15,8 +16,10 @@
     <SolidColorBrush x:Key="MolduraInativo" Color="#6B7290"/>
     <SolidColorBrush x:Key="MolduraLinha" Color="#3F4462"/>
     <SolidColorBrush x:Key="MolduraRealce" Color="#2C345C"/>
+    <SolidColorBrush x:Key="MolduraFoco" Color="#AEB8FF"/>
 
     <SolidColorBrush x:Key="Padrao" Color="#141A3A"/>
+    <SolidColorBrush x:Key="Padrao2" Color="#1C2450"/>
     <SolidColorBrush x:Key="PadraoFundo" Color="#05081A"/>
 
     <SolidColorBrush x:Key="Luz" Color="#2A4DFF"/>
@@ -25,4 +28,6 @@
 
     <SolidColorBrush x:Key="Problema" Color="#FF5236"/>
     <SolidColorBrush x:Key="Aviso" Color="#C97A00"/>
+
+    <SolidColorBrush x:Key="DicaContorno" Color="#FFFFFF"/>
 </ResourceDictionary>

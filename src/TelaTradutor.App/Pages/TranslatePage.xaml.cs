@@ -1,9 +1,12 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
 using TelaTradutor.Core;
 using TelaTradutor.Core.Capture;
 using TelaTradutor.Core.Native;
 using TelaTradutor.Core.Pipeline;
+using TelaTradutor.Core.Translation;
 
 namespace TelaTradutor.App;
 
@@ -13,14 +16,21 @@ namespace TelaTradutor.App;
 /// </summary>
 public partial class TranslatePage : UserControl, IShellPage
 {
-    private sealed record CaptureChoice(string Label, MonitorInfo? Monitor = null, WindowInfo? Window = null)
+    internal sealed record CaptureChoice(string Label, MonitorInfo? Monitor = null, WindowInfo? Window = null)
     {
-        public override string ToString() => Label;
+        /// <summary>A janela lembrada nao esta aberta agora.</summary>
+        public bool Closed => Window is { Handle: 0 };
+        public override string ToString() => Label + (Closed ? " (fechada)" : "");
     }
 
-    private const int ShownLines = 3;
+    /// <summary>Mais falas do que cabem na janela mais alta: aparecem as que couberem inteiras.</summary>
+    private const int ShownLines = 20;
     /// <summary>A haste da janela: a pagina e estreita quando a janela tem menos de MainWindow.NarrowWidth.</summary>
     private const double Stem = 212;
+
+    /// <summary>De onde vem as listas; os testes trocam para nao depender das janelas e dos monitores de quem os roda.</summary>
+    internal static Func<List<MonitorInfo>> Monitors = DesktopInfo.Monitors;
+    internal static Func<List<WindowInfo>> Windows = DesktopInfo.Windows;
 
     private readonly SettingsService _settings;
     private readonly SessionController _session;
@@ -28,9 +38,19 @@ public partial class TranslatePage : UserControl, IShellPage
     private readonly List<HistoryEntry> _lines = new();
     private bool _narrow;
     private bool _loading = true;
+    private Snapshot _shown;
+    /// <summary>Lendo ha 5 s sem achar nenhum texto: a frase passa a dizer o que tentar.</summary>
+    private readonly DispatcherTimer _patience = new() { Interval = TimeSpan.FromSeconds(5) };
+    private bool _found, _waited;
 
     /// <summary>A pessoa pediu outra pagina (o historico).</summary>
     public event Action<ShellPage>? NavigateRequested;
+
+    /// <summary>As escolhas mudaram (o modo, a area, o idioma): o pe da janela depende delas.</summary>
+    public event Action? Changed;
+
+    /// <summary>Falso quando outro programa ficou com o atalho das legendas: a frase nao o cita.</summary>
+    public bool CaptionKeysWork { get; set; } = true;
 
     public TranslatePage(SettingsService settings, SessionController session, HistoryLog history)
     {
@@ -38,10 +58,19 @@ public partial class TranslatePage : UserControl, IShellPage
         _settings = settings;
         _session = session;
         _history = history;
+        _shown = session.Current;
         SourceBox.ItemsSource = LangOption.Sources;
         TargetBox.ItemsSource = LangOption.Targets;
         ModeBox.Picked += OnModePicked;
-        SizeChanged += (_, e) => Fit(e.NewSize.Width < MainWindow.NarrowWidth - Stem);
+        SizeChanged += (_, e) => Fit(e.NewSize.Width);
+        // Com outra pagina a vista os textos continuam chegando: um deles basta para nao dizer que nada foi achado.
+        session.Changed += Watch;
+        _patience.Tick += (_, _) =>
+        {
+            _patience.Stop();
+            _waited = true;
+            if (IsVisible) Update(_shown);
+        };
         Reload();
         ShowLines();
     }
@@ -50,30 +79,23 @@ public partial class TranslatePage : UserControl, IShellPage
 
     public void Enter() => LoadCapture(Current.CaptureMode);
 
-    /// <summary>Janela estreita: titulo menor, blocos mais juntos, previa de 168 px e os idiomas um embaixo do outro.</summary>
-    private void Fit(bool narrow)
+    /// <summary>Janela estreita: titulo menor, blocos mais juntos, frase de duas linhas e previa de 168 px.</summary>
+    private void Fit(double width)
     {
+        bool narrow = width < MainWindow.NarrowWidth - Stem;
+        // Em pixels, e nao com asterisco e maximo: com o arredondamento o Grid passaria a sobra para as outras colunas.
+        // Na estreita quem estica e a esquerda, e a coluna do resto some. 452 = as margens (36 e 32), a coluna esquerda (348) e o vao (36).
+        RightColumn.Width = new GridLength(narrow ? 168 : Math.Clamp(width - 452, 168, 480));
+        RestColumn.Width = new GridLength(narrow ? 0 : 1, narrow ? GridUnitType.Pixel : GridUnitType.Star);
         if (narrow == _narrow) return;
         _narrow = narrow;
-        LeftColumn.Width = narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(432);
-        GapColumn.Width = narrow ? new GridLength(20) : new GridLength(1, GridUnitType.Star);
-        RightColumn.Width = narrow ? new GridLength(168) : new GridLength(100000, GridUnitType.Star);
+        LeftColumn.Width = narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(348);
+        GapColumn.Width = new GridLength(narrow ? 20 : 36);
         TitleText.SetResourceReference(StyleProperty, narrow ? "Title34" : "Title40");
         double gap = narrow ? 12 : 18;
+        SentenceRow.Height = narrow ? 48 : 72;
         SentenceRow.Margin = new Thickness(0, gap, 0, 0);
-        ModeLabel.Margin = LanguageLabel.Margin = new Thickness(0, gap + 3, 0, 10);
-        Grid.SetColumnSpan(SourceBox, narrow ? 3 : 1);
-        Grid.SetRow(TargetBox, narrow ? 1 : 0);
-        Grid.SetColumn(TargetBox, narrow ? 0 : 2);
-        Grid.SetColumnSpan(TargetBox, narrow ? 3 : 1);
-        TargetBox.Margin = new Thickness(0, narrow ? 8 : 0, 0, 0);
-        // Empilhados, a seta entra no comeco do segundo campo e o texto dele recua.
-        if (narrow) TargetBox.Padding = new Thickness(44, 0, 12, 0);
-        else TargetBox.ClearValue(PaddingProperty);
-        Grid.SetRow(Arrow, narrow ? 1 : 0);
-        Grid.SetColumn(Arrow, narrow ? 0 : 1);
-        Arrow.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
-        Arrow.Margin = narrow ? new Thickness(14, 8, 0, 0) : new Thickness(6, 0, 6, 0);
+        ModeLabel.Margin = LanguageLabel.Margin = new Thickness(0, gap, 0, 7);
         ShowLines();
     }
 
@@ -95,11 +117,11 @@ public partial class TranslatePage : UserControl, IShellPage
         bool previous = _loading;
         _loading = true;
         ModeBox.Selected = (int)mode;
-        var monitors = DesktopInfo.Monitors();
+        var monitors = Monitors();
         // Com um monitor so nao ha o que escolher: fica o texto.
         MonitorText.Visibility = Shown(mode == CaptureMode.Monitor && monitors.Count == 1);
         MonitorBox.Visibility = Shown(mode == CaptureMode.Monitor && monitors.Count > 1);
-        WindowRow.Visibility = Shown(mode == CaptureMode.Window);
+        WindowBox.Visibility = Shown(mode == CaptureMode.Window);
         RegionRow.Visibility = Shown(mode == CaptureMode.Region);
         if (mode == CaptureMode.Monitor)
         {
@@ -110,21 +132,20 @@ public partial class TranslatePage : UserControl, IShellPage
         }
         else if (mode == CaptureMode.Window)
         {
-            var items = DesktopInfo.Windows().Select(w => new CaptureChoice(w.Label, Window: w)).ToList();
+            var items = Windows().Select(w => new CaptureChoice(w.Label, Window: w)).ToList();
             var selected = items.FirstOrDefault(i => i.Window!.Title == Current.WindowTitle && i.Window.ProcessName == Current.WindowProcess)
                            ?? items.FirstOrDefault(i => i.Window!.ProcessName == Current.WindowProcess && Current.WindowProcess.Length > 0);
-            if (selected == null && Current.CaptureMode == CaptureMode.Window && Current.WindowTitle.Length > 0)
+            if (selected == null && Current.WindowTitle.Length > 0)
             {
-                selected = new CaptureChoice($"{Current.WindowTitle} (fechada)", Window: new WindowInfo(IntPtr.Zero, Current.WindowTitle, Current.WindowProcess));
-                items.Add(selected);
+                // A lembrada continua na lista, no fim. So fica escolhida se o modo em uso for este.
+                var closed = new WindowInfo(IntPtr.Zero, Current.WindowTitle, Current.WindowProcess);
+                items.Add(new CaptureChoice(closed.Label, Window: closed));
+                if (Current.CaptureMode == CaptureMode.Window) selected = items[^1];
             }
             WindowBox.ItemsSource = items;
             WindowBox.SelectedItem = selected;
-            WindowHint.Visibility = Shown(selected == null);
         }
-        // A regiao fica no monitor lembrado do modo Tela; com mais de um, o texto diz qual.
-        else RegionText.Text = Current.Region is not { } r ? "Nenhuma área marcada"
-            : $"{r[2]} × {r[3]} px" + (monitors.Count > 1 ? $" · Monitor {Number(Chosen(monitors))}" : "");
+        else ShowArea(monitors);
         _loading = previous;
     }
 
@@ -132,8 +153,22 @@ public partial class TranslatePage : UserControl, IShellPage
 
     private static string Number(MonitorInfo m) => m.DeviceName.Replace(@"\\.\DISPLAY", "");
 
+    /// <summary>A regiao marcada e o monitor dela; sem area, o botao que a marca e o que acende na tela.</summary>
+    private void ShowArea(List<MonitorInfo> monitors)
+    {
+        bool marked = Current.Region != null;
+        RegionText.Text = Current.Region is { } r ? $"{r[2]} × {r[3]} px" : "Nenhuma área";
+        RegionText.FontWeight = marked ? FontWeights.SemiBold : FontWeights.Normal;
+        RegionText.SetResourceReference(TextBlock.ForegroundProperty, marked ? "Tinta" : "Apagado");
+        RegionMonitor.Text = "Monitor " + Number(Chosen(monitors));
+        RegionMonitor.Visibility = Shown(marked);
+        RegionButton.Content = marked ? "Marcar de novo" : "Marcar a área";
+        if (marked) RegionButton.ClearValue(StyleProperty);
+        else RegionButton.SetResourceReference(StyleProperty, "MainButton");
+    }
+
     private static string Named(MonitorInfo m, bool several) =>
-        $"Monitor {Number(m)}{(several && m.Primary ? " (principal)" : "")} · {m.Bounds.W} × {m.Bounds.H}{(m.Scale != 1 ? $" · {m.Scale * 100:F0}%" : "")}";
+        $"Monitor {Number(m)} · {m.Bounds.W} × {m.Bounds.H}{(several && m.Scale != 1 ? $" · {m.Scale * 100:F0}%" : "")}";
 
     private static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
 
@@ -141,7 +176,7 @@ public partial class TranslatePage : UserControl, IShellPage
     {
         _settings.Save();
         _session.Restart();
-        Update(_session.Current);
+        Changed?.Invoke();
     }
 
     private void OnSourceChanged(object sender, SelectionChangedEventArgs e)
@@ -162,7 +197,9 @@ public partial class TranslatePage : UserControl, IShellPage
     {
         if (_loading) return;
         var mode = (CaptureMode)index;
-        if (mode == CaptureMode.Region && Current.Region == null)
+        // Lendo, trocar para uma regiao que nao existe pararia a traducao: a area e marcada antes. Desligado,
+        // a pagina mostra que ela falta.
+        if (mode == CaptureMode.Region && Current.Region == null && _session.IsOn)
         {
             Dispatcher.BeginInvoke(PickRegion);
             return;
@@ -172,7 +209,11 @@ public partial class TranslatePage : UserControl, IShellPage
         {
             // Sem janela lembrada, abre a lista; nada muda ate a pessoa escolher.
             if (WindowBox.SelectedItem is CaptureChoice choice) Use(choice);
-            else Dispatcher.BeginInvoke(() => WindowBox.IsDropDownOpen = true);
+            else
+            {
+                Changed?.Invoke();
+                Dispatcher.BeginInvoke(() => WindowBox.IsDropDownOpen = true);
+            }
             return;
         }
         Current.CaptureMode = mode;
@@ -187,7 +228,9 @@ public partial class TranslatePage : UserControl, IShellPage
     /// <summary>Fechou a lista sem escolher janela: a pagina volta ao modo que continua valendo.</summary>
     internal void OnWindowsClosed(object? sender, EventArgs e)
     {
-        if (Current.CaptureMode != CaptureMode.Window) LoadCapture(Current.CaptureMode);
+        if (Current.CaptureMode == CaptureMode.Window) return;
+        LoadCapture(Current.CaptureMode);
+        Changed?.Invoke();
     }
 
     private void OnCaptureChanged(object sender, SelectionChangedEventArgs e)
@@ -197,7 +240,6 @@ public partial class TranslatePage : UserControl, IShellPage
 
     private void Use(CaptureChoice choice)
     {
-        WindowHint.Visibility = Visibility.Collapsed;
         if (choice.Monitor != null)
         {
             Current.CaptureMode = CaptureMode.Monitor;
@@ -216,7 +258,7 @@ public partial class TranslatePage : UserControl, IShellPage
 
     private void PickRegion()
     {
-        var monitor = Chosen(DesktopInfo.Monitors());
+        var monitor = Chosen(Monitors());
         var window = Window.GetWindow(this)!;
         bool wasOn = _session.IsOn;
         var before = window.WindowState;
@@ -234,18 +276,32 @@ public partial class TranslatePage : UserControl, IShellPage
         window.Activate();
         LoadCapture(Current.CaptureMode);
         if (wasOn) _session.TurnOn();
-        Update(_session.Current);
+        Changed?.Invoke();
     }
 
     private void OnHistory(object sender, RoutedEventArgs e) => NavigateRequested?.Invoke(ShellPage.History);
 
     // ---- estado ----
 
-    public void Update(Snapshot s)
+    /// <summary>Conta o tempo lendo sem achar nada. Parar, por qualquer motivo, recomeca a conta; uma pausa so a interrompe.</summary>
+    private void Watch(Snapshot s)
     {
         var reading = MainWindow.Reading.Of(_session, s);
+        if (!reading.Captioning) _found = _waited = false;
+        else if (s.Blocks > 0) (_found, _waited) = (true, false);
+        bool waiting = reading.Captioning && reading.Mode != MainWindow.VisualMode.Paused && !_found && !_waited;
+        if (waiting != _patience.IsEnabled) _patience.IsEnabled = waiting;
+    }
+
+    public void Update(Snapshot s)
+    {
+        _shown = s;
+        Watch(s);
+        var reading = MainWindow.Reading.Of(_session, s);
         var mode = reading.Mode;
-        string what = Current.CaptureMode switch
+        // Desligado, os textos falam do modo a vista: com a lista de janelas aberta ele ainda nao vale.
+        var capture = mode == MainWindow.VisualMode.Off ? (CaptureMode)ModeBox.Selected : Current.CaptureMode;
+        string what = capture switch
         {
             CaptureMode.Window => "A JANELA",
             CaptureMode.Region => "A REGIÃO",
@@ -266,40 +322,90 @@ public partial class TranslatePage : UserControl, IShellPage
             Cut.Reveal(TitleText, 280);
         }
 
-        bool problem = mode == MainWindow.VisualMode.Problem;
+        bool problem = mode == MainWindow.VisualMode.Problem, hidden = _session.CaptionsHidden;
         Sentence.Text = (mode switch
         {
-            MainWindow.VisualMode.Off => Current.CaptureMode switch
+            MainWindow.VisualMode.Off => capture switch
             {
                 CaptureMode.Window => "Lê só a janela que você escolheu e mostra a tradução por cima.",
                 CaptureMode.Region => "Lê só a área que você marcou e mostra a tradução por cima.",
                 _ => "Lê o texto que aparece e mostra a tradução por cima, na mesma hora.",
             },
-            MainWindow.VisualMode.Starting => "Carregando os modelos de leitura.",
-            MainWindow.VisualMode.Problem when reading.TranslatorDown => s.TranslatorError ?? s.Message,
-            MainWindow.VisualMode.On or MainWindow.VisualMode.Busy when _session.CaptionsHidden => "Legendas escondidas. Ctrl+Alt+H mostra de novo.",
-            _ => s.Message,
+            MainWindow.VisualMode.Starting => "Carregando o reconhecimento de texto.",
+            MainWindow.VisualMode.Paused => Pause(s.Message),
+            MainWindow.VisualMode.Problem => reading.TranslatorDown ? Outage(s) : Failure(s.Message),
+            _ when hidden => "Legendas escondidas. " + (CaptionKeysWork ? "Ctrl+Alt+H mostra de novo." : "O botão Legendas mostra de novo."),
+            _ when _waited => "Nenhum texto achado ainda. Se o jogo está em tela cheia, use o modo janela sem bordas.",
+            _ => "Cada texto que aparecer ganha uma legenda.",
         }).ReplaceLineEndings(" ");
         ProblemMark.Visibility = Shown(problem);
         Sentence.SetResourceReference(TextBlock.ForegroundProperty, problem ? "Tinta" : "Apagado");
-        SentenceRow.MaxWidth = problem ? double.PositiveInfinity : 326;
-        // A frase tem lugar para duas linhas; o que passar disso fica na dica.
-        Sentence.ToolTip = mode == MainWindow.VisualMode.Off ? null : Sentence.Text;
+        Sentence.ToolTip = Sentence.Text;
 
         // Preparando e em pausa nada e lido: fica o padrao, com a luz andando enquanto prepara.
-        bool reads = reading.Running && mode is not (MainWindow.VisualMode.Starting or MainWindow.VisualMode.Paused);
+        bool reads = reading.Captioning && mode != MainWindow.VisualMode.Paused;
         Pattern.Walking = mode == MainWindow.VisualMode.Starting;
         Pattern.Visibility = Shown(!reads);
-        Map.Show(reads ? Area(s) : default, s.Regions);
+        Frame.SetResourceReference(Panel.BackgroundProperty, reads ? "Fundo" : "PadraoFundo");
+        Map.Show(reads ? Area(s) : default, s.Regions, captions: !hidden);
+        PreviewTitle.Text = reads ? "Onde há texto" : "Prévia";
+        // Quantos dos textos lidos estao com a legenda na tela.
+        int displayed = hidden ? 0 : s.Displayed;
         PreviewText.Text = mode switch
         {
-            // Quantos dos textos lidos estao com a legenda na tela.
-            _ when reads => s.Displayed >= s.Blocks ? $"{s.Blocks} na tela" : $"{s.Displayed} de {s.Blocks} na tela",
+            _ when reads => s.Blocks == 0 ? "Nenhum texto agora" : displayed >= s.Blocks ? $"{s.Blocks} na tela" : $"{displayed} de {s.Blocks} na tela",
             MainWindow.VisualMode.Starting => "A leitura já vai começar.",
-            MainWindow.VisualMode.Paused => "A leitura está em pausa.",
+            MainWindow.VisualMode.Paused => "Em pausa, nada é lido.",
+            MainWindow.VisualMode.Off when capture == CaptureMode.Region && Current.Region == null => "Marque a área para começar.",
             _ => "Ligue para ver o que é lido.",
         };
         ShowLines();
+    }
+
+    /// <summary>Por que a leitura parou, para quem nao sabe o que e "foco". O nome da janela sensivel fica na dica do pe.</summary>
+    private static string Pause(string message) => message.Contains("janela sensível")
+        ? "Uma janela sensível está na frente. A tradução volta quando ela sair."
+        : message.Replace("Pausado: ", "");
+
+    /// <summary>O erro do tradutor e o que acontece agora: ele volta sozinho, menos se a chave nao serve.</summary>
+    private static string Outage(Snapshot s) => (s.TranslatorError ?? s.Message) + (s.Translator == ServiceHealth.BadCredentials
+        ? " Confira a chave em Ajustes > Tradução."
+        : " O programa tenta de novo sozinho.");
+
+    /// <summary>O erro do motor, sempre dizendo o que nao deu certo: alguns chegam so com a causa.</summary>
+    internal static string Failure(string message)
+    {
+        if (message.StartsWith("Não foi possível") || message.StartsWith("Falha ")) return message;
+        // So a primeira letra de uma palavra comum fica minuscula: "O Windows", mas nao "GPU".
+        bool word = message.Length > 1 && !char.IsUpper(message[1]);
+        return "Não foi possível iniciar: " + (word ? char.ToLower(message[0]) + message[1..] : message);
+    }
+
+    /// <summary>A dica da frase so abre quando ela nao coube.</summary>
+    private void OnSentenceTip(object sender, ToolTipEventArgs e) => e.Handled = !IsLong(Sentence);
+
+    /// <summary>A dica do campo traz o nome inteiro da janela, se ele nao coube.</summary>
+    private void OnWindowTip(object sender, ToolTipEventArgs e) => e.Handled = WindowBox.SelectedItem is not CaptureChoice choice || !IsCut(WindowBox, choice.Label);
+
+    private static bool IsCut(DependencyObject root, string label)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is TextBlock text ? text.Text == label && Tips.IsCut(text) : IsCut(child, label)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>O texto precisa de mais linhas do que o lugar dele tem.</summary>
+    internal static bool IsLong(TextBlock text)
+    {
+        var whole = new FormattedText(text.Text, System.Globalization.CultureInfo.CurrentUICulture, text.FlowDirection,
+            new Typeface(text.FontFamily, text.FontStyle, text.FontWeight, text.FontStretch), text.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(text).PixelsPerDip)
+        {
+            MaxTextWidth = Math.Max(1, text.ActualWidth), LineHeight = text.LineHeight,
+        };
+        return whole.Height > ((FrameworkElement)text.Parent).ActualHeight + 1;
     }
 
     /// <summary>
@@ -330,8 +436,8 @@ public partial class TranslatePage : UserControl, IShellPage
         _lines.Clear();
         _lines.AddRange(latest);
         Lines.Children.Clear();
-        if (latest.Count == 0) Lines.Children.Add(Line(Strong("Nada traduzido ainda"), Small("As traduções aparecem aqui.")));
-        foreach (var entry in latest) Lines.Children.Add(Line(Small(entry.Original.ReplaceLineEndings(" ")), Strong(entry.Translation.ReplaceLineEndings(" "))));
+        if (latest.Count == 0) Lines.Children.Add(Line(Strong("Nada traduzido ainda"), Small("As traduções aparecem aqui.", wrap: true)));
+        foreach (var entry in latest) Lines.Children.Add(Line(Small(entry.Original.ReplaceLineEndings(" "), entry.Language), Strong(entry.Translation.ReplaceLineEndings(" "))));
         // A fala nova entra com o corte.
         if (fresh && Lines.Children[0] is FrameworkElement first) first.Loaded += (_, _) => Cut.Reveal(first, 200, Motion.Sai);
     }
@@ -339,22 +445,22 @@ public partial class TranslatePage : UserControl, IShellPage
     /// <summary>Uma fala (o original em cima, numa linha so; a traducao embaixo, em ate duas) ou o aviso de lista vazia.</summary>
     private static Border Line(TextBlock above, TextBlock below)
     {
-        above.Margin = new Thickness(0, 0, 0, 1);
-        var line = new Border { BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 9, 0, 9), Child = new StackPanel { Children = { above, below } } };
+        var line = new Border { BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 8, 0, 8), Child = new StackPanel { Children = { above, below } } };
         line.SetResourceReference(Border.BorderBrushProperty, "Linha");
         return line;
     }
 
-    private static TextBlock Small(string text)
+    private static TextBlock Small(string text, string? language = null, bool wrap = false)
     {
-        var small = new TextBlock { Text = text, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
+        var small = new TextBlock { Text = text, TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
         small.SetResourceReference(StyleProperty, "Support");
+        Letters.SetLanguage(small, language);
         return small;
     }
 
     private static TextBlock Strong(string text)
     {
-        var strong = new TextBlock { Text = text, FontSize = 15.5, FontWeight = FontWeights.SemiBold, LineHeight = 23, MaxHeight = 46, TextTrimming = TextTrimming.CharacterEllipsis };
+        var strong = new TextBlock { Text = text, FontSize = 15.5, FontWeight = FontWeights.SemiBold, MaxHeight = 48, TextTrimming = TextTrimming.CharacterEllipsis };
         strong.SetResourceReference(StyleProperty, "CellText");
         return strong;
     }

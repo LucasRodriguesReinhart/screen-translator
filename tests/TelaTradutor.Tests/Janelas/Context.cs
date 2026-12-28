@@ -231,7 +231,7 @@ internal static class ContextScenarios
         Test("contexto: sem jogo, explica e leva a Traduzir; com a janela escolhida la, o perfil dela abre", () => With(bench, s =>
         {
             Assert(Seen(s.Get<UIElement>("NoGame")) && !Seen(s.Get<UIElement>("Names")) && !Seen(s.Get<UIElement>("GameBlock")), "sem jogo so a explicacao");
-            Assert(!Seen(s.Get<UIElement>("SavedBlock")), "sem perfis guardados nao ha lista");
+            Assert(!Seen(s.Get<UIElement>("Saved")), "sem perfis guardados nao ha lista");
             ShellPage? asked = null;
             s.Page.NavigateRequested += p => asked = p;
             Click(Find<Button>(s.Page).Single(b => b.Content as string == "Ir para Traduzir"));
@@ -324,7 +324,7 @@ internal static class ContextScenarios
             Equal("Esta função ainda não vale para este par de idiomas. [] [] apagado", Now(new(AiPhase.PairUnsupported, DoneBytes: 0, TotalBytes: total)), "nada instalado: nada a remover");
             Equal("IA instalada [] [Remover] apagado", Now(new(AiPhase.Off, DoneBytes: total, TotalBytes: total)), "desligada e instalada: da para tirar do disco");
 
-            string Notice() => Seen(s.InBlock<UIElement>("Notice")) ? s.InBlock<TextBlock>("NoticeText").Text : "";
+            string Notice() => Seen(s.InBlock<UIElement>("Fault")) ? s.InBlock<TextBlock>("FaultText").Text : "";
             Equal("Precisa da IA de tradução: 1,4 GB, gratuita, roda no seu computador. [Baixar e instalar] [Já tenho os arquivos] aceso", Now(new(AiPhase.NotInstalled, "A ligação caiu.")));
             Equal("A ligação caiu.", Notice(), "por que a instalacao parou");
             Equal("O teste não deu certo [Testar] [Remover] apagado", Now(new(AiPhase.Idle, "A IA não conseguiu usar a placa de vídeo.")));
@@ -338,7 +338,7 @@ internal static class ContextScenarios
         Test("contexto: a placa da IA pede uma coisa por vez: instalar, trazer, cancelar, testar, remover", () => With(bench, s =>
         {
             string Asked() { var all = string.Join("|", s.Ai.Asked); s.Ai.Asked.Clear(); return all; }
-            var (act, link, notice) = (s.InBlock<Button>("Act"), s.InBlock<Button>("Link"), s.InBlock<UIElement>("Notice"));
+            var (act, link, notice) = (s.InBlock<Button>("Act"), s.InBlock<Button>("Link"), s.InBlock<UIElement>("Fault"));
             s.Block.SettleTime = TimeSpan.Zero;
             s.Block.PickFolder = () => null;
             Click(link);

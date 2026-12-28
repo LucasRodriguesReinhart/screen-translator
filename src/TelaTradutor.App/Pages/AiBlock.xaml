@@ -10,20 +10,6 @@
             <Style x:Key="Line" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
                 <Setter Property="FontSize" Value="15.5"/>
             </Style>
-            <!-- Barra reta de progresso: 6 px, fundo Linha, parte feita em Luz. -->
-            <Style TargetType="ProgressBar">
-                <Setter Property="Height" Value="6"/>
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="ProgressBar">
-                            <Grid>
-                                <Border x:Name="PART_Track" Background="{DynamicResource Linha}"/>
-                                <Border x:Name="PART_Indicator" Background="{DynamicResource Luz}" HorizontalAlignment="Left"/>
-                            </Grid>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
 
@@ -37,7 +23,7 @@
                 <ProgressBar x:Name="Progress" Maximum="1" Margin="0,0,0,8" AutomationProperties.Name="Download da IA"/>
                 <DockPanel>
                     <app:StateMark x:Name="Mark" DockPanel.Dock="Left" Margin="0,6,11,0" VerticalAlignment="Top"/>
-                    <app:Pista x:Name="Track" DockPanel.Dock="Left" Margin="0,2,11,0" VerticalAlignment="Top"/>
+                    <app:Trilha x:Name="Track" Short="True" Walking="True" DockPanel.Dock="Left" Margin="0,2,11,0" VerticalAlignment="Top"/>
                     <StackPanel>
                         <WrapPanel>
                             <TextBlock x:Name="Main" Style="{StaticResource Line}"/>
@@ -74,9 +60,9 @@
                 </Grid>
             </Border>
 
-            <DockPanel x:Name="Notice" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,8,0,6" Visibility="Collapsed">
-                <app:StateMark DockPanel.Dock="Left" Style="{StaticResource ProblemMark}"/>
-                <TextBlock x:Name="NoticeText" Style="{StaticResource ProblemText}"/>
+            <DockPanel x:Name="Fault" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,8,0,6" Visibility="Collapsed">
+                <app:StateMark DockPanel.Dock="Left" Kind="Problem" Style="{StaticResource NoteMark}"/>
+                <TextBlock x:Name="FaultText" Style="{StaticResource Note}"/>
             </DockPanel>
         </Grid>
     </Border>

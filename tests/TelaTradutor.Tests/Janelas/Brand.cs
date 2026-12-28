@@ -54,7 +54,7 @@ internal static class BrandScenarios
                 Assert(bounds is { Left: >= 0, Top: >= 0, Right: <= 24, Bottom: <= 24 } && bounds.Width > 6 && bounds.Height > 1, $"{name}: {bounds}");
                 count++;
             }
-            Equal(55, count, "icones");
+            Equal(52, count, "icones");
         });
 
         Test("marca: Dia e Noite tem as mesmas cores com nome, e a luz troca no programa inteiro", () =>
@@ -62,7 +62,7 @@ internal static class BrandScenarios
             ResourceDictionary Palette(string name) => new() { Source = new Uri($"/TelaTradutor;component/Brand/Palette.{name}.xaml", UriKind.Relative) };
             var day = Palette("Dia").Keys.Cast<string>().Order().ToList();
             Equal(string.Join(" ", day), string.Join(" ", Palette("Noite").Keys.Cast<string>().Order()), "chaves");
-            Equal(20, day.Count, "chaves");
+            Equal(24, day.Count, "chaves");
 
             int changes = 0;
             void Count() => changes++;
@@ -73,9 +73,11 @@ internal static class BrandScenarios
                 Equal(Hex("#FF5236"), Tone("Luz"), "luz");
                 Equal(Hex("#05081A"), Tone("LuzTinta"), "texto sobre a luz");
                 Equal(Hex("#C3402F"), Tone("LuzTexto"), "luz como texto, de dia");
+                Equal(Hex("#FF5236"), Tone("MolduraFoco"), "foco na moldura, de dia");
                 Equal(Hex("#FFFFFF"), Tone("Fundo"), "fundo de dia");
                 ThemeManager.Apply(AppTheme.Dark, AccentColor.Coral);
                 Equal(Hex("#FFA798"), Tone("LuzTexto"), "luz como texto, de noite");
+                Equal(Hex("#FFA798"), Tone("MolduraFoco"), "foco na moldura, de noite: a luz clara");
                 Equal(Hex("#05081A"), Tone("Fundo"), "fundo de noite");
                 Equal(Hex("#FF5236"), Tone("Luz"), "a luz continua depois de trocar o tema");
                 ThemeManager.Apply(AppTheme.Dark, AccentColor.Coral);
@@ -86,6 +88,8 @@ internal static class BrandScenarios
                     Equal(ThemeManager.Light(accent), Tone("Luz"), accent.ToString());
                     double contrast = Contrast(Tone("LuzTinta"), Tone("Luz"));
                     Assert(contrast >= 4.5, $"{accent}: texto sobre a luz com contraste {contrast:F2}");
+                    double ring = Contrast(Tone("MolduraFoco"), Tone("Moldura"));
+                    Assert(ring >= 3, $"{accent}: o anel de foco se ve na moldura, contraste {ring:F2}");
                 }
             }
             finally
@@ -94,6 +98,12 @@ internal static class BrandScenarios
                 ThemeManager.Apply(AppTheme.Light, AccentColor.Blue);
             }
             Equal(Hex("#2A4DFF"), Tone("Luz"), "azul de volta");
+            // A barra de rolagem parada e a linha do deslizante se veem sobre o fundo, nos dois temas.
+            foreach (var palette in new[] { Palette("Dia"), Palette("Noite") })
+            {
+                double rail = Contrast(((SolidColorBrush)palette["Trilho"]).Color, ((SolidColorBrush)palette["Fundo"]).Color);
+                Assert(rail >= 3, $"trilho com contraste {rail:F2}");
+            }
             bench.NoErrors();
         });
 

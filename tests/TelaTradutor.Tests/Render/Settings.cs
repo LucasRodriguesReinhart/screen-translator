@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using TelaTradutor.App;
 using TelaTradutor.Core;
+using TelaTradutor.Core.Pipeline;
 using static TelaTradutor.Tests.RenderPreview;
 
 namespace TelaTradutor.Tests.Render;
@@ -16,14 +17,15 @@ internal static class SettingsRender
         var page = Open(window);
         var discard = (Button)page.FindName("Discard");
 
-        void Shot(string name, int tab, double scroll = 0)
+        // "scroll" em fracao do que ha para rolar; "at" em pixels.
+        void Shot(string name, int tab, double scroll = 0, double at = 0)
         {
             page.OpenPage(tab);
             var panel = (ScrollViewer)((Panel)page.FindName("Panels")).Children[tab];
             panel.UpdateLayout();
             Pump(tab == 0 && scroll == 0 ? 500 : 200);
             Layout(host);
-            panel.ScrollToVerticalOffset(scroll * panel.ScrollableHeight);
+            panel.ScrollToVerticalOffset(at > 0 ? at : scroll * panel.ScrollableHeight);
             Pump(60);
             sheet.Shot(name, host);
         }
@@ -38,15 +40,22 @@ internal static class SettingsRender
         discard.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
         Shot("ajustes-5", 1);
-        Shot("ajustes-8", 1, scroll: 0.6);
         Shot("ajustes-9", 1, scroll: 1);
+        HiddenWindows.Find<RadioButton>((Segmented)page.FindName("DisplayBox")).ElementAt(2).IsChecked = true;
+        Shot("ajustes-7", 1);
+        discard.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        // Ao vivo, a barra avisa que salvar reinicia a traducao.
+        window.Show(Live(4));
+        Pump(600);
+        ((Slider)page.FindName("FontScale")).Value = 1.2;
+        Shot("ajustes-8", 1, at: 246);
+        discard.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        window.Show(Snapshot.Idle(EngineState.Off, ""));
         HiddenWindows.Find<RadioButton>((Segmented)page.FindName("CaptionThemeBox")).ElementAt(1).IsChecked = true;
-        ((CheckBox)page.FindName("MatchColors")).IsChecked = false;
         Shot("ajustes-6", 1);
         discard.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
         Shot("ajustes-10", 2);
-        Shot("ajustes-13", 2, scroll: 1);
         // O servidor proprio: aberto e preenchido, e com um endereco que nao serve.
         HiddenWindows.Open((ToggleButton)page.FindName("OwnServer"), true);
         ((TextBox)page.FindName("AiUrl")).Text = "http://127.0.0.1:8080";
@@ -66,13 +75,35 @@ internal static class SettingsRender
         Shot("ajustes-17", 3, scroll: 1);
         Shot("ajustes-18", 4);
         Shot("ajustes-19", 5);
-        Shot("ajustes-20", 5, scroll: 1);
+        window.Show(Live(4));
+        Pump(600);
+        var excluded = (TextBox)page.FindName("Excluded");
+        excluded.Text = "cofre-de-senhas, banco-digital, carteira, mensagens, navegador, gerenc";
+        // Fora de uma janela aberta nao ha foco: aqui ficam o anel e o contorno que ele daria.
+        Field.SetRinged(excluded, true);
+        excluded.SetResourceReference(Control.BorderBrushProperty, "Tinta");
+        Shot("ajustes-20", 5, at: 152);
+
+        // Traducoes guardadas que o Salvar vai apagar.
+        (window, host) = sheet.Open(s => s.RememberTranslations = true);
+        page = Open(window);
+        Pump(500);
+        Shot("ajustes-13", 2, scroll: 1);
+        ((Button)page.FindName("ForgetButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Shot("ajustes-14", 2, scroll: 1);
+        page.Enter();
+        ((CheckBox)page.FindName("RememberTranslations")).IsChecked = false;
+        Shot("ajustes-24", 2, at: 120);
 
         // A menor janela permitida: as seis abas tem de caber.
-        var (small, smallHost) = sheet.Open(null, 800, 540);
-        Open(small);
-        Pump(500);
-        sheet.Shot("ajustes-21", smallHost);
+        (window, host) = sheet.Open(null, 800, 540);
+        page = Open(window);
+        Shot("ajustes-22", 1, at: 150);
+        window.Show(Live(4));
+        Pump(600);
+        ((RadioButton)((Panel)page.FindName("Lights")).Children[(int)AccentColor.Violet]).IsChecked = true;
+        Shot("ajustes-21", 0);
+        ((Button)page.FindName("Discard")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
 
     private static SettingsPage Open(MainWindow window)

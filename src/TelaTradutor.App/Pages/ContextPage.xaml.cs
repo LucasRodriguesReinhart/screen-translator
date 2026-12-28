@@ -51,7 +51,7 @@ public partial class ContextPage : UserControl, IShellPage
 
     /// <summary>Por quanto tempo "Desfazer" fica no lugar do nome removido.</summary>
     internal TimeSpan UndoTime { get; set; } = TimeSpan.FromSeconds(5);
-    internal bool Lit => Ai.Lit;
+    public bool Lit => Ai.Lit;
 
     public ContextPage(SettingsService settings, SessionController session)
     {
@@ -164,7 +164,7 @@ public partial class ContextPage : UserControl, IShellPage
         NoteGame.Text = list ? "" : current?.Name ?? "";
         Games.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
         NoteLabel.VerticalAlignment = list ? VerticalAlignment.Center : VerticalAlignment.Bottom;
-        SavedBlock.Visibility = current == null && games.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Saved.Visibility = current == null && games.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         _filling = true;
         foreach (var box in new[] { Games, Saved })
         {
@@ -213,7 +213,7 @@ public partial class ContextPage : UserControl, IShellPage
     private static void Say(FrameworkElement line, TextBlock block, string text)
     {
         line.Visibility = Visibility.Visible;
-        Aloud.Say(block, text);
+        Notice.Announce(block, text);
     }
 
     // ---- adicionar um nome ----
@@ -233,8 +233,7 @@ public partial class ContextPage : UserControl, IShellPage
         var source = TextFilters.CleanForTranslation(NewSource.Text).Trim();
         bool repeated = source.Length > 0 && _terms.Any(row => row.State != RowState.Removed && SameName(row.Source, source));
         Add.IsEnabled = !repeated && source.Length > 0 && NewTarget.Text.Trim().Length > 0;
-        if (repeated) NewSource.SetResourceReference(BorderBrushProperty, "Problema");
-        else NewSource.ClearValue(BorderBrushProperty);
+        Field.SetWrong(NewSource, repeated);
         if (!repeated)
         {
             if (NewProblemText.Text == Repeated) NewProblem.Visibility = Visibility.Collapsed;

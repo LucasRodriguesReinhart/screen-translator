@@ -23,7 +23,7 @@ public static class ThemeManager
     private static readonly (string Key, string Frame)[] FrameTones =
     {
         ("Fundo", "Moldura"), ("Tinta", "MolduraTinta"), ("Apagado", "MolduraApagado"),
-        ("Inativo", "MolduraInativo"), ("Linha", "MolduraLinha"), ("Realce", "MolduraRealce"),
+        ("Inativo", "MolduraInativo"), ("Linha", "MolduraLinha"), ("Realce", "MolduraRealce"), ("Suave", "MolduraRealce"),
     };
 
     private static AppTheme _theme = AppTheme.Light;
@@ -54,6 +54,8 @@ public static class ThemeManager
         resources["Luz"] = Frozen(light);
         resources["LuzTinta"] = Frozen(ink);
         resources["LuzTexto"] = Frozen(dark ? night : day);
+        // Sobre a moldura da Noite o Azul LN so tem 2,85:1: o anel de foco usa a luz clara.
+        resources["MolduraFoco"] = Frozen(dark ? night : light);
         Changed?.Invoke();
     }
 
@@ -66,6 +68,10 @@ public static class ThemeManager
     {
         var from = plate ? _day ??= Palette("Dia") : Application.Current.Resources;
         foreach (var (key, frame) in FrameTones) element.Resources[key] = from[frame];
+        // A moldura e escura tambem no Dia: a luz como texto e sempre a clara.
+        element.Resources["LuzTexto"] = Frozen(Lights[_accent].TextNight);
+        // A dica e uma placa escura: sobre a moldura e sobre o jogo, so o contorno branco a separa do fundo.
+        element.Resources["DicaContorno"] = from["MolduraTinta"];
     }
 
     private static ResourceDictionary Palette(string name) => new() { Source = new Uri($"/TelaTradutor;component/Brand/Palette.{name}.xaml", UriKind.Relative) };

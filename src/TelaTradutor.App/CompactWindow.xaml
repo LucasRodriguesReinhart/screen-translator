@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:app="clr-namespace:TelaTradutor.App"
         Style="{StaticResource BrandWindow}" Title="TelaTradutor" Icon="app.ico" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        ResizeMode="NoResize" Topmost="True" ShowActivated="False" SizeToContent="WidthAndHeight">
+        ResizeMode="NoResize" Topmost="True" TextOptions.TextRenderingMode="Grayscale" ShowActivated="False" SizeToContent="WidthAndHeight">
     <!-- Barra para deixar por cima do jogo: o estado, ligar, esconder as legendas e voltar a janela.
          E a placa Noite da marca, escura nos dois temas, de 336 x 44, com a ponta direita cortada na inclinacao
          do N. Largura fixa: os botoes nao andam quando a palavra muda. A placa inteira arrasta. -->
@@ -17,6 +17,8 @@
         <!-- A dica da palavra traz o titulo e a mensagem inteiros. -->
         <TextBlock x:Name="StateText" Width="117" HorizontalAlignment="Left" Margin="37,0,0,0" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource Tinta}"
                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+            <!-- 1 px acima do meio da linha: e onde a palavra fica no meio da placa. -->
+            <TextBlock.RenderTransform><TranslateTransform Y="-1"/></TextBlock.RenderTransform>
             <TextBlock.ToolTip>
                 <ToolTip>
                     <StackPanel>
@@ -26,22 +28,16 @@
                 </ToolTip>
             </TextBlock.ToolTip>
         </TextBlock>
-        <!-- Tres botoes de icone colados, de 160 a 292; os 44 px da ponta sao so para arrastar. -->
+        <!-- Tres botoes de icone de 44 x 44 colados, de 160 a 292; os 44 px da ponta sao so para arrastar. -->
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="160,0,0,0" VerticalAlignment="Center">
-            <Button x:Name="PowerButton" Style="{StaticResource IconButton}" Cursor="Arrow" Click="OnPower" AutomationProperties.Name="Ligar ou desligar a tradução">
-                <Button.ToolTip>
-                    <ToolTip><StackPanel Orientation="Horizontal"><TextBlock x:Name="PowerTip" VerticalAlignment="Center"/><app:Keys Combo="Ctrl+Alt+T" Margin="10,0,0,0"/></StackPanel></ToolTip>
-                </Button.ToolTip>
+            <Button x:Name="PowerButton" Style="{StaticResource IconButton}" Height="44" Cursor="Arrow" Click="OnPower" AutomationProperties.Name="Ligar ou desligar a tradução">
+                <Button.ToolTip><app:KeyTip x:Name="PowerTip" Combo="Ctrl+Alt+T"/></Button.ToolTip>
             </Button>
-            <Button x:Name="HideButton" Style="{StaticResource IconButton}" Cursor="Arrow" Click="OnCaptions">
-                <Button.ToolTip>
-                    <ToolTip><StackPanel Orientation="Horizontal"><TextBlock x:Name="HideTip" VerticalAlignment="Center"/><app:Keys Combo="Ctrl+Alt+H" Margin="10,0,0,0"/></StackPanel></ToolTip>
-                </Button.ToolTip>
+            <Button x:Name="HideButton" Style="{StaticResource IconButton}" Height="44" Cursor="Arrow" Click="OnCaptions">
+                <Button.ToolTip><app:KeyTip x:Name="HideTip" Combo="Ctrl+Alt+H"/></Button.ToolTip>
             </Button>
-            <Button Style="{StaticResource IconButton}" Cursor="Arrow" app:Icon.Glyph="ampliar" Click="OnExpand" AutomationProperties.Name="Abrir a janela completa">
-                <Button.ToolTip>
-                    <ToolTip><StackPanel Orientation="Horizontal"><TextBlock Text="Abrir a janela completa" VerticalAlignment="Center"/><app:Keys Combo="Ctrl+Alt+M" Margin="10,0,0,0"/></StackPanel></ToolTip>
-                </Button.ToolTip>
+            <Button Style="{StaticResource IconButton}" Height="44" Cursor="Arrow" app:Icon.Glyph="ampliar" Click="OnExpand" AutomationProperties.Name="Abrir a janela">
+                <Button.ToolTip><app:KeyTip x:Name="ExpandTip" Text="Abrir a janela" Combo="Ctrl+Alt+M"/></Button.ToolTip>
             </Button>
         </StackPanel>
     </Grid>

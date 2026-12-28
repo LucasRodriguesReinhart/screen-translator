@@ -1,6 +1,5 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -21,7 +20,8 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
 {
     private readonly HistoryLog _history;
     private readonly ListCollectionView _view;
-    private readonly DispatcherTimer _notice = new() { Interval = TimeSpan.FromSeconds(1.8) };
+    // A troca de pagina leva 0,28 s: o cursor so aparece com a busca parada e inteira a vista.
+    private readonly DispatcherTimer _entrance = new() { Interval = TimeSpan.FromMilliseconds(280) };
 
     private readonly GameContext? _game;
     private readonly Func<string, Task<string?>>? _translate;
@@ -36,13 +36,30 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
         (_history, _game, _translate) = (history, game, translate);
         _view = new ListCollectionView(history.Entries);
         List.ItemsSource = _view;
+        Widest.Limit(List);
         ((INotifyCollectionChanged)history.Entries).CollectionChanged += (_, e) => { Follow(e); Dispatcher.BeginInvoke(Refresh); };
         if (game != null) game.Changed += ShowChosen;
-        _notice.Tick += (_, _) => { _notice.Stop(); Refresh(); };
+        _entrance.Tick += (_, _) =>
+        {
+            _entrance.Stop();
+            if (IsVisible && !IsKeyboardFocusWithin) FocusSearch();
+        };
         Refresh();
     }
 
-    public void Enter() => Search.Focus();
+    public void Enter()
+    {
+        _entrance.Stop();
+        if (Motion.Enabled) _entrance.Start();
+        else FocusSearch();
+    }
+
+    /// <summary>Quem poe o foco aqui e o programa: a busca fica sem o anel, que e so do Tab.</summary>
+    private void FocusSearch()
+    {
+        Search.Focus();
+        Field.SetRinged(Search, false);
+    }
 
     /// <summary>A lista acompanha o historico sozinha; do estado da sessao so importa se da para traduzir de novo.</summary>
     public void Update(Snapshot snapshot)
@@ -163,14 +180,14 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
         }
         if (_game!.Correct(entry.Original, text, entry.Target, entry.Game) is { } problem)
         {
-            Notice(problem);
+            Notice.Say(problem, problem: true);
             if (leaving) StopEditing();
             return;
         }
         _editing = false;
         _history.Rewrite(entry, text, entry.Before ?? entry.Translation);
         ShowChosen();
-        Notice("Correção guardada.");
+        Notice.Say("Correção guardada.");
     }
 
     private void OnUncorrect(object sender, RoutedEventArgs e)
@@ -178,14 +195,14 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
         if (_chosen is not { } entry) return;
         if (_game!.RemoveCorrection(entry.Original, entry.Target, entry.Game) is { } problem)
         {
-            Notice(problem);
+            Notice.Say(problem, problem: true);
             return;
         }
         if (entry.Before is { } before) _history.Rewrite(entry, before, null);
         ShowChosen();
         // De uma sessao anterior nao se sabe a traducao que havia: pede outra, se der.
         if (entry.Before == null && _on) Again(entry);
-        else Notice(entry.Before == null ? "Correção removida. Vale na próxima vez que o texto aparecer." : "Correção removida.");
+        else Notice.Say(entry.Before == null ? "Correção removida. Vale na próxima vez que o texto aparecer." : "Correção removida.");
         FocusChosen();
     }
 
@@ -199,12 +216,14 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
         if (_working || _translate == null) return;
         _working = true;
         ShowChosen();
-        Notice("Traduzindo de novo…", stay: true);
+        Notice.Say("Traduzindo de novo…", stay: true);
         string done;
+        bool problem = true;
         try
         {
             string? translation = await _translate(entry.Original);
             if (translation != null) _history.Rewrite(entry, translation, null);
+            problem = translation == null;
             // Sem resposta e porque a traducao foi desligada no meio ou porque ela veio vazia.
             done = translation == null ? (_on ? "O tradutor não devolveu uma tradução. Tente de novo." : "Ligue a tradução para traduzir de novo.") : translation == entry.Translation ? "O tradutor deu a mesma tradução." : "Traduzido de novo.";
         }
@@ -212,7 +231,7 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
         catch (OperationCanceledException) { done = "A tradução foi desligada antes da resposta."; }
         _working = false;
         ShowChosen();
-        Notice(done);
+        Notice.Say(done, problem);
     }
 
     /// <summary>O foco volta para a linha escolhida depois que ela se redesenha.</summary>
@@ -222,7 +241,6 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
     private void OnSearch(object sender, TextChangedEventArgs e)
     {
         var text = Search.Text.Trim();
-        SearchHint.Visibility = Search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         _view.Filter = text.Length == 0 ? null : item => item is HistoryEntry entry &&
             (entry.Original.Contains(text, StringComparison.CurrentCultureIgnoreCase) || entry.Translation.Contains(text, StringComparison.CurrentCultureIgnoreCase));
         Refresh();
@@ -231,49 +249,26 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
     private void Refresh()
     {
         int count = _view.Count, total = _history.Entries.Count;
-        if (!_notice.IsEnabled)
-            Say(total == 0 ? "A lista some quando você fecha o programa."
-                : count == total ? $"{total} {(total == 1 ? "texto" : "textos")} nesta sessão" : $"{count} de {total}", notice: false);
+        bool filtered = _view.Filter != null;
+        CountLabel.Text = total == 0 ? "A lista some quando você fecha o programa."
+            : filtered ? $"{count} de {total}" : $"{total} {(total == 1 ? "texto" : "textos")} nesta sessão";
+        // Limpar apaga tudo mesmo com a busca, e copiar leva so o que ela mostra: os rotulos dizem quantos.
+        ClearAll.Content = filtered && total > 1 ? $"Limpar os {total}" : "Limpar";
+        CopyAll.Content = !filtered || count == 0 ? "Copiar tudo" : count == 1 ? "Copiar 1 texto" : $"Copiar os {count}";
         CopyAll.IsEnabled = count > 0;
         ClearAll.IsEnabled = total > 0;
         Rows.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
         Empty.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Pattern.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyTitle.Text = total == 0 ? "NADA POR AQUI AINDA" : "NENHUM TEXTO ENCONTRADO";
         EmptyText.Text = total == 0 ? "Ligue a tradução e os textos da tela aparecem nesta lista." : "Tente outra palavra, no original ou na tradução.";
     }
 
-    /// <summary>O texto da barra: a contagem, apagada, ou um aviso que fica alguns instantes, na cor Tinta.</summary>
-    private void Say(string text, bool notice)
-    {
-        if (notice) Aloud.Say(CountLabel, text);
-        else CountLabel.Text = text;
-        CountLabel.FontWeight = notice ? FontWeights.SemiBold : FontWeights.Normal;
-        CountLabel.SetResourceReference(TextBlock.ForegroundProperty, notice ? "Tinta" : "Apagado");
-    }
-
-    private void Copy(string text, string done)
-    {
-        try
-        {
-            Clipboard.SetText(text);
-            Notice(done);
-        }
-        catch (COMException) { Notice("Outro programa está usando a área de transferência. Tente de novo."); }
-    }
-
-    /// <summary>Um aviso na barra: some sozinho, menos o de algo que ainda esta acontecendo.</summary>
-    private void Notice(string text, bool stay = false)
-    {
-        Say(text, notice: true);
-        _notice.Stop();
-        // Uma frase inteira pede mais tempo que "Copiado.".
-        _notice.Interval = TimeSpan.FromSeconds(stay ? 60 : text.Length > 30 ? 5 : 1.8);
-        _notice.Start();
-    }
+    private void CopyRow(HistoryEntry entry) => Notice.Copy(entry.Original + Environment.NewLine + entry.Translation);
 
     private void OnCopyOne(object sender, RoutedEventArgs e)
     {
-        if (((FrameworkElement)sender).DataContext is HistoryEntry entry) Copy(entry.Original + Environment.NewLine + entry.Translation, "Copiado.");
+        if (((FrameworkElement)sender).DataContext is HistoryEntry entry) CopyRow(entry);
     }
 
     private void OnListKey(object sender, KeyEventArgs e)
@@ -288,13 +283,13 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
 
     private void CopyChosen()
     {
-        if (List.SelectedItem is HistoryEntry entry) Copy(entry.Original + Environment.NewLine + entry.Translation, "Copiado.");
+        if (List.SelectedItem is HistoryEntry entry) CopyRow(entry);
     }
 
     private void OnCopyAll(object sender, RoutedEventArgs e)
     {
         var entries = _view.Cast<HistoryEntry>().ToList();
-        Copy(HistoryLog.AsText(entries), entries.Count == 1 ? "1 texto copiado." : $"{entries.Count} textos copiados.");
+        Notice.Copy(HistoryLog.AsText(entries), entries.Count == 1 ? "1 texto copiado." : $"{entries.Count} textos copiados.");
     }
 
     private void OnClear(object sender, RoutedEventArgs e) => _history.Clear();

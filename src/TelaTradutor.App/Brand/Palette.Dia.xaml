@@ -8,6 +8,8 @@
     <SolidColorBrush x:Key="Suave" Color="#EEF0F6"/>
     <SolidColorBrush x:Key="Realce" Color="#EEF0F6"/>
     <SolidColorBrush x:Key="Linha" Color="#CDD2E0"/>
+    <!-- A linha do deslizante e a barra de rolagem em repouso: 3:1 sobre o Fundo. -->
+    <SolidColorBrush x:Key="Trilho" Color="#8B91A8"/>
 
     <!-- A moldura (haste e pe) e escura nos dois temas. -->
     <SolidColorBrush x:Key="Moldura" Color="#05081A"/>
@@ -16,8 +18,11 @@
     <SolidColorBrush x:Key="MolduraInativo" Color="#555C79"/>
     <SolidColorBrush x:Key="MolduraLinha" Color="#323543"/>
     <SolidColorBrush x:Key="MolduraRealce" Color="#232842"/>
+    <!-- O anel de foco dentro da moldura; ThemeManager grava por cima o da luz escolhida (na Noite, LuzTexto). -->
+    <SolidColorBrush x:Key="MolduraFoco" Color="#2A4DFF"/>
 
     <SolidColorBrush x:Key="Padrao" Color="#DFE3EE"/>
+    <SolidColorBrush x:Key="Padrao2" Color="#CDD2E0"/>
     <SolidColorBrush x:Key="PadraoFundo" Color="#EEF0F6"/>
 
     <!-- A luz padrao (Azul LN); ThemeManager grava por cima a que a pessoa escolheu. -->
@@ -27,4 +32,7 @@
 
     <SolidColorBrush x:Key="Problema" Color="#FF5236"/>
     <SolidColorBrush x:Key="Aviso" Color="#C97A00"/>
+
+    <!-- O contorno da dica: some no Dia, aparece na Noite, onde a placa sumiria. -->
+    <SolidColorBrush x:Key="DicaContorno" Color="#05081A"/>
 </ResourceDictionary>

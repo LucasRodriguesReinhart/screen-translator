@@ -14,24 +14,8 @@
             <GridLength x:Key="TimesColumn">72</GridLength>
             <GridLength x:Key="KeepColumn">88</GridLength>
 
-            <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource Support}">
-                <Setter Property="FontWeight" Value="SemiBold"/>
-                <Setter Property="Margin" Value="0,0,0,7"/>
+            <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource FieldLabel}">
                 <Setter Property="VerticalAlignment" Value="Bottom"/>
-            </Style>
-            <!-- Exemplo dentro de um campo vazio. -->
-            <Style x:Key="Example" TargetType="TextBlock">
-                <Setter Property="Foreground" Value="{DynamicResource Apagado}"/>
-                <Setter Property="Margin" Value="13.5,0"/>
-                <Setter Property="VerticalAlignment" Value="Center"/>
-                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-                <Setter Property="IsHitTestVisible" Value="False"/>
-                <Setter Property="Visibility" Value="Collapsed"/>
-                <Style.Triggers>
-                    <DataTrigger Binding="{Binding Tag.Text.Length, RelativeSource={RelativeSource Self}}" Value="0">
-                        <Setter Property="Visibility" Value="Visible"/>
-                    </DataTrigger>
-                </Style.Triggers>
             </Style>
             <Style x:Key="Head" TargetType="TextBlock" BasedOn="{StaticResource Support}">
                 <Setter Property="FontWeight" Value="SemiBold"/>
@@ -82,8 +66,8 @@
                                    Selected="{Binding Who}" AutomationProperties.Name="{Binding WhoName}"/>
                     <Button Grid.Column="3" Style="{StaticResource RowIcon}" app:Icon.Glyph="lixeira" Click="OnRemoveTerm" ToolTip="Remover" AutomationProperties.Name="{Binding RemoveName}"/>
                     <DockPanel Grid.Row="1" Grid.ColumnSpan="4" Style="{StaticResource RowProblem}" VerticalAlignment="Bottom">
-                        <app:StateMark DockPanel.Dock="Left" Style="{StaticResource ProblemMark}"/>
-                        <TextBlock Style="{StaticResource ProblemText}" app:Aloud.Text="{Binding Problem}"/>
+                        <app:StateMark DockPanel.Dock="Left" Kind="Problem" Style="{StaticResource NoteMark}"/>
+                        <TextBlock Style="{StaticResource Note}" app:Notice.Live="{Binding Problem}"/>
                     </DockPanel>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 </Grid>
@@ -103,8 +87,8 @@
                     <CheckBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="14,0,0,0" HorizontalAlignment="Left" Content="Também é palavra comum" IsChecked="{Binding Common}"
                               ToolTip="Marque nomes como Hikari, que também significa luz" AutomationProperties.HelpText="Marque nomes como Hikari, que também significa luz"/>
                     <DockPanel Grid.Row="2" Grid.ColumnSpan="4" Style="{StaticResource RowProblem}">
-                        <app:StateMark DockPanel.Dock="Left" Style="{StaticResource ProblemMark}"/>
-                        <TextBlock Style="{StaticResource ProblemText}" app:Aloud.Text="{Binding Problem}"/>
+                        <app:StateMark DockPanel.Dock="Left" Kind="Problem" Style="{StaticResource NoteMark}"/>
+                        <TextBlock Style="{StaticResource Note}" app:Notice.Live="{Binding Problem}"/>
                     </DockPanel>
                 </Grid>
             </DataTemplate>
@@ -132,8 +116,8 @@
                     <Button Grid.Column="3" Style="{StaticResource LinkButton}" Content="Guardar" HorizontalAlignment="Right" VerticalAlignment="Top" FocusVisualStyle="{StaticResource FocusFrameInside}" Click="OnKeep" AutomationProperties.Name="{Binding KeepName}"/>
                     <Button Grid.Column="4" Style="{StaticResource RowIcon}" app:Icon.Glyph="fechar" app:Icon.GlyphSize="16" Click="OnDismiss" ToolTip="Dispensar" AutomationProperties.Name="{Binding DismissName}"/>
                     <DockPanel Grid.Row="1" Grid.ColumnSpan="5" Style="{StaticResource RowProblem}">
-                        <app:StateMark DockPanel.Dock="Left" Style="{StaticResource ProblemMark}"/>
-                        <TextBlock Style="{StaticResource ProblemText}" app:Aloud.Text="{Binding Problem}"/>
+                        <app:StateMark DockPanel.Dock="Left" Kind="Problem" Style="{StaticResource NoteMark}"/>
+                        <TextBlock Style="{StaticResource Note}" app:Notice.Live="{Binding Problem}"/>
                     </DockPanel>
                 </Grid>
             </DataTemplate>
@@ -149,8 +133,8 @@
                     <Button Grid.Column="2" Style="{StaticResource LinkButton}" Content="Guardar" HorizontalAlignment="Right" VerticalAlignment="Top" FocusVisualStyle="{StaticResource FocusFrameInside}" Click="OnKeep" AutomationProperties.Name="{Binding KeepName}"/>
                     <Button Grid.Column="3" Style="{StaticResource RowIcon}" app:Icon.Glyph="fechar" app:Icon.GlyphSize="16" Click="OnDismiss" ToolTip="Dispensar" AutomationProperties.Name="{Binding DismissName}"/>
                     <DockPanel Grid.Row="1" Grid.ColumnSpan="4" Style="{StaticResource RowProblem}">
-                        <app:StateMark DockPanel.Dock="Left" Style="{StaticResource ProblemMark}"/>
-                        <TextBlock Style="{StaticResource ProblemText}" app:Aloud.Text="{Binding Problem}"/>
+                        <app:StateMark DockPanel.Dock="Left" Kind="Problem" Style="{StaticResource NoteMark}"/>
+                        <TextBlock Style="{StaticResource Note}" app:Notice.Live="{Binding Problem}"/>
                     </DockPanel>
                 </Grid>
             </DataTemplate>
@@ -203,8 +187,8 @@
         <TextBlock DockPanel.Dock="Top" Style="{StaticResource Title28}" Text="NOMES E CONTEXTO" Margin="35,4,32,12"/>
         <!-- Fora do que rola: vale para a pagina inteira, em qualquer ponto dela. -->
         <DockPanel x:Name="DiskProblem" DockPanel.Dock="Top" Margin="36,0,32,12" Visibility="Collapsed">
-            <app:StateMark DockPanel.Dock="Left" Style="{StaticResource ProblemMark}"/>
-            <TextBlock x:Name="DiskProblemText" Style="{StaticResource ProblemText}" MaxWidth="642" HorizontalAlignment="Left"/>
+            <app:StateMark DockPanel.Dock="Left" Kind="Problem" Style="{StaticResource NoteMark}"/>
+            <TextBlock x:Name="DiskProblemText" Style="{StaticResource Note}" MaxWidth="642" HorizontalAlignment="Left"/>
         </DockPanel>
         <!-- Uma coluna de ate 660 px que rola inteira; a barra de rolagem acaba a 10 px da borda da janela. -->
         <ScrollViewer x:Name="Scroller" Margin="0,0,10,0" VerticalScrollBarVisibility="Visible" ScrollChanged="OnScroll">
@@ -232,11 +216,10 @@
                             <!-- Com mais de um perfil guardado, o nome do jogo vira a lista deles. -->
                             <ComboBox x:Name="Games" Margin="8,0,0,7" MinWidth="200" MaxWidth="320" HorizontalAlignment="Left" SelectionChanged="OnGame" AutomationProperties.Name="Jogo"/>
                         </DockPanel>
-                        <TextBox x:Name="Note" Grid.Row="1" MaxLength="300" LostKeyboardFocus="OnNoteLeft" KeyDown="OnNoteKey" AutomationProperties.Name="Sobre o jogo"/>
-                        <TextBlock Grid.Row="1" Style="{StaticResource Example}" Tag="{Binding ElementName=Note}" Text="Ex.: RPG de fantasia; a protagonista é Ária"/>
+                        <TextBox x:Name="Note" app:Field.Example="Ex.: RPG de fantasia; a protagonista é Ária" Grid.Row="1" MaxLength="300" LostKeyboardFocus="OnNoteLeft" KeyDown="OnNoteKey" AutomationProperties.Name="Sobre o jogo"/>
                         <DockPanel x:Name="NoteProblem" Grid.Row="2" Grid.ColumnSpan="3" Margin="0,8,0,0" Visibility="Collapsed">
-                            <app:StateMark DockPanel.Dock="Left" Style="{StaticResource ProblemMark}"/>
-                            <TextBlock x:Name="NoteProblemText" Style="{StaticResource ProblemText}"/>
+                            <app:StateMark DockPanel.Dock="Left" Kind="Problem" Style="{StaticResource NoteMark}"/>
+                            <TextBlock x:Name="NoteProblemText" Style="{StaticResource Note}"/>
                         </DockPanel>
                         <TextBlock Grid.Column="2" Style="{StaticResource Label}" Text="Fala sem nome"/>
                         <app:Segmented x:Name="Nameless" Grid.Row="1" Grid.Column="2" Small="True" Fit="True" Items="—|ele|ela" Spoken="Sem indicar|Ele|Ela" VerticalAlignment="Center"
@@ -255,10 +238,7 @@
                                    Text="Os nomes ficam guardados por jogo. Escolha a janela do jogo na página Traduzir ou ligue a tradução com ele aberto."/>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <Button Content="Ir para Traduzir" Click="OnGoTranslate"/>
-                            <Grid x:Name="SavedBlock" Margin="12,0,0,0">
-                                <ComboBox x:Name="Saved" Width="240" SelectionChanged="OnGame" AutomationProperties.Name="Abrir um jogo guardado"/>
-                                <TextBlock Text="Abrir um jogo guardado" Foreground="{DynamicResource Apagado}" FontSize="15.5" Margin="14,0,40,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
-                            </Grid>
+                            <ComboBox x:Name="Saved" Width="240" Margin="12,0,0,0" app:Field.Example="Abrir um jogo guardado" SelectionChanged="OnGame" AutomationProperties.Name="Abrir um jogo guardado"/>
                         </StackPanel>
                     </StackPanel>
 
@@ -268,16 +248,14 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="{DynamicResource NewNameColumn}"/><ColumnDefinition Width="12"/><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition Width="132"/><ColumnDefinition Width="12"/><ColumnDefinition Width="44"/>
                             </Grid.ColumnDefinitions>
-                            <TextBox x:Name="NewSource" MaxLength="60" TextChanged="OnNewText" AutomationProperties.Name="Nome no jogo"/>
-                            <TextBlock Style="{StaticResource Example}" Tag="{Binding ElementName=NewSource}" Text="Nome no jogo"/>
-                            <TextBox x:Name="NewTarget" Grid.Column="2" MaxLength="60" TextChanged="OnNewText" AutomationProperties.Name="Como traduzir"/>
-                            <TextBlock Grid.Column="2" Style="{StaticResource Example}" Tag="{Binding ElementName=NewTarget}" Text="Como traduzir"/>
+                            <TextBox x:Name="NewSource" app:Field.Example="Nome no jogo" MaxLength="60" TextChanged="OnNewText" AutomationProperties.Name="Nome no jogo"/>
+                            <TextBox x:Name="NewTarget" app:Field.Example="Como traduzir" Grid.Column="2" MaxLength="60" TextChanged="OnNewText" AutomationProperties.Name="Como traduzir"/>
                             <app:Segmented x:Name="NewWho" Grid.Column="4" Small="True" Fit="True" Items="—|ele|ela" Spoken="Sem indicar|Ele|Ela" VerticalAlignment="Center" AutomationProperties.Name="Quem é"/>
                             <Button x:Name="Add" Grid.Column="6" Padding="4,0,-10,0" app:Icon.Glyph="adicionar" IsEnabled="False" Click="OnAdd" ToolTip="Adicionar" AutomationProperties.Name="Adicionar o nome"/>
                         </Grid>
                         <DockPanel x:Name="NewProblem" Margin="0,8,0,0" Visibility="Collapsed">
-                            <app:StateMark DockPanel.Dock="Left" Style="{StaticResource ProblemMark}"/>
-                            <TextBlock x:Name="NewProblemText" Style="{StaticResource ProblemText}"/>
+                            <app:StateMark DockPanel.Dock="Left" Kind="Problem" Style="{StaticResource NoteMark}"/>
+                            <TextBlock x:Name="NewProblemText" Style="{StaticResource Note}"/>
                         </DockPanel>
 
                         <StackPanel x:Name="TermsBlock" Margin="0,8,0,0">

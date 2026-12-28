@@ -40,9 +40,16 @@ internal static class DiagnosticsScenarios
             Brush Tone(string key) => (Brush)page.FindResource(key);
             Assert(ReferenceEquals(Tone("Tinta"), ((TextBlock)page.FindName("Displayed")).Foreground), "zerado, nenhum numero aceso");
 
+            var freeze = (CheckBox)page.FindName("Freeze");
+            Assert(freeze.IsVisible && !freeze.IsEnabled, "sem textos, nada para congelar");
+
             page.Enter();
             page.Update(Reading(12, low, high, number) with { CaptureFailures = 2, Pending = 1, Failed = 3, TranslatorError = "Google: sem conexão." });
             Equal("12", Text("Blocks"), "lidos");
+            Assert(freeze.IsEnabled, "com textos, da para congelar");
+            page.OpenPage(1);
+            Assert(!freeze.IsVisible, "congelar e so da aba dos textos");
+            page.OpenPage(0);
             Equal("11", Text("Translated"), "traduzidos");
             Equal("11", Text("Displayed"), "na tela");
             Assert(ReferenceEquals(Tone("Luz"), ((TextBlock)page.FindName("Displayed")).Foreground), "com legenda na tela, so esse numero acende");
@@ -76,6 +83,14 @@ internal static class DiagnosticsScenarios
             var timings = (ItemsControl)page.FindName("Timings");
             Equal(1, timings.Items.Count, "tempos por etapa");
             Equal("100 ms", Text("AxisEnd"), "o eixo vai ate a centena seguinte ao maior p95");
+            var put = Notice.Put;
+            string report = "";
+            Notice.Put = text => report = text;
+            try { Click(Find<Button>(page).First(b => b.Content as string == "Copiar relatório")); }
+            finally { Notice.Put = put; }
+            var notice = (Notice)page.FindName("Notice");
+            Assert(report.Length > 0 && notice.IsVisible && !freeze.IsVisible, "copiar o relatorio avisa no lugar de congelar");
+            Equal("Copiado.", notice.Text);
             string copied = page.TimingsText();
             Assert(copied.StartsWith("CPU do programa: ") && copied.Contains("média") && copied.Contains("amostras") && copied.Contains("42"), "copiar os tempos leva todas as colunas: " + copied);
             // Clicar num nome de coluna ordena, e a ordem continua valendo quando as linhas mudam.

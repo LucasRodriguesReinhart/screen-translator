@@ -111,7 +111,7 @@ public partial class AiBlock : UserControl
         Track.Visibility = _face.Walking ? Visibility.Visible : Visibility.Collapsed;
         // O leitor de tela ouve a troca de estado, nao cada passo do download.
         if (downloading && _question == null) Main.Text = _face.Text;
-        else if (Main.Text != _face.Text) Aloud.Say(Main, _face.Text);
+        else if (Main.Text != _face.Text) Notice.Announce(Main, _face.Text);
         Main.FontWeight = _face.Bold ? FontWeights.SemiBold : FontWeights.Normal;
         Write(Beside, _face.Beside);
         Write(Under, _face.Under);
@@ -145,9 +145,9 @@ public partial class AiBlock : UserControl
 
     private void Tell(string? problem)
     {
-        bool news = problem != null && (Notice.Visibility != Visibility.Visible || NoticeText.Text != problem);
-        Notice.Visibility = problem == null ? Visibility.Collapsed : Visibility.Visible;
-        if (news) Aloud.Say(NoticeText, problem!);
+        bool news = problem != null && (Fault.Visibility != Visibility.Visible || FaultText.Text != problem);
+        Fault.Visibility = problem == null ? Visibility.Collapsed : Visibility.Visible;
+        if (news) Notice.Announce(FaultText, problem!);
     }
 
     // Os botoes somem e se apagam enquanto a IA trabalha, e o foco do teclado cairia no comeco da janela: a placa
@@ -254,7 +254,7 @@ public partial class AiBlock : UserControl
         (ProofWho.Text, ProofSource.Text, ProofBefore.Text) = (sample.Speaker, sample.Source, sample.Before);
         Proof.Visibility = Visibility.Visible;
         AutomationProperties.SetName(ProofAfter, $"Antes: {sample.Before} Depois: {sample.After}");
-        Aloud.Say(ProofAfter, sample.After);
+        Notice.Announce(ProofAfter, sample.After);
     }
 
     private void Cancel()

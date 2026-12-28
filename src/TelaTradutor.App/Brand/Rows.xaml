@@ -55,16 +55,4 @@
             </Setter.Value>
         </Setter>
     </Style>
-
-    <!-- Aviso de erro: quadrado de 8 px e a frase, na cor Tinta. -->
-    <Style x:Key="ProblemMark" TargetType="app:StateMark" BasedOn="{StaticResource {x:Type app:StateMark}}">
-        <Setter Property="Kind" Value="Problem"/>
-        <Setter Property="Width" Value="8"/>
-        <Setter Property="Height" Value="8"/>
-        <Setter Property="Margin" Value="0,7,10,0"/>
-        <Setter Property="VerticalAlignment" Value="Top"/>
-    </Style>
-    <Style x:Key="ProblemText" TargetType="TextBlock" BasedOn="{StaticResource Support}">
-        <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
-    </Style>
 </ResourceDictionary>

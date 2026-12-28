@@ -12,7 +12,7 @@ using static TelaTradutor.Tests.Program;
 
 namespace TelaTradutor.Tests.Janelas;
 
-/// <summary>A pagina do historico. Nenhum cenario copia: a area de transferencia e de quem usa o computador.</summary>
+/// <summary>A pagina do historico. As copias vao para uma variavel: a area de transferencia e de quem usa o computador.</summary>
 internal static class HistoryScenarios
 {
     private static RegionReport[] Seen(int id, string original, string translation) =>
@@ -60,6 +60,7 @@ internal static class HistoryScenarios
             Pump(40);
             Equal(1, list.Items.Count, "busca");
             Equal("1 de 2", count.Text);
+            Equal("Limpar os 2|Copiar 1 texto", $"{clear.Content}|{copy.Content}", "com a busca, os botoes dizem quantos");
             // O trecho achado fica invertido: um pedaco do texto com fundo proprio.
             var found = Find<TextBlock>(list).SelectMany(block => block.Inlines.OfType<Run>()).Where(run => run.Background != null).Select(run => run.Text).ToList();
             Equal("Contin", string.Join("|", found), "trecho achado");
@@ -74,6 +75,9 @@ internal static class HistoryScenarios
             Equal(Visibility.Visible, empty.Visibility, "busca sem resultado");
             Equal("NENHUM TEXTO ENCONTRADO", title.Text);
             Assert(clear.IsEnabled && !copy.IsEnabled, "sem resultado: nada para copiar, mas ainda da para limpar");
+            Equal("0 de 3|Limpar os 3|Copiar tudo", $"{count.Text}|{clear.Content}|{copy.Content}", "sem resultado");
+            var pattern = (FrameworkElement)page.FindName("Pattern");
+            Equal(Visibility.Collapsed, pattern.Visibility, "o desenho e so do historico vazio");
 
             search.Text = "";
             Pump(40);
@@ -82,9 +86,77 @@ internal static class HistoryScenarios
             Pump(40);
             Equal(Visibility.Visible, empty.Visibility, "estado vazio");
             Equal("NADA POR AQUI AINDA", title.Text);
+            Equal(Visibility.Visible, pattern.Visibility, "vazio, o desenho aparece");
             window.Close();
             log.Add(Seen(4, "もういちど", "De novo"), DateTime.Now);
             Pump(40);
+            bench.NoErrors();
+        });
+
+        Test("historico: copiar avisa no lugar da contagem, e o aviso de falha dura mais", () =>
+        {
+            var log = new HistoryLog();
+            log.Add(Seen(1, "はじめから", "Novo jogo"), DateTime.Now);
+            log.Add(Seen(2, "つづきから", "Continuar"), DateTime.Now);
+            var page = new HistoryPage(log);
+            var window = Host(page);
+            var put = Notice.Put;
+            string copied = "";
+            Notice.Put = text => copied = text;
+            try
+            {
+                window.Show();
+                Pump(80);
+                var notice = (Notice)page.FindName("Notice");
+                var count = (TextBlock)page.FindName("CountLabel");
+                var copy = (Button)page.FindName("CopyAll");
+                Click(copy);
+                Assert(copied.Contains("Novo jogo") && copied.Contains("Continuar"), "tudo copiado: " + copied);
+                Equal("2 textos copiados.", notice.Text);
+                Assert(notice.IsVisible && !count.IsVisible, "o aviso toma o lugar da contagem");
+                Pump(2000);
+                Assert(!notice.IsVisible && count.IsVisible, "depois de 1,8 s a contagem volta");
+                ((TextBox)page.FindName("Search")).Text = "novo";
+                Pump(40);
+                Click(copy);
+                Equal("1 texto copiado.", notice.Text);
+                Assert(!copied.Contains("Continuar"), "copiar leva so o que a busca mostra");
+                Notice.Put = _ => throw new System.Runtime.InteropServices.COMException();
+                Click(copy);
+                Equal("Área de transferência ocupada. Tente de novo.", notice.Text);
+                Pump(2000);
+                Assert(notice.IsVisible, "a falha fica 4 s");
+                notice.Say("Traduzindo de novo…", stay: true);
+                Pump(2000);
+                Assert(notice.IsVisible, "o que ainda esta acontecendo fica ate o aviso seguinte");
+                notice.Say("Traduzido de novo.");
+                Pump(2000);
+                Assert(!notice.IsVisible, "e o seguinte some no tempo dele");
+            }
+            finally
+            {
+                Notice.Put = put;
+                window.Close();
+            }
+            bench.NoErrors();
+        });
+
+        Test("historico: cada idioma tem a sua letra e a lista para em 1100 px", () =>
+        {
+            var log = new HistoryLog();
+            foreach (var (id, text, language) in new[] { (1, "骨と海", "ja"), (2, "骨头和海", "zh"), (3, "바다와 뼈", "ko"), (4, "Bone and sea", "en") })
+                log.Add(new[] { new RegionReport(id, default, text, "Osso e mar", "Exibido", null, 1, language) }, DateTime.Now);
+            var page = new HistoryPage(log);
+            var window = Host(page);
+            window.Width = 1500;
+            window.Show();
+            Pump(80);
+            var list = (ListBox)page.FindName("List");
+            string Font(string language) => Find<TextBlock>(list).First(block => Letters.GetLanguage(block) == language).FontFamily.Source;
+            Assert(Font("ja").Contains("Yu Gothic UI") && Font("zh").Contains("YaHei") && Font("ko").Contains("Malgun"), $"{Font("ja")} / {Font("zh")} / {Font("ko")}");
+            Equal(((System.Windows.Media.FontFamily)page.FindResource("LetraTexto")).Source, Font("en"), "o resto fica com a letra do tema");
+            Equal(1100.0, Math.Round(((ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(0)).ActualWidth), "largura da linha");
+            window.Close();
             bench.NoErrors();
         });
 
@@ -114,7 +186,7 @@ internal static class HistoryScenarios
             game.Open("Jogo de teste");
             var (log, page, window) = Open(game, _ => Task.FromResult<string?>(null));
             var list = (ListBox)page.FindName("List");
-            var count = (TextBlock)page.FindName("CountLabel");
+            var notice = (Notice)page.FindName("Notice");
             HistoryEntry Chosen() => (HistoryEntry)list.SelectedItem;
             TextBox Field() => Find<TextBox>(list).Single(box => box.IsVisible);
 
@@ -141,13 +213,13 @@ internal static class HistoryScenarios
             Pump(80);
             Equal(new Correction("はじめから", "Do zero", "pt-BR"), game.Corrections.Single(), "guardada no perfil do jogo");
             Equal("Do zero", Chosen().Translation, "a linha mostra a correcao e continua escolhida");
-            Equal("Correção guardada.", count.Text);
+            Equal("Correção guardada.", notice.Text);
             Equal("Corrigir|Remover a correção", string.Join("|", Links(list).Select(b => b.Content)));
             Click(Links(list)[1]);
             Pump(60);
             Equal(0, game.Corrections.Count);
             Equal("Recomeçar", Chosen().Translation, "volta a traducao que havia");
-            Equal("Correção removida.", count.Text);
+            Equal("Correção removida.", notice.Text);
 
             // Sair do campo guarda; sem texto, desiste.
             Click(Links(list)[0]);
@@ -194,7 +266,7 @@ internal static class HistoryScenarios
             Func<string?> answer = () => "Iniciar";
             var (log, page, window) = Open(game, text => { asked.Add(text); return Task.FromResult(answer()); });
             var list = (ListBox)page.FindName("List");
-            var count = (TextBlock)page.FindName("CountLabel");
+            var notice = (Notice)page.FindName("Notice");
             list.SelectedIndex = 1;
             Pump(60);
             Assert(!Links(list)[1].IsEnabled && Links(list)[1].ToolTip is string, "desligada: nao da, e a dica diz por que");
@@ -204,19 +276,19 @@ internal static class HistoryScenarios
             Click(Links(list)[1]);
             Pump(60);
             Equal("はじめから Iniciar", $"{asked.Single()} {((HistoryEntry)list.SelectedItem).Translation}");
-            Equal("Traduzido de novo.", count.Text);
+            Equal("Traduzido de novo.", notice.Text);
             Click(Links(list)[1]);
             Pump(60);
-            Equal("O tradutor deu a mesma tradução.", count.Text);
+            Equal("O tradutor deu a mesma tradução.", notice.Text);
             answer = () => throw new TranslationException("O tradutor pediu para esperar.");
             Click(Links(list)[1]);
             Pump(60);
-            Equal("O tradutor pediu para esperar.", count.Text, "o motivo pronto do tradutor");
+            Equal("O tradutor pediu para esperar.", notice.Text, "o motivo pronto do tradutor");
             Equal("Iniciar", ((HistoryEntry)list.SelectedItem).Translation, "a traducao que havia fica");
             answer = () => null;
             Click(Links(list)[1]);
             Pump(60);
-            Equal("O tradutor não devolveu uma tradução. Tente de novo.", count.Text, "ligada e sem resposta");
+            Equal("O tradutor não devolveu uma tradução. Tente de novo.", notice.Text, "ligada e sem resposta");
             window.Close();
             bench.NoErrors();
         });

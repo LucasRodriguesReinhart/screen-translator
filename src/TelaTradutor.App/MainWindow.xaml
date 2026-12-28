@@ -13,11 +13,11 @@
         <Style x:Key="HealthBlock" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource Apagado}"/>
             <Setter Property="FontSize" Value="14.5"/>
-            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrameInside}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource MolduraFocusFrameInside}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Box" Background="Transparent" Padding="26,8,26,18"><ContentPresenter/></Border>
+                        <Border x:Name="Box" Background="Transparent" Padding="26,8,14,18"><ContentPresenter/></Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
@@ -31,7 +31,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <!-- Cada linha tem a sua dica, com o estado por extenso. -->
+        <!-- Cada linha tem a sua dica, com o estado por extenso; fora do normal ele tambem entra depois do nome. -->
         <Style x:Key="HealthRow" TargetType="StackPanel">
             <Setter Property="Orientation" Value="Horizontal"/>
             <Setter Property="Height" Value="24"/>
@@ -43,10 +43,9 @@
             <Setter Property="Margin" Value="0,0,10,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
-        <!-- Dica de um botao da janela: embaixo dele, a 4 px, com a borda direita no prumo da dele. -->
+        <!-- Dica de um botao da janela: embaixo dele, com a borda direita no prumo da dele. -->
         <Style x:Key="WindowTip" TargetType="ToolTip" BasedOn="{StaticResource {x:Type ToolTip}}">
             <Setter Property="CustomPopupPlacementCallback" Value="{x:Static app:Tips.BelowRight}"/>
-            <Setter Property="VerticalOffset" Value="4"/>
         </Style>
     </Window.Resources>
 
@@ -60,15 +59,8 @@
             <DockPanel>
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Right" Height="40" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="3">
                     <Button x:Name="CompactButton" Style="{StaticResource WindowButton}" app:Icon.Glyph="reduzir" Click="OnCompact"
-                            AutomationProperties.Name="Barra compacta: só uma barrinha por cima do jogo (Ctrl+Alt+M)">
-                        <Button.ToolTip>
-                            <ToolTip Style="{StaticResource WindowTip}">
-                                <StackPanel x:Name="CompactTip" Orientation="Horizontal">
-                                    <TextBlock Text="Barra compacta" VerticalAlignment="Center"/>
-                                    <app:Keys Combo="Ctrl+Alt+M" Margin="10,0,0,0"/>
-                                </StackPanel>
-                            </ToolTip>
-                        </Button.ToolTip>
+                            AutomationProperties.Name="Barra compacta">
+                        <Button.ToolTip><app:KeyTip x:Name="CompactTip" Text="Barra compacta" Combo="Ctrl+Alt+M" CustomPopupPlacementCallback="{x:Static app:Tips.BelowRight}"/></Button.ToolTip>
                     </Button>
                     <Button Style="{StaticResource WindowButton}" app:Icon.Glyph="minimizar" Click="OnMinimize" AutomationProperties.Name="Minimizar">
                         <Button.ToolTip><ToolTip Style="{StaticResource WindowTip}" Content="Minimizar"/></Button.ToolTip>
@@ -80,21 +72,27 @@
                 <ContentControl x:Name="Host" Focusable="False" KeyboardNavigation.TabNavigation="Local" TabIndex="1"/>
             </DockPanel>
 
-            <!-- Pedido de permissao: da cor da moldura, cobre o vazio menos o triangulo do canto de cima a
-                 direita (onde ficam os botoes da janela). Entra com o corte do N e para com ele a vista. -->
-            <Border x:Name="Consent" Background="{DynamicResource Moldura}" TextElement.Foreground="{DynamicResource Tinta}" Padding="36,0,36,28" Visibility="Collapsed"
-                    KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
-                <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Left" MaxWidth="540">
+            <!-- Pedido de permissao: uma placa de PadraoFundo que cobre o vazio menos o triangulo do canto de cima
+                 a direita (onde ficam os botoes da janela). Entra com o corte do N e para com ele a vista, com a
+                 borda cortada em Tinta. -->
+            <Grid x:Name="Consent" Background="{DynamicResource PadraoFundo}" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
+                <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Left" MaxWidth="540" Margin="36,0,36,28">
                     <TextBlock x:Name="ConsentTitle" Style="{StaticResource Title40}" Text="ANTES DE LIGAR" Margin="-2,0,0,18"/>
                     <TextBlock x:Name="ConsentService" Style="{StaticResource Paragraph}"/>
                     <TextBlock Style="{StaticResource Paragraph}" Margin="0,12,0,0" Text="As imagens da tela são analisadas só no seu computador e não são salvas."/>
-                    <TextBlock Style="{StaticResource Paragraph}" Margin="0,12,0,0" Text="Você pode excluir aplicativos e janelas em Ajustes &gt; Privacidade."/>
+                    <TextBlock Style="{StaticResource Paragraph}" Margin="0,12,0,0" Text="Em Ajustes &gt; Privacidade você muda essa permissão e escolhe programas que nunca são lidos."/>
                     <StackPanel Orientation="Horizontal" Margin="0,26,0,0">
-                        <Button Content="Agora não" IsCancel="True" Click="OnConsentNo"/>
-                        <Button x:Name="ConsentYes" Style="{StaticResource MainButton}" Content="Permitir e ligar" IsDefault="True" Margin="12,0,0,0" Click="OnConsentYes"/>
+                        <Button Content="Agora não" IsCancel="True" Click="OnConsentNo">
+                            <Button.ToolTip><app:KeyTip Text="Agora não" Combo="Esc"/></Button.ToolTip>
+                        </Button>
+                        <Button x:Name="ConsentYes" Style="{StaticResource MainButton}" Content="Permitir e ligar" IsDefault="True" Margin="12,0,0,0" Click="OnConsentYes">
+                            <Button.ToolTip><app:KeyTip Text="Permitir e ligar" Combo="Enter"/></Button.ToolTip>
+                        </Button>
                     </StackPanel>
                 </StackPanel>
-            </Border>
+                <!-- Num Canvas a tira, da altura do painel, nao o segura quando a janela encolhe. -->
+                <Canvas IsHitTestVisible="False"><Polygon x:Name="ConsentEdge" Fill="{DynamicResource Tinta}"/></Canvas>
+            </Grid>
         </Grid>
 
         <!-- A haste do L: nome do produto, menu e a saude das etapas no canto. -->
@@ -115,9 +113,9 @@
             </Grid>
             <Button x:Name="HealthBlock" DockPanel.Dock="Bottom" Style="{StaticResource HealthBlock}" Click="OnHealth" ToolTip="Abrir o diagnóstico">
                 <StackPanel>
-                    <StackPanel x:Name="CaptureRow" Style="{StaticResource HealthRow}"><app:StateMark x:Name="CaptureMark" Style="{StaticResource HealthMark}"/><TextBlock Text="Captura" VerticalAlignment="Center"/></StackPanel>
-                    <StackPanel x:Name="ReadingRow" Style="{StaticResource HealthRow}"><app:StateMark x:Name="ReadingMark" Style="{StaticResource HealthMark}"/><TextBlock Text="Leitura" VerticalAlignment="Center"/></StackPanel>
-                    <StackPanel x:Name="TranslatorRow" Style="{StaticResource HealthRow}"><app:StateMark x:Name="TranslatorMark" Style="{StaticResource HealthMark}"/><TextBlock Text="Tradutor" VerticalAlignment="Center"/></StackPanel>
+                    <StackPanel x:Name="CaptureRow" Style="{StaticResource HealthRow}"><app:StateMark x:Name="CaptureMark" Style="{StaticResource HealthMark}"/><TextBlock x:Name="CaptureText" Text="Captura" VerticalAlignment="Center"/></StackPanel>
+                    <StackPanel x:Name="ReadingRow" Style="{StaticResource HealthRow}"><app:StateMark x:Name="ReadingMark" Style="{StaticResource HealthMark}"/><TextBlock x:Name="ReadingText" Text="Leitura" VerticalAlignment="Center"/></StackPanel>
+                    <StackPanel x:Name="TranslatorRow" Style="{StaticResource HealthRow}"><app:StateMark x:Name="TranslatorMark" Style="{StaticResource HealthMark}"/><TextBlock x:Name="TranslatorText" Text="Tradutor" VerticalAlignment="Center"/></StackPanel>
                 </StackPanel>
             </Button>
         </DockPanel>
@@ -127,19 +125,24 @@
             <DockPanel>
                 <Path DockPanel.Dock="Left" Data="{x:Static app:Logo.Name}" Fill="{DynamicResource Tinta}" Stretch="Uniform" Width="122" Margin="26,0,64,0"
                       VerticalAlignment="Center" AutomationProperties.Name="LN STUDIOS"/>
-                <!-- Ligar, Desligar e Cancelar (que nao tem icone) tem a mesma largura, a do Desligar: o botao Legendas nao sai do lugar. -->
-                <Grid DockPanel.Dock="Right" Margin="16,0,26,0" VerticalAlignment="Center">
-                    <Button x:Name="Power" TabIndex="1" MinWidth="130" Click="OnPower" ToolTip="Ctrl+Alt+T" AutomationProperties.Name="Ligar ou desligar a tradução"/>
+                <!-- Os dois botoes tem largura fixa, com o texto no meio: nada anda quando a palavra muda. -->
+                <Grid DockPanel.Dock="Right" Margin="12,0,32,0" VerticalAlignment="Center">
+                    <Button x:Name="Power" TabIndex="1" Width="148" Height="44" Padding="0" FocusVisualStyle="{StaticResource MolduraFocusFrame}" Click="OnPower" AutomationProperties.Name="Ligar ou desligar a tradução">
+                        <Button.ToolTip><app:KeyTip x:Name="PowerTip" Combo="Ctrl+Alt+T" CustomPopupPlacementCallback="{x:Static app:Tips.AboveRight}"/></Button.ToolTip>
+                    </Button>
                     <!-- Como o botao estava antes da troca: enquanto o corte passa, aparece do outro lado da diagonal. -->
                     <Rectangle x:Name="PowerBefore" Visibility="Collapsed" IsHitTestVisible="False"/>
                 </Grid>
-                <Button x:Name="Captions" TabIndex="0" DockPanel.Dock="Right" Content="Legendas" VerticalAlignment="Center" Click="OnCaptions"/>
+                <Button x:Name="Captions" TabIndex="0" DockPanel.Dock="Right" Width="132" Height="44" Padding="0" FocusVisualStyle="{StaticResource MolduraFocusFrame}" Content="Legendas" VerticalAlignment="Center" Click="OnCaptions">
+                    <Button.ToolTip><app:KeyTip x:Name="CaptionsTip" Combo="Ctrl+Alt+H" CustomPopupPlacementCallback="{x:Static app:Tips.AboveRight}"/></Button.ToolTip>
+                </Button>
                 <!-- O quadrado de estado cai no prumo do conteudo das paginas: 212 + 36. O detalhe e uma linha so;
                      a mensagem inteira fica na dica. -->
-                <DockPanel x:Name="StateBlock" Background="Transparent" Margin="36,0,16,0" VerticalAlignment="Center">
+                <DockPanel x:Name="StateBlock" Background="Transparent" Margin="36,0,12,0" VerticalAlignment="Center" ToolTipService.Placement="Top" ToolTipService.VerticalOffset="-4">
                     <app:StateMark x:Name="StateSquare" DockPanel.Dock="Left" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="StateWord" DockPanel.Dock="Left" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource Tinta}" Margin="11,0,0,0" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="StateDetail" FontSize="14.5" Foreground="{DynamicResource Apagado}" Margin="11,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="StateWord" DockPanel.Dock="Left" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource Tinta}" Margin="9,0,0,1" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="StateDetail" FontSize="14.5" Foreground="{DynamicResource Apagado}" Margin="9,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Typography.NumeralAlignment="Tabular"/>
                 </DockPanel>
             </DockPanel>
             <!-- Ao ligar, uma linha acesa corre uma vez pela borda de cima do pe. -->
@@ -148,7 +151,7 @@
             </Rectangle>
         </Grid>
 
-        <!-- Contorno de 1 px da janela, por cima de tudo. -->
-        <Border Grid.RowSpan="2" Grid.ColumnSpan="2" BorderBrush="{DynamicResource Moldura}" BorderThickness="1" IsHitTestVisible="False"/>
+        <!-- Contorno de 1 px da janela, por cima de tudo; maximizada, nao tem. -->
+        <Border x:Name="Outline" Grid.RowSpan="2" Grid.ColumnSpan="2" BorderBrush="{DynamicResource Moldura}" BorderThickness="1" IsHitTestVisible="False"/>
     </Grid>
 </Window>
