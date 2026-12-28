@@ -5,6 +5,7 @@ namespace TelaTradutor.Tests;
 /// <summary>
 /// Uso: (sem argumentos) testes de logica; --janelas abre as janelas fora da area visivel;
 /// --offline ciclo completo com imagens; --integration cenarios na tela real;
+/// --rede conferencia da rede do tradutor (servidor de mentira; "--rede real" usa o Google);
 /// --page modo interno que exibe a janela de teste em outro processo.
 /// </summary>
 public static class Program
@@ -18,6 +19,7 @@ public static class Program
         if (args.Contains("--jogo")) return FakeGame.Run();
         Console.OutputEncoding = Encoding.UTF8;
         if (args.Contains("--offline")) return Offline.Run(args);
+        if (args.Contains("--rede")) return NetworkCheck.Run(args);
         if (args.Contains("--preview")) return ImagePreview.Run(args[^2], args[^1]);
         if (args.Contains("--render")) return RenderPreview.Run(args[Array.IndexOf(args, "--render") + 1], args.Contains("filme"));
         if (args.Contains("--memory")) return MemoryProbe.Run(args);

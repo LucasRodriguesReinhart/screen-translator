@@ -113,7 +113,8 @@ public static class TextGrouper
         return merged;
     }
 
-    private static bool EndsSentence(string s)
+    /// <summary>A unica lista de "termina a frase": a espera de digitacao (TypingGate) parte dela.</summary>
+    public static bool EndsSentence(string s)
     {
         s = s.TrimEnd('"', '\'', ')', ']', '」', '』', '）', ' ');
         return s.Length > 0 && ".!?:;。！？：；".Contains(s[^1]);

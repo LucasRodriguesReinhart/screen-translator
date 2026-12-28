@@ -1,0 +1,33 @@
+using System.Net;
+
+namespace TelaTradutor.Core.Translation;
+
+/// <summary>
+/// O HttpClient das traducoes. O padrao do .NET fecha a conexao parada ha 1 minuto e fala
+/// HTTP/1.1: num jogo passa mais que isso entre uma fala e a seguinte, e a fala depois da pausa
+/// pagava de novo TCP e TLS antes de traduzir.
+/// </summary>
+public static class TranslationHttp
+{
+    public static SocketsHttpHandler CreateHandler() => new()
+    {
+        // Quem encerra a conexao parada passa a ser o servidor: o do Google faz isso aos 240 s
+        // (medido). Ping de manutencao do HTTP/2 nao muda esse prazo (medido tambem: ele responde
+        // aos pings e encerra na mesma hora), entao nenhum e enviado.
+        PooledConnectionIdleTimeout = TimeSpan.FromMinutes(5),
+        AutomaticDecompression = DecompressionMethods.All,
+    };
+
+    public static HttpClient Create(string userAgent)
+    {
+        var http = new HttpClient(CreateHandler())
+        {
+            Timeout = TimeSpan.FromSeconds(12),
+            // HTTP/2 quando o servidor aceita; senao HTTP/1.1, como sempre foi.
+            DefaultRequestVersion = HttpVersion.Version20,
+            DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
+        };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
+        return http;
+    }
+}

@@ -34,10 +34,15 @@ public static class TypingGate
 
     private static string Normalize(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c)));
 
+    /// <summary>
+    /// Fim de frase como no agrupador, mais a nota musical (que fecha a fala, mas no agrupador
+    /// grudaria um item de menu no de cima). Reticencias nao contam em nenhum dos dois: a fala
+    /// costuma parar nelas no meio da frase, e liberar cedo mandaria meia frase ao tradutor.
+    /// </summary>
     public static bool EndsSentence(string text)
     {
-        var t = text.TrimEnd(' ', '"', '\'', ')', '」', '』', '）', '”');
-        return t.Length > 0 && ".!?…。！？♪".Contains(t[^1]);
+        var t = text.TrimEnd(' ', '"', '\'', ')', ']', '」', '』', '）', '”');
+        return t.Length > 0 && (t[^1] == '♪' || TextGrouper.EndsSentence(t));
     }
 
     /// <summary>Milissegundos que faltam para liberar o trecho (0 = pode traduzir).</summary>

@@ -15,7 +15,7 @@ namespace TelaTradutor.Tests;
 /// Cenarios do ciclo ao vivo com quadros simulados: nada aparece na tela e nada vai
 /// para a internet (tradutor falso). Uso: --offline [cenario,...]
 /// </summary>
-public static class Offline
+public static partial class Offline
 {
     private static string _root = "";
     private static OcrHost _ocr = null!;
@@ -36,6 +36,7 @@ public static class Offline
             ("paginas", "Troca rapida de paginas", Pages),
             ("precarga", "Ligar depois da carga feita ao abrir o programa", Preloaded),
             ("digitado", "Dialogo de jogo digitado letra a letra", Typed),
+            ("contador", "Placar e vida mudando de valor", Counters),
             ("parado", "Tela parada: custo de ficar ligado", Idle),
             ("animado", "Fundo animado com textos fixos", Animated),
         })

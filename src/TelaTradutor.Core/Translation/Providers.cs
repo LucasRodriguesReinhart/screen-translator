@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -5,7 +6,14 @@ using System.Text.Json;
 
 namespace TelaTradutor.Core.Translation;
 
-public sealed record TranslationResult(string Text, string? DetectedLanguage);
+public sealed record TranslationResult(string Text, string? DetectedLanguage)
+{
+    /// <summary>
+    /// Veio da reserva: so vale enquanto ela estiver em uso (com o principal de volta, o texto e
+    /// pedido a ele) e nao vai para o arquivo de traducoes guardadas.
+    /// </summary>
+    public bool FromBackup { get; init; }
+}
 
 public sealed class TranslationException : Exception
 {
@@ -22,10 +30,16 @@ public sealed class TranslationException : Exception
 public interface ITranslationProvider
 {
     string Name { get; }
+    /// <summary>Identificador fixo para a chave do cache: o nome de exibicao muda enquanto a reserva esta em uso.</summary>
+    string CacheId => Name;
+    /// <summary>True enquanto quem responde e a reserva, e nao o servico principal.</summary>
+    bool UsingBackup => false;
     int MaxItems { get; }
     int MaxChars { get; }
     /// <summary>source = null significa deteccao automatica.</summary>
     Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<string> texts, string? source, string target, CancellationToken ct);
+    /// <summary>Abre a conexao antes do primeiro texto, sem gastar um pedido de traducao.</summary>
+    Task WarmUpAsync(CancellationToken ct) => Task.CompletedTask;
 }
 
 /// <summary>
@@ -39,7 +53,7 @@ public static class ProviderFactory
     public static ITranslationProvider Create(ProviderKind kind, HttpClient http, string? key, string? region) => kind switch
     {
         ProviderKind.DeepL => new FallbackProvider(new DeepLProvider(http, RequireFree(key)), new GoogleWebProvider(http)),
-        _ => new FallbackProvider(new GoogleWebProvider(http), new MyMemoryProvider(http)),
+        _ => new FallbackProvider(new GoogleWebProvider(http, new HedgePolicy()), new MyMemoryProvider(http)),
     };
 
     /// <summary>So o plano DeepL API Free (sem cobranca); suas chaves terminam em ":fx".</summary>
@@ -62,12 +76,93 @@ public abstract class HttpProvider : ITranslationProvider
     protected HttpProvider(HttpClient http) => _http = http;
 
     public abstract string Name { get; }
+    public abstract string CacheId { get; }
     public virtual int MaxItems => 50;
     public virtual int MaxChars => 5000;
 
     public abstract Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<string> texts, string? source, string target, CancellationToken ct);
 
-    protected async Task<JsonDocument> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    public virtual Task WarmUpAsync(CancellationToken ct) => Task.CompletedTask;
+
+    /// <summary>So abre a conexao (DNS, TCP, TLS): nenhum texto e enviado e a resposta nao importa.</summary>
+    protected async Task OpenConnectionAsync(string url, CancellationToken ct)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Head, url) { Version = _http.DefaultRequestVersion, VersionPolicy = _http.DefaultVersionPolicy };
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        }
+        catch (HttpRequestException) { }
+        catch (OperationCanceledException) { }
+    }
+
+    /// <summary>
+    /// Pedido que pode ganhar uma segunda tentativa: se a primeira passar do corte, sai outra em
+    /// paralelo e vale a que responder primeiro. A segunda vai em HTTP/1.1 para sair por outra
+    /// conexao: se a primeira empacou na rede, a mesma conexao empacaria junto.
+    /// </summary>
+    protected async Task<JsonDocument> SendAsync(Func<HttpRequestMessage> build, HedgePolicy? hedge, CancellationToken ct)
+    {
+        if (hedge == null) return await AttemptAsync(build(), SendAsync, ct).ConfigureAwait(false);
+
+        using var race = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var watch = Stopwatch.StartNew();
+        var first = AttemptAsync(build(), SendAsync, race.Token);
+        Task<JsonDocument>? second = null, winner = null;
+        try
+        {
+            var slow = Task.Delay(hedge.CutoffMs, race.Token);
+            if (await Task.WhenAny(first, slow).ConfigureAwait(false) == slow && !ct.IsCancellationRequested && hedge.TryTake())
+                second = AttemptAsync(build(), ExchangeAsync, race.Token);
+
+            var done = second == null ? first : await Task.WhenAny(first, second).ConfigureAwait(false);
+            if (second != null && !done.IsCompletedSuccessfully)
+            {
+                // A que voltou primeiro falhou: a outra ainda pode responder.
+                done = done == first ? second : first;
+                await Task.WhenAny(done).ConfigureAwait(false);
+                // Nenhuma respondeu: o limite de uso pesa mais (muda a espera); senao vale o erro da primeira.
+                if (!done.IsCompletedSuccessfully) done = HitLimit(second) ? second : first;
+            }
+            var json = await done.ConfigureAwait(false);
+            winner = done;
+            hedge.Record(watch.Elapsed.TotalMilliseconds);
+            return json;
+        }
+        finally
+        {
+            if (HitLimit(first) || HitLimit(second)) hedge.NoteLimit();
+            race.Cancel();
+            if (first != winner) Discard(first);
+            if (second != null && second != winner) Discard(second);
+        }
+    }
+
+    private static bool HitLimit(Task? attempt) =>
+        attempt?.Exception?.InnerException is TranslationException { RateLimited: true } or TranslationException { BadCredentials: true };
+
+    /// <summary>A tentativa que perdeu: ninguem espera por ela, mas a resposta (ou o erro) precisa ser recolhida.</summary>
+    private static void Discard(Task<JsonDocument> attempt) => attempt.ContinueWith(static t =>
+    {
+        if (t.IsCompletedSuccessfully) t.Result.Dispose();
+        else _ = t.Exception;
+    }, TaskScheduler.Default);
+
+    private static async Task<JsonDocument> AttemptAsync(HttpRequestMessage request,
+        Func<HttpRequestMessage, CancellationToken, Task<JsonDocument>> send, CancellationToken ct)
+    {
+        using (request) return await send(request, ct).ConfigureAwait(false);
+    }
+
+    protected Task<JsonDocument> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        // Pedido montado a mao nao herda a versao padrao do HttpClient (so GetAsync e PostAsync herdam).
+        request.Version = _http.DefaultRequestVersion;
+        request.VersionPolicy = _http.DefaultVersionPolicy;
+        return ExchangeAsync(request, ct);
+    }
+
+    private async Task<JsonDocument> ExchangeAsync(HttpRequestMessage request, CancellationToken ct)
     {
         HttpResponseMessage response;
         try
@@ -115,9 +210,13 @@ public abstract class HttpProvider : ITranslationProvider
 /// </summary>
 public sealed class GoogleWebProvider : HttpProvider
 {
-    public GoogleWebProvider(HttpClient http) : base(http) { }
+    private readonly HedgePolicy? _hedge;
+
+    /// <summary>hedge = null: sem segunda tentativa (o Google como reserva de outro servico).</summary>
+    public GoogleWebProvider(HttpClient http, HedgePolicy? hedge = null) : base(http) => _hedge = hedge;
 
     public override string Name => "Google (gratuito, não oficial)";
+    public override string CacheId => "google";
     public override int MaxItems => 16;
     public override int MaxChars => 2000;
 
@@ -125,13 +224,14 @@ public sealed class GoogleWebProvider : HttpProvider
     {
         var url = "https://translate.googleapis.com/translate_a/t?client=gtx&sl=" + Uri.EscapeDataString(source ?? "auto") +
                   "&tl=" + Uri.EscapeDataString(target) + "&format=text";
-        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        using var json = await SendAsync(() => new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = new FormUrlEncodedContent(texts.Select(t => new KeyValuePair<string, string>("q", t))),
-        };
-        using var json = await SendAsync(request, ct).ConfigureAwait(false);
+        }, _hedge, ct).ConfigureAwait(false);
         return Parse(json.RootElement, texts.Count, source != null);
     }
+
+    public override Task WarmUpAsync(CancellationToken ct) => OpenConnectionAsync("https://translate.googleapis.com/", ct);
 
     /// <summary>
     /// Formatos observados: ["t1","t2"] (idioma informado), [["t1","ja"],["t2","en"]]
@@ -159,6 +259,7 @@ public sealed class DeepLProvider : HttpProvider
     public DeepLProvider(HttpClient http, string key) : base(http) => _key = key;
 
     public override string Name => "DeepL Free";
+    public override string CacheId => "deepl";
 
     public static string TargetCode(string code) => code switch
     {
@@ -199,6 +300,7 @@ public sealed class MyMemoryProvider : HttpProvider
     public MyMemoryProvider(HttpClient http) : base(http) { }
 
     public override string Name => "MyMemory (gratuito)";
+    public override string CacheId => "mymemory";
     public override int MaxItems => 16;
     public override int MaxChars => 2000;
 
@@ -256,6 +358,8 @@ public sealed class FallbackProvider : ITranslationProvider
 
     public bool UsingBackup => Environment.TickCount64 < Volatile.Read(ref _primaryBlockedUntil);
     public string Name => UsingBackup ? $"{_backup.Name} (reserva de {_primary.Name})" : _primary.Name;
+    /// <summary>A cadeia e uma so para o cache, esteja o principal ou a reserva respondendo.</summary>
+    public string CacheId => _primary.CacheId;
     public int MaxItems => Math.Min(_primary.MaxItems, _backup.MaxItems);
     public int MaxChars => Math.Min(_primary.MaxChars, _backup.MaxChars);
 
@@ -268,11 +372,11 @@ public sealed class FallbackProvider : ITranslationProvider
             {
                 // Limite: descansa o principal por mais tempo que numa falha comum.
                 Volatile.Write(ref _primaryBlockedUntil, Environment.TickCount64 + (ex.RateLimited ? 120_000 : 30_000));
-                try { return await _backup.TranslateAsync(texts, source, target, ct).ConfigureAwait(false); }
+                try { return await BackupAsync(texts, source, target, ct).ConfigureAwait(false); }
                 catch (TranslationException) { throw ex; }
             }
         }
-        try { return await _backup.TranslateAsync(texts, source, target, ct).ConfigureAwait(false); }
+        try { return await BackupAsync(texts, source, target, ct).ConfigureAwait(false); }
         catch (TranslationException)
         {
             // Reserva tambem falhou: volta a tentar o principal.
@@ -280,4 +384,12 @@ public sealed class FallbackProvider : ITranslationProvider
             return await _primary.TranslateAsync(texts, source, target, ct).ConfigureAwait(false);
         }
     }
+
+    private async Task<IReadOnlyList<TranslationResult>> BackupAsync(IReadOnlyList<string> texts, string? source, string target, CancellationToken ct)
+    {
+        var results = await _backup.TranslateAsync(texts, source, target, ct).ConfigureAwait(false);
+        return results.Select(r => r with { FromBackup = true }).ToList();
+    }
+
+    public Task WarmUpAsync(CancellationToken ct) => _primary.WarmUpAsync(ct);
 }

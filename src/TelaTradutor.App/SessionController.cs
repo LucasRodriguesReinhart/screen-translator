@@ -13,7 +13,7 @@ public sealed class SessionController : IAsyncDisposable
 {
     private readonly Dispatcher _dispatcher;
     private readonly SettingsService _settings;
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(12) };
+    private readonly HttpClient _http = TranslationHttp.Create("TelaTradutor/7.0");
     private readonly LruCache<string, TranslationResult> _cache = new(8000);
     private readonly TranslationMemory _memory = new();
     private bool _remembered;
@@ -53,7 +53,6 @@ public sealed class SessionController : IAsyncDisposable
         _dispatcher = dispatcher;
         _settings = settings;
         Diagnostics = diagnostics;
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("TelaTradutor/7.0");
     }
 
     /// <summary>
