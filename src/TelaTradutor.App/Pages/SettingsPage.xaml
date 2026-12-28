@@ -192,7 +192,7 @@
                     <CheckBox x:Name="ForceGdi" Margin="0,10,0,0" Content="Usar a captura alternativa" app:Field.Hint="Ligue se a tela ficar preta ou nada for reconhecido."/>
                     <Border Style="{StaticResource Footer}" Margin="0,10,0,0">
                         <TextBlock Style="{StaticResource Hint}" Margin="0"
-                                   Text="Jogos em tela cheia exclusiva e vídeos protegidos podem aparecer pretos para o programa. Prefira o modo janela sem bordas."/>
+                                   Text="Jogos em tela cheia exclusiva e vídeos protegidos podem aparecer pretos para o programa. Prefira o modo janela sem&#160;bordas."/>
                     </Border>
                 </StackPanel>
             </ScrollViewer>
