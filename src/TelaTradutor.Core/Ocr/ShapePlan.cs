@@ -11,7 +11,7 @@ namespace TelaTradutor.Core.Ocr;
 /// </summary>
 public sealed class ShapePlan
 {
-    public enum Job { None, AddFixed, Reseat }
+    public enum Job { None, AddFixed, Reseat, Drop }
 
     /// <summary>O que fazer com a tela calma: no maximo uma coisa por vez.</summary>
     public readonly record struct Decision(Job Job, int[]? Shape = null, int[]? Evict = null);
@@ -31,6 +31,11 @@ public sealed class ShapePlan
     /// mesmo recompilado, sai mais barato (medido: 8 linhas de 320 px, 109 ms contra 92).
     /// </summary>
     public const int SeatLines = 4;
+    /// <summary>
+    /// Folga de memoria de video (MB) para criar uma sessao: o jogo vem primeiro. E maior que
+    /// qualquer sessao daqui, entao a que saiu por falta de memoria nao volta logo em seguida.
+    /// </summary>
+    public const int ReserveMb = 1024;
     /// <summary>
     /// Tempo sem lote grande para a sessao geral ser recriada e devolver a reserva. Folgado:
     /// cada recriacao e meio segundo de trabalho em segundo plano, e a reserva so cabe no
@@ -137,21 +142,26 @@ public sealed class ShapePlan
         return true;
     }
 
-    public Decision Next(long now)
+    /// <param name="freeMb">Quanto falta para o orcamento de memoria de video; negativo = passou dele.</param>
+    public Decision Next(long now, long freeMb)
     {
+        // 0) Passou do orcamento: o conjunto encolhe, uma sessao por vez, da menos usada em diante.
+        var coldest = _fixed.Values.MinBy(t => t.Uses);
+        if (freeMb < 0 && coldest != null) return new Decision(Job.Drop, Evict: coldest.Shape);
+        bool room = freeMb >= ReserveMb;
         // 1) Sessao de formato fixo para o formato mais pedido; cheio, so troca se o novo
         //    for bem mais usado que o menos usado (senao ficaria trocando a toda hora).
-        if (_wanted.Values.MaxBy(t => t.Uses) is { Uses: >= MinUses } wanted)
+        if (room && _wanted.Values.MaxBy(t => t.Uses) is { Uses: >= MinUses } wanted)
         {
             if (_fixed.Count < _slots) return new Decision(Job.AddFixed, wanted.Shape);
-            if (_fixed.Values.MinBy(t => t.Uses) is { } coldest && wanted.Uses > 2 * coldest.Uses + MinUses)
+            if (coldest != null && wanted.Uses > 2 * coldest.Uses + MinUses)
                 return new Decision(Job.AddFixed, wanted.Shape, coldest.Shape);
         }
         // 2) O formato lento mais usado passa a ser o assento da sessao geral. Onde ha sessoes
         //    fixas so vale o de uma linha, que serve a qualquer leitura de poucas linhas; um
         //    lote no assento so serviria aos lotes daquele tamanho exato.
         var slow = _slow.Values.Where(t => (_slots == 0 || t.Shape[0] == 1) && !_failed.Contains(Key(t.Shape))).MaxBy(t => t.Uses);
-        if (slow is { Uses: >= MinUses } && slow.Uses > 2 * _seatUses) return new Decision(Job.Reseat, slow.Shape);
+        if (room && slow is { Uses: >= MinUses } && slow.Uses > 2 * _seatUses) return new Decision(Job.Reseat, slow.Shape);
         // 3) A sessao geral rodou lotes grandes (a leitura de uma tela cheia de texto) e a
         //    reserva de memoria deles nao encolhe sozinha: recria-la devolve. So onde ha
         //    sessoes fixas, que e essa devolucao que paga a memoria delas.

@@ -34,8 +34,18 @@ public static class OfflineSpeed
         throw new Exception("o motor nao para de arrumar sessoes");
     }
 
+    /// <summary>Com a placa de video cheia (um jogo pesado aberto) o motor, de proposito, nao cria sessao nenhuma.</summary>
+    private static bool NoRoom()
+    {
+        long free = VideoMemory.FreeMb();
+        bool none = free < ShapePlan.ReserveMb + 1024;
+        if (none) Console.WriteLine($"   so {free} MB de folga na placa de video: sem espaco para as sessoes, esta parte nao roda");
+        return none;
+    }
+
     public static void Run()
     {
+        Console.WriteLine($"   folga na placa de video: {VideoMemory.FreeMb()} MB");
         Sessions();
         Metrics();
     }
@@ -53,6 +63,7 @@ public static class OfflineSpeed
             Equal(Task.CompletedTask, engine.Tend(), "na CPU nao ha o que arrumar");
             return;
         }
+        if (NoRoom()) return;
         var options = new OcrOptions();
         engine.Warmup(1280, 720, options);
         var pages = TestPages.All().Where(p => p.Name is "latim" or "ja_interface").Select(p => p.Image).ToList();
@@ -71,7 +82,7 @@ public static class OfflineSpeed
         TendAll(engine);
         Console.WriteLine($"   depois da calma: {engine.Sessions}");
         int count = engine.Sessions.Split("fixas ").Last().Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
-        Assert(engine.Sessions.Contains("fixas") && count is 1 or 2, $"esperava 1 ou 2 sessoes de formato fixo (modelo medio): {engine.Sessions}");
+        Assert(engine.Sessions.Contains("fixas") && count is >= 1 and <= 4, $"esperava de 1 a 4 sessoes de formato fixo (modelo medio): {engine.Sessions}");
 
         var after = ReadAll();
         Console.WriteLine($"   {before.Lines.Count} linhas: {before.Ms:F0} ms e {before.Slow} execucoes lentas antes; {after.Ms:F0} ms e {after.Slow} depois");
@@ -205,7 +216,7 @@ public static class OfflineSpeed
             Assert(diagnostics.Counted(Counter.LinesRead) >= 6 && diagnostics.Counted(Counter.RecognizeRuns) >= 5 && diagnostics.Counted(Counter.DetectRuns) >= 5,
                 "contadores de linhas e de execucoes:\n" + diagnostics.Report());
 
-            if (gpu)
+            if (gpu && !NoRoom())
             {
                 // A tela fica parada: o motor cria a sessao da largura das falas e avisa no diagnostico.
                 Wait(() => diagnostics.Report().Contains("fixas 1x"), "a sessao de formato fixo, criada com a tela parada");

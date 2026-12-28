@@ -269,6 +269,9 @@ public sealed class TextRecognizer : IDisposable
     /// </summary>
     private const int FixedMaxWidth = 960;
 
+    /// <summary>Quantas larguras podem ter sessao de formato fixo.</summary>
+    public static int FixedWidths => WidthBuckets.Count(w => w <= FixedMaxWidth);
+
     public RecognizedText[] Recognize(IReadOnlyList<LineImage> lines, CancellationToken ct = default, bool[]? allowed = null)
     {
         var results = new RecognizedText[lines.Count];

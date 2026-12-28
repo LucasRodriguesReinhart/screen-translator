@@ -39,13 +39,13 @@ public sealed class OcrEngine : IDisposable
 
     /// <summary>
     /// Quantas larguras de linha podem ter sessao propria na placa de video. Medido (RX 6600):
-    /// cada sessao segura os pesos do modelo e mais uns 40 MB, e as sessoes juntas cabem nos
-    /// 230 MB que a sessao geral deixa de reservar por nao aquecer mais os lotes grandes (2 no
-    /// modelo medio, 3 no pequeno): com a tela calma a memoria de video fica como era. O
+    /// cada sessao segura os pesos do modelo e mais uns 40 MB; as sessoes juntas ficam em ate
+    /// 460 MB, metade deles o que a sessao geral deixou de reservar por nao aquecer mais os
+    /// lotes grandes. Da 4 no modelo medio; no pequeno, uma para cada largura que pode ter. O
     /// detector nao tem nenhuma: uma so custaria de 330 MB (faixa) a 1,1 GB (tela cheia).
     /// </summary>
-    private static int FixedSlots(string model) =>
-        File.Exists(model) ? (int)(230 / (new FileInfo(model).Length / 1048576.0 + 40)) : 0;
+    private static int FixedSlots(string model) => !File.Exists(model) ? 0
+        : Math.Min(TextRecognizer.FixedWidths, (int)(460 / (new FileInfo(model).Length / 1048576.0 + 40)));
 
     /// <summary>Trabalho acumulado dos modelos (preparar, rodar, ler a saida), para o diagnostico.</summary>
     public ModelWork DetectionWork => _detector.Work;

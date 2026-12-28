@@ -41,6 +41,7 @@ public sealed class LiveTranslator : IAsyncDisposable
     private long _changeStamp;
     /// <summary>Por trecho novo: quando a mudanca que o trouxe foi vista, ate a legenda dele sair.</summary>
     private readonly Dictionary<long, long> _awaited = new();
+    private readonly TranslationTiming _timing = new();
     /// <summary>O motor esta arrumando sessoes em segundo plano.</summary>
     private bool _tending;
     /// <summary>O quadro guardado ainda nao passou pela comparacao.</summary>
@@ -71,7 +72,11 @@ public sealed class LiveTranslator : IAsyncDisposable
         // Lotes menores em paralelo: as primeiras legendas aparecem antes.
         _translation = new TranslationService(provider, source, settings.TargetLanguage, translationCache, concurrency: 3);
         _translation.Changed += Wake;
-        _translation.BatchTimed += (ms, _) => diagnostics.Record(Stage.Translate, ms);
+        _translation.BatchTimed += (ms, _) =>
+        {
+            diagnostics.Record(Stage.Translate, ms);
+            if (_timing.Arrived(ms, Environment.TickCount64)) diagnostics.Record(Stage.TranslateAfterPause, ms);
+        };
     }
 
     public void Start() => _loop ??= Task.Factory.StartNew(RunAsync, CancellationToken.None,
@@ -246,12 +251,14 @@ public sealed class LiveTranslator : IAsyncDisposable
             _tending = busy;
         }
 
+        var arrived = _timing.Take();
         UpdateTranslations();
 
         if (_dirty)
         {
             _dirty = false;
             ArrangeAndPublish();
+            if (arrived is { } at) _diagnostics.Record(Stage.TranslationShown, Environment.TickCount64 - at);
         }
         else
         {

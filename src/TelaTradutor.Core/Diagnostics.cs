@@ -7,7 +7,7 @@ public enum Stage
     Capture, FrameAge,
     Detect, DetectPrepare, DetectRun, DetectDecode,
     Recognize, RecognizePrepare, RecognizeRun, RecognizeDecode,
-    Translate, Layout, Total,
+    Translate, TranslateAfterPause, TranslationShown, Layout, Total,
 }
 
 public enum Counter { LinesRead, CacheHits, DetectRuns, DetectSlowRuns, RecognizeRuns, RecognizeSlowRuns }
@@ -131,6 +131,8 @@ public sealed class DiagnosticsService
         Stage.DetectRun or Stage.RecognizeRun => "  rodar o modelo",
         Stage.DetectDecode or Stage.RecognizeDecode => "  ler a saída",
         Stage.Translate => "Tradução (por lote)",
+        Stage.TranslateAfterPause => "  após 60 s sem pedidos",
+        Stage.TranslationShown => "  da chegada até exibir",
         Stage.Layout => "Posicionamento",
         _ => "Da mudança até exibir",
     };

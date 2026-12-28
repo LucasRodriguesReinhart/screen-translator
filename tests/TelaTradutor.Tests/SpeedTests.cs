@@ -1,6 +1,7 @@
 using Microsoft.ML.OnnxRuntime;
 using TelaTradutor.Core;
 using TelaTradutor.Core.Ocr;
+using TelaTradutor.Core.Pipeline;
 using static TelaTradutor.Tests.Program;
 
 namespace TelaTradutor.Tests;
@@ -8,6 +9,9 @@ namespace TelaTradutor.Tests;
 /// <summary>Testes de logica da trilha de velocidade (sem modelos e sem placa de video).</summary>
 public static class SpeedTests
 {
+    /// <summary>Folga de memoria de video de sobra.</summary>
+    private const long Room = 4096;
+
     private static int[] Line(int width, int batch = 1) => new[] { batch, 3, 48, width };
 
     private static int[] Band(int width, int height) => new[] { 1, 3, height, width };
@@ -53,9 +57,9 @@ public static class SpeedTests
     private static int Run(OnnxModel model, int[] shape) => model.Run(new float[1], shape, (data, dims) => 7);
 
     /// <summary>Modelo aquecido como no programa, com uma largura pedida vezes bastantes para ganhar sessao propria.</summary>
-    private static OnnxModel Wanted(FakeSessions fake, int[] line)
+    private static OnnxModel Wanted(FakeSessions fake, int[] line, Func<long>? freeMb = null)
     {
-        var model = new OnnxModel(fake.Create, ComputeDevice.Auto, fixedSlots: 2);
+        var model = new OnnxModel(fake.Create, ComputeDevice.Auto, 2, freeMb ?? (() => Room));
         Run(model, Line(160, 8));
         for (int i = 0; i < ShapePlan.MinUses; i++)
         {
@@ -71,23 +75,23 @@ public static class SpeedTests
         {
             var plan = new ShapePlan(3);
             Assert(!plan.OneByOne(Line(320), 1), "ainda nao existe sessao fixa");
-            Equal(ShapePlan.Job.None, plan.Next(0).Job, "um pedido so e acaso");
+            Equal(ShapePlan.Job.None, plan.Next(0, Room).Job, "um pedido so e acaso");
             plan.OneByOne(Line(320), 2);
             plan.OneByOne(Line(480), 5);
-            var next = plan.Next(0);
+            var next = plan.Next(0, Room);
             Equal(ShapePlan.Job.AddFixed, next.Job, "a mais pedida primeiro");
             Equal(480, next.Shape![^1], "largura mais pedida");
             Assert(next.Evict == null, "ha vaga: ninguem sai");
             plan.Added(next.Shape);
             Assert(plan.OneByOne(Line(480), 16), "agora roda na sessao fixa, uma linha por vez, sejam quantas forem");
-            Equal(320, plan.Next(0).Shape![^1], "a seguinte na mesma calma, sem esperar novos pedidos");
+            Equal(320, plan.Next(0, Room).Shape![^1], "a seguinte na mesma calma, sem esperar novos pedidos");
         });
 
         Test("sessoes: sem vagas (detector) nunca ha sessao fixa", () =>
         {
             var plan = new ShapePlan(0);
             for (int i = 0; i < 10; i++) Assert(!plan.OneByOne(Line(320), 1), "sem vaga");
-            Equal(ShapePlan.Job.None, plan.Next(0).Job, "nada a criar");
+            Equal(ShapePlan.Job.None, plan.Next(0, Room).Job, "nada a criar");
         });
 
         Test("sessoes: cheio, so troca quando a nova largura e bem mais usada", () =>
@@ -97,9 +101,9 @@ public static class SpeedTests
             plan.OneByOne(Line(160), 10);
             plan.OneByOne(Line(320), 4);
             plan.OneByOne(Line(640), 9);
-            Equal(ShapePlan.Job.None, plan.Next(0).Job, "9 pedidos contra 7 usos da menos usada: nao compensa trocar");
+            Equal(ShapePlan.Job.None, plan.Next(0, Room).Job, "9 pedidos contra 7 usos da menos usada: nao compensa trocar");
             plan.OneByOne(Line(640), 9);
-            var next = plan.Next(0);
+            var next = plan.Next(0, Room);
             Equal(ShapePlan.Job.AddFixed, next.Job, "18 pedidos contra 7 usos: troca");
             Equal(640, next.Shape![^1], "entra a mais pedida");
             Equal(320, next.Evict![^1], "sai a menos usada");
@@ -110,20 +114,20 @@ public static class SpeedTests
             var plan = new ShapePlan(0);
             Assert(!plan.RanGeneral(Band(1920, 256), 0), "o primeiro formato e o que a sessao guarda");
             Assert(plan.RanGeneral(Band(1280, 256), 0), "outro formato roda devagar");
-            Equal(ShapePlan.Job.None, plan.Next(0).Job, "uma vez so nao troca nada");
+            Equal(ShapePlan.Job.None, plan.Next(0, Room).Job, "uma vez so nao troca nada");
             for (int i = 0; i < 7; i++) plan.RanGeneral(Band(1280, 256), 0);
             for (int i = 0; i < 5; i++) plan.RanGeneral(Band(1280, 736), 0);
-            var next = plan.Next(0);
+            var next = plan.Next(0, Room);
             Equal(ShapePlan.Job.Reseat, next.Job, "janela menor que o monitor: a faixa dela vira o formato guardado");
             Equal(256, next.Shape![^2], "o mais usado dos dois");
             plan.Reseated(next.Shape!);
             Assert(!plan.RanGeneral(Band(1280, 256), 0), "agora e o caminho rapido");
-            Equal(ShapePlan.Job.None, plan.Next(0).Job, "o segundo colocado nao toma o lugar logo em seguida");
+            Equal(ShapePlan.Job.None, plan.Next(0, Room).Job, "o segundo colocado nao toma o lugar logo em seguida");
 
             for (int i = 0; i < 12; i++) plan.RanGeneral(Band(1280, 736), 0);
-            Equal(ShapePlan.Job.None, plan.Next(0).Job, "17 contra 9: nao fica trocando a toda hora");
+            Equal(ShapePlan.Job.None, plan.Next(0, Room).Job, "17 contra 9: nao fica trocando a toda hora");
             for (int i = 0; i < 2; i++) plan.RanGeneral(Band(1280, 736), 0);
-            Equal(736, plan.Next(0).Shape![^2], "19 contra 9: o habito mudou");
+            Equal(736, plan.Next(0, Room).Shape![^2], "19 contra 9: o habito mudou");
         });
 
         Test("sessoes: onde ha sessoes fixas o lote da sessao geral e a metade", () =>
@@ -134,11 +138,11 @@ public static class SpeedTests
                 Equal(half, TextRecognizer.BatchSize(width, pooled: true), $"metade na largura {width}");
             }
             var fake = new FakeSessions();
-            using var model = new OnnxModel(fake.Create, ComputeDevice.Auto, fixedSlots: 2);
+            using var model = new OnnxModel(fake.Create, ComputeDevice.Auto, 2, () => Room);
             Assert(model.Pooled, "placa de video e vagas");
-            using var detector = new OnnxModel(fake.Create, ComputeDevice.Auto);
+            using var detector = new OnnxModel(fake.Create, ComputeDevice.Auto, 0, () => Room);
             Assert(!detector.Pooled, "sem vagas (detector) nada muda");
-            using var cpu = new OnnxModel(fake.Create, ComputeDevice.Cpu, fixedSlots: 2);
+            using var cpu = new OnnxModel(fake.Create, ComputeDevice.Cpu, 2, () => Room);
             Assert(!cpu.Pooled, "na CPU nada muda");
         });
 
@@ -147,21 +151,21 @@ public static class SpeedTests
             var plan = new ShapePlan(2);
             plan.RanGeneral(Line(160, 8), 0);
             for (int i = 0; i < 5; i++) plan.RanGeneral(Line(320, 4), 1000);
-            Equal(ShapePlan.Job.None, plan.Next(900_000).Job, "do tamanho de costume nao ha o que devolver; e lote nao vira o formato guardado");
+            Equal(ShapePlan.Job.None, plan.Next(900_000, Room).Job, "do tamanho de costume nao ha o que devolver; e lote nao vira o formato guardado");
             plan.RanGeneral(Line(320, 16), 2000);
-            Equal(ShapePlan.Job.None, plan.Next(2000 + ShapePlan.TrimAfterMs - 1).Job, "cedo demais: pode vir outra pagina");
+            Equal(ShapePlan.Job.None, plan.Next(2000 + ShapePlan.TrimAfterMs - 1, Room).Job, "cedo demais: pode vir outra pagina");
             plan.RanGeneral(Line(640, 8), 4000);
-            Equal(ShapePlan.Job.None, plan.Next(2000 + ShapePlan.TrimAfterMs).Job, "veio outra: o prazo recomeca");
-            var next = plan.Next(4000 + ShapePlan.TrimAfterMs);
+            Equal(ShapePlan.Job.None, plan.Next(2000 + ShapePlan.TrimAfterMs, Room).Job, "veio outra: o prazo recomeca");
+            var next = plan.Next(4000 + ShapePlan.TrimAfterMs, Room);
             Equal(ShapePlan.Job.Reseat, next.Job, "a reserva do lote grande nao encolhe sozinha");
             Equal("8x3x48x160", Name(next.Shape), "mesmo formato guardado");
             plan.Reseated(next.Shape!);
-            Equal(ShapePlan.Job.None, plan.Next(900_000).Job, "devolvida");
+            Equal(ShapePlan.Job.None, plan.Next(900_000, Room).Job, "devolvida");
 
             var detector = new ShapePlan(0);
             detector.RanGeneral(Band(1920, 256), 0);
             detector.RanGeneral(Band(1920, 1088), 0);
-            Equal(ShapePlan.Job.None, detector.Next(900_000).Job, "sem sessoes fixas a reserva fica como sempre foi");
+            Equal(ShapePlan.Job.None, detector.Next(900_000, Room).Job, "sem sessoes fixas a reserva fica como sempre foi");
         });
 
         Test("sessoes: formato guardado de uma linha serve poucas linhas uma a uma; falha nao se repete", () =>
@@ -169,29 +173,60 @@ public static class SpeedTests
             var plan = new ShapePlan(1);
             plan.RanGeneral(Line(160, 8), 0);
             for (int i = 0; i < 4; i++) { plan.OneByOne(Line(320), 2); plan.RanGeneral(Line(320, 2), 0); }
-            Equal(ShapePlan.Job.AddFixed, plan.Next(0).Job, "primeiro a sessao fixa");
+            Equal(ShapePlan.Job.AddFixed, plan.Next(0, Room).Job, "primeiro a sessao fixa");
             plan.Added(Line(320));
-            Equal(ShapePlan.Job.None, plan.Next(0).Job, "os lotes dessa largura nao pedem a troca do formato guardado");
+            Equal(ShapePlan.Job.None, plan.Next(0, Room).Job, "os lotes dessa largura nao pedem a troca do formato guardado");
             for (int i = 0; i < 4; i++) { Assert(!plan.OneByOne(Line(640), 1), "sem vaga"); plan.RanGeneral(Line(640), 0); }
-            var next = plan.Next(0);
+            var next = plan.Next(0, Room);
             Equal(ShapePlan.Job.Reseat, next.Job, "sem vaga, a largura seguinte fica com a sessao geral");
             Equal("1x3x48x640", Name(next.Shape), "uma linha dessa largura");
             plan.Reseated(next.Shape!);
             Assert(plan.OneByOne(Line(640), ShapePlan.SeatLines), "poucas linhas: uma a uma pelo formato guardado");
             Assert(!plan.OneByOne(Line(640), ShapePlan.SeatLines + 1), "muitas: o lote sai mais barato");
-            Equal(ShapePlan.Job.None, plan.Next(0).Job, "quem ja tem caminho rapido nao pede sessao fixa");
+            Equal(ShapePlan.Job.None, plan.Next(0, Room).Job, "quem ja tem caminho rapido nao pede sessao fixa");
 
             plan.Failed(Line(320));
             Assert(!plan.OneByOne(Line(320), 9), "a sessao que falhou sai");
-            Equal(ShapePlan.Job.None, plan.Next(0).Job, "e nao se tenta de novo");
+            Equal(ShapePlan.Job.None, plan.Next(0, Room).Job, "e nao se tenta de novo");
             Assert(plan.Describe().Contains("1 sem caminho rápido por falha"), plan.Describe());
 
             var wide = new ShapePlan(2);
             wide.RanGeneral(Line(160, 8), 0);
             for (int i = 0; i < 5; i++) { Assert(!wide.OneByOne(Line(1920), 1, mayOwn: false), "sem caminho rapido"); wide.RanGeneral(Line(1920), 0); }
-            var seat = wide.Next(0);
+            var seat = wide.Next(0, Room);
             Equal(ShapePlan.Job.Reseat, seat.Job, "linha larga demais para sessao propria: so pode ficar com a sessao geral");
             Equal("1x3x48x1920", Name(seat.Shape), "uma linha dessa largura");
+        });
+
+        Test("sessoes: sem folga de memoria de video nada e criado; passou do orcamento, encolhe", () =>
+        {
+            var plan = new ShapePlan(3);
+            plan.RanGeneral(Line(160, 8), 0);
+            plan.OneByOne(Line(320), 5);
+            for (int i = 0; i < 5; i++) plan.RanGeneral(Line(640), 0);
+            Equal(ShapePlan.Job.None, plan.Next(0, ShapePlan.ReserveMb - 1).Job, "pouca folga: nem sessao fixa nem outro formato guardado");
+            Equal(ShapePlan.Job.None, plan.Next(0, -500).Job, "nada a devolver");
+            Equal(320, plan.Next(0, ShapePlan.ReserveMb).Shape![^1], "com folga, cria");
+
+            plan.Added(Line(320));
+            plan.OneByOne(Line(480), 9);
+            plan.Added(Line(480));
+            Equal(ShapePlan.Job.None, plan.Next(0, 0).Job, "folga curta nao derruba o que ja existe");
+            var next = plan.Next(0, -1);
+            Equal(ShapePlan.Job.Drop, next.Job, "um jogo pediu a memoria");
+            Equal(320, next.Evict![^1], "sai a menos usada");
+
+            long free = Room;
+            var fake = new FakeSessions();
+            using var model = Wanted(fake, Line(320), () => free);
+            model.Tend().Wait();
+            Equal(2, fake.Alive, "geral e uma fixa");
+            free = -1;
+            model.Tend().Wait();
+            Equal(1, fake.Alive, "a fixa devolveu a memoria");
+            Equal(7, Run(model, Line(320)), "a leitura continua");
+            Equal("geral", fake.Ran[^1], "pela sessao geral");
+            Equal(Task.CompletedTask, model.Tend(), "nada mais a devolver");
         });
 
         Test("modelo: criar a sessao fixa falha -> segue na sessao geral, ainda na placa de video", () =>
@@ -244,14 +279,14 @@ public static class SpeedTests
             Equal("CPU", model.Sessions, "diagnostico");
 
             var none = new FakeSessions { FailCreate = name => name == "geral" };
-            using var cpu = new OnnxModel(none.Create, ComputeDevice.Auto, fixedSlots: 2);
+            using var cpu = new OnnxModel(none.Create, ComputeDevice.Auto, 2, () => Room);
             Assert(!cpu.UsingGpu && cpu.GpuFailure != null, "sem placa de video ja comeca na CPU");
         });
 
         Test("modelo: a sessao geral e recriada no formato mais usado, fora da leitura", () =>
         {
             var fake = new FakeSessions();
-            using var model = new OnnxModel(fake.Create, ComputeDevice.Auto);
+            using var model = new OnnxModel(fake.Create, ComputeDevice.Auto, 0, () => Room);
             Run(model, Band(1920, 256));
             for (int i = 0; i < 4; i++) Run(model, Band(1280, 256));
             Equal(4, model.Work.SlowRuns, "janela menor que o monitor: toda deteccao fora do formato guardado");
@@ -260,6 +295,18 @@ public static class SpeedTests
             Equal(4, model.Work.SlowRuns, "depois da calma, caminho rapido");
             Equal("geral 1x1280x256", model.Sessions, "diagnostico");
             Equal(1, fake.Alive, "a sessao antiga foi descartada");
+        });
+
+        Test("diagnostico: espera da traducao pronta e pedido depois de uma pausa", () =>
+        {
+            var timing = new TranslationTiming();
+            Assert(timing.Take() == null, "nada chegou");
+            Assert(!timing.Arrived(300, 1_000), "o primeiro pedido nao vem depois de pausa nenhuma");
+            Assert(!timing.Arrived(200, 1_500), "em seguida");
+            Equal(1_000L, timing.Take(), "vale a mais antiga das que esperam");
+            Assert(timing.Take() == null, "ja aplicadas");
+            Assert(!timing.Arrived(500, 1_500 + TranslationTiming.IdleMs + 500), "saiu com um minuto exato");
+            Assert(timing.Arrived(500, 200_000), "saiu depois de mais de um minuto parado");
         });
 
         Test("diagnostico: etapas divididas e contadores no relatorio", () =>

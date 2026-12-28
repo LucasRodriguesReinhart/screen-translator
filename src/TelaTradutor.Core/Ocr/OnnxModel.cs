@@ -22,6 +22,7 @@ public sealed class OnnxModel : IDisposable
     private readonly Dictionary<long, IModelSession> _fixed = new();
     private readonly ShapePlan _plan;
     private readonly int _fixedSlots;
+    private readonly Func<long> _freeMb;
     private readonly object _gate = new();
     private Task _tending = Task.CompletedTask;
     private ModelWork _work;
@@ -41,10 +42,12 @@ public sealed class OnnxModel : IDisposable
 
     /// <param name="fixedSlots">Quantas sessoes de formato fixo o modelo pode manter na placa de video.</param>
     public OnnxModel(string path, ComputeDevice device, int fixedSlots = 0)
-        : this(OrtSession.Factory(path), device, fixedSlots) { }
+        : this(OrtSession.Factory(path), device, fixedSlots, VideoMemory.FreeMb) { }
 
-    public OnnxModel(SessionFactory create, ComputeDevice device, int fixedSlots = 0)
+    /// <param name="freeMb">Folga de memoria de video em MB (ver <see cref="VideoMemory"/>).</param>
+    public OnnxModel(SessionFactory create, ComputeDevice device, int fixedSlots, Func<long> freeMb)
     {
+        _freeMb = freeMb;
         _create = create;
         _fixedSlots = fixedSlots;
         _plan = new ShapePlan(fixedSlots);
@@ -136,7 +139,7 @@ public sealed class OnnxModel : IDisposable
         lock (_gate)
         {
             if (!_tending.IsCompleted) return _tending;
-            var next = _disposed || !UsingGpu ? default : _plan.Next(Environment.TickCount64);
+            var next = _disposed || !UsingGpu ? default : _plan.Next(Environment.TickCount64, _freeMb());
             return next.Job == ShapePlan.Job.None ? Task.CompletedTask : _tending = Task.Run(() => Arrange(next));
         }
     }
@@ -150,11 +153,12 @@ public sealed class OnnxModel : IDisposable
 
     private void Arrange(ShapePlan.Decision next)
     {
-        var shape = next.Shape!;
-        bool own = next.Job == ShapePlan.Job.AddFixed;
         // Sai a menos usada antes de entrar a nova: as duas juntas passariam do limite de memoria.
         if (next.Evict != null)
             lock (_gate) DropFixed(next.Evict);
+        if (next.Job == ShapePlan.Job.Drop) return;
+        var shape = next.Shape!;
+        bool own = next.Job == ShapePlan.Job.AddFixed;
         IModelSession? session = null;
         try
         {
