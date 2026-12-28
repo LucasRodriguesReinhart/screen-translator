@@ -340,9 +340,12 @@ public partial class TranslatePage : UserControl, IShellPage
             Cut.Reveal(TitleText, 280);
         }
 
-        bool problem = mode == MainWindow.VisualMode.Problem, hidden = _session.CaptionsHidden;
+        // Preferencias que nao abriram ou nao foram gravadas: a pessoa precisa saber antes de ligar.
+        string? file = mode == MainWindow.VisualMode.Off ? _settings.LoadError : null;
+        bool problem = mode == MainWindow.VisualMode.Problem || file != null, hidden = _session.CaptionsHidden;
         Sentence.Text = (mode switch
         {
+            MainWindow.VisualMode.Off when file != null => file,
             MainWindow.VisualMode.Off => capture switch
             {
                 CaptureMode.Window => "Lê só a janela que você escolheu e mostra a tradução por cima.",

@@ -326,6 +326,49 @@ internal static class SettingsScenarios
             bench.NoErrors();
         });
 
+        Test("ajustes: o que nao foi gravado continua por salvar, e o arquivo que estava preso volta inteiro", () =>
+        {
+            var file = Path.Combine(bench.Temp, "preso.json");
+            var first = new SettingsService(file);
+            (first.Current.ExcludedProcesses, first.Current.IntervalMs) = (["MeuBanco"], 500);
+            first.Save();
+            FileStream Hold() => File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None);
+            var held = Hold();
+            var service = new SettingsService(file);
+            With(service, page =>
+            {
+                var (save, text) = (Named<Button>(page, "Save"), Named<TextBlock>(page, "PendingText"));
+                var mark = Named<FrameworkElement>(page, "UnwrittenMark");
+                Named<Slider>(page, "FontScale").Value = 1.4;
+                Equal(Visibility.Collapsed, mark.Visibility, "ainda nao tentou");
+                Click(save);
+                Assert(page.Dirty && save.IsEnabled && Bar(page) == Visibility.Visible, "preso: a barra fica, para tentar de novo");
+                Equal("Não foi gravado", text.Text);
+                Assert(mark.Visibility == Visibility.Visible && text.ToolTip as string == service.LoadError, "com o quadrado e o motivo");
+                Window.GetWindow(page)!.Width = 588;
+                Pump(60);
+                Assert(text.IsVisible && text.ActualWidth >= text.DesiredSize.Width - text.Margin.Left - text.Margin.Right - 1e-6, "o aviso aparece tambem na janela estreita");
+                held.Dispose();
+                Click(save);
+                Assert(!page.Dirty && Bar(page) == Visibility.Collapsed && service.LoadError == null, "solto: gravou");
+                Equal("MeuBanco", Named<TextBox>(page, "Excluded").Text, "a pagina mostra o que estava no arquivo");
+                Equal(500.0, Named<Slider>(page, "Interval").Value);
+            });
+            // Outra parte do programa grava primeiro: a pagina, ja aberta com o padrao, nao pode devolver o padrao ao arquivo.
+            using (Hold()) service = new SettingsService(file);
+            With(service, page =>
+            {
+                service.Current.TargetLanguage = "es";
+                Assert(service.Save(), "gravou");
+                page.Enter();
+                Assert(!page.Dirty, "nada por salvar");
+                Equal("MeuBanco", Named<TextBox>(page, "Excluded").Text, "o do arquivo, nao o padrao");
+            });
+            var stored = new SettingsService(file).Current;
+            Equal(("MeuBanco", 500, 1.4f, "es"), (stored.ExcludedProcesses.Single(), stored.IntervalMs, stored.FontScale, stored.TargetLanguage));
+            bench.NoErrors();
+        });
+
         Test("ajustes: a abertura espera com as animacoes reduzidas, apagar vale na hora e o atalho em uso aparece", () =>
         {
             var file = Path.Combine(bench.Temp, "detalhes.json");

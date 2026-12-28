@@ -145,17 +145,25 @@ public sealed class SessionController : IAsyncDisposable
     private void Remember(bool enabled)
     {
         if (enabled && !_remembered) Diagnostics.Log($"Traduções guardadas: {_memory.Load(_cache)} carregadas.");
-        else if (!enabled) _memory.Delete();
+        else if (!enabled) DeleteMemory();
         _remembered = enabled;
     }
 
-    /// <summary>Apaga as traducoes guardadas no disco e na memoria.</summary>
-    public void Forget()
+    private bool DeleteMemory()
     {
-        _memory.Delete();
+        bool gone = _memory.Delete();
+        if (!gone) Diagnostics.Log("As traduções guardadas não foram apagadas: outro programa está usando o arquivo.");
+        return gone;
+    }
+
+    /// <summary>Apaga as traducoes guardadas no disco e na memoria. False = o arquivo continua no disco, preso por outro programa.</summary>
+    public bool Forget()
+    {
+        bool gone = DeleteMemory();
         _cache.Clear();
         Game.Forget();
         _ai.Refiner.Forget();
+        return gone;
     }
 
     /// <summary>"Traduzir de novo" um texto do historico: devolve a traducao nova, ou null com a traducao desligada.</summary>

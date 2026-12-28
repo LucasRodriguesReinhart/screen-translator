@@ -298,7 +298,8 @@ internal static class ShellScenarios
             var panel = Named<FrameworkElement>(window, "Consent");
             var yes = Named<Button>(window, "ConsentYes");
             var answer = window.AskConsent();
-            Pump(350);
+            // Ate a animacao assentar: com a maquina cheia ela passa dos 350 ms.
+            for (int i = 0; i < 40 && Math.Abs(Named<System.Windows.Shapes.Polygon>(window, "ConsentEdge").RenderTransform.Value.OffsetX - (panel.ActualWidth - 176)) > 1e-6; i++) Pump(50);
             Equal(Visibility.Visible, panel.Visibility, "a pergunta aparece por cima da pagina");
             Assert(!power.IsEnabled && !compact.IsEnabled, "com a pergunta aberta, o Ligar e a barra compacta esperam");
             Assert(!Host().IsEnabled, "a pagina atras do painel nao responde");
@@ -510,6 +511,39 @@ internal static class ShellScenarios
             bench.NoErrors();
         });
 
+        Test("janela principal: preferencias que nao foram gravadas e traducoes que nao foram apagadas aparecem na janela", () =>
+        {
+            string file = Path.Combine(service.Folder, "janela.json"), memory = Path.Combine(service.LocalFolder, Core.Translation.TranslationMemory.FileName);
+            window.Session.TurnOff();
+            window.Navigate(ShellPage.Translate);
+            var page = (TranslatePage)Host().Content;
+            string usual = Named<TextBlock>(page, "Sentence").Text;
+            using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None)) Assert(!service.Save(), "o arquivo esta preso");
+            window.Show(window.Session.Current);
+            Equal(service.LoadError, Named<TextBlock>(page, "Sentence").Text, "a frase da pagina diz");
+            Equal(Visibility.Visible, Named<FrameworkElement>(page, "ProblemMark").Visibility, "com o quadrado Coral");
+            Assert(service.Save(), "solto");
+            window.Show(window.Session.Current);
+            Equal(usual, Named<TextBlock>(page, "Sentence").Text, "gravou: volta a frase de sempre");
+            Equal(Visibility.Collapsed, Named<FrameworkElement>(page, "ProblemMark").Visibility);
+
+            window.Navigate(ShellPage.Settings);
+            var settings = (SettingsPage)Host().Content;
+            settings.OpenPage(2);
+            Pump(60);
+            var (forget, failed) = (Named<Button>(settings, "ForgetButton"), Named<Notice>(settings, "ForgetFailed"));
+            File.WriteAllText(memory, "traducoes");
+            using (File.Open(memory, FileMode.Open, FileAccess.Read, FileShare.None)) Click(forget);
+            Assert(failed.IsVisible && !forget.IsVisible && !Named<FrameworkElement>(settings, "Forgotten").IsVisible, "nao diz que apagou");
+            Equal("Não foi possível apagar: o arquivo está em uso.", failed.Text);
+            settings.Enter();
+            Click(forget);
+            Assert(!File.Exists(memory) && Named<FrameworkElement>(settings, "Forgotten").Visibility == Visibility.Visible, "solto: apagou");
+            settings.Enter();
+            window.Navigate(ShellPage.Translate);
+            bench.NoErrors();
+        });
+
         // Os erros do motor podem ser compridos: esses terminam em reticencias, com a mensagem inteira na dica.
         Test("janela principal: fora dos erros, o detalhe do pe cabe inteiro em todos os estados", () =>
         {
@@ -518,7 +552,8 @@ internal static class ShellScenarios
             {
                 Snapshot.Idle(EngineState.Off, ""), Snapshot.Idle(EngineState.Starting, "Carregando o reconhecimento de texto..."), reading,
                 Snapshot.Idle(EngineState.Error, "O Windows não permitiu excluir as legendas da captura (exige Windows 10 versão 2004 ou mais nova)."),
-                Snapshot.Idle(EngineState.Error, "Não foi possível iniciar: arquivo de modelo ausente"), reading with { State = EngineState.Error, Message = "Falha ao ler a tela: tempo esgotado" },
+                Snapshot.Idle(EngineState.Error, "Não foi possível iniciar: arquivo de modelo ausente"),
+                Snapshot.Idle(EngineState.Error, "Não foi possível iniciar o reconhecimento de texto. Veja o registro em Diagnóstico."), reading with { State = EngineState.Error, Message = "Falha ao ler a tela: tempo esgotado" },
             };
             // Os motivos de pausa que o motor da.
             states.AddRange(new[]
@@ -528,6 +563,7 @@ internal static class ShellScenarios
             }.Select(why => reading with { State = EngineState.Paused, Message = why }));
             states.Add(reading with { Translator = ServiceHealth.Offline, TranslatorError = "Google: sem conexão. Verifique a internet." });
             states.Add(reading with { Translator = ServiceHealth.Offline, TranslatorError = "Google: o serviço demorou demais para responder." });
+            states.Add(reading with { Translator = ServiceHealth.RateLimited, TranslatorError = "Google: o serviço recusou o pedido." });
             states.AddRange(new[] { ServiceHealth.Offline, ServiceHealth.RateLimited, ServiceHealth.BadCredentials }.Select(health => reading with { Translator = health }));
             var detail = Named<TextBlock>(window, "StateDetail");
             var cut = new List<string>();
@@ -553,7 +589,7 @@ internal static class ShellScenarios
             Pump(80);
             window.Show(Snapshot.Idle(EngineState.Off, ""));
             Assert(cut.Count == 0, "cortados: " + string.Join(" / ", cut));
-            Equal("Uma janela sensível está aberta|A janela não está aberta|Janela minimizada|Janela fora do monitor capturado|A região não cabe neste monitor",
+            Equal("Uma janela sensível está na frente|A janela não está aberta|Janela minimizada|Janela fora do monitor capturado|A região não cabe neste monitor",
                 string.Join("|", states.Where(s => s.State == EngineState.Paused).Select(s => MainWindow.Reason(s.Message))));
             bench.NoErrors();
         });
@@ -755,10 +791,19 @@ internal static class ShellScenarios
             Equal(MarkKind.Working, Mark("TranslatorMark"), "tudo veio das traducoes guardadas: o tradutor nao precisou responder");
             window.Show(reading with { Translator = ServiceHealth.Unknown, Translated = 0 });
             Equal(MarkKind.Attention, Mark("TranslatorMark"), "nada traduzido e nenhuma resposta ainda");
-            window.Show(reading with { Displayed = 12, CaptureFailures = 3 });
+            window.Show(reading with { CaptureFailures = 3 });
+            Equal(MarkKind.Working, Mark("CaptureMark"), "falhas antigas, ja recuperadas, nao acusam nada");
+            window.Show(reading with { Displayed = 12, CaptureFailures = 3, CaptureUnstable = true });
             Equal("12 na tela", Named<TextBlock>(page, "PreviewText").Text, "todos na tela");
             Equal(MarkKind.Attention, Mark("CaptureMark"), "captura com falhas contadas");
             Equal("Captura: com falhas", Tip("CaptureRow"));
+            window.Show(reading with { ReadingOnCpu = true });
+            window.UpdateLayout();
+            Equal(MarkKind.Attention, Mark("ReadingMark"), "a placa falhou: a leitura segue no processador");
+            Equal("Leitura: mais lenta, no processador", Tip("ReadingRow"));
+            Equal("Captura|Leitura · mais lenta|Tradutor", HealthWords());
+            var row = Named<FrameworkElement>(window, "ReadingRow");
+            Assert(row.DesiredSize.Width <= row.ActualWidth, $"cabe na haste: {row.DesiredSize.Width} de {row.ActualWidth}");
 
             // Legendas escondidas: o botao fica marcado e muda de nome.
             Click(captions);
@@ -776,7 +821,7 @@ internal static class ShellScenarios
             window.Show(reading with { State = EngineState.Paused, Message = "Pausado: janela sensível em foco (Banco). A tradução volta quando ela sair." });
             Pump(60);
             Equal("Em pausa", Word());
-            Equal("Uma janela sensível está aberta", Detail(), "o motivo, sem repetir a palavra do estado");
+            Equal("Uma janela sensível está na frente", Detail(), "o motivo, sem repetir a palavra do estado");
             Equal("Pausado: janela sensível em foco (Banco). A tradução volta quando ela sair.", Tip("StateBlock"), "a mensagem inteira fica na dica");
             Equal("EM PAUSA", Title());
             Equal("Uma janela sensível está na frente. A tradução volta quando ela sair.", Sentence());
@@ -804,6 +849,8 @@ internal static class ShellScenarios
             }
             window.Show(reading with { Translator = ServiceHealth.RateLimited });
             Equal("Limite de uso atingido", Detail());
+            window.Show(reading with { Translator = ServiceHealth.RateLimited, TranslatorError = "Google: o serviço recusou o pedido." });
+            Equal("O serviço recusou", Detail());
             window.Show(reading with { Translator = ServiceHealth.BadCredentials });
             Equal("Chave de API recusada", Detail());
             window.Show(reading with { Translator = ServiceHealth.BadCredentials, TranslatorError = "DeepL: chave de API recusada." });
@@ -815,6 +862,7 @@ internal static class ShellScenarios
             Equal("Não foi possível capturar a tela", Detail(), "a primeira frase, sem o ponto");
             Assert(!captions.IsEnabled, "com falha nao ha legendas");
             Equal("O modelo de leitura não abriu", MainWindow.Failure("Não foi possível iniciar: o modelo de leitura não abriu."), "sem repetir que nao iniciou");
+            Equal("O reconhecimento não iniciou", MainWindow.Failure("Não foi possível iniciar o reconhecimento de texto. Veja o registro em Diagnóstico."), "curto, para caber no pe");
             Equal("Não foi possível capturar a tela. Tente o modo janela.", Sentence(), "a mensagem inteira fica na pagina");
             Equal("ALGO DEU\nERRADO", Title());
             Equal("Tentar de novo", PowerText(), "falhou ao ligar: o botao tenta de novo");

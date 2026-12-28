@@ -19,7 +19,7 @@ internal static class DiagnosticsRender
         Text(1, "メニュー", "Menu", "Exibido", null, .98f, "ja"), Text(2, "120/120", null, "Rejeitado", "Somente números ou símbolos", .99f, null),
         Text(3, "北の森へ向かおう。", "Vamos para a floresta do norte.", "Exibido", null, .96f, "ja"), Text(4, "クエスト", null, "Rejeitado", "Cortado pela janela do TelaTradutor", .97f, null),
         Text(5, "菜单", "Menu", "Exibido", null, .98f, "zh"), Text(6, "드디어 만났네요.", "Finalmente nos encontramos.", "Exibido", null, .97f, "ko"),
-        Text(7, "ずっと探して", null, "Reconhecido", "Esperando a fala terminar de aparecer", .91f, null), Text(8, "セーブ", "Salvar", "Não exibido", "Sem espaço para exibir com leitura", .95f, "ja"),
+        Text(7, "ずっと探して", null, "Reconhecido", "Esperando a fala terminar de aparecer", .91f, null), Text(8, "セーブ", "Salvar", "Não exibido", "Sem espaço para uma legenda legível", .95f, "ja"),
         Text(9, "大事な話がある。", "Tenho uma coisa importante para dizer.", "Exibido", null, .94f, "ja"), Text(10, "装備を変更する", null, "Traduzindo", null, .98f, null),
     };
 
@@ -113,7 +113,7 @@ internal static class DiagnosticsRender
         // A menor janela permitida: os numeros encolhem e o Desempenho fica sem Media e Amostras.
         (window, host) = sheet.Open(ShellRender.Game, 800, 540);
         page = Open(window);
-        window.Show(Reading with { CaptureFailures = 2, Pending = 12, Failed = 10 });
+        window.Show(Reading with { CaptureFailures = 2, CaptureUnstable = true, Pending = 12, Failed = 10 });
         Pump(1000);
         Shot("diagnostico-11", 0);
         window.Show(Reading with { Blocks = 128, Translated = 126, Displayed = 126 });

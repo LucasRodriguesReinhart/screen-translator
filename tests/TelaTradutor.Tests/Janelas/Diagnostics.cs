@@ -95,8 +95,8 @@ internal static class DiagnosticsScenarios
             Equal("Copiado.", notice.Text);
             Assert(report.Contains(@"%USERPROFILE%\AppData\settings.json") && !report.Contains(home, StringComparison.OrdinalIgnoreCase), "o relatorio que se compartilha nao leva a pasta da pessoa");
             foreach (var path in new[] { home.ToUpperInvariant() + @"\a.txt", home.Replace('\\', '/') + "/a.txt", @"C:\Users\FULANO~1\a.txt", "c:/users/Fulano de Tal/a.txt" })
-                Equal("%USERPROFILE%" + path[^6..], DiagnosticsPage.Shareable(path));
-            Equal(@"erro em D:\Jogos\Users.dat: não abriu", DiagnosticsPage.Shareable(@"erro em D:\Jogos\Users.dat: não abriu"), "o resto fica como e");
+                Equal("%USERPROFILE%" + path[^6..], DiagnosticsService.WithoutUserFolder(path));
+            Equal(@"erro em D:\Jogos\Users.dat: não abriu", DiagnosticsService.WithoutUserFolder(@"erro em D:\Jogos\Users.dat: não abriu"), "o resto fica como e");
             string copied = page.TimingsText();
             Assert(copied.StartsWith("CPU do programa: ") && copied.Contains("média") && copied.Contains("amostras") && copied.Contains("42"), "copiar os tempos leva todas as colunas: " + copied);
             // Clicar num nome de coluna ordena, e a ordem continua valendo quando as linhas mudam.

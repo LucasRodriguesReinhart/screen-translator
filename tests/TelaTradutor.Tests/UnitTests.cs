@@ -626,10 +626,10 @@ public static class UnitTests
                 late = new SettingsService(path);
                 Assert(late.LoadError != null && late.Current.IntervalMs == 300, "por enquanto o padrao");
                 late.Current.TargetLanguage = "es";
-                late.Save();
+                Assert(!late.Save(), "disse que gravou");
             }
             Equal(saved, File.ReadAllText(path), "ainda preso: nada foi gravado");
-            late.Save();
+            Assert(late.LoadError != null && late.Save() && late.LoadError == null, "gravou, e o aviso sai");
             foreach (var now in new[] { late.Current, new SettingsService(path).Current })
             {
                 Equal("segredo-123:fx", now.GetKey(ProviderKind.DeepL), "chave");
@@ -701,7 +701,7 @@ public static class UnitTests
                 var s = new SettingsService(path).Current;
                 return FormattableString.Invariant($"{s.IntervalMs} {s.FontScale} {s.FixedFontSize} {s.BackgroundOpacity} {s.MinConfidence} {s.Sensitivity} {s.MinFontSize}");
             }
-            Equal("100 0.7 0 0.5 0.3 0.25 7", Read("50", "0.6", "-3", "0.4", "0.2", "0.2", "5"), "baixos demais");
+            Equal("100 0.7 0 0.8 0.3 0.25 7", Read("50", "0.6", "-3", "0.4", "0.2", "0.2", "5"), "baixos demais");
             Equal("2000 1.8 32 1 0.9 0.7 16", Read("5000", "2", "50", "3", "0.95", "0.8", "20"), "altos demais");
             Equal("150 1.25 18 0.8 0.6 0.4 9", Read("150", "1.25", "18", "0.8", "0.6", "0.4", "9"), "dentro da faixa ficam como estao");
             File.Delete(path);

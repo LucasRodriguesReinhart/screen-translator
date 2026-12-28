@@ -473,7 +473,7 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
             var status = _server?.Status;
             if (!_wanted) return As(AiPhase.Idle);
             if (status?.State == AiServerState.Waiting) return As(AiPhase.WaitingMemory);
-            if (status?.State == AiServerState.Failed) return As(AiPhase.Failed, Explain(status.Failure) + (status.NextTry == null ? "" : " Vou tentar de novo sozinho."));
+            if (status?.State == AiServerState.Failed) return As(AiPhase.Failed, Explain(status.Failure) + NextTry(status.NextTry));
             if (status?.State != AiServerState.Ready) return As(AiPhase.Loading);
         }
         else if (!_on) return As(AiPhase.Idle);
@@ -484,6 +484,10 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
         if (custom && state.HttpStatus is not (0 or 429)) return As(AiPhase.Failed, HttpProblem(state.HttpStatus));
         return (state.Paused || state.Slow ? As(AiPhase.Busy) : As(AiPhase.Ready)) with { TypicalMs = typical };
     }
+
+    /// <summary>As esperas longas dizem a hora: "sozinho" parece "ja", e podem faltar 60 minutos.</summary>
+    public static string NextTry(DateTimeOffset? at) => at is not { } time ? ""
+        : time - DateTimeOffset.Now < TimeSpan.FromMinutes(3) ? " Vou tentar de novo sozinho." : $" Vou tentar de novo sozinho às {time.LocalDateTime:HH:mm}.";
 
     private static string HttpProblem(int status) => status switch
     {

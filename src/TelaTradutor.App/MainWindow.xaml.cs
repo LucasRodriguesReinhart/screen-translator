@@ -64,7 +64,7 @@ public partial class MainWindow : Window
     private sealed record Hotkey(int Id, uint Key, string Name, Action Run);
 
     /// <summary>O nome com a versao: aparece no fim de Ajustes, Aparencia, e no cabecalho do relatorio do diagnostico.</summary>
-    internal const string Product = "TelaTradutor 8.0";
+    internal static readonly string Product = "TelaTradutor " + typeof(MainWindow).Assembly.GetName().Version!.ToString(2);
     /// <summary>Abaixo desta largura a janela e estreita: o detalhe do estado encurta e a pagina Traduzir se rearruma.</summary>
     internal const double NarrowWidth = 900;
     /// <summary>O painel de permissao deixa livre um triangulo no canto de cima a direita: 176 px no topo, com a inclinacao do N.</summary>
@@ -434,8 +434,9 @@ public partial class MainWindow : Window
 
         // Saude das etapas, em quatro niveis: apagado (desligado), funcionando, atencao e com problema.
         bool off = !reading.Running;
-        Health(CaptureRow, CaptureMark, CaptureText, off ? MarkKind.Off : s.CaptureFailures > 0 ? MarkKind.Attention : MarkKind.Working, "Captura: desligada", "Captura: com falhas");
-        Health(ReadingRow, ReadingMark, ReadingText, off ? MarkKind.Off : s.Device.Length == 0 ? MarkKind.Attention : MarkKind.Working, "Leitura: desligada", "Leitura: preparando");
+        Health(CaptureRow, CaptureMark, CaptureText, off ? MarkKind.Off : s.CaptureUnstable ? MarkKind.Attention : MarkKind.Working, "Captura: desligada", "Captura: com falhas");
+        Health(ReadingRow, ReadingMark, ReadingText, off ? MarkKind.Off : s.Device.Length == 0 || s.ReadingOnCpu ? MarkKind.Attention : MarkKind.Working, "Leitura: desligada",
+            s.ReadingOnCpu ? "Leitura: mais lenta, no processador" : "Leitura: preparando");
         Health(TranslatorRow, TranslatorMark, TranslatorText, off ? MarkKind.Off : reading.TranslatorDown ? MarkKind.Problem : s.Translator == ServiceHealth.Unknown && s.Translated == 0 ? MarkKind.Attention : MarkKind.Working,
             "Tradutor: desligado", "Tradutor: esperando");
         AutomationProperties.SetName(HealthBlock, $"Abrir o diagnóstico. {CaptureRow.ToolTip}. {ReadingRow.ToolTip}. {TranslatorRow.ToolTip}.");
@@ -455,7 +456,7 @@ public partial class MainWindow : Window
         _compact?.Update(reading, word, whole, hidden);
     }
 
-    /// <summary>Uma linha da saude: o quadrado, na dica o estado por extenso (nunca so a cor) e, fora do normal, ele tambem depois do nome.</summary>
+    /// <summary>Uma linha da saude: o quadrado, na dica o estado por extenso (nunca so a cor) e, fora do normal, ele tambem depois do nome, ate a virgula.</summary>
     private static void Health(FrameworkElement row, StateMark mark, TextBlock text, MarkKind kind, string stopped, string attention)
     {
         string name = stopped.Split(':')[0];
@@ -468,7 +469,7 @@ public partial class MainWindow : Window
         };
         mark.Kind = kind;
         row.ToolTip = tip;
-        text.Text = kind is MarkKind.Off or MarkKind.Working ? name : tip.Replace(": ", " · ");
+        text.Text = kind is MarkKind.Off or MarkKind.Working ? name : tip.Split(',')[0].Replace(": ", " · ");
     }
 
     /// <summary>
@@ -477,16 +478,16 @@ public partial class MainWindow : Window
     /// </summary>
     internal static string Reason(string message)
     {
-        if (message.Contains("janela sensível")) return "Uma janela sensível está aberta";
+        if (message.Contains("janela sensível")) return "Uma janela sensível está na frente";
         string line = message.ReplaceLineEndings(" ").Replace("Pausado: ", "").Replace("A janela escolhida está", "Janela").Replace(" escolhida", "").Replace(" selecionada", "");
         int end = line.IndexOfAny(new[] { '.', '(' });
         return Capital((end < 0 ? line : line[..end]).Trim());
     }
 
-    /// <summary>De um erro do motor, a primeira frase, sem o ponto e sem o "Nao foi possivel iniciar" (a palavra do estado ja diz).</summary>
+    /// <summary>De um erro do motor, a primeira frase, sem o ponto e sem o "Nao foi possivel iniciar" (a palavra do estado ja diz; e a frase inteira nao cabe).</summary>
     internal static string Failure(string message)
     {
-        string line = message.ReplaceLineEndings(" ").Replace("Não foi possível iniciar: ", "");
+        string line = message.ReplaceLineEndings(" ").Replace("Não foi possível iniciar: ", "").Replace("Não foi possível iniciar o reconhecimento de texto", "O reconhecimento não iniciou");
         int end = line.IndexOf(". ", StringComparison.Ordinal);
         return Capital((end < 0 ? line : line[..end]).Trim().TrimEnd('.'));
     }
@@ -496,7 +497,8 @@ public partial class MainWindow : Window
     /// <summary>Do erro do tradutor, so a causa.</summary>
     private static string Cause(ServiceHealth health, string? error) => health switch
     {
-        ServiceHealth.RateLimited => "Limite de uso atingido",
+        // O servico sem chave que barra o pedido descansa como num limite, mas a causa e outra.
+        ServiceHealth.RateLimited => error?.Contains("recusou o pedido") == true ? "O serviço recusou" : "Limite de uso atingido",
         ServiceHealth.BadCredentials => "Chave de API recusada",
         _ when error?.Contains("sem conexão") == true => "Sem conexão",
         _ when error?.Contains("demorou demais") == true => "Demorou para responder",

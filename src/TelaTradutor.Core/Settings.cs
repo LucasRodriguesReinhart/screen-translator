@@ -144,6 +144,7 @@ public sealed class SettingsService
     private bool _damaged;
 
     public AppSettings Current { get; private set; }
+    /// <summary>O que deu errado com o arquivo, ao abrir ou na ultima gravacao; null = esta tudo no disco.</summary>
     public string? LoadError { get; private set; }
     /// <summary>A pasta das preferencias: os perfis dos jogos ficam ao lado delas.</summary>
     public string Folder => Path.GetDirectoryName(_path)!;
@@ -166,12 +167,12 @@ public sealed class SettingsService
         catch (JsonException)
         {
             _damaged = true;
-            LoadError = "O arquivo de preferências está danificado: por enquanto vale o padrão. Ele será guardado com o final “.antigo” quando algo for gravado.";
+            LoadError = "O arquivo de preferências está danificado e vale o padrão. Ao gravar, ele fica guardado com o final “.antigo”.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _instead = ToJson(plain);
-            LoadError = "Não foi possível abrir as preferências agora: outro programa está usando o arquivo. Por enquanto vale o padrão; o que estava guardado não foi apagado.";
+            LoadError = "As preferências não abriram: outro programa está usando o arquivo. Por enquanto vale o padrão, e nada foi apagado.";
         }
         return plain;
     }
@@ -215,7 +216,7 @@ public sealed class SettingsService
         s.IntervalMs = Math.Clamp(s.IntervalMs, 100, 2000);
         s.FontScale = Math.Clamp(s.FontScale, 0.7f, 1.8f);
         s.FixedFontSize = Math.Clamp(s.FixedFontSize, 0f, 32f);
-        s.BackgroundOpacity = Math.Clamp(s.BackgroundOpacity, 0.5f, 1f);
+        s.BackgroundOpacity = Math.Clamp(s.BackgroundOpacity, 0.8f, 1f);
         // Versao 1 tinha 0,55 como padrao: quem nunca mexeu passa ao novo padrao.
         if (s.Version < 2 && Math.Abs(s.MinConfidence - 0.55f) < 0.001f) s.MinConfidence = 0.7f;
         s.MinConfidence = Math.Clamp(s.MinConfidence, 0.3f, 0.9f);
@@ -237,8 +238,10 @@ public sealed class SettingsService
         return s;
     }
 
-    public void Save()
+    /// <summary>False = nada foi para o disco, e LoadError diz por que; as mudancas valem so nesta sessao.</summary>
+    public bool Save()
     {
+        bool written;
         lock (_gate)
         {
             try
@@ -252,14 +255,17 @@ public sealed class SettingsService
                 var temp = _path + ".tmp";
                 File.WriteAllText(temp, JsonSerializer.Serialize(Current, Json));
                 File.Move(temp, _path, overwrite: true);
+                LoadError = null;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // Preso desde que o programa abriu: a proxima gravacao tenta de novo, sem perder nada.
-                LoadError = "Não foi possível gravar as preferências: o arquivo está em uso por outro programa ou o disco está cheio.";
+                LoadError = "As preferências não foram gravadas: o arquivo está em uso por outro programa ou o disco está cheio.";
             }
+            written = LoadError == null;
         }
         Saved?.Invoke();
+        return written;
     }
 }
 

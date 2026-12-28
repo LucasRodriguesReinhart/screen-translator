@@ -123,6 +123,8 @@ public static partial class AiTests
             var crash = run.Seen.First(s => s.State == AiServerState.Failed);
             Equal((AiServerFailure.Crashed, 5), (crash.Failure, crash.ExitCode!.Value));
             Assert(crash.NextTry != null, "sem hora da nova tentativa");
+            Equal(("", " Vou tentar de novo sozinho.", " Vou tentar de novo sozinho às 22:30."),
+                (AiControl.NextTry(null), AiControl.NextTry(DateTimeOffset.Now.AddSeconds(30)), AiControl.NextTry(DateTime.Today.AddDays(1).AddHours(22.5))), "a espera longa diz a hora");
 
             using var dead = new ServerRun("sai");
             dead.Server.Start();

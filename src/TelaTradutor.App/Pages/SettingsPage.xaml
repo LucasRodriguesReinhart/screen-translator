@@ -76,7 +76,8 @@
                     </Button.ToolTip>
                 </Button>
                 <StackPanel x:Name="Pending" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed">
-                    <!-- O que falta ou o que Salvar vai causar; na janela estreita nao cabe. -->
+                    <!-- O que falta ou o que Salvar vai causar; na janela estreita so cabe o aviso de que nao gravou. -->
+                    <app:StateMark x:Name="UnwrittenMark" Kind="Problem" Style="{StaticResource NoteMark}" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="Collapsed"/>
                     <TextBlock x:Name="PendingText" Style="{StaticResource Support}" VerticalAlignment="Center"/>
                     <Button x:Name="Discard" Content="Descartar" Margin="12,0,0,0" Click="OnDiscard"/>
                     <Button x:Name="Save" Style="{StaticResource MainButton}" Content="Salvar" Margin="12,0,0,0" Click="OnSave"/>
@@ -127,7 +128,7 @@
                     <Slider x:Name="MinFont" Minimum="7" Maximum="16" TickFrequency="1" AutomationProperties.LabeledBy="{Binding ElementName=MinFontLabel}"/>
                     <TextBlock Style="{StaticResource SliderHint}" Text="Menor deixa caber mais legendas em telas cheias de texto."/>
                     <TextBlock x:Name="OpacityLabel" Style="{StaticResource SliderLabel}">Opacidade: <Run x:Name="OpacityValue" Style="{StaticResource Value}"/></TextBlock>
-                    <Slider x:Name="Opacity_" Minimum="0.5" Maximum="1" TickFrequency="0.02" AutomationProperties.LabeledBy="{Binding ElementName=OpacityLabel}"/>
+                    <Slider x:Name="Opacity_" Minimum="0.8" Maximum="1" TickFrequency="0.02" AutomationProperties.LabeledBy="{Binding ElementName=OpacityLabel}"/>
                     <TextBlock Style="{StaticResource SliderHint}" Text="Abaixo de 100%, a legenda inteira fica transparente e o original aparece por trás."/>
                     <CheckBox x:Name="AnimateCaptions" Margin="0,10,0,0" Content="Animar a entrada das legendas"/>
                     <CheckBox x:Name="ShowOriginal" Content="Mostrar o original junto quando a tradução o cobrir"/>
@@ -162,6 +163,7 @@
                     <Grid Height="44" Margin="32,-2,0,0" HorizontalAlignment="Left">
                         <Button x:Name="ForgetButton" Style="{StaticResource LinkButton}" Content="Apagar traduções guardadas" app:Icon.Glyph="lixeira" Click="OnForget"/>
                         <TextBlock x:Name="Forgotten" FontSize="14.5" FontWeight="SemiBold" Text="Apagadas" VerticalAlignment="Center" Visibility="Collapsed"/>
+                        <app:Notice x:Name="ForgetFailed" Replaces="{x:Reference ForgetButton}"/>
                     </Grid>
                     <ToggleButton x:Name="OwnServer" Style="{StaticResource Section}" Content="Servidor próprio de IA (avançado)" Margin="0,16,0,0" Click="OnOwnServer"/>
                     <StackPanel x:Name="OwnServerPanel" Visibility="Collapsed">
@@ -228,7 +230,8 @@
                 <StackPanel Style="{StaticResource Column}">
                     <CheckBox x:Name="Consent" Margin="0,-6,0,0" Content="Permitir o envio dos textos para tradução"
                               app:Field.Hint="Vão para a internet o texto lido e os nomes que você fixou, nunca a imagem. Vale também para o servidor próprio de IA. Desligado, o programa pergunta de novo ao ligar."/>
-                    <CheckBox x:Name="PauseSensitive" Content="Pausar quando uma janela sensível estiver aberta"/>
+                    <CheckBox x:Name="PauseSensitive" Content="Pausar quando uma janela sensível estiver na frente"
+                              app:Field.Hint="Ao lado do jogo ela não pausa nada, mas o texto dela também não é enviado."/>
                     <TextBlock x:Name="SensitiveLabel" Style="{StaticResource Label}" Margin="0,10,0,7" Text="Palavras no título que marcam uma janela sensível"/>
                     <TextBox x:Name="SensitiveTitles" Style="{StaticResource Area}" AutomationProperties.LabeledBy="{Binding ElementName=SensitiveLabel}"/>
                     <TextBlock x:Name="ExcludedLabel" Style="{StaticResource Label}" Text="Programas que nunca são traduzidos"/>

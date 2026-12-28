@@ -49,8 +49,8 @@ Tema claro, escuro ou igual ao do Windows, legendas claras ou escuras e animaç�
 | Serviço | Chave | Observação |
 |---|---|---|
 | Google gratuito (padrão) | não | Não é uma API oficial: pode limitar ou falhar. |
-| MyMemory (reserva automática) | não | API pública gratuita, com limite diário. Assume sozinha quando o Google falha. |
-| DeepL API Free (opcional) | sim, do plano Free | Só chaves gratuitas (terminam em `:fx`) são aceitas. Se a cota acabar, o Google assume. |
+| MyMemory (reserva automática) | não | API pública gratuita, com limite diário. Assume sozinha quando o Google falha, e “Traduzir de novo” também a consulta. |
+| DeepL API Free (opcional) | sim, do plano Free | Só chaves gratuitas (terminam em `:fx`) são aceitas. Se o DeepL falhar ou a cota acabar, o Google assume; “Traduzir de novo”, no Histórico, também consulta o Google. |
 
 Nenhuma opção cobra. As APIs pagas (Azure, Google Cloud) foram removidas; preferências antigas que as usavam voltam para o Google gratuito.
 
@@ -67,8 +67,8 @@ Japonês, chinês (simplificado e tradicional), inglês e línguas de alfabeto l
 ## Privacidade
 
 - Capturas de tela não são salvas nem enviadas.
-- Só o texto reconhecido vai para o serviço escolhido.
-- Há lista de aplicativos nunca traduzidos e pausa quando o título da janela em foco contém palavras como "senha" ou "banco".
+- Vão para a internet só o texto reconhecido e os nomes que você fixou: para o serviço escolhido e, quando ele falha ou em “Traduzir de novo”, para a reserva dele (veja a tabela acima). Se você indicar um servidor próprio de IA, ele recebe também as duas falas anteriores e o que você escreveu em Sobre o jogo.
+- Há lista de aplicativos nunca traduzidos e pausa quando o título da janela em foco contém palavras como "senha" ou "banco". O texto de uma janela dessas ao lado do jogo também não é enviado.
 - "Lembrar traduções entre sessões" vem desligado. Ligado, guarda os textos num arquivo criptografado para o seu usuário do Windows; desligar ou clicar em "Apagar traduções guardadas" remove o arquivo.
 - Nomes, correções e sugestões dispensadas de cada jogo ficam em `%APPDATA%\TelaTradutor\perfis`, um arquivo de texto por jogo, só com o que você escreveu, aceitou ou dispensou. Corrigir uma fala guarda também o texto original dela, porque é por ele que a correção volta a valer; esse arquivo não é criptografado. Remover a correção tira o texto de lá, e apagar o arquivo apaga tudo daquele jogo.
 - Nomes aprendidos da tela e as últimas falas não vão para o perfil: ficam na memória até você fechar o programa. Se "Lembrar traduções entre sessões" estiver ligado, um nome traduzido sozinho pode estar entre as traduções guardadas, no arquivo criptografado.

@@ -46,7 +46,9 @@ public partial class App : Application
 
         OwnWindows.Watch();
         var settings = new SettingsService();
-        if (settings.LoadError != null) _diagnostics.Log(settings.LoadError);
+        void Report() { if (settings.LoadError is { } problem) _diagnostics.Log(problem); }
+        Report();
+        settings.Saved += Report;
         var window = new MainWindow(settings, _diagnostics, called: e.Args.Contains(CalledArgument));
         MainWindow = window;
         // Fechar leva alguns segundos com a janela ja escondida: quem abre o programa nesse meio tempo nao fica sem ele.

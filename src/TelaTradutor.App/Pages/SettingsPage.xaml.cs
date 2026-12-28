@@ -38,10 +38,14 @@ public partial class SettingsPage : UserControl, IShellPage
     private readonly Dictionary<ProviderKind, string> _keys = new();
     private ProviderKind _provider;
     private AccentColor _accent;
-    private bool _savedConsent;
+    private bool _savedConsent, _narrow;
     private bool _ready;
     private bool _pending, _lit;
     private bool _live;
+    /// <summary>O ultimo Salvar vale nesta sessao, mas nao chegou ao disco: a barra fica, para tentar de novo.</summary>
+    private bool _unwritten;
+    /// <summary>As preferencias que os controles mostram. O arquivo que estava preso ao abrir e lido depois, e ai elas sao outras.</summary>
+    private AppSettings? _filled;
 
     /// <summary>As preferencias foram gravadas.</summary>
     public event Action? Saved;
@@ -80,7 +84,8 @@ public partial class SettingsPage : UserControl, IShellPage
         {
             bool narrow = e.NewSize.Width < MainWindow.NarrowWidth - 212;
             Preview.Height = narrow ? 72 : 96;
-            PendingText.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+            _narrow = narrow;
+            ShowPendingText();
         };
         KeyDown += OnKey;
         // Uma opcao ja escolhida consumiria o Enter sem fazer nada.
@@ -93,10 +98,12 @@ public partial class SettingsPage : UserControl, IShellPage
     public bool Lit => _lit;
 
     /// <summary>O rascunho difere do que esta gravado.</summary>
-    internal bool Dirty => JsonSerializer.Serialize(Store(Current.Clone())) != JsonSerializer.Serialize(Current);
+    internal bool Dirty => _unwritten || JsonSerializer.Serialize(Store(Current.Clone())) != JsonSerializer.Serialize(Current);
 
     public void Enter()
     {
+        if (_filled != Current) Reset();
+        if (_settings.LoadError == null) _unwritten = false;
         // A permissao de envio tambem muda fora daqui (na pergunta ao ligar): o rascunho acompanha.
         if (Current.OnlineConsent != _savedConsent) Consent.IsChecked = _savedConsent = Current.OnlineConsent;
         ForgetButton.Visibility = Visibility.Visible;
@@ -178,7 +185,8 @@ public partial class SettingsPage : UserControl, IShellPage
         _keys.Clear();
         foreach (var kind in Enum.GetValues<ProviderKind>())
             if (Current.GetKey(kind) is { } key) _keys[kind] = key;
-        Fill(Current);
+        Fill(_filled = Current);
+        _unwritten = false;
         Touched();
     }
 
@@ -260,7 +268,8 @@ public partial class SettingsPage : UserControl, IShellPage
         IntervalValue.Text = $"{Interval.Value:F0} ms";
         ProviderNote.Visibility = Value<ProviderKind>(Provider) == Current.Provider ? Visibility.Collapsed : Visibility.Visible;
         ForgetNote.Visibility = Current.RememberTranslations && RememberTranslations.IsChecked != true ? Visibility.Visible : Visibility.Collapsed;
-        PendingText.Text = UrlProblem != null ? "Corrija o endereço" : ModelProblem != null ? "Falta o modelo" : _live ? "Salvar reinicia a tradução" : "Mudanças por salvar";
+        PendingText.Text = _unwritten ? "Não foi gravado" : UrlProblem != null ? "Corrija o endereço" : ModelProblem != null ? "Falta o modelo" : _live ? "Salvar reinicia a tradução" : "Mudanças por salvar";
+        ShowPendingText();
         UpdatePreview();
         // Quem conserta o endereco ve o erro sumir na hora; um erro novo espera a pessoa sair do campo.
         if (AiUrlProblem.Visibility == Visibility.Visible) ShowUrlProblem();
@@ -271,6 +280,13 @@ public partial class SettingsPage : UserControl, IShellPage
         if (pending == _pending && lit == _lit) return;
         (_pending, _lit) = (pending, lit);
         PendingChanged?.Invoke();
+    }
+
+    private void ShowPendingText()
+    {
+        PendingText.Visibility = _narrow && !_unwritten ? Visibility.Collapsed : Visibility.Visible;
+        PendingText.ToolTip = _unwritten ? _settings.LoadError : null;
+        UnwrittenMark.Visibility = _unwritten ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>A previa usa o mesmo posicionamento e o mesmo desenho das legendas de verdade.</summary>
@@ -351,9 +367,16 @@ public partial class SettingsPage : UserControl, IShellPage
 
     private void OnForget(object sender, RoutedEventArgs e)
     {
-        _session?.Forget();
+        if (!ForgetAll()) return;
         ForgetButton.Visibility = Visibility.Collapsed;
         Forgotten.Visibility = Visibility.Visible;
+    }
+
+    private bool ForgetAll()
+    {
+        bool gone = _session?.Forget() ?? true;
+        if (!gone) ForgetFailed.Say("Não foi possível apagar: o arquivo está em uso.", problem: true);
+        return gone;
     }
 
     private void OnDefaults(object sender, RoutedEventArgs e)
@@ -368,12 +391,16 @@ public partial class SettingsPage : UserControl, IShellPage
     {
         bool forget = ForgetNote.Visibility == Visibility.Visible;
         Store(Current);
-        _settings.Save();
+        bool written = _settings.Save();
         // Com a traducao desligada, quem apagaria o arquivo e so a proxima ligacao; o aviso promete agora.
-        if (forget) _session?.Forget();
+        if (forget) ForgetAll();
+        // A gravacao achou o arquivo que estava preso ao abrir: os controles passam a mostrar o que ele traz.
+        if (_filled != Current) Reset();
+        _unwritten = !written;
         // Trocar de servico derruba a permissao: a chave mostra o que ficou gravado.
         Consent.IsChecked = _savedConsent = Current.OnlineConsent;
         Touched();
+        if (_unwritten) Notice.Announce(PendingText, PendingText.Text);
         Saved?.Invoke();
     }
 

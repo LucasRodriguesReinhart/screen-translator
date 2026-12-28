@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using TelaTradutor.Core.Context.Ai;
 
 namespace TelaTradutor.Core;
@@ -54,10 +55,17 @@ public sealed class DiagnosticsService
 
     private static readonly string UserFolder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-    /// <summary>O registro pode ser compartilhado, e a pasta do usuario leva o nome da pessoa.</summary>
-    public static string WithoutUserFolder(string text) => UserFolder.Length == 0 ? text : text
-        .Replace(UserFolder, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase)
-        .Replace(UserFolder.Replace('\\', '/'), "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
+    // O nome curto (C:\Users\FULANO~1) e as pastas de outras contas.
+    private static readonly Regex AnyUserFolder = new(@"\b[A-Z]:[\\/]+Users[\\/]+[^\\/:*?""<>|\r\n]+(?=[\\/])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>O registro e o relatorio podem ser compartilhados, e a pasta do usuario leva o nome da pessoa.</summary>
+    public static string WithoutUserFolder(string text)
+    {
+        const string folder = "%USERPROFILE%";
+        if (UserFolder.Length > 0)
+            foreach (var written in new[] { UserFolder, UserFolder.Replace('\\', '/') }) text = text.Replace(written, folder, StringComparison.OrdinalIgnoreCase);
+        return AnyUserFolder.Replace(text, folder);
+    }
 
     public void Log(string message)
     {
