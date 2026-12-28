@@ -40,6 +40,7 @@ public sealed record LayoutResult(List<Caption> Captions, Dictionary<long, strin
 public static class LayoutEngine
 {
     private const int PadX = 4, PadY = 1;
+    private const float MinReadingPx = 12;
 
     public static LayoutResult Arrange(RectI screen, IReadOnlyList<TextBlock> blocks, ITextMeasurer measurer, LayoutOptions options)
     {
@@ -87,36 +88,52 @@ public static class LayoutEngine
                 continue;
             }
 
-            bool both = options.ShowOriginal && options.Mode != DisplayMode.Below;
-            var text = both ? block.Translation! + "\n" + block.Text : block.Translation!;
-            if (block.Uncertain) text += " (?)";
-
-            float font = BaseFont(block, options);
+            // A leitura entre parenteses ajuda, mas nao espreme a traducao: sem lugar para ela em letra
+            // legivel, na altura do original, so a traducao e colocada.
+            var translation = block.Translation!;
             caption = null;
-            if (options.Mode == DisplayMode.Below)
+            if (ReadingAt(block) is > 0 and var at)
             {
-                caption = Below(block, text, font, screen, sources, placed, measurer, options, strict: false)
-                          ?? Replace(block, text, font, screen, placed, sources, measurer, options);
+                caption = Find(block, translation, options with { MinFontPx = Math.Max(MinReadingPx, options.MinFontPx) }, withReading: true);
+                translation = translation[..at];
             }
-            else if (options.Mode == DisplayMode.Replace)
-            {
-                caption = Replace(block, text, font, screen, placed, sources, measurer, options)
-                          ?? Below(block, text, font, screen, sources, placed, measurer, options, strict: false);
-            }
-            else
-            {
-                // Automatico: abaixo so quando cabe bem sem cobrir nada; senao no lugar.
-                if (!block.Vertical)
-                    caption = Below(block, text, font, screen, sources, placed, measurer, options, strict: true);
-                caption ??= Replace(block, text, font, screen, placed, sources, measurer, options)
-                            ?? Below(block, text, font, screen, sources, placed, measurer, options, strict: false);
-            }
-
-            if (both && caption != null) caption = caption with { OriginalAt = block.Translation!.Length + 1 };
+            caption ??= Find(block, translation, options, withReading: false);
             if (caption == null) notShown[block.Id] = "Sem espaço para exibir com leitura";
             else { captions.Add(caption); placed.Add(caption.Box); }
         }
         return new LayoutResult(captions, notShown);
+
+        Caption? Find(TextBlock block, string translation, LayoutOptions options, bool withReading)
+        {
+            bool both = options.ShowOriginal && options.Mode != DisplayMode.Below;
+            var text = both ? translation + "\n" + block.Text : translation;
+            if (block.Uncertain) text += " (?)";
+
+            float font = BaseFont(block, options);
+            Caption? caption = null;
+            if (options.Mode == DisplayMode.Below)
+            {
+                caption = Below(block, text, font, screen, sources, placed, measurer, options, strict: false);
+                if (!withReading) caption ??= Replace(block, text, font, screen, placed, sources, measurer, options, withReading);
+            }
+            else
+            {
+                // Automatico: abaixo so quando cabe bem sem cobrir nada; senao no lugar.
+                if (options.Mode == DisplayMode.Auto && !block.Vertical)
+                    caption = Below(block, text, font, screen, sources, placed, measurer, options, strict: true);
+                caption ??= Replace(block, text, font, screen, placed, sources, measurer, options, withReading);
+                if (!withReading) caption ??= Below(block, text, font, screen, sources, placed, measurer, options, strict: false);
+            }
+            return both && caption != null ? caption with { OriginalAt = translation.Length + 1 } : caption;
+        }
+    }
+
+    /// <summary>Onde comeca, na traducao, a leitura entre parenteses de uma palavra em kana (0 = nao tem).</summary>
+    private static int ReadingAt(TextBlock block)
+    {
+        if (!Kana.IsShortKanaWord(block.Text)) return 0;
+        var reading = $" ({Kana.Romaji(block.Text.Trim())})";
+        return block.Translation!.EndsWith(reading, StringComparison.Ordinal) ? block.Translation.Length - reading.Length : 0;
     }
 
     /// <summary>
@@ -198,7 +215,7 @@ public static class LayoutEngine
     }
 
     private static Caption? Replace(TextBlock block, string text, float font, RectI screen,
-        List<RectI> placed, List<(long Id, RectI Bounds)> sources, ITextMeasurer measurer, LayoutOptions o)
+        List<RectI> placed, List<(long Id, RectI Bounds)> sources, ITextMeasurer measurer, LayoutOptions o, bool withReading)
     {
         var src = block.Bounds.Inflate(2, 1).Intersect(screen);
         float min = o.MinFontPx * (float)o.DpiScale;
@@ -219,6 +236,13 @@ public static class LayoutEngine
             {
                 var (w, h) = measurer.Measure(text, size, Math.Max(8, Math.Min(width, screen.W) - 2 * PadX));
                 int bw = Math.Max(src.W, w + 2 * PadX), bh = Math.Max(src.H, h + 2 * PadY);
+                if (withReading)
+                {
+                    // Com a leitura, a caixa so cresce para a direita.
+                    var wider = new RectI(src.X, src.Y, bw, bh);
+                    if (bh == src.H && screen.Contains(wider) && Free(wider, placed) && !CoversOtherText(wider, block.Id, sources)) return Make(wider, size);
+                    continue;
+                }
                 // Crescimento para baixo/direita, para cima, e centralizado.
                 foreach (var candidate in new[]
                 {
@@ -234,6 +258,8 @@ public static class LayoutEngine
                 }
             }
         }
+
+        if (withReading) return null;
 
         // 3) Ultimo recurso para telas densas: varias larguras, fonte um pouco menor e
         //    muitas posicoes encostadas no original. Pode cobrir texto sem traducao ao

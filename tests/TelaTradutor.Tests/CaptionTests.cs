@@ -97,6 +97,33 @@ internal static class CaptionTests
             Equal(0, LayoutEngine.Arrange(new RectI(0, 0, 800, 600), new[] { block }, new WpfTextMeasurer("pt-BR"), new LayoutOptions()).Captions.Single().OriginalAt, "sem original");
         });
 
+        Test("legenda: a leitura entre parenteses so entra se couber a 12 px na altura do original", () =>
+        {
+            var measurer = new WpfTextMeasurer("pt-BR");
+            var screen = new RectI(0, 0, 800, 600);
+            // Um menu com pouco espaco entre as linhas.
+            List<TextBlock> Menu(int lineHeight, int neighbour) => new()
+            {
+                Block("セーブ", new RectI(100, 100, lineHeight * 3, lineHeight), "Salvar (seebu)"),
+                Block("地図", new RectI(100, 100 - lineHeight - 6, lineHeight * 2, lineHeight), "Mapa"),
+                Block("設定", new RectI(100, 100 + lineHeight + 6, lineHeight * 2, lineHeight), "Opções"),
+                Block("装備", new RectI(neighbour, 100, 60, lineHeight), "Armas"),
+            };
+            Caption Save(List<TextBlock> blocks, LayoutOptions options) =>
+                LayoutEngine.Arrange(screen, blocks, measurer, options).Captions.Single(c => c.BlockId == blocks[0].Id);
+
+            var roomy = Save(Menu(24, 400), new LayoutOptions());
+            Assert(roomy.Text == "Salvar (seebu)" && roomy.FontPx >= 12 && roomy.Box.H == 26 && roomy.Box.X == 98, $"cabe para a direita: {roomy}");
+            var tight = Save(Menu(24, 178), new LayoutOptions());
+            Assert(tight.Text == "Salvar" && tight.FontPx > 12, $"sem lugar, so a traducao, na letra dela: {tight}");
+            var both = Save(Menu(24, 400), new LayoutOptions { ShowOriginal = true });
+            Equal("Salvar\nセーブ", both.Text, "duas linhas com leitura nao cabem a 12 px");
+            Equal("セーブ", both.Text[both.OriginalAt..]);
+            // Um parentese que nao e a leitura fica.
+            var other = Block("セーブ", new RectI(100, 100, 72, 24), "Salvar (o jogo)");
+            Equal("Salvar (o jogo)", LayoutEngine.Arrange(screen, new[] { other }, measurer, new LayoutOptions()).Captions.Single().Text);
+        });
+
         Test("legenda: o texto cabe na caixa e nenhuma palavra e partida, nas duas letras", () =>
         {
             var random = new Random(8);
