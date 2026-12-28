@@ -33,9 +33,9 @@ public static partial class Offline
         public void Release() => Interlocked.Exchange(ref _gate, null)!.SetResult();
     }
 
-    private static PixelBuffer SpeechFrame(string speech, int motion = -1, bool noise = false)
+    private static PixelBuffer SpeechFrame(string speech, int motion = -1)
     {
-        var frame = Draw(1280, 720, g =>
+        return Draw(1280, 720, g =>
         {
             g.Clear(Color.FromArgb(18, 24, 38));
             Text(g, "Quest: find the lost sword", 24, Color.Gold, 30, 30);
@@ -43,11 +43,6 @@ public static partial class Offline
             if (motion >= 0) for (int i = 0; i < 4; i++) g.FillEllipse(disc, (motion * 23 + i * 310) % 1230, 500 + i * 10, 50, 50);
             Text(g, speech, 30, Color.White, 330, 600, "Consolas");
         });
-        if (!noise) return frame;
-        // Fundo de video: cada pixel da faixa da fala muda um pouco, todo quadro.
-        var random = new Random(motion);
-        for (int i = 580 * 1280 * 4; i < 660 * 1280 * 4; i++) frame.Data[i] = (byte)Math.Clamp(frame.Data[i] + random.Next(-3, 4), 0, 255);
-        return frame;
     }
 
     private static long Ms(long since) => (long)Stopwatch.GetElapsedTime(since).TotalMilliseconds;
@@ -131,7 +126,8 @@ public static partial class Offline
     /// </summary>
     private static void ReadyWhileMoving()
     {
-        foreach (bool noise in new[] { false, true }) Moving(noise);
+        Moving();
+        PausedSpeech();
 
         // Pedaco de fala e fala que saiu: a traducao chega depois de a tela mudar.
         foreach (var (next, what) in new[] { ("The train leaves at seven tonight.", "pedaco de fala"), ("", "fala que saiu") })
@@ -159,13 +155,36 @@ public static partial class Offline
         }
     }
 
-    private static void Moving(bool noise)
+    /// <summary>
+    /// A fala digitada para um instante, e lida varias vezes igual (o fundo longe dela se mexe) e entao
+    /// continua, na hora em que a traducao do pedaco chega: o pedaco nao pode aparecer.
+    /// </summary>
+    private static void PausedSpeech()
+    {
+        const string piece = "The train leaves at", whole = "The train leaves at seven tonight.";
+        for (int turn = 0; turn < 3; turn++)
+        {
+            var provider = new HeldProvider(t => t == piece);
+            using var run = new Session(SpeechFrame("", 0), provider, interval: 100, likeDxgi: true);
+            run.Wait(s => s.Displayed >= 1 && s.Pending == 0, 60000, "primeira tela");
+            for (int m = 1; m < 200 && (m < 20 || !provider.Waiting); m++) { run.Frame = SpeechFrame(piece, m); Thread.Sleep(60); }
+            Assert(provider.Waiting, "o tradutor nao recebeu o pedaco");
+            var next = SpeechFrame(whole, 300);
+            Thread.Sleep(turn * 30);
+            run.Frame = next;
+            provider.Release();
+            run.Wait(s => s.Captions.Any(c => c.Text.Contains("seven tonight")), 5000, "fala completa");
+            lock (run.History) Equal(0, run.History.Count(s => s.Captions.Any(c => c.Text.TrimEnd() == "pt:" + piece)), "legendas do pedaco que ja tinha crescido");
+        }
+    }
+
+    private static void Moving()
     {
         const int motions = 12;
         // Sem numeros: trocar so o numero sai do molde, sem pedido ao tradutor.
         var doors = new[] { "north", "south", "garden", "kitchen", "cellar", "temple" };
         int speeches = doors.Length;
-        var frames = doors.Select(d => Enumerable.Range(0, motions).Select(m => SpeechFrame($"Door to the {d} is open", m, noise)).ToArray()).ToArray();
+        var frames = doors.Select(d => Enumerable.Range(0, motions).Select(m => SpeechFrame($"Door to the {d} is open", m)).ToArray()).ToArray();
         var provider = new HeldProvider(t => t.StartsWith("Door"));
         using var run = new Session(frames[0][0], provider, interval: 100, likeDxgi: true);
         int speech = 0;
@@ -206,7 +225,7 @@ public static partial class Offline
                 Thread.Sleep(200);
             }
             delays.Sort();
-            Console.WriteLine($"   {(noise ? "fala sobre video" : "fala parada, fundo ao lado")}: da resposta do tradutor a legenda, mediana {delays[delays.Count / 2]} ms, maximo {delays[^1]}; leituras no meio: {string.Join(' ', reads)}");
+            Console.WriteLine($"   da resposta do tradutor a legenda, mediana {delays[delays.Count / 2]} ms, maximo {delays[^1]}; leituras no meio: {string.Join(' ', reads)}");
             Equal(0, reads.Sum(), "leituras entre a resposta e a legenda");
         }
         finally

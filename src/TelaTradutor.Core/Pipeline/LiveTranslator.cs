@@ -358,10 +358,11 @@ public sealed class LiveTranslator : IAsyncDisposable
         if (_timing.Take() is { } at) _diagnostics.Record(Stage.TranslationShown, Environment.TickCount64 - at);
     }
 
-    /// <summary>O trecho continua na tela como foi lido, sem letras novas ao lado?</summary>
-    private bool StillThere(TextBlock block) => !HasChanged(_frame!, block) &&
-        // Sobre video, os pixels em volta mudam sempre: ai basta a leitura seguinte ter dado o mesmo texto.
-        (!_settings.WaitForTyping || block.Confirmed || _linesFrame != null && !GrewSince(_linesFrame, _frame!, block));
+    /// <summary>
+    /// O trecho continua na tela como foi lido, sem letras novas ao lado? Texto direto sobre video nunca
+    /// passa (nao da para separar letra nova de fundo mexendo): ele espera a leitura.
+    /// </summary>
+    private bool StillThere(TextBlock block) => !HasChanged(_frame!, block) && _linesFrame != null && !GrewSince(_linesFrame, _frame!, block);
 
     private void ReadChanges(FrameChange change, CancellationToken ct)
     {
@@ -534,7 +535,6 @@ public sealed class LiveTranslator : IAsyncDisposable
             if (match != null)
             {
                 used.Add(match.Id);
-                match.Confirmed = true;
                 match.Bounds = block.Bounds;
                 match.Lines = block.Lines;
                 match.LineHeight = block.LineHeight;
