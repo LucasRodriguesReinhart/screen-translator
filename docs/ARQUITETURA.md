@@ -6,28 +6,38 @@ C# / .NET 10, interface WPF, OCR em ONNX Runtime com DirectML.
 src/TelaTradutor.Core   motor, sem interface
   Capture/              DxgiCapturer, GdiCapturer, ScreenCaptureService, monitores e janelas
   ChangeDetector.cs     blocos de 48 px; devolve as faixas que mudaram
-  Ocr/                  TextDetector, DbPostProcessor, TextRecognizer, OcrEngine
+  Ocr/                  detector, reconhecedor, grades de kana e as sessões na placa (OnnxModel, ShapePlan)
   Text/                 agrupamento em frases, filtros com motivo, palpite de idioma
-  Translation/          provedores, fila com lotes, cache e espera após falhas
+  Translation/          serviços, fila com lotes, cache, moldes de número, termos do jogo, traduções guardadas
+  Context/              perfil do jogo, nomes aprendidos, quem fala, últimas falas
+  Context/Ai/           a segunda etapa com IA: instalar, servidor local, pedidos, travas, servidor próprio
   Layout/               LayoutEngine (posição e colisões)
-  Pipeline/             LiveTranslator (ciclo ao vivo), OcrHost, Snapshot
-  Settings.cs, Diagnostics.cs
-src/TelaTradutor.App    MainWindow, configurações, diagnóstico, seletor de região
-  Overlay/              LayeredWindow (Win32) e OverlayWindow (desenho)
-tests/                  testes de lógica e cenários na tela
-tools/OcrBench          comparação de modelos
+  Pipeline/             LiveTranslator (ciclo ao vivo), OcrHost, espera de fala digitada, Snapshot
+  VideoMemory.cs        quanto sobra na placa de vídeo
+  Settings.cs, UserFolders.cs, Diagnostics.cs
+src/TelaTradutor.App    MainWindow, barra compacta, seletor de região, SessionController
+  Pages/                Traduzir, Histórico, Nomes e contexto, Ajustes, Diagnóstico
+  Brand/                cores, ícones, logo e movimento da LN STUDIOS
+  Controls/             peças que as páginas dividem
+  Intro/                a abertura
+  Overlay/              LayeredWindow (Win32) e o desenho das legendas
+tests/                  lógica, ciclo simulado, janelas fora da tela, imagens das telas, cenários na tela
+tools/MotorBench        compara a velocidade de duas versões do motor
+tools/OcrBench          compara modelos de leitura
+licencas/               textos das licenças de terceiros
 ```
 
 ## Ciclo
 
-1. Captura o monitor.
+1. Captura o monitor. Com a tela quieta, espera o próximo quadro do Windows em vez de olhar de tempos em tempos.
 2. Compara com o quadro anterior. Sem mudança, não faz OCR.
 3. Retira as legendas cujo original mudou.
 4. Detecta texto nas faixas alteradas (ou no quadro todo) e reconhece. Recorte idêntico sai do cache.
 5. Captura de novo e descarta o que mudou enquanto lia.
 6. Agrupa linhas em frases; frase igual no mesmo lugar mantém o identificador e a tradução.
 7. Envia à tradução só o que não está no cache; o que saiu da tela é cancelado antes do envio.
-8. Posiciona e desenha.
+8. Posiciona e desenha. Tradução que chega entre uma leitura e outra aparece logo, se os pixels do trecho não mudaram.
+9. Com a IA ligada, pede a fala também a ela e pode trocar a legenda uma vez (ver "IA com contexto").
 
 Todo o estado das regiões pertence a uma única thread, o que evita condições de corrida.
 
@@ -46,7 +56,7 @@ Todo o estado das regiões pertence a uma única thread, o que evita condições
 | Descarte por confiança | Linhas abaixo de 0,70 não são traduzidas (ajustável) | `OcrBench --conf`: nas páginas com gabarito nenhuma linha abaixo de 0,70 saiu certa; entre 0,70 e 0,80 metade erra e a legenda leva "(?)". |
 | Japonês x chinês | Linha com kana e ideograma fora do Shift-JIS é decodificada de novo só com caracteres japoneses | O modelo lê os dois idiomas e, em imagem borrada, troca 勉強 por 勉强. A nova decodificação usa a mesma saída do modelo (sem custo de tempo). |
 | Grades de letras | `Ocr/KanaGrid.cs`: acha colunas/linhas de kana com passo regular, encaixa numa malha e relê cada casa em 3 recortes, só com kana permitido | Tela de nome de jogo: antes, colunas como "あかさたなはまやら" eram traduzidas como frases. Proteção: só vira grade se as vizinhas compartilham vogal ou consoante (tabela de kana), o que frases reais não fazem. |
-| Interface | Tema claro creme/laranja, janela sem moldura padrão, mascote em pixel-art | Mascote desenhado em código (`Mascot.cs`); o corpo é uma forma única para não abrir frestas ao animar. |
+| Interface | Identidade LN STUDIOS, temas Dia e Noite, janela sem moldura padrão | Formas retas desenhadas em código; uma cor só acende por vez. |
 
 ### Por que a camada não é uma janela WPF transparente
 
@@ -62,17 +72,56 @@ Consequência: a opacidade vale para a legenda inteira (texto incluído) e os ca
 
 O Windows 10 traz um `DirectML.dll` antigo. Se ele for carregado, a GPU falha com `887A0004`. O programa carrega a versão empacotada pelo caminho completo antes de criar a sessão.
 
-### Interface (7.0)
+**Sessões próprias (8.0).** No DirectML, uma sessão só guarda compilado o primeiro formato de entrada que rodou. Qualquer outro é compilado de novo a cada execução: ler uma linha de 320 px levava de 61 a 77 ms, contra 10 a 17 ms no formato guardado. Por isso:
 
-- **Paletas.** `Palette.Light.xaml` e `Palette.Dark.xaml` têm as mesmas chaves; `ThemeManager` troca a primeira da lista com o programa aberto. Nenhuma cor de tema fica escrita nas janelas.
-- **Movimento.** Todas as animações passam por `Motion`, que tem poucas curvas e respeita "Reduzir animações" e a opção do Windows. Enfeites contínuos só rodam com a janela em uso e a 30 quadros por segundo: durante o jogo, o programa fica parado.
-- **As animações não custam leitura.** As janelas do próprio programa são registradas em `DesktopInfo.RegisterOwn` e deixam de contar como mudança de tela.
-- **Legendas novas** se abrem em 150 ms, no sentido da leitura. Texto que só mudou no mesmo lugar troca direto, e uma página inteira nova aparece de uma vez.
+- cada modelo tem a sessão geral, que aceita qualquer formato, e o reconhecedor ganha até 3 sessões que só rodam um formato, os mais usados;
+- `ShapePlan` decide e `OnnxModel` executa, em segundo plano e com a tela calma, nunca durante uma leitura;
+- só cria sessão com folga de memória de vídeo, e devolve quando a folga acaba ou quando a tradução fica desligada por 5 minutos;
+- o preço é memória: cada sessão guarda a sua cópia dos pesos.
+
+`VideoMemory` usa a menor de duas medidas: o orçamento que o Windows dá ao processo e o que sobra na placa contando todos os programas.
+
+### Interface (8.0)
+
+- **Uma janela, cinco páginas.** Cada página é um controle em `Pages/`; `MainWindow` tem o menu, o pé com Ligar e Legendas e a permissão de envio.
+- **Paletas.** `Palette.Dia.xaml` e `Palette.Noite.xaml` têm as mesmas chaves. `ThemeManager` troca o tema e a luz com o programa aberto. Nenhuma cor de tema fica escrita nas páginas.
+- **Movimento.** Tudo passa por `Motion`, que respeita "Reduzir animações" e a opção do Windows. Com o jogo na frente, a interface fica parada.
+- **A interface não custa leitura.** As janelas do programa, com as listas e dicas que elas abrem, são registradas por `OwnWindows` e não contam como mudança de tela.
+- **Legendas.** `CaptionPainter` desenha sobre a tela e também na prévia dos Ajustes: o desenho é o mesmo.
+- **Letra certa por idioma.** Japonês, chinês e coreano dividem códigos de ideograma com desenhos diferentes; `Letters` escolhe a letra pelo idioma do texto.
 - **Barra compacta.** `WS_EX_NOACTIVATE`: clicar nela não tira o foco do jogo.
+- **Uma cópia só.** `SingleInstance` também reserva o nome que as versões 6 e 7 usam, para as duas não abrirem juntas.
 
-### Diálogo digitado letra a letra (7.0)
+### Diálogo digitado letra a letra
 
 `TypingGate` percebe que o texto cresceu no mesmo lugar e segura o envio até ele parar por 320 ms (140 ms se a frase terminou com pontuação), por no máximo 6 s.
+
+Na 8.0, `TypingCorners` lembra os cantos da tela em que já houve fala digitada. Ali, um trecho novo, curto e sem ponto final também espera, porque pode ser o primeiro pedaço de uma fala.
+
+### Nomes e contexto do jogo (8.0)
+
+`GameContext` existe uma vez só e continua vivo quando a tradução desliga.
+
+- **Perfil.** Um arquivo JSON legível por jogo, em `%APPDATA%\TelaTradutor\perfis`. `GameWatcher` escolhe o perfil pela janela em primeiro plano; um Alt+Tab rápido não troca. Só entra no arquivo o que a pessoa escreveu, aceitou, corrigiu ou dispensou.
+- **Termos.** Em japonês, chinês e coreano, o nome vai ao Google já escrito em letras latinas dentro da frase. A resposta é conferida. Se o nome se perdeu, a frase vai de novo com um marcador; se nem assim, fica a tradução simples. DeepL e MyMemory recebem o texto como está.
+- **Nomes aprendidos.** `NameLearner` percebe palavras em katakana que são nomes. Ficam só na memória da sessão e aparecem como sugestão.
+- **Quem fala.** `SpeakerLabels` separa a plaquinha com o nome da fala. Com o gênero informado, `SpeakerGender` ajusta em português só a palavra que descreve quem fala, na hora de mostrar.
+- **Números.** `NumberTemplate` guarda a tradução com o lugar dos números: "HP 120 / 300" não pede outra tradução a cada valor.
+
+### IA com contexto (8.0, experimental)
+
+Desligada por padrão. A regra que manda em tudo: **a IA nunca atrasa nem derruba a primeira legenda.**
+
+- **Quando pede.** `ContextRefiner` pede só de japonês, inglês, chinês e coreano para português do Brasil, em textos que parecem fala, com fala anterior na cena ou com o gênero de quem fala conhecido, e com até 150 letras.
+- **Quando troca.** Uma vez por fala, no lugar, até 1,5 s depois da primeira legenda, e só se a resposta passar pelas travas de `OutputChecks` (vazia, escrita errada, número ou nome perdido, artigo do gênero errado). Diferença só de maiúscula ou pontuação não troca.
+- **Limite.** 1 s por pedido, um pedido por vez. Três estouros seguidos pausam a IA.
+- **Servidor local.** `LocalAiServer` roda o `llama-server` do llama.cpp como processo escondido, só em `127.0.0.1`, em uma porta livre e com uma chave nova a cada partida. O Windows encerra o processo junto com o programa, mesmo em uma queda.
+- **Memória de vídeo.** Sobe com 2,4 GB livres, desce abaixo de 0,5 GB e dorme depois de 10 minutos sem fala.
+- **Instalação.** `LocalAiInstaller` baixa de endereços com versão fixa e confere tamanho e SHA-256 de cada arquivo (`LocalAiCatalog`). Arquivo diferente é apagado. Um download interrompido continua depois.
+- **Registro.** Depois que o servidor fica pronto, só passam para `ia-servidor.log` as linhas da camada da placa, para nenhuma fala chegar ao disco.
+- **Servidor próprio.** Qualquer servidor compatível com `/v1/chat/completions`. Exige `https`; `http` só vale neste computador ou na rede local, e nunca passa pelo proxy do Windows.
+
+O modelo padrão é o Hy-MT3 1.8B. O Index-Translate 2B está no catálogo e quase empatou com ele na prova (ver o [relatório](RELATORIO_DE_TESTES.md)); o programa não tem uma tela para escolher.
 
 ## Comparação de OCR
 

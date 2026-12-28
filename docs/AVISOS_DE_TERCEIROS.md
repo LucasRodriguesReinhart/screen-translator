@@ -1,12 +1,37 @@
 # Componentes de terceiros
 
+Os textos completos das licenças estão na pasta `licencas`, na raiz do projeto. `build.ps1 -Publish` copia essa pasta e este arquivo para junto do `.exe`. **Quem passar o programa adiante precisa levar a pasta junto.**
+
+## Dentro do programa
+
+| Componente | Uso | Licença | Texto | Origem |
+|---|---|---|---|---|
+| Modelos PP-OCRv6 e PP-OCRv5 (PaddleOCR, PaddlePaddle Authors) | leitura do texto | Apache 2.0 | `Apache-2.0.txt` | https://huggingface.co/PaddlePaddle |
+| ONNX Runtime 1.24.4 | execução dos modelos | MIT | `ONNX-Runtime.txt`, `ONNX-Runtime-terceiros.txt` | https://github.com/microsoft/onnxruntime |
+| Microsoft.AI.DirectML 1.15.4 | uso da placa de vídeo | termos da Microsoft | `DirectML.txt`, `DirectML-terceiros.txt` | https://www.nuget.org/packages/Microsoft.AI.DirectML |
+| Vortice.Direct3D11, Vortice.DirectX e Vortice.DXGI 3.9.0 | captura da tela | MIT | `Vortice.txt` | https://github.com/amerkoleci/Vortice.Windows |
+| Vortice.Mathematics 2.1.0 | usado pelo Vortice | MIT | `Vortice.txt` | https://github.com/amerkoleci/Vortice.Mathematics |
+| SharpGen.Runtime e SharpGen.Runtime.COM 2.4.2-beta | usados pelo Vortice | MIT | `SharpGen.txt` | https://github.com/SharpGenTools/SharpGenTools |
+| System.Numerics.Tensors 9.0.0 | usado pelo ONNX Runtime | MIT | `dotNET.txt`, `System.Numerics.Tensors-terceiros.txt` | https://github.com/dotnet/runtime |
+| .NET 10 e WPF | plataforma, embutida no `.exe` | MIT | `dotNET.txt`, `dotNET-terceiros.txt` | https://github.com/dotnet |
+| Letra Archivo | textos da interface e legendas | SIL Open Font License 1.1 | `Archivo-OFL.txt` | https://github.com/Omnibus-Type/Archivo |
+
+## Baixados só por quem instala a IA local
+
+Não estão no repositório nem no `.exe`. O programa baixa direto da origem, quando a pessoa pede.
+
 | Componente | Uso | Licença | Origem |
 |---|---|---|---|
-| Modelos PP-OCRv6 e PP-OCRv5 (PaddleOCR, PaddlePaddle Authors) | OCR | Apache License 2.0 | https://huggingface.co/PaddlePaddle |
-| ONNX Runtime 1.24.4 | execução dos modelos | MIT | https://github.com/microsoft/onnxruntime |
-| Microsoft.AI.DirectML 1.15.4 | aceleração por GPU | termos de licença da Microsoft (no pacote NuGet) | https://www.nuget.org/packages/Microsoft.AI.DirectML |
-| Vortice.Windows | acesso ao DXGI e Direct3D 11 | MIT | https://github.com/amerkoleci/Vortice.Windows |
-| .NET 10 e WPF (embutidos no `.exe`) | plataforma | MIT | https://github.com/dotnet |
-| MyMemory (serviço on-line, não embutido) | tradução de reserva | termos de uso do serviço | https://mymemory.translated.net |
+| llama.cpp b13741, versão Windows com Vulkan | executa o modelo | MIT | https://github.com/ggml-org/llama.cpp |
+| Hy-MT3 1.8B, arquivo Q4_K_M (Tencent) | modelo padrão | Apache 2.0 | https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF |
+| Index-Translate 2B, arquivo Q4_K_M (IndexTeam) | modelo alternativo | Apache 2.0 | https://huggingface.co/IndexTeam/Index-Translate-2B-GGUF |
 
-Antes de redistribuir o programa a outras pessoas, inclua os textos completos dessas licenças junto do executável.
+As licenças dos dois modelos são as declaradas nas páginas deles em 28/12/2026.
+
+## Serviços pela internet
+
+O Google Tradutor (acesso gratuito, não oficial), o [MyMemory](https://mymemory.translated.net) e o DeepL não fazem parte do programa. Cada um tem os seus termos de uso.
+
+## O que não é de terceiros e não é livre
+
+O nome, o símbolo e o ícone da LN STUDIOS (`Brand/Logo.cs`, `app.ico` e o que `tools/make-icon.ps1` gera) e a letra LN Caminho (`Fonts/LNCaminho-Titulo.ttf`) são reservados. A licença OFL que está na mesma pasta vale só para a Archivo.

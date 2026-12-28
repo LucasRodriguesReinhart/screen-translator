@@ -1,5 +1,125 @@
 # Relatório de testes
 
+## Versão 8.0 — 28/12/2026
+
+**Nada desta versão foi visto em um jogo de verdade nem na tela real.** Tudo abaixo usa telas desenhadas na memória, janelas fora da área visível e, quase sempre, um tradutor de mentira. Um PC só: Windows 10, Ryzen 5 5500, 16 GB, Radeon RX 6600 de 8 GB.
+
+| Verificação | Resultado |
+|---|---|
+| Lógica (`.\testar.ps1`) | 331 de 331 |
+| Ciclo simulado (`.\testar.ps1 -Simulado`) | 25 de 25 cenários |
+| Janelas abertas fora da área visível (`--janelas`) | 111 de 111 |
+| Todas as telas desenhadas nos temas Dia e Noite (`--render`) | geradas; nem todas as do tema Noite foram olhadas uma a uma |
+| Texto lido, 7.0 contra 8.0 | igual: 542 cenas, 5.842 linhas, 0 diferenças (perfil preciso) |
+
+### Velocidade
+
+A 8.0 e a 7.0 rodaram alternadas, na mesma máquina e no mesmo período, com outros programas abertos. Valores: mediana / p95. **Não incluem a internet:** o tradutor de mentira responde em 0 ms, ou em 250 ms onde indicado. Também não incluem a captura da tela real.
+
+| O que | 7.0 | 8.0 |
+|---|---|---|
+| Fala nova em tela parada, até a legenda | 178 / 396 ms | **52 / 116 ms** |
+| Menu de 6 itens abre, até todos terem legenda (1) | 419 / 558 ms | **177 / 274 ms** |
+| Fala nova com fundo em movimento, tradutor de 250 ms | 647 / 803 ms | **504 / 708 ms** |
+| Fala digitada: da última letra até a legenda completa, tradutor de 250 ms | 515 ms (maior 561) | 456 ms (maior 529) |
+| Fala digitada: pedidos de fala pela metade, por rodada de 3 falas | 2 a 3 | **0** |
+| Leitura por passada, fala digitada, cena já vista | 101 / 155 ms | **51 / 92 ms** |
+| Leitura por passada, fala digitada, primeira vez da cena | 101 / 158 ms | 95 / 148 ms |
+| Legenda trocando, cena já vista | 31 / 272 ms | 30 / 141 ms |
+| Troca de páginas, primeira vez | 117 / 1.489 ms | 112 / 1.535 ms |
+| Carga dos modelos ao abrir | 1.764 ms | 1.475 ms |
+
+(1) Medido com uma parte da bancada que não está neste repositório.
+
+- Na fala digitada, as faixas das duas versões se cruzam: leia como "igual ou um pouco menor". O ganho claro é não traduzir a fala pela metade.
+- Na primeira vez que uma cena aparece, a leitura quase não melhorou.
+- Desenho das legendas, só na 8.0, uma rodada: 20 legendas novas em tela cheia em 7,4 ms; trocar 1 de 20 em 0,8 ms.
+
+### Processador
+
+Em % de um núcleo, mediana / p95, tela de 1920x1080.
+
+| Cenário | 7.0 | 8.0 |
+|---|---|---|
+| Tela parada | 0,5 / 1,0 | 0,0 / 1,6 |
+| Fundo em movimento, idioma fixo em inglês, depois dos 6 s iniciais | 12,7 / 15,4 | **7,0 / 9,2** |
+| Fundo em movimento, idioma automático, depois dos 6 s iniciais | 12,4 / 14,0 | **7,7 / 10,9** |
+| Fundo em movimento, idioma automático, **6 s iniciais** | 15,1 | **20,2, pior** |
+
+### Memória
+
+Processo de teste, tela de 1280x720.
+
+| Momento | 7.0 | 8.0 |
+|---|---|---|
+| Memória comum, depois da carga | 1.940 MB | 1.609 MB (-17%) |
+| Memória comum, no fim do teste | 1.912 MB | **2.134 MB (+12%), pior** |
+| Memória comum, maior pico | 3.861 MB | 2.827 MB (-27%) |
+| Placa de vídeo, depois da carga | 1.080 MB | 850 MB (-21%) |
+| Placa de vídeo, no fim do teste | 1.089 MB | **1.276 MB (+17%), pior** |
+| Com a tradução desligada há mais de 5 minutos | 1.907 MB; vídeo 1.089 MB | 1.515 MB; vídeo 491 MB |
+
+Em uma rodada com mais 15 s de calma no fim, a memória comum da 8.0 chegou a 2.266 MB (+19%).
+
+As tabelas são do código de pouco antes do último acerto de memória do motor. Duas rodadas repetidas no código final deram o mesmo quadro: fala digitada em cena já vista, 102 para 57 ms; memória comum no fim, 1.912 para 2.141 MB; vídeo no fim, 1.089 para 1.276 MB. A última linha da tabela vem de uma rodada só, da equipe do motor.
+
+### O que piorou
+
+1. **Memória no fim do uso.** É o preço da leitura rápida: até 3 cópias do reconhecedor ficam prontas na placa de vídeo.
+2. **Processador nos primeiros 6 s de fundo em movimento, com o idioma automático.** A causa não foi provada. A suspeita são os modelos das outras escritas. Depois desse começo, a 8.0 gasta menos.
+3. **As detecções mais lentas da fala digitada:** p95 de 38 a 54 ms para 83 a 108 ms. Não atrasou a legenda completa.
+
+### IA com contexto
+
+**A primeira legenda não muda.** No ciclo simulado, com a IA desligada, fora do ar, com defeito, muda ou recusada, as legendas saíram idênticas e no mesmo tempo, dentro da variação do teste.
+
+**Prova de qualidade.** 120 falas inventadas em japonês, inglês, chinês e coreano, passadas pelo mesmo código do programa, com o modelo padrão (Hy-MT3 1.8B). 78 delas foram escritas para depender do contexto. "Serve" quer dizer que o juiz não a considerou errada.
+
+| Rodada | Servem antes | Servem depois | Melhores / iguais / piores |
+|---|---|---|---|
+| Falas anteriores com a tradução certa | 59 | 100 | 48 a 50 / 67 a 68 / 3 a 4 |
+| Falas anteriores com a legenda que o programa mostrou | 59 | 99 | 47 a 50 / 67 a 70 / 3 a 4 |
+| Sem saber quem fala | 59 | 89 a 90 | 37 a 40 / 77 a 79 / 3 a 4 |
+
+Como ler:
+
+- **Os juízes são agentes de IA, não pessoas.** Foram duas leituras separadas: o sentido no contexto e a de um jogador brasileiro. As faixas mostram a diferença entre elas e o que não deu para fixar. Nenhum falante nativo de japonês, chinês ou coreano conferiu.
+- O julgamento não foi totalmente às cegas: na última rodada, os juízes viam qual texto era o da IA. Até 5 casos por rodada estavam no limite e poderiam ir para o outro lado.
+- Na bancada que escolheu o modelo, com outra rodada de julgamento, as 42 falas comuns quase não mudaram: serviam 36 antes e 37 depois. **Em um jogo de verdade o ganho deve ser menor.** Isso não foi medido.
+- Na segunda rodada, quase todas as legendas anteriores vieram do próprio modelo, e não do Google.
+- As regras de quando pedir e quando trocar foram escolhidas olhando estas mesmas 120 falas.
+
+O que piorou, com exemplos:
+
+| Antes | Depois | |
+|---|---|---|
+| Você gosta de doces? | Você gosta de chuva? | errada, nas três rodadas |
+| Arashi partiu antes do amanhecer. | O Rai foi embora antes do amanhecer. | errada: trocou um nome da lista |
+| Para onde devemos levar você? | Para onde vamos recebê-la? | errada |
+| Por favor, vá em frente e eu lhe mostrarei o caminho. | Por favor, entre primeiro, eu vou te guiar. | leve |
+
+**Tempo e custo, na RX 6600:**
+
+| Medida | Hy-MT3 1.8B (padrão) | Index-Translate 2B |
+|---|---|---|
+| Por fala, na prova: mediana / p95 | 208 a 230 / 266 a 316 ms | não medido nesse caminho |
+| Por fala, uma sessão curta com o servidor de verdade (6 falas) | 185 ms, maior 296 ms | 221 ms, maior 312 ms |
+| Memória da placa de vídeo | 1,58 GB | 1,39 GB |
+
+Com a placa ocupada por outros programas, falas longas passaram de 1 segundo, e aí a primeira legenda fica. Até ficar pronto, o servidor levou de 6 a 38 s nas partidas medidas.
+
+### Não testado na 8.0
+
+- Jogo de verdade, tela real e uso por horas. A captura nova, que espera o quadro do Windows, só rodou com uma tela de mentira.
+- Cenários na tela (`.\testar.ps1 -Tela`): não foram rodados nesta versão. Os resultados de `evidencias/` com janela de teste são de versões anteriores.
+- O `.exe` publicado da 8.0.
+- O download da IA pela internet dentro do programa: só com um site de mentira e pela opção **Já tenho os arquivos**.
+- Um servidor próprio de verdade.
+- Quanto a IA tira de quadros por segundo do jogo.
+- Windows 11, placas NVIDIA e Intel, mais de um monitor, escala real de 125% e 150%.
+- DeepL (não há chave).
+- Dicas, listas abertas, mouse e teclado de verdade na interface nova.
+
 ## Versão 7.0 — 17/12/2026
 
 Medido com quadros simulados na memória, na mesma máquina da 6.1, com o Roblox Studio aberto. **O programa publicado ainda não foi usado num jogo real nesta versão.**
@@ -123,7 +243,7 @@ Mudanças: leitura mais forte em imagens ruins, frases de várias linhas traduzi
 | Tela densa com fotos reais de placas | **Abaixo da meta**: 51 de 54 traduções exibidas (94%; a meta é 95%) |
 | Reserva MyMemory com o principal fora do ar | Aprovado: traduziu as 5 frases de verdade |
 | `.exe` final: abrir, permissão, ligar, legendas, configurações, desligar, fechar | Aprovado sobre a janela de teste |
-| Interface desenhada fora da tela (estados e abas) | Conferida nas imagens em `docs/evidencias/interface-*.png` |
+| Interface desenhada fora da tela (estados e abas) | Conferida em imagens daquela versão, já substituídas |
 
 **Tela densa:** o detector novo acha mais texto na mesma imagem (104 linhas contra 69). Por isso há mais legendas no total (51 contra 47), mas 3 frases de uma placa pequena e lotada não cabem perto do original. Elas aparecem no diagnóstico como "Sem espaço".
 

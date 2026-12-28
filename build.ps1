@@ -22,5 +22,8 @@ if ($Publish) {
     $out = Join-Path $root 'dist'
     & $dotnet publish (Join-Path $root 'src\TelaTradutor.App\TelaTradutor.App.csproj') -c Release -r win-x64 --self-contained true -o $out
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao publicar.' }
+    # As licencas de terceiros precisam acompanhar o .exe.
+    New-Item -ItemType Directory -Force (Join-Path $out 'licencas') | Out-Null
+    Copy-Item (Join-Path $root 'licencas\*'), (Join-Path $root 'docs\AVISOS_DE_TERCEIROS.md') (Join-Path $out 'licencas') -Force
     Get-ChildItem $out | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
 }
