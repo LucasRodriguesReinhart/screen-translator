@@ -13,6 +13,8 @@ namespace TelaTradutor.Tests;
 /// de verdade), com a primeira legenda G1 ja gravada, chegando 250 ms depois da fala. Tres rodadas: com a historia de
 /// referencia, com a historia real (a legenda que ficou em cada fala anterior) e sem o nome de quem fala. Legenda final igual a
 /// uma julgada herda o veredito; texto novo conta a parte, sem nota. Nao pede nada a tradutor nenhum pela internet.
+/// Com --so-controle no fim, em vez das rodadas: o AiControl inteiro (importar, ligar, testar, desligar, remover) numa
+/// pasta temporaria, com os arquivos de verdade.
 /// </summary>
 public static class AiProof
 {
@@ -51,6 +53,7 @@ public static class AiProof
             return 2;
         }
         string files = args[1], bench = args[2];
+        if (args.Contains("--so-controle")) return Control(files);
         var model = LocalAiCatalog.Official.Default;
         var (items, judged, recorded, google) = Load(bench);
         var log = Path.Combine(Path.GetTempPath(), "tt-ia-prova-" + Guid.NewGuid().ToString("N") + ".log");
@@ -102,6 +105,43 @@ public static class AiProof
         int left = Process.GetProcessesByName("llama-server").Length;
         Console.WriteLine($"llama-server abertos: {left}");
         return left == 0 ? 0 : 1;
+    }
+
+    private static int Control(string files)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "tt ia João " + Guid.NewGuid().ToString("N"));
+        var settings = new SettingsService(Path.Combine(folder, "settings.json"));
+        settings.Current.ContextAi = ContextAiMode.Local;
+        var clock = Stopwatch.StartNew();
+        bool ok = true;
+        void Check(bool good, string what)
+        {
+            ok &= good;
+            Console.WriteLine($"{clock.Elapsed.TotalSeconds,6:F1} s  {(good ? "ok    " : "FALHOU")} {what}");
+        }
+        var control = new AiControl(settings, new GameContext(), new DiagnosticsService(Path.Combine(Path.GetTempPath(), "tt-testes-logs")),
+            new AiControlOptions(Path.Combine(folder, "ia")) { LogPath = Path.Combine(folder, "ia-servidor.log") });
+        try
+        {
+            var problem = control.ImportAsync(files).GetAwaiter().GetResult();
+            Check(problem == null, $"importar: {problem ?? "pronto"}; {control.View.Phase}");
+            control.TranslationOn();
+            Check(SpinWait.SpinUntil(() => control.View.Phase is AiPhase.Ready or AiPhase.Failed or AiPhase.WaitingMemory, 240_000) && control.View.Phase == AiPhase.Ready, $"ligar: {control.View}");
+            var sample = control.TestAsync().GetAwaiter().GetResult();
+            Check(sample != null, sample == null ? $"testar: {control.View}" : $"testar: {sample.Speaker}: {sample.Source} | {sample.Before} -> {sample.After} em {sample.Ms:F0} ms");
+            control.TranslationOff();
+            Check(SpinWait.SpinUntil(() => Process.GetProcessesByName("llama-server").Length == 0, 5000), $"desligar encerra o servidor: {control.View.Phase}");
+            sample = control.TestAsync().GetAwaiter().GetResult();
+            Check(sample != null && SpinWait.SpinUntil(() => Process.GetProcessesByName("llama-server").Length == 0, 5000), $"testar com a traducao desligada: {sample?.After}; {control.View}");
+            problem = control.RemoveAsync().GetAwaiter().GetResult();
+            Check(problem == null && !Directory.Exists(Path.Combine(folder, "ia")), $"remover: {problem ?? "nada ficou"}; {control.View.Phase}");
+        }
+        finally
+        {
+            control.DisposeAsync().AsTask().Wait();
+            Directory.Delete(folder, true);
+        }
+        return ok ? 0 : 1;
     }
 
     private static void Round(string name, List<Item> items, Dictionary<(string, string), string> judged, Dictionary<string, string> recorded,

@@ -758,6 +758,8 @@ public static class UnitTests
             Equal("Novo jogo", log.Add(new[] { Seen("はじめから", "Novo jogo"), Seen("120", "120"), Seen("あ", "a"), Seen("lendo", null) }, now)!.Translation);
             Equal(1, log.Entries.Count, "numeros, letras soltas e textos sem traducao ficam de fora");
             Assert(log.Add(new[] { Seen("はじめから", "Novo jogo") }, now) == null, "continua na tela");
+            Assert(log.Add(new[] { Seen("はじめから", "Começar do zero") }, now) == null, "legenda trocada nao e fala nova");
+            Equal("1 Começar do zero", $"{log.Entries.Count} {log.Entries[0].Translation}", "a legenda que ficou");
             log.Add(new[] { Seen("昨日の夜", "Ontem") }, now);
             log.Add(new[] { Seen("昨日の夜、光を見た。", "Ontem vi uma luz.") }, now);
             Equal(2, log.Entries.Count, "a fala que cresceu substitui o pedaco");
