@@ -301,8 +301,8 @@ public partial class SettingsPage : UserControl, IShellPage
         KeyPanel.Visibility = _provider == ProviderKind.GoogleWeb ? Visibility.Collapsed : Visibility.Visible;
         ProviderInfo.Text = _provider switch
         {
-            ProviderKind.DeepL => "API oficial, plano gratuito com cota mensal. Só são aceitas chaves do plano Free (terminam em “:fx”), que nunca cobram. Se a cota acabar, o Google gratuito assume.",
-            _ => "Funciona sem cadastro e sem custo. Não é uma API oficial: pode limitar ou falhar. Quando falha, o MyMemory (gratuito, com limite diário) assume sozinho.",
+            ProviderKind.DeepL => "API oficial, plano gratuito com cota mensal. Só são aceitas chaves do plano Free (terminam em “:fx”), que nunca cobram. Se ele falhar, se a cota acabar ou em “Traduzir de novo”, os textos vão para o Google gratuito.",
+            _ => "Funciona sem cadastro e sem custo. Não é uma API oficial: pode limitar ou falhar. Se falhar, ou em “Traduzir de novo”, os textos vão para o MyMemory (gratuito, com limite diário).",
         };
     }
 

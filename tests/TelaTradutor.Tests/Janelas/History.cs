@@ -272,6 +272,8 @@ internal static class HistoryScenarios
             Assert(!Links(list)[1].IsEnabled && Links(list)[1].ToolTip is string, "desligada: nao da, e a dica diz por que");
             page.Update(new Snapshot { State = EngineState.Running });
             Pump(40);
+            Assert(Links(list)[1].ToolTip?.ToString()?.Contains("MyMemory") == true, "ligada: a dica diz a quem mais o texto pode ir");
+            Pump(40);
             Assert(Links(list)[1].IsEnabled, "ligada: da");
             Click(Links(list)[1]);
             Pump(60);
@@ -329,7 +331,7 @@ internal static class HistoryScenarios
         var key = game.Current?.Key;
         log.Add(Seen(1, "はじめから", "Novo jogo"), DateTime.Now, "pt-BR", key);
         log.Add(Seen(1, "はじめから", "Novo jogo").Concat(Seen(2, "つづきから", "Continuar")).ToArray(), DateTime.Now, "pt-BR", key);
-        var page = new HistoryPage(log, game, translate);
+        var page = new HistoryPage(log, game, translate) { Reserve = () => "MyMemory" };
         var window = Host(page);
         window.Show();
         Pump(80);

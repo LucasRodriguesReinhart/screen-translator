@@ -166,8 +166,8 @@ internal static class ShellRender
         Play(large, from: 0);
         Shot(21, largeHost);
 
-        // A pergunta na menor janela.
-        var (ask, askHost) = sheet.Open(null, 800, 540);
+        // A pergunta na menor janela, com o texto mais comprido: DeepL, a reserva dele e o servidor proprio de IA.
+        var (ask, askHost) = sheet.Open(s => (s.Provider, s.ContextAi, s.ContextAiBaseUrl) = (ProviderKind.DeepL, ContextAiMode.Custom, "http://127.0.0.1:8080"), 800, 540);
         ask.AskConsent();
         Pump(600);
         Shot(23, askHost);

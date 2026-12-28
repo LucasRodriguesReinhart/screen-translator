@@ -182,10 +182,21 @@ public sealed class SessionController : IAsyncDisposable
     public void Restart()
     {
         if (!IsOn) return;
-        // O servidor da IA leva mais de 10 s para ficar pronto: uma preferencia trocada nao o derruba.
+        Hold();
+        Resume();
+    }
+
+    /// <summary>Para a leitura por um instante, ate Resume. O servidor da IA leva mais de 10 s para ficar pronto: ele continua de pe.</summary>
+    public void Hold()
+    {
         _restarting = true;
         TurnOff();
         _restarting = false;
+    }
+
+    /// <summary>Liga de novo depois de Hold; se nao der, a IA tambem desliga.</summary>
+    public void Resume()
+    {
         TurnOn();
         if (!IsOn) _ai.TranslationOff();
     }

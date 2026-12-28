@@ -1,5 +1,6 @@
 using System.IO;
 using System.Reflection;
+using TelaTradutor.Core;
 
 namespace TelaTradutor.App;
 
@@ -15,7 +16,7 @@ public static class ModelStore
         if (File.Exists(Path.Combine(beside, "PP-OCRv6_small_det", "inference.onnx"))) return beside;
 
         var assembly = Assembly.GetExecutingAssembly();
-        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TelaTradutor", "models-" + ModelSet);
+        var root = Path.Combine(UserFolders.Local, "models-" + ModelSet);
         var names = assembly.GetManifestResourceNames().Where(n => n.StartsWith("models/", StringComparison.Ordinal)).ToList();
         if (names.Count == 0) throw new InvalidOperationException("Este executavel foi gerado sem os modelos de OCR.");
 

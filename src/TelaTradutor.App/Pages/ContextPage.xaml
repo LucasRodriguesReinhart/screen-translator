@@ -56,7 +56,7 @@
                         <ColumnDefinition Width="{DynamicResource NameColumn}"/><ColumnDefinition/><ColumnDefinition Width="144"/><ColumnDefinition Width="44"/>
                     </Grid.ColumnDefinitions>
                     <Button Style="{StaticResource CellButton}" Tag="source" Click="OnEditTerm" AutomationProperties.Name="{Binding EditName}">
-                        <TextBlock Style="{StaticResource Faded}" Text="{Binding Source}"/>
+                        <TextBlock Style="{StaticResource Faded}" Text="{Binding Source}" app:Letters.Language="{Binding Language}"/>
                     </Button>
                     <!-- Mesma acao do botao ao lado: o Tab passa uma vez so. -->
                     <Button Grid.Column="1" Style="{StaticResource CellButton}" IsTabStop="False" Click="OnEditTerm" AutomationProperties.Name="{Binding Target}">
@@ -96,7 +96,7 @@
             <DataTemplate x:Key="TermRemoved">
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="{DynamicResource NameColumn}"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <TextBlock Style="{StaticResource Faded}" Text="{Binding Source}"/>
+                    <TextBlock Style="{StaticResource Faded}" Text="{Binding Source}" app:Letters.Language="{Binding Language}"/>
                     <TextBlock Grid.Column="1" Style="{StaticResource Faded}" Text="Nome removido"/>
                     <Button Grid.Column="2" Style="{StaticResource LinkButton}" Content="Desfazer" Margin="0,0,14,0" Click="OnUndo" Loaded="OnUndoLoaded"/>
                 </Grid>
@@ -108,7 +108,7 @@
                         <ColumnDefinition Width="{DynamicResource NameColumn}"/><ColumnDefinition/><ColumnDefinition Width="{DynamicResource TimesColumn}"/><ColumnDefinition Width="{DynamicResource KeepColumn}"/><ColumnDefinition Width="44"/>
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <TextBlock Style="{StaticResource Faded}" Text="{Binding Source}"/>
+                    <TextBlock Style="{StaticResource Faded}" Text="{Binding Source}" app:Letters.Language="{Binding Language}"/>
                     <Button Grid.Column="1" Style="{StaticResource CellButton}" Click="OnEditSuggestion" ToolTip="{Binding Hint}" AutomationProperties.Name="{Binding EditName}">
                         <TextBlock Style="{StaticResource Cell}" Text="{Binding Text}"/>
                     </Button>
@@ -128,7 +128,7 @@
                         <ColumnDefinition Width="{DynamicResource NameColumn}"/><ColumnDefinition/><ColumnDefinition Width="{DynamicResource KeepColumn}"/><ColumnDefinition Width="44"/>
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <TextBlock Style="{StaticResource Faded}" Text="{Binding Source}"/>
+                    <TextBlock Style="{StaticResource Faded}" Text="{Binding Source}" app:Letters.Language="{Binding Language}"/>
                     <TextBox Grid.Column="1" Style="{StaticResource RowField}" MaxLength="60" Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}" Loaded="OnSuggestionField" LostKeyboardFocus="OnSuggestionLeft" PreviewKeyDown="OnSuggestionKey" AutomationProperties.Name="Como traduzir" AutomationProperties.HelpText="{Binding Problem, TargetNullValue=''}"/>
                     <Button Grid.Column="2" Style="{StaticResource LinkButton}" Content="Guardar" HorizontalAlignment="Right" VerticalAlignment="Top" FocusVisualStyle="{StaticResource FocusFrameInside}" Click="OnKeep" AutomationProperties.Name="{Binding KeepName}"/>
                     <Button Grid.Column="3" Style="{StaticResource RowIcon}" app:Icon.Glyph="fechar" app:Icon.GlyphSize="16" Click="OnDismiss" ToolTip="Dispensar" AutomationProperties.Name="{Binding DismissName}"/>
@@ -243,7 +243,7 @@
                     </StackPanel>
 
                     <StackPanel x:Name="Names">
-                        <TextBlock Style="{StaticResource Support}" Margin="0,4,0,0" Text="O app mantém estes nomes iguais nas legendas sempre que o tradutor deixa."/>
+                        <TextBlock Style="{StaticResource Support}" Margin="0,4,0,0" Text="O programa tenta manter estes nomes iguais em todas as legendas."/>
                         <Grid Margin="0,8,0,0" KeyDown="OnNewKey">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="{DynamicResource NewNameColumn}"/><ColumnDefinition Width="12"/><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition Width="132"/><ColumnDefinition Width="12"/><ColumnDefinition Width="44"/>

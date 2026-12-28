@@ -31,6 +31,19 @@ public partial class TranslatePage : UserControl, IShellPage
     /// <summary>De onde vem as listas; os testes trocam para nao depender das janelas e dos monitores de quem os roda.</summary>
     internal static Func<List<MonitorInfo>> Monitors = DesktopInfo.Monitors;
     internal static Func<List<WindowInfo>> Windows = DesktopInfo.Windows;
+    /// <summary>A janela que o motor vai ler com esta escolha: a pagina nunca mostra como aberta uma que ele nao acha.</summary>
+    internal static Func<string, string, WindowInfo?> FindWindow = DesktopInfo.Find;
+    /// <summary>Tira a janela da frente e pede a area; nulo = desistiu.</summary>
+    internal static Func<MonitorInfo, Window, RectI?> AskArea = (monitor, window) =>
+    {
+        var before = window.WindowState;
+        window.WindowState = WindowState.Minimized;
+        var selector = new RegionSelectorWindow(monitor);
+        bool marked = selector.ShowDialog() == true;
+        window.WindowState = before;
+        window.Activate();
+        return marked ? selector.Selection : null;
+    };
 
     private readonly SettingsService _settings;
     private readonly SessionController _session;
@@ -48,6 +61,9 @@ public partial class TranslatePage : UserControl, IShellPage
 
     /// <summary>As escolhas mudaram (o modo, a area, o idioma): o pe da janela depende delas.</summary>
     public event Action? Changed;
+
+    /// <summary>A pessoa esta marcando a area, com a leitura parada.</summary>
+    internal bool Picking { get; private set; }
 
     /// <summary>Falso quando outro programa ficou com o atalho das legendas: a frase nao o cita.</summary>
     public bool CaptionKeysWork { get; set; } = true;
@@ -133,8 +149,8 @@ public partial class TranslatePage : UserControl, IShellPage
         else if (mode == CaptureMode.Window)
         {
             var items = Windows().Select(w => new CaptureChoice(w.Label, Window: w)).ToList();
-            var selected = items.FirstOrDefault(i => i.Window!.Title == Current.WindowTitle && i.Window.ProcessName == Current.WindowProcess)
-                           ?? items.FirstOrDefault(i => i.Window!.ProcessName == Current.WindowProcess && Current.WindowProcess.Length > 0);
+            var open = Current.WindowProcess.Length > 0 ? FindWindow(Current.WindowProcess, Current.WindowTitle) : null;
+            var selected = open == null ? null : items.FirstOrDefault(i => i.Window!.Handle == open.Handle);
             if (selected == null && Current.WindowTitle.Length > 0)
             {
                 // A lembrada continua na lista, no fim. So fica escolhida se o modo em uso for este.
@@ -256,26 +272,28 @@ public partial class TranslatePage : UserControl, IShellPage
 
     private void OnPickRegion(object sender, RoutedEventArgs e) => PickRegion();
 
-    private void PickRegion()
+    internal void PickRegion()
     {
         var monitor = Chosen(Monitors());
-        var window = Window.GetWindow(this)!;
         bool wasOn = _session.IsOn;
-        var before = window.WindowState;
-        _session.TurnOff();
-        window.WindowState = WindowState.Minimized;
-        var selector = new RegionSelectorWindow(monitor);
-        if (selector.ShowDialog() == true && selector.Selection is { } region)
+        _session.Hold();
+        Picking = true;
+        try
         {
-            Current.CaptureMode = CaptureMode.Region;
-            Current.MonitorDevice = monitor.DeviceName;
-            Current.Region = new[] { region.X, region.Y, region.W, region.H };
-            _settings.Save();
+            if (AskArea(monitor, Window.GetWindow(this)!) is { } region)
+            {
+                Current.CaptureMode = CaptureMode.Region;
+                Current.MonitorDevice = monitor.DeviceName;
+                Current.Region = new[] { region.X, region.Y, region.W, region.H };
+                _settings.Save();
+            }
+            LoadCapture(Current.CaptureMode);
         }
-        window.WindowState = before;
-        window.Activate();
-        LoadCapture(Current.CaptureMode);
-        if (wasOn) _session.TurnOn();
+        finally
+        {
+            Picking = false;
+            if (wasOn) _session.Resume();
+        }
         Changed?.Invoke();
     }
 

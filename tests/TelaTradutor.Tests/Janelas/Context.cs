@@ -667,6 +667,17 @@ internal static class ContextScenarios
                 string.Join(" ", order).Replace("Já vale nesta sessão. Clique para corrigir.", "Clique para corrigir antes de guardar.").Replace("ユウタ:TextBlock", "ユウタ:Clique para corrigir antes de guardar."));
         }, view: new AiView(AiPhase.Ready), set: a => a.UseContextAi(true), prepare: g => { Names(g, ("王都", "Capital Real"), ("レン", "Ren")); Suggest(g, "ユウタ", "Yuta", 5); }));
 
+        Test("contexto: cada nome sai na letra do idioma dele", () => With(bench, s =>
+        {
+            Names(s.Game, ("さくら", "Sakura"), ("민수", "Minsu"), ("李明", "Li Ming"), ("Anna", "Ana"));
+            Pump(80);
+            string Letter(string name) => s.In<TextBlock>(s.Row(name), t => t.Text == name).FontFamily.Source;
+            Assert(Letter("さくら").Contains("Yu Gothic UI") && Letter("민수").Contains("Malgun Gothic"), "a escrita diz o idioma");
+            Assert(Letter("李明").Contains("YaHei"), "so ideogramas: o idioma escolhido em Traduzir");
+            Equal(((FontFamily)s.Page.FindResource("LetraTexto")).Source, Letter("Anna"), "o resto fica na letra do programa");
+            Equal(null, Letters.LanguageOf("李明", "auto"), "sem saber, a letra do tema");
+        }, set: settings => settings.SourceLanguage = "zh-CN"));
+
         Test("contexto: com 200 e com 1000 nomes a pagina abre e rola sem travar", () =>
         {
             foreach (int count in new[] { 200, 1000 })

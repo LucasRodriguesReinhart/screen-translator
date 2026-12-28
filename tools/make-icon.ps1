@@ -9,9 +9,9 @@ $light = [Drawing.Color]::FromArgb(255, 0x2A, 0x4D, 0xFF)
 $small = @{ Stem = 30; Foot = 30; Bar = 22.5; Notch = 5.39; Lean = 0.69 }
 $normal = @{ Stem = 33; Foot = 31; Bar = 16.5; Notch = 4.46; Lean = 0.742 }
 
-# Tamanho do icone -> lado do simbolo. No de 16 ele ocupa o quadrado inteiro, como no favicon da marca: sobre
+# Tamanho do icone -> lado do simbolo. Todos deixam uma borda Noite, nem que seja de 1 px (o de 16): sem ela, sobre
 # fundo claro (lista do Explorador, barra de tarefas pequena no tema claro) o L branco some e fica so o N.
-$sizes = [ordered]@{ 16 = 16; 20 = 16; 24 = 20; 32 = 28; 40 = 32; 48 = 40; 64 = 54; 128 = 80; 256 = 160 }
+$sizes = [ordered]@{ 16 = 14; 20 = 16; 24 = 20; 32 = 28; 40 = 32; 48 = 40; 64 = 54; 128 = 80; 256 = 160 }
 
 function Get-Pixel([double]$value) { [math]::Round($value, [MidpointRounding]::AwayFromZero) }
 
