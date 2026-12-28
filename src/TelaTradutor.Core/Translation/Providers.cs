@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -53,7 +52,7 @@ public static class ProviderFactory
     public static ITranslationProvider Create(ProviderKind kind, HttpClient http, string? key, string? region) => kind switch
     {
         ProviderKind.DeepL => new FallbackProvider(new DeepLProvider(http, RequireFree(key)), new GoogleWebProvider(http)),
-        _ => new FallbackProvider(new GoogleWebProvider(http, new HedgePolicy()), new MyMemoryProvider(http)),
+        _ => new FallbackProvider(new GoogleWebProvider(http), new MyMemoryProvider(http)),
     };
 
     /// <summary>So o plano DeepL API Free (sem cobranca); suas chaves terminam em ":fx".</summary>
@@ -96,74 +95,11 @@ public abstract class HttpProvider : ITranslationProvider
         catch (OperationCanceledException) { }
     }
 
-    /// <summary>
-    /// Pedido que pode ganhar uma segunda tentativa: se a primeira passar do corte, sai outra em
-    /// paralelo e vale a que responder primeiro. A segunda vai em HTTP/1.1 para sair por outra
-    /// conexao: se a primeira empacou na rede, a mesma conexao empacaria junto.
-    /// </summary>
-    protected async Task<JsonDocument> SendAsync(Func<HttpRequestMessage> build, HedgePolicy? hedge, CancellationToken ct)
-    {
-        if (hedge == null) return await AttemptAsync(build(), SendAsync, ct).ConfigureAwait(false);
-
-        using var race = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var watch = Stopwatch.StartNew();
-        var first = AttemptAsync(build(), SendAsync, race.Token);
-        Task<JsonDocument>? second = null, winner = null;
-        try
-        {
-            var slow = Task.Delay(hedge.CutoffMs, race.Token);
-            if (await Task.WhenAny(first, slow).ConfigureAwait(false) == slow && !ct.IsCancellationRequested && hedge.TryTake())
-                second = AttemptAsync(build(), ExchangeAsync, race.Token);
-
-            var done = second == null ? first : await Task.WhenAny(first, second).ConfigureAwait(false);
-            if (second != null && !done.IsCompletedSuccessfully)
-            {
-                // A que voltou primeiro falhou: a outra ainda pode responder.
-                done = done == first ? second : first;
-                await Task.WhenAny(done).ConfigureAwait(false);
-                // Nenhuma respondeu: o limite de uso pesa mais (muda a espera); senao vale o erro da primeira.
-                if (!done.IsCompletedSuccessfully) done = HitLimit(second) ? second : first;
-            }
-            var json = await done.ConfigureAwait(false);
-            winner = done;
-            hedge.Record(watch.Elapsed.TotalMilliseconds);
-            return json;
-        }
-        finally
-        {
-            if (HitLimit(first) || HitLimit(second)) hedge.NoteLimit();
-            race.Cancel();
-            if (first != winner) Discard(first);
-            if (second != null && second != winner) Discard(second);
-        }
-    }
-
-    private static bool HitLimit(Task? attempt) =>
-        attempt?.Exception?.InnerException is TranslationException { RateLimited: true } or TranslationException { BadCredentials: true };
-
-    /// <summary>A tentativa que perdeu: ninguem espera por ela, mas a resposta (ou o erro) precisa ser recolhida.</summary>
-    private static void Discard(Task<JsonDocument> attempt) => attempt.ContinueWith(static t =>
-    {
-        if (t.IsCompletedSuccessfully) t.Result.Dispose();
-        else _ = t.Exception;
-    }, TaskScheduler.Default);
-
-    private static async Task<JsonDocument> AttemptAsync(HttpRequestMessage request,
-        Func<HttpRequestMessage, CancellationToken, Task<JsonDocument>> send, CancellationToken ct)
-    {
-        using (request) return await send(request, ct).ConfigureAwait(false);
-    }
-
-    protected Task<JsonDocument> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    protected async Task<JsonDocument> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         // Pedido montado a mao nao herda a versao padrao do HttpClient (so GetAsync e PostAsync herdam).
         request.Version = _http.DefaultRequestVersion;
         request.VersionPolicy = _http.DefaultVersionPolicy;
-        return ExchangeAsync(request, ct);
-    }
-
-    private async Task<JsonDocument> ExchangeAsync(HttpRequestMessage request, CancellationToken ct)
-    {
         HttpResponseMessage response;
         try
         {
@@ -210,10 +146,7 @@ public abstract class HttpProvider : ITranslationProvider
 /// </summary>
 public sealed class GoogleWebProvider : HttpProvider
 {
-    private readonly HedgePolicy? _hedge;
-
-    /// <summary>hedge = null: sem segunda tentativa (o Google como reserva de outro servico).</summary>
-    public GoogleWebProvider(HttpClient http, HedgePolicy? hedge = null) : base(http) => _hedge = hedge;
+    public GoogleWebProvider(HttpClient http) : base(http) { }
 
     public override string Name => "Google (gratuito, não oficial)";
     public override string CacheId => "google";
@@ -224,10 +157,11 @@ public sealed class GoogleWebProvider : HttpProvider
     {
         var url = "https://translate.googleapis.com/translate_a/t?client=gtx&sl=" + Uri.EscapeDataString(source ?? "auto") +
                   "&tl=" + Uri.EscapeDataString(target) + "&format=text";
-        using var json = await SendAsync(() => new HttpRequestMessage(HttpMethod.Post, url)
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = new FormUrlEncodedContent(texts.Select(t => new KeyValuePair<string, string>("q", t))),
-        }, _hedge, ct).ConfigureAwait(false);
+        };
+        using var json = await SendAsync(request, ct).ConfigureAwait(false);
         return Parse(json.RootElement, texts.Count, source != null);
     }
 

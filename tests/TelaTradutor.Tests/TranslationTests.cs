@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using TelaTradutor.Core;
 using TelaTradutor.Core.Context;
@@ -104,127 +103,24 @@ public static class TranslationTests
             Equal(1, server.Connections, "conexoes abertas");
         });
 
-        Test("rede: so o pedido lento ganha segunda tentativa, por outra conexao", () =>
+        Test("rede: limite de uso e tempo esgotado viram erro de traducao", () =>
         {
-            // O primeiro pedido de traducao empaca; os demais respondem na hora.
-            using var server = new FakeHttpServer(seen => FakeHttpServer.Google(seen) with { DelayMs = seen.Method == "POST" && seen.Index == 0 ? 4000 : 0 });
-            using var http = server.Client();
-            var hedge = new HedgePolicy();
-            for (int i = 0; i < 8; i++) hedge.Record(30);
-            Equal(HedgePolicy.FloorMs, hedge.CutoffMs, "corte com pedidos rapidos");
-            var provider = new GoogleWebProvider(http, hedge);
-            var watch = Stopwatch.StartNew();
-            Equal("pt:lento", provider.TranslateAsync(new[] { "lento" }, null, "pt", default).Result[0].Text);
-            long slow = watch.ElapsedMilliseconds;
-            Assert(slow >= HedgePolicy.FloorMs && slow < 3000, $"a segunda tentativa deveria responder logo depois do corte ({slow} ms)");
-            var posts = server.Posts;
-            Equal(2, posts.Count, "tentativas do pedido lento");
-            Assert(posts[0].Connection != posts[1].Connection, "a segunda tentativa precisa de outra conexao");
-            Equal(posts[0].Body, posts[1].Body, "as duas tentativas levam o mesmo texto");
-
-            // Corte alto: mesmo numa maquina ocupada, pedido rapido nao passa dele.
-            for (int i = 0; i < 32; i++) hedge.Record(2000);
-            for (int i = 0; i < 5; i++) provider.TranslateAsync(new[] { "rapido " + i }, null, "pt", default).Wait();
-            Equal(7, server.Posts.Count, "pedido rapido nao ganha segunda tentativa");
-        });
-
-        Test("rede: corte pelos ultimos tempos, com piso de 400 ms e teto", () =>
-        {
-            var hedge = new HedgePolicy();
-            Equal(HedgePolicy.StartMs, hedge.CutoffMs, "sem tempos ainda");
-            for (int i = 0; i < 40; i++) hedge.Record(80);
-            Equal(400, hedge.CutoffMs, "nunca abaixo de 400 ms");
-            for (int i = 0; i < 32; i++) hedge.Record(i < 28 ? 300 : 900);
-            Equal(1350, hedge.CutoffMs, "uma vez e meia o percentil 95 dos ultimos 32");
-            for (int i = 0; i < 32; i++) hedge.Record(9000);
-            Equal(HedgePolicy.CeilingMs, hedge.CutoffMs, "teto");
-        });
-
-        Test("rede: teto de tentativas extras por minuto", () =>
-        {
-            long now = 1_000_000;
-            var hedge = new HedgePolicy(() => now);
-            for (int i = 0; i < HedgePolicy.PerMinute; i++) Assert(hedge.TryTake(), "dentro do teto");
-            Assert(!hedge.TryTake(), "passou do teto");
-            now += 59_000;
-            Assert(!hedge.TryTake(), "ainda no mesmo minuto");
-            now += 1_000;
-            Assert(hedge.TryTake(), "um minuto depois volta a caber");
-
-            // No servidor: com o teto gasto, o pedido lento espera a propria resposta.
-            using var server = new FakeHttpServer(SlowFirstAttempt(1500));
-            using var http = server.Client();
-            var spent = new HedgePolicy();
-            for (int i = 0; i < 8; i++) spent.Record(30);
-            var provider = new GoogleWebProvider(http, spent);
-            for (int i = 0; i <= HedgePolicy.PerMinute; i++)
-                Equal("pt:lento " + i, provider.TranslateAsync(new[] { "lento " + i }, null, "pt", default).Result[0].Text);
-            Equal(HedgePolicy.PerMinute + 1 + HedgePolicy.PerMinute, server.Posts.Count, "a lenta que passa do teto fica sem segunda tentativa");
-        });
-
-        Test("rede: nenhuma tentativa extra depois de um erro de limite (429)", () =>
-        {
-            int limit = 1;
-            var slow = SlowFirstAttempt(900);
-            using var server = new FakeHttpServer(seen =>
-                seen.Method == "POST" && Interlocked.Exchange(ref limit, 0) == 1 ? new FakeHttpServer.Reply("", 429) : slow(seen));
-            using var http = server.Client();
-            var hedge = new HedgePolicy();
-            for (int i = 0; i < 8; i++) hedge.Record(30);
-            var provider = new GoogleWebProvider(http, hedge);
-            try { provider.TranslateAsync(new[] { "a" }, null, "pt", default).Wait(); Assert(false, "deveria acusar limite"); }
-            catch (AggregateException ex) when (ex.InnerException is TranslationException { RateLimited: true }) { }
-            Equal("pt:lento", provider.TranslateAsync(new[] { "lento" }, null, "pt", default).Result[0].Text);
-            Equal(2, server.Posts.Count, "depois do 429 o pedido lento nao e repetido");
-            Assert(!hedge.TryTake(), "limite acusado: nada de tentativa extra");
-        });
-
-        Test("rede: a segunda tentativa recebe 429 e a primeira ainda responde", () =>
-        {
-            // A primeira demora e da certo; a segunda (o proximo pedido a chegar) e recusada por limite.
-            using var server = new FakeHttpServer(seen => seen.Method != "POST" || seen.Index == 0
-                ? FakeHttpServer.Google(seen) with { DelayMs = 900 }
+            // Qualquer outra excecao derrubaria o trabalhador da fila em vez de virar "servico fora do ar".
+            using var server = new FakeHttpServer(seen => seen.Body.Contains("lento")
+                ? FakeHttpServer.Google(seen) with { DelayMs = 5000 }
                 : new FakeHttpServer.Reply("", 429));
             using var http = server.Client();
-            var hedge = new HedgePolicy();
-            for (int i = 0; i < 8; i++) hedge.Record(30);
-            var provider = new GoogleWebProvider(http, hedge);
-            Equal("pt:a", provider.TranslateAsync(new[] { "a" }, null, "pt", default).Result[0].Text);
-            Equal(2, server.Posts.Count, "houve segunda tentativa");
-            Assert(!hedge.TryTake(), "o 429 da segunda tentativa tambem encerra as tentativas extras");
-        });
-
-        Test("rede: tempo esgotado nas duas tentativas vira erro de traducao", () =>
-        {
-            using var server = new FakeHttpServer(seen => FakeHttpServer.Google(seen) with { DelayMs = 5000 });
-            using var http = server.Client();
             http.Timeout = TimeSpan.FromMilliseconds(700);
-            var hedge = new HedgePolicy();
-            for (int i = 0; i < 8; i++) hedge.Record(30);
-            var provider = new GoogleWebProvider(http, hedge);
-            // Qualquer outra excecao derrubaria o trabalhador da fila em vez de virar "servico fora do ar".
-            try { provider.TranslateAsync(new[] { "a" }, null, "pt", default).Wait(); Assert(false, "deveria falhar"); }
+            var provider = new GoogleWebProvider(http);
+            try { provider.TranslateAsync(new[] { "a" }, null, "pt", default).Wait(); Assert(false, "deveria acusar limite"); }
+            catch (AggregateException ex) when (ex.InnerException is TranslationException { RateLimited: true }) { }
+            try { provider.TranslateAsync(new[] { "lento" }, null, "pt", default).Wait(); Assert(false, "deveria falhar"); }
             catch (AggregateException ex) when (ex.InnerException is TranslationException { RateLimited: false } error)
             {
                 Assert(error.Message.Contains("demorou"), error.Message);
             }
-            Equal(2, server.Posts.Count, "tentativas");
+            Equal(2, server.Posts.Count, "um pedido por texto: nada e repetido por conta propria");
         });
-    }
-
-    /// <summary>
-    /// Servidor em que a primeira tentativa de cada texto "lento" demora e a segunda (que chega com
-    /// o mesmo corpo) responde na hora.
-    /// </summary>
-    private static Func<FakeHttpServer.Seen, FakeHttpServer.Reply> SlowFirstAttempt(int delayMs)
-    {
-        var bodies = new HashSet<string>();
-        return seen =>
-        {
-            bool first;
-            lock (bodies) first = bodies.Add(seen.Body);
-            return FakeHttpServer.Google(seen) with { DelayMs = first && seen.Body.Contains("lento") ? delayMs : 0 };
-        };
     }
 
     // ------------------------------------------------------------------ A2: chave do cache

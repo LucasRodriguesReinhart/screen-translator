@@ -13,7 +13,7 @@ namespace TelaTradutor.Tests;
 /// </summary>
 public sealed class FakeHttpServer : IDisposable
 {
-    public sealed record Seen(int Index, int Connection, string Method, string Path, string Body);
+    public sealed record Seen(string Method, string Path, string Body);
     public sealed record Reply(string Body, int Status = 200, int DelayMs = 0);
 
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
@@ -90,13 +90,14 @@ public sealed class FakeHttpServer : IDisposable
             while (true)
             {
                 var client = await _listener.AcceptTcpClientAsync(_stop.Token);
-                _ = ServeAsync(client, Interlocked.Increment(ref _connections));
+                Interlocked.Increment(ref _connections);
+                _ = ServeAsync(client);
             }
         }
         catch (Exception ex) when (ex is OperationCanceledException or SocketException or ObjectDisposedException) { }
     }
 
-    private async Task ServeAsync(TcpClient client, int connection)
+    private async Task ServeAsync(TcpClient client)
     {
         using (client)
         {
@@ -126,12 +127,8 @@ public sealed class FakeHttpServer : IDisposable
                         if (read == 0) return;
                         filled += read;
                     }
-                    Seen seen;
-                    lock (_requests)
-                    {
-                        seen = new Seen(_requests.Count, connection, start[0], start[1], Encoding.UTF8.GetString(buffer, headerEnd + 4, length));
-                        _requests.Add(seen);
-                    }
+                    var seen = new Seen(start[0], start[1], Encoding.UTF8.GetString(buffer, headerEnd + 4, length));
+                    lock (_requests) _requests.Add(seen);
                     Buffer.BlockCopy(buffer, total, buffer, 0, filled - total);
                     filled -= total;
 
