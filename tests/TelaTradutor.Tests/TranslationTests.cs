@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using TelaTradutor.Core;
 using TelaTradutor.Core.Context;
@@ -75,14 +76,28 @@ public static class TranslationTests
         {
             using var handler = TranslationHttp.CreateHandler();
             Assert(handler.PooledConnectionIdleTimeout >= TimeSpan.FromMinutes(5), "conexao parada some cedo: " + handler.PooledConnectionIdleTimeout);
-            // Medido na rede real: o servidor responde aos pings e encerra a conexao parada no mesmo prazo.
-            Equal(Timeout.InfiniteTimeSpan, handler.KeepAlivePingDelay, "ping de manutencao so volta com uma medida que mostre ganho");
+            // Medido na rede real: o servidor responde aos pings e encerra a conexao parada no mesmo prazo. Ping
+            // so com um pedido esperando (o ganho esta medido em "conexao que morre em silencio").
+            Equal(HttpKeepAlivePingPolicy.WithActiveRequests, handler.KeepAlivePingPolicy, "nenhum ping com a conexao parada");
+            Assert(handler.PooledConnectionLifetime <= TimeSpan.FromMinutes(15), "a conexao e refeita de tempos em tempos");
             Assert(handler.AutomaticDecompression.HasFlag(DecompressionMethods.GZip), "compressao");
             using var http = TranslationHttp.Create("Teste/1.0");
             Equal(HttpVersion.Version20, http.DefaultRequestVersion, "versao pedida");
             Equal(HttpVersionPolicy.RequestVersionOrLower, http.DefaultVersionPolicy, "aceita HTTP/1.1 se o servidor nao falar HTTP/2");
             Equal(TimeSpan.FromSeconds(12), http.Timeout, "tempo maximo do pedido");
             Equal("Teste/1.0", http.DefaultRequestHeaders.UserAgent.ToString());
+        });
+
+        Test("rede: conexao que morre em silencio e trocada durante o proprio pedido", () =>
+        {
+            using var server = new DeadHttp2Server();
+            using var http = server.Client(TranslationHttp.CreateHandler());
+            var watch = Stopwatch.StartNew();
+            var result = new GoogleWebProvider(http).TranslateAsync(new[] { "x" }, "en", "pt-BR", default).Result;
+            Console.WriteLine($"         resposta depois de {watch.ElapsedMilliseconds} ms (o limite do pedido e 12000)");
+            Equal("pt:ok", result[0].Text);
+            Equal(2, server.Connections, "a nova tentativa abriu outra conexao");
+            Assert(watch.ElapsedMilliseconds < 11_000, "demorou a perceber a conexao morta");
         });
 
         Test("rede: ligar abre a conexao sem pedir traducao, e os pedidos seguintes a reaproveitam", () =>

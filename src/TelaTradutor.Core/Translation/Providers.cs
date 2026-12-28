@@ -8,8 +8,9 @@ namespace TelaTradutor.Core.Translation;
 public sealed record TranslationResult(string Text, string? DetectedLanguage)
 {
     /// <summary>
-    /// Veio da reserva: so vale enquanto ela estiver em uso (com o principal de volta, o texto e
-    /// pedido a ele) e nao vai para o arquivo de traducoes guardadas.
+    /// Veio da reserva, ou o principal falhou antes de confirmar os termos: so vale enquanto a reserva
+    /// estiver em uso (com o principal de volta, o texto e pedido a ele) e nao vai para o arquivo de
+    /// traducoes guardadas.
     /// </summary>
     public bool FromBackup { get; init; }
     /// <summary>Texto escolhido pela pessoa ou nome fixado: aparece exatamente assim, sem leitura ao lado.</summary>
@@ -22,6 +23,11 @@ public sealed class TranslationException : Exception
 {
     public bool RateLimited { get; }
     public bool BadCredentials { get; }
+    /// <summary>
+    /// O que ja tinha voltado certo quando o servico falhou, na ordem pedida: a falha foi numa segunda
+    /// pergunta (ver TermTranslation), e jogar fora a primeira resposta gastaria a reserva a toa.
+    /// </summary>
+    public IReadOnlyList<TranslationResult>? Partial { get; init; }
     public TranslationException(string message, bool rateLimited = false, bool badCredentials = false, Exception? inner = null)
         : base(message, inner)
     {
@@ -49,8 +55,11 @@ public interface ITranslationProvider
     /// para o texto inteiro e para consertar a grafia da resposta.
     /// </summary>
     bool AppliesTerms => false;
-    /// <summary>O outro servico da cadeia, para "traduzir de novo"; null se nao ha.</summary>
-    ITranslationProvider? Alternative => null;
+    /// <summary>Ha outro servico na cadeia, para "traduzir de novo".</summary>
+    bool HasAlternative => false;
+    /// <summary>Pergunta ao servico que nao esta respondendo agora.</summary>
+    Task<IReadOnlyList<TranslationResult>> AskAlternativeAsync(IReadOnlyList<TermedText> texts, string? source, string target, CancellationToken ct) =>
+        TranslateAsync(texts, source, target, ct);
     Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<TermedText> texts, string? source, string target, CancellationToken ct) =>
         TermTranslation.TranslateAsync(this, texts, source, target, ct);
 }
@@ -323,6 +332,8 @@ public sealed class FallbackProvider : ITranslationProvider
 {
     private readonly ITranslationProvider _primary, _backup;
     private long _primaryBlockedUntil;
+    /// <summary>O descanso e por limite de uso: ate ele acabar, o principal nao recebe nada, nem a pedido da pessoa.</summary>
+    private volatile bool _limited;
 
     public FallbackProvider(ITranslationProvider primary, ITranslationProvider backup)
     {
@@ -337,7 +348,31 @@ public sealed class FallbackProvider : ITranslationProvider
     public int MaxItems => Math.Min(_primary.MaxItems, _backup.MaxItems);
     public int MaxChars => Math.Min(_primary.MaxChars, _backup.MaxChars);
     public bool AppliesTerms => _primary.AppliesTerms;
-    public ITranslationProvider? Alternative => UsingBackup ? _primary : _backup;
+    public bool HasAlternative => true;
+
+    public async Task<IReadOnlyList<TranslationResult>> AskAlternativeAsync(IReadOnlyList<TermedText> texts, string? source, string target, CancellationToken ct)
+    {
+        if (!UsingBackup) return await _backup.AskAsync(texts, source, target, ct).ConfigureAwait(false);
+        if (_limited)
+        {
+            long seconds = Math.Max(1, (Volatile.Read(ref _primaryBlockedUntil) - Environment.TickCount64 + 999) / 1000);
+            throw new TranslationException($"{_primary.Name}: limite de uso atingido. Tente de novo em {seconds} s.", rateLimited: true);
+        }
+        try { return await _primary.AskAsync(texts, source, target, ct).ConfigureAwait(false); }
+        catch (TranslationException ex) when (!ex.BadCredentials)
+        {
+            Rest(ex);
+            if (ex.Partial == null) throw;
+            return ex.Partial;
+        }
+    }
+
+    /// <summary>Limite: descansa o principal por mais tempo que numa falha comum.</summary>
+    private void Rest(TranslationException ex)
+    {
+        _limited = ex.RateLimited;
+        Volatile.Write(ref _primaryBlockedUntil, Environment.TickCount64 + (ex.RateLimited ? 120_000 : 30_000));
+    }
 
     public Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<string> texts, string? source, string target, CancellationToken ct) =>
         TranslateAsync(texts.Select(t => new TermedText(t, null)).ToList(), source, target, ct);
@@ -350,8 +385,8 @@ public sealed class FallbackProvider : ITranslationProvider
             try { return await _primary.AskAsync(texts, source, target, ct).ConfigureAwait(false); }
             catch (TranslationException ex) when (!ex.BadCredentials)
             {
-                // Limite: descansa o principal por mais tempo que numa falha comum.
-                Volatile.Write(ref _primaryBlockedUntil, Environment.TickCount64 + (ex.RateLimited ? 120_000 : 30_000));
+                Rest(ex);
+                if (ex.Partial != null) return ex.Partial;
                 try { return await BackupAsync(texts, source, target, ct).ConfigureAwait(false); }
                 catch (TranslationException) { throw ex; }
             }
@@ -371,5 +406,6 @@ public sealed class FallbackProvider : ITranslationProvider
         return results.Select(r => r with { FromBackup = true }).ToList();
     }
 
-    public Task WarmUpAsync(CancellationToken ct) => _primary.WarmUpAsync(ct);
+    /// <summary>O principal em descanso nao e procurado nem para conferir a conexao.</summary>
+    public Task WarmUpAsync(CancellationToken ct) => UsingBackup ? Task.CompletedTask : _primary.WarmUpAsync(ct);
 }

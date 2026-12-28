@@ -29,9 +29,19 @@ public static class SpeakerGender
     private static readonly Regex Others = new(@"\b(?:ele|ela|você|vocês|deix\p{L}+|encontr\p{L}+|vi)\b|\b(?:o|um|meu|seu|teu|esse|este|aquele|do|no|ao)\s+\p{L}+\s+sozinho\b", Options);
 
     /// <summary>
-    /// Terminam em -o e nao descrevem quem fala: adverbios, pronomes, e substantivos (trocar so a
-    /// palavra deixaria "um amiga").
+    /// So muda o que e adjetivo ou participio com certeza: estas terminacoes, menos a lista Never, e a
+    /// lista Adjectives. O resto terminado em -o e adverbio, pronome ou substantivo ("embaixo", "alvo",
+    /// "capitão") e trocar a letra inventaria uma palavra.
     /// </summary>
+    private static readonly Regex Participle = new(@"(?:[ai]d|os)o$", Options);
+
+    private static readonly HashSet<string> Adjectives = new((
+        "pronto exausto morto vivo sozinho louco maluco bravo calmo preso confuso quieto cego surdo mudo tonto farto satisfeito surpreso disposto rouco sujo " +
+        "limpo magro gordo fraco esperto burro tranquilo solitário solteiro adulto eterno culpado grato sincero honesto inseguro seguro lento enfermo " +
+        "bonito feio lindo moreno loiro cheio digno indigno novo rico justo injusto sereno solto liberto inquieto aflito atento desatento distraído " +
+        "ingênuo sábio próspero incerto convicto suspeito isento imerso submerso tenso intenso expulso").Split(' '), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Terminam como participio e nao descrevem quem fala, ou sao substantivos (trocar so a palavra deixaria "um amiga").</summary>
     private static readonly HashSet<string> Never = new((
         "como isso isto aquilo quando tudo pouco tanto quanto muito outro todo lado tempo caminho medo sono trabalho momento mundo lugar " +
         "aluno amigo irmão filho menino médico cedo logo dentro perto junto direto rápido sério mesmo próprio certo contigo comigo consigo longo sexto quinto " +
@@ -40,7 +50,8 @@ public static class SpeakerGender
         "funcionário secretário engenheiro advogado cozinheiro ferreiro carpinteiro prisioneiro estrangeiro brasileiro companheiro parceiro " +
         "conselheiro mensageiro bandido ladrão monstro demônio anjo espírito fantasma robô membro novato velho candidato político músico " +
         "artesão discípulo escravo servo sargento piloto aventureiro bruxo pirata nervo motivo assunto exemplo perigo problema fogo vento corpo " +
-        "sangue ferro ouro aberto feito dito posto escrito").Split(' '), StringComparer.OrdinalIgnoreCase);
+        "sangue ferro ouro aberto feito dito posto escrito passado mercado gado estado cuidado recado machado sentido pedido vestido ruído " +
+        "mandado deputado senado tratado ditado pecado partido apelido tecido").Split(' '), StringComparer.OrdinalIgnoreCase);
 
     public static string Feminine(string text)
     {
@@ -60,7 +71,7 @@ public static class SpeakerGender
     private static string Flip(Match m)
     {
         var word = m.Groups[2].Value;
-        if (word.Length < 4 || Never.Contains(word) || word.EndsWith("ndo", StringComparison.OrdinalIgnoreCase)) return m.Value;
+        if (Never.Contains(word) || !Adjectives.Contains(word) && !(word.Length > 4 && Participle.IsMatch(word))) return m.Value;
         return m.Groups[1].Value + word[..^1] + (word[^1] == 'O' ? 'A' : 'a');
     }
 }

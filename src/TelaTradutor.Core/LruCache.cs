@@ -43,6 +43,12 @@ public sealed class LruCache<TKey, TValue> where TKey : notnull
         }
     }
 
+    public void Remove(TKey key)
+    {
+        lock (_gate)
+            if (_map.Remove(key, out var node)) _order.Remove(node);
+    }
+
     /// <summary>Copia do conteudo, do mais antigo ao mais recente.</summary>
     public List<(TKey Key, TValue Value)> Export()
     {

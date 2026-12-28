@@ -13,7 +13,6 @@ public sealed class TypingCorners
     private const int MaxCorners = 8, ShortAsian = 14, ShortLatin = 28;
     private readonly List<(int X, int Y, int Height, bool Vertical)> _corners = new();
 
-
     /// <summary>Esta fala esta sendo digitada: guarda onde ela comeca.</summary>
     public void Remember(TextBlock block)
     {

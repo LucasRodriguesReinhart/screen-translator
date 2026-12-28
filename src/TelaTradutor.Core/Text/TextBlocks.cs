@@ -61,7 +61,7 @@ public static class TextGrouper
 
     public static List<TextBlock> Group(IReadOnlyList<OcrLine> lines, SpeakerLabels? labels = null)
     {
-        lines = WithoutReadings(lines);
+        lines = WithoutReadings(lines, labels);
         // Casas de grade de letras: cada uma e um trecho proprio, nunca unido aos vizinhos.
         var cells = lines.Where(l => l.GridCell && l.Text.Length > 0).ToList();
         lines = lines.Where(l => !l.GridCell).ToList();
@@ -93,16 +93,24 @@ public static class TextGrouper
     /// Tira a leitura em cima do kanji (furigana): linha pequena so de kana, encostada em cima de uma
     /// linha mais alta com kanji e dentro da largura dela. Uma fala curta em kana acima de outra
     /// maior nao cumpre as tres medidas ao mesmo tempo e fica.
+    ///
+    /// No comeco da linha a mesma posicao serve ao nome de quem fala (ユイ em letra pequena): ali so sai
+    /// a leitura em hiragana e com metade da altura, como as leituras sao feitas. Na duvida a linha fica:
+    /// uma legenda a mais incomoda menos que um nome que some.
     /// </summary>
-    private static IReadOnlyList<OcrLine> WithoutReadings(IReadOnlyList<OcrLine> lines)
+    private static IReadOnlyList<OcrLine> WithoutReadings(IReadOnlyList<OcrLine> lines, SpeakerLabels? labels)
     {
+        bool CouldBeName(OcrLine small, RectI main) => Math.Abs(small.Bounds.X - main.X) <= main.H / 2 &&
+            (small.Bounds.H > main.H * 0.52 || small.Text.Any(Kana.IsKatakana));
+
         bool IsReading(OcrLine small)
         {
             if (small.Vertical || small.GridCell || small.Text.Length == 0 || !small.Text.All(c => Kana.IsKanaOrMark(c) || c == ' ')) return false;
+            if (labels != null && labels.IsKnown(small.Text)) return false;
             var s = small.Bounds;
             return lines.Any(main => main != small && !main.Vertical && !main.GridCell && s.H <= main.Bounds.H * 0.6 &&
                 main.Bounds.Y - s.Bottom <= main.Bounds.H * 0.4 && main.Bounds.Y - s.Bottom >= -main.Bounds.H * 0.35 &&
-                Math.Min(s.Right, main.Bounds.Right) - Math.Max(s.X, main.Bounds.X) >= s.W * 0.7 &&
+                Math.Min(s.Right, main.Bounds.Right) - Math.Max(s.X, main.Bounds.X) >= s.W * 0.7 && !CouldBeName(small, main.Bounds) &&
                 main.Text.Any(c => c is >= '一' and <= '鿿' or '々'));
         }
         return lines.Any(IsReading) ? lines.Where(l => !IsReading(l)).ToList() : lines;
@@ -321,6 +329,18 @@ public static class TextFilters
             : new[] { (b.X - gap, b.CenterY), (b.Right + gap, b.CenterY) };
     }
 
+    /// <summary>Texto TODO EM MAIUSCULAS, que ForTranslation passa para caixa de frase.</summary>
+    public static bool IsCapitals(string text)
+    {
+        int upper = 0;
+        foreach (var c in text)
+        {
+            if (char.IsUpper(c)) upper++;
+            else if (char.IsLower(c)) return false;
+        }
+        return upper >= 4;
+    }
+
     /// <summary>
     /// Texto TODO EM MAIUSCULAS (comum em jogos) costuma voltar sem traducao:
     /// envia em caixa de frase.
@@ -328,13 +348,7 @@ public static class TextFilters
     public static string ForTranslation(string text)
     {
         text = CleanForTranslation(text);
-        int upper = 0, lower = 0;
-        foreach (var c in text)
-        {
-            if (char.IsUpper(c)) upper++;
-            else if (char.IsLower(c)) lower++;
-        }
-        if (lower > 0 || upper < 4) return text;
+        if (!IsCapitals(text)) return text;
         var chars = text.ToLowerInvariant().ToCharArray();
         int first = Array.FindIndex(chars, char.IsLetter);
         if (first >= 0) chars[first] = char.ToUpperInvariant(chars[first]);

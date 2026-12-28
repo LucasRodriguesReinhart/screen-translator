@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace TelaTradutor.Core.Translation;
 
@@ -12,6 +13,31 @@ public static class NumberTemplate
     /// <summary>Marca de numero: um caractere de controle, que nunca vem em texto lido da tela.</summary>
     private const char Slot = '\u0002';
     private const int MaxSlots = 6;
+
+    private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled;
+
+    /// <summary>Palavras que dizem a parte do dia, no original ou na traducao: a hora certa depende delas e do numero.</summary>
+    private static readonly Regex DayPart = new(
+        @"\d\s*[ap]\.?\s?m\b|\b[ap]\.?m\.?\s*\d|o['’]\s?clock|\b(?:morning|afternoon|evening|night|noon|midnight|tonight)\b" +
+        @"|\b(?:manhã|tarde|noite|madrugada|meio-dia|mañana|noche|matin|soir|après-midi|morgens|abends|nachmittags|nachts|mattina|pomeriggio|sera)\b" +
+        @"|\b(?:утра|вечера|дня|ночи|ранку|вечора)\b" +
+        "|午前|午後|正午|早朝|深夜|夕方|今朝|今夜|今晩|[朝昼夜]の?\\d|上午|下午|晚上|早上|凌晨|中午|傍晚|오전|오후|아침|저녁|새벽|밤 ?\\d", Options);
+
+    /// <summary>
+    /// Numeros por extenso. "Two players, 2 lives" pode voltar "2 jogadores, duas vidas": os algarismos
+    /// batem, mas o 2 mudou de dono.
+    /// </summary>
+    private static readonly Regex Spelled = new(
+        @"\b(?:(?<n2>two|dois|duas|dos)|(?<n3>three|três|tres)|(?<n4>four|quatro|cuatro)|(?<n5>five|cinco)|(?<n6>six|seis)|(?<n7>seven|sete|siete)|(?<n8>eight|oito|ocho)|(?<n9>nine|nove|nueve)|(?<n10>ten|dez|diez))\b" +
+        "|(?<n2>[二两])|(?<n3>三)|(?<n4>四)|(?<n5>五)|(?<n6>六)|(?<n7>七)|(?<n8>八)|(?<n9>九)|(?<n10>十)", Options);
+
+    private static bool SpellsOne(string words, string digits)
+    {
+        foreach (Match m in Spelled.Matches(words))
+            foreach (Group g in m.Groups)
+                if (g.Success && g.Name[0] == 'n' && Numbers(digits)!.Any(r => digits.AsSpan(r).TrimStart('0').SequenceEqual(g.Name.AsSpan(1)))) return true;
+        return false;
+    }
 
     /// <summary>Onde estao os numeros do texto; null se nao ha nenhum (ou ha demais).</summary>
     private static List<Range>? Numbers(string text)
@@ -31,11 +57,12 @@ public static class NumberTemplate
     /// <summary>
     /// O texto com cada numero trocado pela marca e pela classe de plural que ele pede no idioma
     /// de destino: "Faltam 2 dias" nao serve de molde para "Falta 1 dia". null se o texto nao
-    /// tem numeros ou se as regras de plural do idioma nao sao conhecidas.
+    /// tem numeros ou se as regras de plural do idioma nao sao conhecidas. Hora com a parte do dia
+    /// tambem nao vira molde: "12:30 PM" e 12h30, mas "3:45 PM" e 15h45.
     /// </summary>
     public static string? Pattern(string text, string target)
     {
-        if (Numbers(text) is not { } runs) return null;
+        if (Numbers(text) is not { } runs || DayPart.IsMatch(text)) return null;
         var language = target.Split('-')[0].ToLowerInvariant();
         var sb = new StringBuilder(text.Length + runs.Count);
         int at = 0;
@@ -91,7 +118,8 @@ public static class NumberTemplate
     /// </summary>
     public static string? Learn(string text, string translation)
     {
-        if (!CanTeach(text) || Numbers(text) is not { } source || Numbers(translation) is not { } found || found.Count != source.Count)
+        if (!CanTeach(text) || Numbers(text) is not { } source || Numbers(translation) is not { } found || found.Count != source.Count ||
+            DayPart.IsMatch(translation) || SpellsOne(text, text) || SpellsOne(translation, text))
             return null;
         var sb = new StringBuilder(translation.Length);
         int at = 0;

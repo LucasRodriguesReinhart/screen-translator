@@ -47,8 +47,10 @@ public sealed class DialogueMemory
 
             var line = new DialogueLine(block.Text, shown, block.Speaker);
             int known = _lines.FindIndex(l => l.BlockId == block.Id);
-            // Fala que saiu pela metade (o jogo parou no meio dela) da lugar a completa.
-            if (known < 0 && _lines.Count > 0 && _lines[^1].Line is var last && block.Text.StartsWith(last.Original, StringComparison.Ordinal)) known = _lines.Count - 1;
+            // Fala que saiu pela metade (o jogo parou no meio dela) da lugar a completa. "うん。" dito por um e
+            // "うん。行こう。" dito por outro sao duas falas.
+            if (known < 0 && _lines.Count > 0 && _lines[^1].Line is var last && last.Speaker == block.Speaker && !TextGrouper.EndsSentence(last.Original) &&
+                block.Text.StartsWith(last.Original, StringComparison.Ordinal)) known = _lines.Count - 1;
             if (known >= 0) _lines[known] = (line, block.Id);
             else _lines.Add((line, block.Id));
             if (_lines.Count > Capacity) _lines.RemoveAt(0);

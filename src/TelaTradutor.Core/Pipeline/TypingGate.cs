@@ -32,6 +32,20 @@ public static class TypingGate
         return same >= a.Length - tail && (same > 0 || a.Length <= 2);
     }
 
+    /// <summary>
+    /// Os dois textos so diferem nos numeros: e um contador ("SCORE 99" e "SCORE 100"), nao uma fala
+    /// ganhando letras. Segurado a cada valor, ele passaria o jogo inteiro sem legenda.
+    /// </summary>
+    public static bool IsCounter(TextBlock old, TextBlock now)
+    {
+        if (old.Vertical != now.Vertical || !now.Text.Any(char.IsDigit) || !old.Text.Any(char.IsDigit)) return false;
+        int near = Math.Max(old.LineHeight, now.LineHeight);
+        return Math.Abs(old.Bounds.CenterY - now.Bounds.CenterY) <= near && old.Bounds.X < now.Bounds.Right && now.Bounds.X < old.Bounds.Right &&
+               WithoutDigits(old.Text) == WithoutDigits(now.Text);
+    }
+
+    private static string WithoutDigits(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c) && !char.IsDigit(c)));
+
     private static string Normalize(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c)));
 
     /// <summary>

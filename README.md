@@ -70,7 +70,8 @@ Japonês, chinês (simplificado e tradicional), inglês e línguas de alfabeto l
 - Só o texto reconhecido vai para o serviço escolhido.
 - Há lista de aplicativos nunca traduzidos e pausa quando o título da janela em foco contém palavras como "senha" ou "banco".
 - "Lembrar traduções entre sessões" vem desligado. Ligado, guarda os textos num arquivo criptografado para o seu usuário do Windows; desligar ou clicar em "Apagar traduções guardadas" remove o arquivo.
-- Nomes, correções e sugestões dispensadas de cada jogo ficam em `%APPDATA%\TelaTradutor\perfis`, um arquivo por jogo, só com o que você escreveu, aceitou ou dispensou. Nomes aprendidos da tela e as últimas falas ficam só na memória.
+- Nomes, correções e sugestões dispensadas de cada jogo ficam em `%APPDATA%\TelaTradutor\perfis`, um arquivo de texto por jogo, só com o que você escreveu, aceitou ou dispensou. Corrigir uma fala guarda também o texto original dela, porque é por ele que a correção volta a valer; esse arquivo não é criptografado. Remover a correção tira o texto de lá, e apagar o arquivo apaga tudo daquele jogo.
+- Nomes aprendidos da tela e as últimas falas não vão para o perfil: ficam na memória até você fechar o programa. Se "Lembrar traduções entre sessões" estiver ligado, um nome traduzido sozinho pode estar entre as traduções guardadas, no arquivo criptografado.
 - O registro de erros não contém os textos lidos. As chaves de API ficam criptografadas para o seu usuário do Windows.
 
 ## Se algo não funcionar

@@ -235,7 +235,7 @@ public static class ContextTests
             WithService(provider, game, (service, _) =>
             {
                 var all = Enumerable.Range(0, 8).Select(i => Ask(service, "ユウタは" + new string('歩', i + 1) + "いた。")).ToList();
-                Assert(all.All(t => t.StartsWith("Yuta ") || t.StartsWith("YUTA ") || t.StartsWith("Yūta ")), string.Join('|', all));
+                Assert(all.All(t => t.StartsWith("Yuta ")), string.Join('|', all));
                 Equal(8, provider.Log.Count, "nenhum pedido a mais");
             });
         });
@@ -324,7 +324,9 @@ public static class ContextTests
                 try
                 {
                     new TranslationMemory(path).Save(cache);
-                    Assert(!File.Exists(path), "a do outro servico nao vai para o arquivo");
+                    var saved = new LruCache<string, TranslationResult>(100);
+                    new TranslationMemory(path).Load(saved);
+                    Equal("Primeira.", string.Join('|', saved.Export().Select(e => e.Value.Text)), "so a primeira vai para o arquivo; a do outro servico, nao");
                 }
                 finally { File.Delete(path); }
                 Equal("Primeira.", service.RetranslateAsync("行くぞ。").Result);

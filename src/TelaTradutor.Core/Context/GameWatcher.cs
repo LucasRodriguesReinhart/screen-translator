@@ -15,6 +15,30 @@ public sealed class GameWatcher
         "ApplicationFrameHost", "SystemSettings", "Taskmgr", "dwm", "Idle",
     };
 
+    /// <summary>
+    /// Programas que muitos jogos usam sem trocar o nome (RPG Maker, NW.js, Java, Ren'Py): so o nome do
+    /// processo juntaria os nomes de todos num perfil. A pasta do jogo separa um do outro.
+    /// </summary>
+    private static readonly HashSet<string> Generic = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "game", "nw", "javaw", "java", "main", "start", "launch", "launcher", "play", "player", "app", "application", "rpg_rt", "rpg2003", "python", "pythonw", "electron", "love", "client", "program", "release", "final",
+    };
+
+    private static readonly HashSet<string> InnerFolders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "bin", "binaries", "win64", "win32", "x64", "x86", "windows", "release", "debug", "build", "lib", "jre", "runtime", "app", "game", "www", "dist", "system",
+    };
+
+    /// <summary>O nome que identifica o jogo: o do processo, ou, se ele nao diz nada, com a pasta junto.</summary>
+    public static string NameFor(string process, string? path)
+    {
+        if (!Generic.Contains(process) || string.IsNullOrEmpty(path)) return process;
+        var folder = Path.GetDirectoryName(path);
+        while (folder != null && InnerFolders.Contains(Path.GetFileName(folder))) folder = Path.GetDirectoryName(folder);
+        var name = folder == null ? "" : Path.GetFileName(folder);
+        return name.Length == 0 ? process : $"{process} ({name})";
+    }
+
     private readonly GameContext _game;
     private string _candidate = "";
     private long _since;
