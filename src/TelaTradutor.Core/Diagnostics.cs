@@ -1,4 +1,5 @@
 using System.Text;
+using TelaTradutor.Core.Context.Ai;
 
 namespace TelaTradutor.Core;
 
@@ -7,7 +8,7 @@ public enum Stage
     Capture, FrameAge,
     Detect, DetectPrepare, DetectRun, DetectDecode,
     Recognize, RecognizePrepare, RecognizeRun, RecognizeDecode,
-    Translate, TranslateAfterPause, TranslationShown, Layout, Total,
+    Translate, TranslateAfterPause, TranslationShown, Context, Layout, Total,
 }
 
 public enum Counter { LinesRead, CacheHits, DetectRuns, DetectSlowRuns, RecognizeRuns, RecognizeSlowRuns }
@@ -34,6 +35,9 @@ public sealed class DiagnosticsService
     private int _repeats;
 
     public string LogPath => _logPath;
+
+    /// <summary>O que a IA fez nesta execucao. Os tempos dela estao em Stage.Context.</summary>
+    public AiNumbers Ai { get; } = new();
 
     public DiagnosticsService(string? directory = null)
     {
@@ -133,6 +137,7 @@ public sealed class DiagnosticsService
         Stage.Translate => "Tradução (por lote)",
         Stage.TranslateAfterPause => "  após 60 s sem pedidos",
         Stage.TranslationShown => "  da chegada até exibir",
+        Stage.Context => "IA (por fala)",
         Stage.Layout => "Posicionamento",
         _ => "Da mudança até exibir",
     };
@@ -158,6 +163,7 @@ public sealed class DiagnosticsService
             foreach (var (name, text) in _notes) sb.AppendLine($"{name}: {text}");
         }
         sb.AppendLine($"Coletas de memória de geração 2: {GC.CollectionCount(2) - _collections}; pausas somadas: {(GC.GetTotalPauseDuration() - _paused).TotalMilliseconds:F0} ms");
+        if (Ai.Report() is { } ai) sb.AppendLine().AppendLine(ai);
         return sb.ToString();
     }
 }

@@ -137,7 +137,7 @@ public static class AiBench
         return value.Length > 0;
     }
 
-    private static Dictionary<(string, string), string> Verdicts(string folder)
+    public static Dictionary<(string, string), string> Verdicts(string folder)
     {
         var all = new Dictionary<(string, string), string>();
         using var key = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "chave.json")));

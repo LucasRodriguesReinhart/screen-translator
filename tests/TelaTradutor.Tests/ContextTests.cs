@@ -256,9 +256,27 @@ public static class ContextTests
             var backup = new ScriptedProvider { Reply = _ => "Yuuta saiu." };
             WithService(new FallbackProvider(google, backup), game, (service, _) =>
             {
+                Assert(service.WritesNames("ユウタは出かけた。"), "o principal escreve os nomes");
                 Equal("Yuta saiu.", Ask(service, "ユウタは出かけた。"));
                 Equal("Yutaは出かけた。", google.Texts.Single());
                 Equal("ユウタは出かけた。", backup.Texts.Single());
+                // E o que a IA pergunta antes de entrar: sobre a legenda da reserva ela nao foi medida.
+                Assert(!service.WritesNames("ユウタは出かけた。") && !service.WritesNames("ユウタが来た。"), "a reserva nao escreve os nomes");
+                Assert(service.WritesNames("雨が降っている。"), "sem nome no texto tanto faz quem responde");
+            });
+        });
+
+        Test("frase: a IA fica sabendo do nome em maiusculas e do idioma que o termo prova, como o tradutor", () =>
+        {
+            var game = Playing(new Term("Rose", "Rosa"), new Term("光", "Hikari"), new Term("ユウタ", "Yuta"));
+            var text = TextFilters.ForTranslation("TALK TO ROSE");
+            game.NoteCapitals(text);
+            WithService(new ScriptedProvider(), game, (service, _) => Assert(!service.WritesNames(text), "este servico nao escreve Rosa"));
+            WithService(new ScriptedProvider { AppliesTerms = true }, game, (service, _) =>
+            {
+                Assert(service.WritesNames(text), "este escreve");
+                Equal("ja", service.SourceOf("光、参上。"));
+                Equal(null, service.SourceOf("夜明参上。"), "sem termo nem sessao japonesa, o servico detecta");
             });
         });
 
@@ -795,6 +813,43 @@ public static class ContextTests
             memory.Add(Speech("昨日の夜"), "Ontem à noite", null, 0);
             memory.Add(Speech("昨日の夜、光を見た。"), "Ontem à noite vi uma luz.", null, 500);
             Equal("昨日の夜、光を見た。=Ontem à noite vi uma luz.", Lines(memory));
+
+            // O jogo parou num ponto e continuou a mesma fala: ela ja vinha crescendo quando o pedaco ganhou legenda.
+            memory.Add(Speech("先に行ったよ。"), "Já foi.", null, 2000);
+            var grown = Speech("先に行ったよ。すぐ戻るって。");
+            grown.GrowingSince = 1500;
+            Equal("昨日の夜、光を見た。", string.Join('|', memory.Before(grown, null, 2600).Select(l => l.Original)), "o pedaco nao e contexto dela mesma");
+            memory.Add(grown, "Já foi. Volta logo.", null, 2600);
+            var next = Speech("先に行ったよ。すぐ戻るって。本当かな。");
+            next.GrowingSince = 3000;
+            Equal(2, memory.Before(next, null, 3500).Count, "digitada depois da legenda da outra: e outra fala");
+        });
+
+        Test("conversa: a caixa que some e volta e a letra lida diferente sao a mesma fala; dita de novo depois, e outra", () =>
+        {
+            string Before(DialogueMemory m, TextBlock b) => string.Join('|', m.Before(b, null, 100).Select(l => l.Original));
+            var memory = new DialogueMemory();
+            memory.Add(Speech("どこだ。", null), "Cadê?", null, 0);
+            memory.Add(Speech("先に行ったよ。", null, y: 540), "a", null, 10);
+            memory.Add(Speech("時間がないよ。", null, y: 600), "b", null, 20);
+            Equal("どこだ。", Before(memory, Speech("先に行ったよ。", null, y: 540)), "a de cima volta");
+            Equal("どこだ。|先に行ったよ。", Before(memory, Speech("時間がないよ。", null, y: 600)), "a de baixo volta");
+            Equal("どこだ。|先に行ったよ。", Before(memory, Speech("時聞がないよ。", null, y: 600)), "uma letra lida diferente");
+            memory.Add(Speech("時聞がないよ。", null, y: 600), "c", null, 30);
+            Equal("どこだ。=Cadê?|先に行ったよ。=a|時聞がないよ。=c", Lines(memory), "releitura troca a fala no lugar");
+
+            memory.Clear();
+            foreach (var text in new[] { "はい。", "本当に行くのか？" }) memory.Add(Speech(text, null), "x", null, 40);
+            Equal("はい。|本当に行くのか？", Before(memory, Speech("はい。", null)), "respondeu a mesma coisa de novo");
+            Equal("はい。|本当に行くのか？", Before(memory, Speech("本当に行くのか。", null)), "resposta com as palavras da pergunta");
+            memory.Add(Speech("一緒に行きましょう。", "ミカ"), "x", null, 50);
+            Equal(3, memory.Before(Speech("一緒に行きましょう。", "ユウタ"), null, 60).Count, "outra pessoa diz o mesmo");
+        });
+
+        Test("conversa: sem quem fale, vale a pontuacao de fala, inclusive frase dividida em duas caixas", () =>
+        {
+            foreach (var text in new[] { "村の子供たちが、", "山下那座桥，", "ああ、疲れた……", "「もう行くの」", "行こう。" }) Assert(DialogueMemory.IsDialogue(Speech(text, null)), text);
+            foreach (var text in new[] { "ニューゲーム", "Load Game", "この村に伝わる歌は", "10,", "…", "残り3…" }) Assert(!DialogueMemory.IsDialogue(Speech(text, null)), text);
         });
 
         Test("conversa: zera com pausa longa, outra caixa, outro idioma ou outro jogo", () =>

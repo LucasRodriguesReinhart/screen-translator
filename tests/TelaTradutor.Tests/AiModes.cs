@@ -4,7 +4,8 @@ using TelaTradutor.Core.Context.Ai;
 namespace TelaTradutor.Tests;
 
 /// <summary>
-/// Modos da IA no exe de testes: --ia-bancada pasta (contas com as gravacoes), --ia-real pasta (servidor de verdade) e
+/// Modos da IA no exe de testes: --ia-bancada pasta (contas com as gravacoes), --ia-real pasta (servidor de verdade),
+/// --ia-prova pasta pasta-da-medicao (as falas da prova pelo caminho do programa) e
 /// dois processos internos dos testes: --ia-falso modo (faz as vezes do llama-server) e --ia-pai modo (programa que
 /// liga o servidor e depois e encerrado a forca).
 /// </summary>
@@ -14,6 +15,7 @@ public static class AiModes
     {
         "--ia-bancada" => AiBench.Run(args[^1]),
         "--ia-real" => AiReal.Run(args),
+        "--ia-prova" => AiProof.Run(args),
         "--ia-falso" => FakeServer(args[1], args),
         "--ia-pai" => Parent(args[1]),
         _ => 2,

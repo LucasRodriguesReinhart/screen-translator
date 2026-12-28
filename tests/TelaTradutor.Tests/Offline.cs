@@ -7,6 +7,7 @@ using TelaTradutor.App.Overlay;
 using TelaTradutor.Core;
 using TelaTradutor.Core.Capture;
 using TelaTradutor.Core.Context;
+using TelaTradutor.Core.Context.Ai;
 using TelaTradutor.Core.Pipeline;
 using TelaTradutor.Core.Translation;
 using static TelaTradutor.Tests.Program;
@@ -45,6 +46,8 @@ public static partial class Offline
             ("rotulo", "Nome e fala com a mesma altura de letra", Speakers),
             ("nomes", "Termo novo com a fala na tela", LiveTerm),
             ("varios", "Seis nomes novos de uma vez", ManyNames),
+            ("ia", "A IA rapida, lenta, caida ou quebrada", Refined),
+            ("ia-muda", "O que muda com a fala da IA na tela: correcao, nome aprendido, caixa que some", RefinedChanges),
             ("parado", "Tela parada: custo de ficar ligado", Idle),
             ("animado", "Fundo animado com textos fixos", Animated),
             ("sessoes", "Sessoes proprias e medicoes novas do ciclo", OfflineSpeed.Run),
@@ -68,7 +71,8 @@ public static partial class Offline
         public volatile PixelBuffer? Frame;
         public readonly List<Snapshot> History = new();
 
-        public Session(PixelBuffer first, ITranslationProvider? provider = null, OcrHost? host = null, int interval = 150, bool likeDxgi = false, string source = "auto", GameContext? game = null, bool waitForTyping = true)
+        public Session(PixelBuffer first, ITranslationProvider? provider = null, OcrHost? host = null, int interval = 150, bool likeDxgi = false, string source = "auto", GameContext? game = null, bool waitForTyping = true,
+            ContextRefiner? refiner = null)
         {
             Frame = first;
             PixelBuffer? delivered = null;
@@ -82,7 +86,7 @@ public static partial class Offline
             var settings = new AppSettings { PauseOnSensitive = false, IntervalMs = interval, SourceLanguage = source, WaitForTyping = waitForTyping };
             var monitor = new MonitorInfo("TESTE", new RectI(0, 0, first.Width, first.Height), true, 1.0);
             _live = new LiveTranslator(settings, host ?? _ocr, provider ?? new FakeProvider(), new(4000), new WpfTextMeasurer("pt-BR"),
-                _diagnostics, Next, monitor, game);
+                _diagnostics, Next, monitor, game, refiner);
             _live.Updated += s => { lock (_gate) _latest = s; lock (History) History.Add(s); };
             _live.Start();
         }

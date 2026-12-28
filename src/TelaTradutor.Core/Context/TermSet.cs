@@ -15,10 +15,12 @@ public sealed class TermSet
     /// <summary>Por primeira letra, o mais longo primeiro: "ユウタロウ" antes de "ユウタ".</summary>
     private readonly Dictionary<char, List<Term>> _byStart = new();
     private readonly Dictionary<(string Target, string Text), string> _corrections = new();
+    private readonly List<Term> _all;
 
     public TermSet(IEnumerable<Term> terms, IEnumerable<Correction> corrections)
     {
-        foreach (var term in terms.OrderByDescending(t => t.Source.Length))
+        _all = terms.ToList();
+        foreach (var term in _all.OrderByDescending(t => t.Source.Length))
         {
             char start = char.ToUpperInvariant(term.Source[0]);
             if (!_byStart.TryGetValue(start, out var list)) _byStart[start] = list = new();
@@ -76,6 +78,14 @@ public sealed class TermSet
     private bool StartsAt(string text, int at) =>
         _byStart.TryGetValue(char.ToUpperInvariant(text[at]), out var terms) && terms.Any(t => IsAt(text, at, t));
 
+    /// <summary>Os termos que aparecem em algum destes textos, na ordem da lista da pessoa. inCapitals: ver Find.</summary>
+    public IReadOnlyList<Term> In(IEnumerable<string> texts, Func<string, bool> inCapitals)
+    {
+        if (_all.Count == 0) return _all;
+        var found = texts.SelectMany(t => Find(t, inCapitals(t))?.Terms ?? Array.Empty<Term>()).ToHashSet();
+        return _all.Where(found.Contains).ToList();
+    }
+
     /// <summary>
     /// "The sun rose" com o nome Rose na lista: em minuscula, numa frase que usa maiusculas, e a palavra
     /// comum. Frase toda em minusculas nao separa uma coisa da outra, e o nome vale.
@@ -128,6 +138,7 @@ public sealed class TermHits : IEquatable<TermHits>
     /// <summary>Entra na chave do cache: mudar um termo so refaz os textos em que ele aparece.</summary>
     public string Fingerprint { get; }
     public bool IsOnlyNames { get; }
+    public IReadOnlyList<Term> Terms => _terms;
 
     internal TermHits(string text, List<TermHit> hits)
     {

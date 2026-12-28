@@ -7,9 +7,8 @@ public enum AiScript { Latin, Japanese, Chinese, Korean, Cyrillic, Arabic, Devan
 public sealed record AiLanguage(string Code, string English, string Chinese, AiScript Script);
 
 /// <summary>
-/// As linguas que a IA atende. Os modelos locais so trabalham no que foi medido (japones, ingles, chines e coreano
-/// para portugues do Brasil); as outras linhas servem ao modelo de uso geral do servidor da propria pessoa.
-/// Destino fora da tabela = a IA nao e usada.
+/// As linguas que se sabe escrever num pedido. O programa so usa a IA nos pares medidos (IsMeasured), seja qual for o
+/// modelo ou o servidor.
 /// </summary>
 public static class AiLanguages
 {
@@ -44,7 +43,7 @@ public static class AiLanguages
     /// <summary>Lingua de origem: sempre a lingua base (no pedido medido, chines e "中文" sem variante).</summary>
     public static AiLanguage? Source(string? code) => Find(BaseCode(code));
 
-    /// <summary>Par medido na bancada: fora dele os modelos locais ficam quietos, porque ninguem sabe se ajudam.</summary>
+    /// <summary>Par medido na bancada: fora dele a IA fica quieta, porque ninguem sabe se ajudam.</summary>
     public static bool IsMeasured(AiLanguage? source, AiLanguage? target) =>
         target?.Code == "pt-BR" && source?.Code is "ja" or "en" or "zh" or "ko";
 

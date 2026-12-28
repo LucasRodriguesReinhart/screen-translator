@@ -6,7 +6,7 @@ namespace TelaTradutor.Core.Context;
 public sealed record DialogueLine(string Original, string Shown, string? Speaker);
 
 /// <summary>
-/// As ultimas falas da cena, para um tradutor que use contexto (etapa B; hoje ninguem le). Vive so
+/// As ultimas falas da cena, para a IA que refaz a fala com contexto (ContextRefiner). Vive so
 /// na memoria: nunca vai para arquivo nem para o diagnostico. Recebe apenas trechos que ganharam
 /// legenda, ou seja, que ja passaram pelas regras de privacidade. Pode ser lida de qualquer thread.
 /// </summary>
@@ -17,7 +17,7 @@ public sealed class DialogueMemory
     private const int Capacity = 12;
 
     private readonly object _gate = new();
-    private readonly List<(DialogueLine Line, long BlockId)> _lines = new();
+    private readonly List<(DialogueLine Line, long BlockId, int Y)> _lines = new();
     private RectI _place;
     private int _lineHeight;
     private string? _language, _game;
@@ -28,10 +28,15 @@ public sealed class DialogueMemory
 
     public void Clear() { lock (_gate) _lines.Clear(); }
 
-    /// <summary>Fala, e nao menu nem placar: tem quem fale, foi digitada na tela, ou e uma frase com ponto final.</summary>
+    /// <summary>
+    /// Fala, e nao menu nem placar: tem quem fale, foi digitada na tela, ou a pontuacao do fim e de fala (ponto, aspas de
+    /// fala, reticencias, ou a virgula de uma frase dividida em duas caixas).
+    /// </summary>
     public static bool IsDialogue(TextBlock block) =>
         !block.IsLabel && !block.ReadingOnly && block.Text.Count(char.IsLetter) >= 2 &&
-        (block.Speaker != null || block.GrowingSince != 0 || TextGrouper.EndsSentence(block.Text) && !block.Text.Any(char.IsDigit));
+        (block.Speaker != null || block.GrowingSince != 0 || EndsLikeSpeech(block.Text) && !block.Text.Any(char.IsDigit));
+
+    private static bool EndsLikeSpeech(string text) => TextGrouper.EndsSentence(text) || text.TrimEnd() is { Length: > 0 } t && "…」』、，,".Contains(t[^1]);
 
     /// <summary>A fala de block ganhou a legenda shown. A mesma fala com legenda nova so troca a legenda.</summary>
     public void Add(TextBlock block, string shown, string? game, long nowMs)
@@ -39,23 +44,67 @@ public sealed class DialogueMemory
         if (!IsDialogue(block)) return;
         lock (_gate)
         {
-            var language = TextFilters.GuessLanguage(block.Text);
-            // Kanji puro e "zh" para o palpite local: dentro de uma cena japonesa continua sendo ela.
-            bool otherLanguage = language != _language && !(language is "zh" or "ja" && _language is "zh" or "ja");
-            if (_lines.Count > 0 && (nowMs - _lastAt > PauseMs || otherLanguage || game != _game || !SamePlace(block))) _lines.Clear();
-            (_lastAt, _language, _game, _place, _lineHeight) = (nowMs, language, game, block.Bounds, block.LineHeight);
+            if (!SameScene(block, game, nowMs)) _lines.Clear();
+            int known = IndexOf(block);
+            (_lastAt, _language, _game, _place, _lineHeight) = (nowMs, TextFilters.GuessLanguage(block.Text), game, block.Bounds, block.LineHeight);
 
             var line = new DialogueLine(block.Text, shown, block.Speaker);
-            int known = _lines.FindIndex(l => l.BlockId == block.Id);
-            // Fala que saiu pela metade (o jogo parou no meio dela) da lugar a completa. "うん。" dito por um e
-            // "うん。行こう。" dito por outro sao duas falas.
-            if (known < 0 && _lines.Count > 0 && _lines[^1].Line is var last && last.Speaker == block.Speaker && !TextGrouper.EndsSentence(last.Original) &&
-                block.Text.StartsWith(last.Original, StringComparison.Ordinal)) known = _lines.Count - 1;
-            if (known >= 0) _lines[known] = (line, block.Id);
-            else _lines.Add((line, block.Id));
+            if (known >= 0) _lines[known] = (line, block.Id, block.Bounds.Y);
+            else _lines.Add((line, block.Id, block.Bounds.Y));
             if (_lines.Count > Capacity) _lines.RemoveAt(0);
         }
     }
+
+    /// <summary>As falas que vem antes desta na cena, ainda que ela mesma nao tenha legenda; vazio se ela comeca outra cena.</summary>
+    public IReadOnlyList<DialogueLine> Before(TextBlock block, string? game, long nowMs)
+    {
+        lock (_gate)
+        {
+            if (_lines.Count == 0 || !SameScene(block, game, nowMs)) return Array.Empty<DialogueLine>();
+            int known = IndexOf(block);
+            return _lines.Take(known < 0 ? _lines.Count : known).Select(l => l.Line).ToList();
+        }
+    }
+
+    private bool SameScene(TextBlock block, string? game, long nowMs)
+    {
+        var language = TextFilters.GuessLanguage(block.Text);
+        // Kanji puro e "zh" para o palpite local: dentro de uma cena japonesa continua sendo ela.
+        bool otherLanguage = language != _language && !(language is "zh" or "ja" && _language is "zh" or "ja");
+        return nowMs - _lastAt <= PauseMs && !otherLanguage && game == _game && SamePlace(block);
+    }
+
+    private int IndexOf(TextBlock block)
+    {
+        int known = _lines.FindIndex(l => l.BlockId == block.Id);
+        if (known >= 0 || _lines.Count == 0) return known;
+        // Fala que saiu pela metade (o jogo parou no meio dela) da lugar a completa. A que ja fechava a frase so era metade
+        // se esta aqui vinha crescendo desde antes da legenda dela: "うん。" e depois "うん。行こう。" sao duas falas.
+        var last = _lines[^1].Line;
+        if (IsSameSpeaker(last, block) && block.Text.StartsWith(last.Original, StringComparison.Ordinal) &&
+            (!TextGrouper.EndsSentence(last.Original) || block.GrowingSince != 0 && block.GrowingSince < _lastAt)) return _lines.Count - 1;
+        // A caixa sumiu e voltou (um menu por cima) ou a leitura trocou uma letra: e a mesma fala. So vale se depois dela
+        // vieram falas mais abaixo, que estavam na tela junto; dita de novo mais tarde, e outra fala.
+        for (int i = _lines.Count - 1; i >= 0; i--)
+        {
+            if (IsSameLine(_lines[i].Line, block)) return i;
+            if (_lines[i].Y <= block.Bounds.Y + block.LineHeight / 2) break;
+        }
+        return -1;
+    }
+
+    /// <summary>O mesmo texto, ou quase: uma letra lida diferente a cada doze, so em fala que nao seja curta. Pergunta nunca e a mesma fala que uma afirmacao.</summary>
+    private static bool IsSameLine(DialogueLine line, TextBlock block)
+    {
+        string a = line.Original, b = block.Text;
+        if (!IsSameSpeaker(line, block)) return false;
+        if (a == b) return true;
+        int length = Math.Min(a.Length, b.Length);
+        return length >= 7 && (a[^1] is '?' or '？') == (b[^1] is '?' or '？') && NameSound.Distance(a, b) <= Math.Max(1, length / 12);
+    }
+
+    /// <summary>O rotulo pode faltar numa das leituras; dois nomes diferentes sao duas pessoas.</summary>
+    private static bool IsSameSpeaker(DialogueLine line, TextBlock block) => line.Speaker == null || block.Speaker == null || line.Speaker == block.Speaker;
 
     /// <summary>A mesma caixa de dialogo: as falas comecam perto umas das outras. A segunda frase de uma caixa fica algumas linhas abaixo.</summary>
     private bool SamePlace(TextBlock block)

@@ -96,6 +96,16 @@ public sealed class TranslationService : IAsyncDisposable
 
     private Request Plain(string text) => new(text, _source ?? Session?.SourceFor(text), null);
 
+    /// <summary>O idioma de origem que este texto tem no pedido: o escolhido pela pessoa ou o que a sessao mostrou; null = o servico detecta.</summary>
+    public string? SourceOf(string text) => RequestFor(text).Source;
+
+    /// <summary>
+    /// A primeira legenda deste texto ja sai com os nomes do jogo escritos nele. A IA so entra depois disso: foi sobre
+    /// uma legenda assim que ela foi medida. A reserva recebe so os textos: a legenda dela nao conta.
+    /// </summary>
+    public bool WritesNames(string text) => _game?.Find(text) == null ||
+        _provider.AppliesTerms && !(Lookup(text, RequestFor(text), out var result) ? result.FromBackup : _provider.UsingBackup);
+
     private Request RequestFor(string text)
     {
         var plain = Plain(text);

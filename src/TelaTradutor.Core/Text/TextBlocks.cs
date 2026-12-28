@@ -29,6 +29,8 @@ public sealed class TextBlock
     public BlockState State { get; set; } = BlockState.Recognized;
     public string? Reason { get; set; }
     public string? Translation { get; set; }
+    /// <summary>A traducao sem a leitura entre parenteses: e com ela que se compara e e ela que vai para a conversa.</summary>
+    public string? Plain { get; set; }
     public string? SourceLanguage { get; set; }
     /// <summary>O nome no rotulo acima desta fala, sem moldura; null se nao ha rotulo. Ver SpeakerLabels.</summary>
     public string? Speaker { get; set; }

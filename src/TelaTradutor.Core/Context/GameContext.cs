@@ -14,6 +14,7 @@ namespace TelaTradutor.Core.Context;
 ///   Suggestions        nomes que apareceram; Accept guarda, Dismiss tira para sempre
 ///   Corrections        traducoes corrigidas pela pessoa; Correct guarda, RemoveCorrection tira
 ///   DefaultSpeaker     genero de quem fala quando a fala nao tem rotulo
+///   Note               "Sobre o jogo", que so a IA le
 ///   Problem            o arquivo do jogo nao abriu: a frase a mostrar no topo da pagina (senao null)
 ///   Changed            algo acima mudou: leia tudo de novo
 /// Com a traducao ligada o jogo em foco troca sozinho. Por isso todo metodo que muda algo aceita game:
@@ -26,7 +27,7 @@ namespace TelaTradutor.Core.Context;
 /// </summary>
 public sealed class GameContext
 {
-    public const int MaxTerms = 1000, MaxCorrections = 2000;
+    public const int MaxTerms = 1000, MaxCorrections = 2000, MaxNote = 300;
     private const int MaxSeen = 4000;
 
     private sealed class Game
@@ -234,6 +235,22 @@ public sealed class GameContext
         return null;
     }, game);
 
+    // ---------------------------------------------------------------- sobre o jogo
+
+    public string? Note { get { lock (_gate) return _game.Profile.Note; } }
+
+    public string? SetNote(string? text, string? game = null)
+    {
+        // Entra no pedido da IA como uma linha so.
+        text = string.Join(' ', (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (text.Length > MaxNote) return $"Use até {MaxNote} letras.";
+        return Change(profile =>
+        {
+            profile.Note = text.Length == 0 ? null : text;
+            return null;
+        }, game);
+    }
+
     /// <summary>
     /// "Esquecer": some o que foi aprendido da tela (nomes, sugestoes, conversa). O que a pessoa
     /// escreveu, aceitou ou dispensou fica, ate ela mesma tirar.
@@ -268,12 +285,12 @@ public sealed class GameContext
     public TypingCorners Corners { get { lock (_gate) return _game.Corners; } }
 
     /// <summary>Os termos que aparecem no texto (ja limpo por TextFilters.ForTranslation).</summary>
-    public TermHits? Find(string text)
-    {
-        bool capitals;
-        lock (_gate) capitals = _capitals.Contains(text);
-        return _active.Find(text, capitals);
-    }
+    public TermHits? Find(string text) => _active.Find(text, WasCapitals(text));
+
+    /// <summary>Os termos que aparecem em algum destes textos, na ordem da lista da pessoa.</summary>
+    public IReadOnlyList<Term> TermsIn(IEnumerable<string> texts) => _active.In(texts, WasCapitals);
+
+    private bool WasCapitals(string text) { lock (_gate) return _capitals.Contains(text); }
 
     /// <summary>Este texto esta todo em maiusculas na tela: "Talk to rose" veio de "TALK TO ROSE", e ali Rose e o nome.</summary>
     public void NoteCapitals(string text)

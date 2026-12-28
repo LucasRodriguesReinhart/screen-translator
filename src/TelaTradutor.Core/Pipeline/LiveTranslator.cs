@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using TelaTradutor.Core.Capture;
 using TelaTradutor.Core.Context;
+using TelaTradutor.Core.Context.Ai;
 using TelaTradutor.Core.Layout;
 using TelaTradutor.Core.Native;
 using TelaTradutor.Core.Ocr;
@@ -57,6 +58,8 @@ public sealed class LiveTranslator : IAsyncDisposable
 
     private readonly GameContext _game;
     private readonly GameWatcher _watcher;
+    /// <summary>Segunda etapa, com a IA; null = nao ha.</summary>
+    private readonly ContextRefiner? _refiner;
     /// <summary>Ultima TranslationService.Revision conferida contra o que esta na tela.</summary>
     private int _revision;
 
@@ -66,8 +69,10 @@ public sealed class LiveTranslator : IAsyncDisposable
 
     public LiveTranslator(AppSettings settings, OcrHost ocrHost, ITranslationProvider provider,
         LruCache<string, TranslationResult> translationCache, ITextMeasurer measurer, DiagnosticsService diagnostics,
-        Func<PixelBuffer?>? frameSource = null, MonitorInfo? testMonitor = null, GameContext? game = null)
+        Func<PixelBuffer?>? frameSource = null, MonitorInfo? testMonitor = null, GameContext? game = null,
+        ContextRefiner? refiner = null)
     {
+        _refiner = refiner;
         _game = game ?? new GameContext();
         _watcher = new GameWatcher(_game);
         _frameSource = frameSource;
@@ -107,6 +112,11 @@ public sealed class LiveTranslator : IAsyncDisposable
             await _ocrHost.Gate.WaitAsync(ct).ConfigureAwait(false);
             owned = true;
             Prepare(ct);
+            if (_refiner != null)
+            {
+                _refiner.Enter(_settings.TargetLanguage, _translation.SourceOf, _translation.WritesNames);
+                _refiner.Changed += Wake;
+            }
 
             int consecutiveErrors = 0;
             while (!ct.IsCancellationRequested)
@@ -140,6 +150,12 @@ public sealed class LiveTranslator : IAsyncDisposable
             _capture?.Dispose();
             _capture = null;
             _frame = null;
+            if (owned && _refiner != null)
+            {
+                // Antes de soltar a vez: a sessao seguinte usa o mesmo.
+                _refiner.Changed -= Wake;
+                _refiner.Leave();
+            }
             if (owned) _ocrHost.Gate.Release();
         }
     }
@@ -653,12 +669,31 @@ public sealed class LiveTranslator : IAsyncDisposable
         (block.State == BlockState.Translated || block.Reason is EmptyReason or SameReason ||
          block.Reason == TargetReason && TextFilters.GuessLanguage(block.Text) != BaseLanguage(_settings.TargetLanguage));
 
-    /// <summary>A legenda como a pessoa vai ver.</summary>
-    private string Shown(TextBlock block, TranslationResult result)
-    {
-        var text = !result.Pinned && BaseLanguage(_settings.TargetLanguage) == "pt" && _game.GenderOf(block.Speaker) == Gender.Feminine
+    /// <summary>A legenda do tradutor, sem a leitura.</summary>
+    private string Plain(TextBlock block, TranslationResult result) =>
+        !result.Pinned && BaseLanguage(_settings.TargetLanguage) == "pt" && _game.GenderOf(block.Speaker) == Gender.Feminine
             ? SpeakerGender.Feminine(result.Text) : result.Text;
-        return result.Pinned ? text : WithReading(block.Text, text);
+
+    /// <summary>Poe a legenda na fala, como a pessoa vai ver, e na conversa.</summary>
+    private void Show(TextBlock block, string plain, bool pinned, long now)
+    {
+        block.State = BlockState.Translated;
+        block.Plain = plain;
+        block.Translation = pinned ? plain : WithReading(block.Text, plain);
+        block.Reason = null;
+        _game.Dialogue.Add(block, plain, _game.Current?.Key, now);
+        _dirty = true;
+    }
+
+    /// <summary>
+    /// A segunda etapa: a IA refaz as falas que dependem do que veio antes. Aqui so se mostra o que ja esta pronto; o ciclo
+    /// nunca espera por ela.
+    /// </summary>
+    private void Refine(long now)
+    {
+        if (_refiner == null) return;
+        var speeches = _blocks.Where(b => b.State != BlockState.Rejected && b.Reason != TypingReason).ToList();
+        foreach (var (block, text) in _refiner.Look(speeches)) Show(block, text, pinned: false, now);
     }
 
     /// <summary>
@@ -725,7 +760,10 @@ public sealed class LiveTranslator : IAsyncDisposable
             if (_translation.TryGetCached(text, out var result))
             {
                 block.Recheck = false;
-                if (string.IsNullOrWhiteSpace(result.Text))
+                if (!result.Pinned && block.State == BlockState.Translated && _refiner?.Kept(block) is { } kept)
+                    // A legenda ja e a da IA: nem a resposta do tradutor nem a falta dela a derrubam.
+                    Show(block, kept, pinned: false, now);
+                else if (string.IsNullOrWhiteSpace(result.Text))
                 {
                     _diagnostics.Log($"O tradutor devolveu resposta vazia para um trecho de {text.Length} caracteres.");
                     Reject(block, EmptyReason);
@@ -736,11 +774,8 @@ public sealed class LiveTranslator : IAsyncDisposable
                     Reject(block, TargetReason);
                 else
                 {
-                    block.State = BlockState.Translated;
-                    block.Translation = Shown(block, result);
                     block.SourceLanguage = result.DetectedLanguage;
-                    block.Reason = null;
-                    _game.Dialogue.Add(block, block.Translation, _game.Current?.Key, now);
+                    Show(block, Plain(block, result), result.Pinned, now);
                 }
                 _dirty = true;
                 continue;
@@ -762,13 +797,19 @@ public sealed class LiveTranslator : IAsyncDisposable
                 _dirty = true;
             }
         }
+        Refine(now);
         LearnNames(wanted);
         _translation.SetWanted(wanted.OrderByDescending(w => w.Priority).Select(w => w.Text).ToList());
     }
 
     /// <summary>"Traduzir de novo" para um texto do historico (RegionReport.Original). Ver TranslationService.RetranslateAsync.</summary>
-    public async Task<string?> RetranslateAsync(string original, CancellationToken ct = default) =>
-        await _translation.RetranslateAsync(ForTranslation(original), ct).ConfigureAwait(false);
+    public Task<string?> RetranslateAsync(string original, CancellationToken ct = default)
+    {
+        var text = ForTranslation(original);
+        // A pessoa quer ver a outra traducao, e nao a da IA de novo.
+        _refiner?.Drop(text);
+        return _translation.RetranslateAsync(text, ct);
+    }
 
     // ---------------------------------------------------------------- exibicao
 
@@ -780,6 +821,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         _linesFrame = null;
         _changes.Reset();
         _translation.SetWanted(Array.Empty<string>());
+        _refiner?.Look(_blocks);
         if (had) _lastPublished = "";
     }
 

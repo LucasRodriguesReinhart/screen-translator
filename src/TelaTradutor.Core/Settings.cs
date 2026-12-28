@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using TelaTradutor.Core.Context.Ai;
 using TelaTradutor.Core.Layout;
 using TelaTradutor.Core.Ocr;
 using TelaTradutor.Core.Translation;
@@ -13,6 +14,8 @@ public enum PerformanceProfile { Automatic, Precision, Performance }
 public enum AppTheme { Light, Dark, System }
 /// <summary>Cores das legendas que nao copiam o fundo do original.</summary>
 public enum CaptionTheme { Light, Dark }
+/// <summary>Quem refaz as falas com contexto: ninguem, a IA deste computador ou um servidor da propria pessoa.</summary>
+public enum ContextAiMode { Off, Local, Custom }
 /// <summary>A luz da interface: a unica cor que acende (as seis da marca LN STUDIOS).</summary>
 public enum AccentColor { Blue, Coral, Pink, Violet, Sky, Copper }
 
@@ -54,6 +57,17 @@ public sealed class AppSettings
     /// <summary>Guarda as traducoes entre sessoes (arquivo criptografado para este usuario).</summary>
     public bool RememberTranslations { get; set; }
 
+    // IA com contexto
+    public ContextAiMode ContextAi { get; set; } = ContextAiMode.Off;
+    /// <summary>Id do modelo local no catalogo (LocalAiCatalog).</summary>
+    public string ContextAiModel { get; set; } = LocalAiCatalog.Official.Default.Id;
+    /// <summary>Servidor proprio. AiAddress.Problem diz se o endereco serve.</summary>
+    public string ContextAiBaseUrl { get; set; } = "";
+    public string ContextAiModelName { get; set; } = "";
+    /// <summary>Chave do servidor proprio, guardada em ProtectedKeys como as dos tradutores.</summary>
+    [JsonIgnore]
+    public string? ContextAiKey { get => Unprotect(nameof(ContextAi)); set => Protect(nameof(ContextAi), value); }
+
     // Exibicao
     public DisplayMode Display { get; set; } = DisplayMode.Auto;
     public float FontScale { get; set; } = 1f;
@@ -85,9 +99,13 @@ public sealed class AppSettings
     public List<string> SensitiveTitles { get; set; } = new() { "senha", "password", "banco", "bank", "cofre" };
     public bool PauseOnSensitive { get; set; } = true;
 
-    public string? GetKey(ProviderKind provider)
+    public string? GetKey(ProviderKind provider) => Unprotect(provider.ToString());
+
+    public void SetKey(ProviderKind provider, string? key) => Protect(provider.ToString(), key);
+
+    private string? Unprotect(string name)
     {
-        if (!ProtectedKeys.TryGetValue(provider.ToString(), out var value) || value.Length == 0) return null;
+        if (!ProtectedKeys.TryGetValue(name, out var value) || value.Length == 0) return null;
         try
         {
             return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(value), null, DataProtectionScope.CurrentUser));
@@ -95,10 +113,10 @@ public sealed class AppSettings
         catch (Exception ex) when (ex is CryptographicException or FormatException) { return null; }
     }
 
-    public void SetKey(ProviderKind provider, string? key)
+    private void Protect(string name, string? key)
     {
-        if (string.IsNullOrWhiteSpace(key)) ProtectedKeys.Remove(provider.ToString());
-        else ProtectedKeys[provider.ToString()] = Convert.ToBase64String(
+        if (string.IsNullOrWhiteSpace(key)) ProtectedKeys.Remove(name);
+        else ProtectedKeys[name] = Convert.ToBase64String(
             ProtectedData.Protect(Encoding.UTF8.GetBytes(key.Trim()), null, DataProtectionScope.CurrentUser));
     }
 
@@ -119,6 +137,8 @@ public sealed class SettingsService
 
     public AppSettings Current { get; private set; }
     public string? LoadError { get; private set; }
+    /// <summary>As preferencias foram gravadas (na thread de quem gravou): a IA liga e desliga por aqui, sem religar a traducao.</summary>
+    public event Action? Saved;
 
     public SettingsService(string? path = null)
     {
@@ -162,6 +182,10 @@ public sealed class SettingsService
         if (s.CompactPosition is { Length: not 2 }) s.CompactPosition = null;
         // Um numero fora da lista nao tem cor: volta a luz padrao.
         if (!Enum.IsDefined(s.Accent)) s.Accent = AccentColor.Blue;
+        if (!Enum.IsDefined(s.ContextAi)) s.ContextAi = ContextAiMode.Off;
+        if (LocalAiCatalog.Official.Models.All(m => m.Id != s.ContextAiModel)) s.ContextAiModel = LocalAiCatalog.Official.Default.Id;
+        s.ContextAiBaseUrl ??= "";
+        s.ContextAiModelName ??= "";
         return s;
     }
 
@@ -182,5 +206,6 @@ public sealed class SettingsService
                 LoadError = "Não foi possível salvar as preferências: " + ex.Message;
             }
         }
+        Saved?.Invoke();
     }
 }
