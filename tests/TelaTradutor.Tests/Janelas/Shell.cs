@@ -1,3 +1,5 @@
+using System.Net.Http;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -31,11 +33,13 @@ internal static class ShellScenarios
 
         private int _stopped;
         public List<AppSettings> Started { get; } = new();
+        public Action? Starting { get; set; }
         public int Stopped => Volatile.Read(ref _stopped);
         public Action<Snapshot> Publish { get; private set; } = _ => { };
 
         public IAsyncDisposable Start(AppSettings settings, Action<Snapshot> publish)
         {
+            Starting?.Invoke();
             Started.Add(settings);
             Publish = publish;
             return new Session(() => Interlocked.Increment(ref _stopped));
@@ -45,6 +49,25 @@ internal static class ShellScenarios
     [DllImport("user32.dll")] private static extern IntPtr SendMessageW(IntPtr hwnd, int message, IntPtr w, IntPtr l);
 
     private static T Named<T>(FrameworkElement owner, string name) => (T)owner.FindName(name);
+
+    /// <summary>A IA de verdade desta janela conta com a traducao ligada? Desligada, o servidor dela encerra.</summary>
+    private static bool AiStays(MainWindow window)
+    {
+        object Field(object owner, string name) => owner.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner)!;
+        return (bool)Field(Field(window.Session, "_ai"), "_on");
+    }
+
+    /// <summary>Nunca chega a internet: anota o servidor pedido e responde com erro, para a reserva entrar.</summary>
+    private sealed class DeadNet : HttpMessageHandler
+    {
+        public HashSet<string> Hosts { get; } = new();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Hosts.Add(request.RequestUri!.Host);
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));
+        }
+    }
 
     private static Color Tone(FrameworkElement element, string key) => ((SolidColorBrush)element.Resources[key]).Color;
 
@@ -107,6 +130,22 @@ internal static class ShellScenarios
             Assert(!root.Children.OfType<IntroLayer>().Any(), "saiu");
             Assert(service.Current.IntroSeen, "vista");
             Assert(root.InputHitTest(new Point(470, 570)) is not (null or IntroLayer), "a janela esta em uso");
+            bench.NoErrors();
+        });
+
+        Test("janela principal: o reconhecimento so carrega depois da abertura", () =>
+        {
+            var intro = window.Cover(IntroLayer.First);
+            intro.Play();
+            var settled = window.Settled();
+            Pump(1000);
+            Assert(!settled.IsCompleted, "no meio da abertura, espera");
+            intro.Finish();
+            Pump(40);
+            Assert(settled.IsCompleted, "acabou ou foi pulada: pode carregar");
+            var plain = window.Settled();
+            Pump(850);
+            Assert(plain.IsCompleted, "sem abertura, so o instante de sempre");
             bench.NoErrors();
         });
 
@@ -225,6 +264,33 @@ internal static class ShellScenarios
             bench.NoErrors();
         });
 
+        Test("janela principal: a permissao cita todos os servicos que podem receber os textos", () =>
+        {
+            var names = new Dictionary<string, string> { ["api-free.deepl.com"] = "DeepL", ["translate.googleapis.com"] = "Google Tradutor", ["api.mymemory.translated.net"] = "MyMemory" };
+            foreach (var kind in new[] { ProviderKind.GoogleWeb, ProviderKind.DeepL })
+            {
+                var net = new DeadNet();
+                using var http = new HttpClient(net);
+                var provider = ProviderFactory.Create(kind, http, "chave-de-teste:fx", null);
+                try { provider.TranslateAsync(new[] { "台詞" }, "ja", "pt-BR", default).GetAwaiter().GetResult(); }
+                catch (TranslationException) { }
+                Assert(net.Hosts.Count == 2, $"{kind}: o servico e a reserva: {string.Join(", ", net.Hosts)}");
+                foreach (var host in net.Hosts) Assert(MainWindow.ProviderName(kind).Contains(names[host]), $"{kind}: '{MainWindow.ProviderName(kind)}' nao cita {host}");
+            }
+            // Com a IA num servidor da pessoa, a mesma permissao vale para ele.
+            var asked = Named<TextBlock>(window, "ConsentService");
+            window.AskConsent();
+            Assert(!asked.Text.Contains("servidor próprio"), "sem ele, nada a dizer");
+            window.CloseConsent(false);
+            service.Current.ContextAi = ContextAiMode.Custom;
+            window.AskConsent();
+            Assert(asked.Text.Contains("servidor próprio de IA"), asked.Text);
+            window.CloseConsent(false);
+            service.Current.ContextAi = ContextAiMode.Off;
+            Pump(400);
+            bench.NoErrors();
+        });
+
         Test("janela principal: pergunta antes de enviar textos, e sair da pagina responde que nao", () =>
         {
             var power = Named<Button>(window, "Power");
@@ -336,11 +402,55 @@ internal static class ShellScenarios
             Equal("Tentar de novo", PowerText());
             Assert(Lit(), "o que resolve o problema fica aceso");
             Equal(MarkKind.Off, Mark("CaptureMark"), "nada esta sendo lido: a saude apaga");
+            bool stays = false;
+            engine.Starting = () => stays = AiStays(window);
             Click(Named<Button>(window, "Power"));
+            engine.Starting = null;
+            Assert(stays, "o servidor da IA nao cai entre uma e outra");
             Pump(80);
             Equal(before + 1, engine.Started.Count, "um clique tenta de novo");
             Equal(stopped + 1, engine.Stopped, "e a sessao com erro foi encerrada");
             Equal("Preparando", Word());
+            bench.NoErrors();
+        });
+
+        Test("janela principal: marcar a area com a traducao ligada para a leitura, segura os atalhos e nao derruba a IA", () =>
+        {
+            var handle = new WindowInteropHelper(window).Handle;
+            var ask = TranslatePage.AskArea;
+            var mode = service.Current.CaptureMode;
+            int before = engine.Started.Count;
+            string during = "";
+            void PressPower() => SendMessageW(handle, 0x0312, 0x5454, IntPtr.Zero);
+            try
+            {
+                foreach (var area in new RectI?[] { new(10, 20, 640, 360), null })
+                {
+                    TranslatePage.AskArea = (_, _) =>
+                    {
+                        PressPower();
+                        SendMessageW(handle, 0x0312, 0x5456, IntPtr.Zero);
+                        during = $"{window.Session.IsOn} {AiStays(window)} {window.Compact != null} {engine.Started.Count - before}";
+                        return area;
+                    };
+                    ((TranslatePage)Host().Content).PickRegion();
+                    Equal("False True False 0", during, "parada, com a IA de pe, sem barra compacta e sem ligar no meio");
+                    Equal(++before, engine.Started.Count, "ligou de novo, uma vez");
+                    Equal(Core.CaptureMode.Region, engine.Started[^1].CaptureMode, "ja com a area");
+                    Equal("10 20 640 360", string.Join(" ", engine.Started[^1].Region!));
+                }
+                PressPower();
+                Assert(!window.Session.IsOn && !AiStays(window), "depois, o atalho volta a valer e desligar encerra a IA");
+                PressPower();
+                Equal(before + 1, engine.Started.Count, "e liga");
+            }
+            finally
+            {
+                TranslatePage.AskArea = ask;
+                (service.Current.CaptureMode, service.Current.Region) = (mode, null);
+                ((TranslatePage)Host().Content).Enter();
+            }
+            Pump(80);
             bench.NoErrors();
         });
 
@@ -416,6 +526,8 @@ internal static class ShellScenarios
                 "Pausado: janela sensível em foco (título contém \"banco\").", "A janela escolhida não está aberta.", "A janela escolhida está minimizada.",
                 "A janela escolhida está fora do monitor capturado.", "A região selecionada não cabe neste monitor.",
             }.Select(why => reading with { State = EngineState.Paused, Message = why }));
+            states.Add(reading with { Translator = ServiceHealth.Offline, TranslatorError = "Google: sem conexão. Verifique a internet." });
+            states.Add(reading with { Translator = ServiceHealth.Offline, TranslatorError = "Google: o serviço demorou demais para responder." });
             states.AddRange(new[] { ServiceHealth.Offline, ServiceHealth.RateLimited, ServiceHealth.BadCredentials }.Select(health => reading with { Translator = health }));
             var detail = Named<TextBlock>(window, "StateDetail");
             var cut = new List<string>();
@@ -505,6 +617,16 @@ internal static class ShellScenarios
                 Tell(Minimized);
                 window.Restore();
                 Equal(WindowState.Normal, window.WindowState, "quem estava normal volta normal");
+                // Falta a area e o atalho chega com a janela na barra de tarefas: ela volta, na pagina que a marca.
+                Tell(Restored);
+                window.Navigate(ShellPage.History);
+                Tell(Minimized);
+                var mode = service.Current.CaptureMode;
+                service.Current.CaptureMode = Core.CaptureMode.Region;
+                SendMessageW(handle, 0x0312, 0x5454, IntPtr.Zero);
+                Assert(window.WindowState == WindowState.Normal && Host().Content is TranslatePage, "sem area marcada, o atalho traz a janela");
+                service.Current.CaptureMode = mode;
+                page.Enter();
             }
             finally
             {
@@ -675,6 +797,11 @@ internal static class ShellScenarios
             Equal("Google: sem conexão. Verifique a internet. O programa tenta de novo sozinho.", Sentence(), "o erro vai para a pagina, com o que acontece agora");
             Equal(Visibility.Visible, Named<FrameworkElement>(page, "ProblemMark").Visibility, "com o quadrado Coral");
             Equal("Desligar", PowerText());
+            foreach (var (error, cause) in new[] { ("Google: o serviço demorou demais para responder.", "Demorou para responder"), ("Google: resposta inválida.", "O serviço falhou"), ("Google: erro HTTP 503.", "O serviço falhou") })
+            {
+                window.Show(reading with { Translator = ServiceHealth.Offline, TranslatorError = error });
+                Equal(cause, Detail(), "a internet so leva a culpa quando e dela");
+            }
             window.Show(reading with { Translator = ServiceHealth.RateLimited });
             Equal("Limite de uso atingido", Detail());
             window.Show(reading with { Translator = ServiceHealth.BadCredentials });

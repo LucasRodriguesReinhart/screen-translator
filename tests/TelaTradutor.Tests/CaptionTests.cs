@@ -320,6 +320,23 @@ internal static class CaptionTests
             Assert(colors.Contains(0xFF5236) && colors.Contains(Night), "tons das legendas na previa");
         });
 
+        Test("legenda: na previa dos Ajustes a legenda cresce a cada passo do tamanho e continua embaixo do original", () =>
+        {
+            var line = CaptionPreview.Line();
+            float before = 0;
+            int width = 0;
+            for (int step = 0; step <= 22; step++)
+            {
+                float scale = 0.7f + step * 0.05f;
+                var caption = CaptionPreview.Arrange(new RectI(0, 0, 468, 96), line, new AppSettings { TargetLanguage = "pt-BR", FontScale = scale }).Single();
+                Assert(!caption.Replaces && caption.Box.Y >= line.Bounds.Bottom, $"letra {scale:P0}: embaixo do original");
+                Assert(caption.FontPx > before && caption.Box.W > width, $"letra {scale:P0}: {caption.FontPx} px, {caption.Box.W} de largura, antes {before} e {width}");
+                // Na janela estreita a previa perde 12 px em cima e embaixo.
+                Assert(caption.Box.Bottom <= 84, $"letra {scale:P0}: vai ate {caption.Box.Bottom}");
+                (before, width) = (caption.FontPx, caption.Box.W);
+            }
+        });
+
         Test("legenda: a previa dos Ajustes mostra a legenda com qualquer opcao", () =>
         {
             foreach (int height in new[] { 96, 72 })
@@ -328,6 +345,7 @@ internal static class CaptionTests
                         foreach (bool original in new[] { false, true })
                         {
                             var settings = new AppSettings { TargetLanguage = "pt-BR", Display = mode, FontScale = scale, ShowOriginal = original, MatchColors = false, CaptionTheme = CaptionTheme.Light };
+                            var placed = CaptionPreview.Arrange(new RectI(0, 0, 468, height), CaptionPreview.Line(), settings).Single();
                             var seen = new int[468 * height];
                             CaptionPreview.Draw(468, height, settings).CopyPixels(seen, 468 * 4, 0);
                             foreach (var (smallest, fixedSize) in new[] { (7, 0), (10, 0), (16, 0), (16, 14), (16, 32), (7, 32) })
@@ -337,9 +355,9 @@ internal static class CaptionTests
                                 Assert(captions.Count == 1, $"previa sem legenda: {mode}, letra {scale}, menor {smallest}, fixa {fixedSize}, altura {height}");
                                 Whole(captions[0], $"previa {height}, {mode}, letra {scale}, menor {smallest}, fixa {fixedSize}");
                             }
-                            // O fundo branco da legenda ocupa muito mais que as letras do original.
+                            // O fundo branco da legenda: bem mais que as letras brancas do original (menos de 400 pontos).
                             int white = seen.Count(p => p == unchecked((int)0xFFFFFFFF));
-                            Assert(white > 2500, $"{mode}, letra {scale}, original {original}, altura {height}: {white} brancos");
+                            Assert(white > Math.Max(800, placed.Box.Area / 2), $"{mode}, letra {scale}, original {original}, altura {height}: {white} brancos");
                         }
         });
     }

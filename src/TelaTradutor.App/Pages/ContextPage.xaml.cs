@@ -22,7 +22,7 @@ public partial class ContextPage : UserControl, IShellPage
 {
     private const string What = "A legenda aparece na hora, como sempre. Depois a IA relê a fala com as duas anteriores e pode corrigir quem fala, ele ou ela, você ou vocês. Em falas comuns quase não muda; às vezes erra.";
     private const string Cost = "Usa cerca de 1,5 GB da placa de vídeo e pode reduzir os quadros por segundo.";
-    private const string OwnServerCost = "As falas vão para o servidor próprio que você indicou em Ajustes > Tradução.";
+    private const string OwnServerCost = "As falas, os nomes da lista e o que você escreveu em Sobre o jogo vão para o servidor próprio que você indicou em Ajustes > Tradução.";
     /// <summary>Quanto alem do que esta a vista as linhas ja ficam desenhadas: a roda do mouse e o Tab nao chegam a uma linha vazia.</summary>
     private const double Ahead = 400;
 
@@ -266,7 +266,11 @@ public partial class ContextPage : UserControl, IShellPage
 
     private static bool SameName(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
 
-    private TermRow NewRow(Term term) => new(term, SaveWho);
+    private TermRow NewRow(Term term) => new(term, SaveWho, ReadLanguage);
+
+    /// <summary>O idioma que a sessao le: o escolhido em Traduzir ou, em "automatico", o da maioria dos textos na tela.</summary>
+    private string? ReadLanguage => Current.SourceLanguage != "auto" ? Current.SourceLanguage
+        : _session.Current.Regions.Where(r => r.Language != null).GroupBy(r => r.Language).MaxBy(g => g.Count())?.Key;
 
     private void SaveWho(TermRow row, Gender who)
     {
@@ -396,7 +400,7 @@ public partial class ContextPage : UserControl, IShellPage
         {
             int at = 0;
             while (at < _suggestions.Count && _suggestions[at].Source != now[i].Source) at++;
-            if (at == _suggestions.Count) _suggestions.Insert(still ? at : i, new SuggestionRow(now[i]));
+            if (at == _suggestions.Count) _suggestions.Insert(still ? at : i, new SuggestionRow(now[i], ReadLanguage));
             else
             {
                 _suggestions[at].Suggestion = now[i];

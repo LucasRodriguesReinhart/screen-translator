@@ -115,6 +115,33 @@ internal static class TranslateScenarios
             finally { (TranslatePage.Windows, TranslatePage.Monitors) = (DesktopInfo.Windows, DesktopInfo.Monitors); }
         });
 
+        Test("traduzir: a pagina so mostra como aberta a janela que o motor acha, e escolher de novo grava o titulo de agora", () =>
+        {
+            var open = new List<WindowInfo> { new(1, "Emulador 59 fps", "emulador"), new(2, "Emulador: depurador", "emulador") };
+            TranslatePage.Windows = () => open.ToList();
+            // A regra do motor: o titulo guardado ou, com outro, a unica do programa.
+            TranslatePage.FindWindow = (process, title) => open.FirstOrDefault(w => w.Title == title) ?? (open.Count == 1 ? open[0] : null);
+            try
+            {
+                var service = new SettingsService(Path.Combine(bench.Temp, "duas.json"));
+                (service.Current.CaptureMode, service.Current.WindowTitle, service.Current.WindowProcess) = (CaptureMode.Window, "Emulador 60 fps", "emulador");
+                var (page, window) = Open(bench, service);
+                var list = Named<ComboBox>(page, "WindowBox");
+                Equal("Emulador 60 fps [emulador] (fechada)", list.SelectedItem?.ToString(), "duas do programa e nenhuma com o titulo: o motor nao acha");
+                list.SelectedIndex = 0;
+                Equal("Emulador 59 fps", service.Current.WindowTitle, "escolher grava o titulo de agora");
+                page.Enter();
+                Equal("Emulador 59 fps [emulador]", list.SelectedItem?.ToString());
+                open.RemoveAt(1);
+                open[0] = open[0] with { Title = "Emulador 58 fps" };
+                page.Enter();
+                Equal("Emulador 58 fps [emulador]", list.SelectedItem?.ToString(), "uma so: e ela, com qualquer titulo");
+                window.Close();
+                bench.NoErrors();
+            }
+            finally { (TranslatePage.Windows, TranslatePage.FindWindow) = (DesktopInfo.Windows, DesktopInfo.Find); }
+        });
+
         Test("traduzir: 5 s lendo sem achar texto mudam a frase, ate o primeiro texto", () =>
         {
             var (page, window) = Open(bench, new SettingsService(Path.Combine(bench.Temp, "vazio.json")));

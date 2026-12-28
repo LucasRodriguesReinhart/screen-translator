@@ -37,9 +37,10 @@ public abstract class ContextRow : INotifyPropertyChanged
 public sealed class TermRow : ContextRow
 {
     private readonly Action<TermRow, Gender> _who;
+    private readonly string? _read;
     private Term _term;
 
-    public TermRow(Term term, Action<TermRow, Gender> who) => (_term, _who) = (term, who);
+    public TermRow(Term term, Action<TermRow, Gender> who, string? read) => (_term, _who, _read) = (term, who, read);
 
     public Term Term
     {
@@ -48,11 +49,13 @@ public sealed class TermRow : ContextRow
         {
             if (value == _term) return;
             _term = value;
-            foreach (var property in new[] { nameof(Source), nameof(Target), nameof(Who), nameof(EditName), nameof(RemoveName), nameof(WhoName) }) Tell(property);
+            foreach (var property in new[] { nameof(Source), nameof(Language), nameof(Target), nameof(Who), nameof(EditName), nameof(RemoveName), nameof(WhoName) }) Tell(property);
         }
     }
 
     public string Source => _term.Source;
+    /// <summary>O idioma de Source, que escolhe a letra dele.</summary>
+    public string? Language => Letters.LanguageOf(Source, _read);
     public string Target => _term.Target;
     /// <summary>A opcao de "Quem e": escolher grava na hora.</summary>
     public int Who
@@ -86,7 +89,7 @@ public sealed class SuggestionRow : ContextRow
     private Suggestion _suggestion;
     private string? _text;
 
-    public SuggestionRow(Suggestion suggestion) => _suggestion = suggestion;
+    public SuggestionRow(Suggestion suggestion, string? read) => (_suggestion, Language) = (suggestion, Letters.LanguageOf(suggestion.Source, read));
 
     public Suggestion Suggestion
     {
@@ -100,6 +103,7 @@ public sealed class SuggestionRow : ContextRow
     }
 
     public string Source => _suggestion.Source;
+    public string? Language { get; }
     public string Text { get => _text ?? _suggestion.Proposal; set { _text = value.Trim() is { Length: > 0 } text && text != _suggestion.Proposal ? text : null; Tell(nameof(Text)); } }
     /// <summary>O que esta sendo escrito na correcao aberta.</summary>
     public string Draft { get; set; } = "";

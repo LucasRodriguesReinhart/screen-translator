@@ -28,6 +28,8 @@ internal static class DiagnosticsScenarios
             var high = new RegionReport(2, new RectI(60, 60, 90, 30), "はじめから", "Novo jogo", "Exibido", null, 0.97f, "ja");
             var number = new RegionReport(3, new RectI(60, 100, 90, 30), "120 / 300", null, "Rejeitado", "Só números", 0.99f, null);
             bench.Diagnostics.Record(Stage.Recognize, 42);
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            bench.Diagnostics.Log("Falha de teste", new IOException($"The process cannot access the file '{home}\\AppData\\settings.json'"));
             var page = new DiagnosticsPage(bench.Diagnostics);
             var window = Host(page);
             window.Show();
@@ -91,6 +93,10 @@ internal static class DiagnosticsScenarios
             var notice = (Notice)page.FindName("Notice");
             Assert(report.Length > 0 && notice.IsVisible && !freeze.IsVisible, "copiar o relatorio avisa no lugar de congelar");
             Equal("Copiado.", notice.Text);
+            Assert(report.Contains(@"%USERPROFILE%\AppData\settings.json") && !report.Contains(home, StringComparison.OrdinalIgnoreCase), "o relatorio que se compartilha nao leva a pasta da pessoa");
+            foreach (var path in new[] { home.ToUpperInvariant() + @"\a.txt", home.Replace('\\', '/') + "/a.txt", @"C:\Users\FULANO~1\a.txt", "c:/users/Fulano de Tal/a.txt" })
+                Equal("%USERPROFILE%" + path[^6..], DiagnosticsPage.Shareable(path));
+            Equal(@"erro em D:\Jogos\Users.dat: não abriu", DiagnosticsPage.Shareable(@"erro em D:\Jogos\Users.dat: não abriu"), "o resto fica como e");
             string copied = page.TimingsText();
             Assert(copied.StartsWith("CPU do programa: ") && copied.Contains("média") && copied.Contains("amostras") && copied.Contains("42"), "copiar os tempos leva todas as colunas: " + copied);
             // Clicar num nome de coluna ordena, e a ordem continua valendo quando as linhas mudam.

@@ -72,7 +72,7 @@ internal static class IntroScenarios
             Equal("16 20 24 32 40 48 64 128 256", string.Join(" ", frames.Select(f => f.PixelWidth).Order()), "tamanhos");
             foreach (var frame in frames)
             {
-                int size = frame.PixelWidth, side = size switch { 16 => 16, 20 => 16, 24 => 20, 32 => 28, 40 => 32, 48 => 40, 64 => 54, _ => size * 5 / 8 };
+                int size = frame.PixelWidth, side = size switch { 16 => 14, 20 => 16, 24 => 20, 32 => 28, 40 => 32, 48 => 40, 64 => 54, _ => size * 5 / 8 };
                 var pixels = new int[size * size];
                 new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0).CopyPixels(pixels, size * 4, 0);
                 int At(int x, int y) => pixels[((size - side) / 2 + y) * size + (size - side) / 2 + x] & 0xFFFFFF;

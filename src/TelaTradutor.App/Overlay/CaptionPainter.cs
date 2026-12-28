@@ -73,8 +73,8 @@ internal static class CaptionPainter
             dc.DrawRectangle(Solid(ThemeManager.Light(style.Accent)), null, box);
             var label = OverlayText.Create(c.Text, c.FontPx, Math.Max(1, w - 4), Solid(ThemeManager.Ink(style.Accent)), false);
             label.TextAlignment = TextAlignment.Center;
-            int height = OverlayText.Measure(c.Text, c.FontPx, Math.Max(1, w - 4), false).Height;
-            dc.DrawText(label, new Point(2, top + Math.Max(0, (h - height) / 2)));
+            var measured = OverlayText.Inspect(c.Text, c.FontPx, Math.Max(1, w - 4), false);
+            dc.DrawText(label, new Point(2, top + Math.Max(0, (h - measured.Height) / 2) + measured.Settle));
             return;
         }
         bool sampled = c.Replaces && style.MatchColors;
@@ -87,9 +87,9 @@ internal static class CaptionPainter
         if (c.Uncertain) dc.DrawRectangle(Doubt, null, new Rect(w - 4, top + bar, 4, 4));
         // Uma palavra ate 2 px mais larga que o vao cabe na margem: o LayoutEngine aceita, e ela nao pode ser partida.
         int width = Math.Max(1, w - 8);
-        var size = OverlayText.Measure(c.Text, c.FontPx, width, style.RightToLeft);
+        var size = OverlayText.Inspect(c.Text, c.FontPx, width, style.RightToLeft);
         // Mais larga que isso, so numa area menor que a palavra: o LayoutEngine contou com ela partida.
-        if (size.Width > width + 2) size = OverlayText.Measure(c.Text, c.FontPx, width, style.RightToLeft, breakWords: true);
+        if (size.Width > width + 2) size = OverlayText.Inspect(c.Text, c.FontPx, width, style.RightToLeft, breakWords: true);
         var text = OverlayText.Create(c.Text, c.FontPx, Math.Max(width, size.Width), fore, style.RightToLeft);
         // O original que acompanha a traducao fica apagado: o olho acha primeiro o portugues.
         if (c.OriginalAt > 0 && !sampled) text.SetForegroundBrush(style.Dark ? Muted : MutedNight, c.OriginalAt, c.Text.Length - c.OriginalAt);
@@ -98,13 +98,13 @@ internal static class CaptionPainter
         // enquanto sobra folga em cima. Perguntar a tinta ao WPF mede o texto de novo: so quando pode faltar.
         if (room < size.Height || room - size.Height < 4 && !OverlayText.StaysInLine(c.Text) || OverlayText.IsTall(c.Text))
         {
-            double bottom = text.Height + text.OverhangAfter;
+            double bottom = text.Height + text.OverhangAfter + size.Settle;
             int highest = (int)Math.Ceiling(text.Extent - bottom), lowest = (int)Math.Floor(room - bottom);
             y = highest <= lowest ? Math.Clamp(y, highest, lowest) : Math.Max(Math.Min(y, lowest), Math.Min(0, highest));
         }
         double x = style.RightToLeft ? w - 4 - text.MaxTextWidth : 4;
         dc.PushClip(new RectangleGeometry(new Rect(0, top + bar, w, room)));
-        dc.DrawText(text, new Point(x, top + bar + y));
+        dc.DrawText(text, new Point(x, top + bar + y + size.Settle));
         dc.Pop();
     }
 

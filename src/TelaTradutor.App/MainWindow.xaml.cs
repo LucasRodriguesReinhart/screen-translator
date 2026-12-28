@@ -138,9 +138,19 @@ public partial class MainWindow : Window
         // disputar a placa de video com o primeiro desenho.
         if (!quiet) ContentRendered += async (_, _) =>
         {
-            await Task.Delay(700);
+            await Settled();
             if (!_closing) _session.Preload();
         };
+    }
+
+    /// <summary>A janela apareceu e a abertura, se houver, acabou ou foi pulada: carregar no meio dela travaria o movimento.</summary>
+    internal async Task Settled()
+    {
+        await Task.Delay(700);
+        if (_intro is not { } intro) return;
+        var over = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        intro.Finished += over.SetResult;
+        await over.Task;
     }
 
     private AppSettings Current => _settings.Current;
@@ -219,7 +229,7 @@ public partial class MainWindow : Window
                 created = translate;
                 break;
             case ShellPage.History:
-                created = new HistoryPage(_history, _session.Game, _session.RetranslateAsync);
+                created = new HistoryPage(_history, _session.Game, _session.RetranslateAsync) { Reserve = () => ReserveName(Current.Provider) };
                 break;
             case ShellPage.Context:
                 var context = new ContextPage(_settings, _session);
@@ -284,14 +294,20 @@ public partial class MainWindow : Window
         if (_closing || Asking) return;
         if (!_session.IsOn && AreaMissing)
         {
-            // Quem marca a area e a pagina: da barra compacta, a janela volta com o botao aceso.
-            if (_compact != null) ToggleCompact();
+            // Quem marca a area e a pagina: da barra compacta, da barra de tarefas ou de tras do jogo, a janela volta com o botao aceso.
+            BringToFront();
+            Navigate(ShellPage.Translate);
             return;
         }
         if (_session.IsOn)
         {
-            // Com a sessao aberta e parada num erro o botao diz "Tentar de novo": desliga e liga.
+            // Com a sessao aberta e parada num erro o botao diz "Tentar de novo": desliga e liga, com a IA de pe.
             bool retry = Reading.Of(_session, _shown).Failed;
+            if (retry && Current.OnlineConsent)
+            {
+                _session.Restart();
+                return;
+            }
             _session.TurnOff();
             if (!retry) return;
         }
@@ -315,7 +331,8 @@ public partial class MainWindow : Window
     {
         Navigate(ShellPage.Translate);
         _consent = new TaskCompletionSource<bool>();
-        ConsentService.Text = $"Os textos lidos na tela serão enviados pela internet ao serviço gratuito {ProviderName(Current.Provider)} para serem traduzidos.";
+        ConsentService.Text = $"Os textos lidos na tela serão enviados pela internet ao serviço gratuito {ProviderName(Current.Provider)} para serem traduzidos."
+            + (Current.ContextAi == ContextAiMode.Custom ? " Vão também para o servidor próprio de IA que você indicou." : "");
         // A pagina fica atras do painel: nem o mouse nem o teclado a alcancam.
         Host.IsEnabled = false;
         Consent.Visibility = Visibility.Visible;
@@ -358,11 +375,11 @@ public partial class MainWindow : Window
         return move;
     }
 
-    private static string ProviderName(ProviderKind kind) => kind switch
-    {
-        ProviderKind.DeepL => "DeepL API Free",
-        _ => "Google Tradutor (se ele falhar, MyMemory)",
-    };
+    /// <summary>Todos os que podem receber os textos: a permissao vale para o servico e para a reserva dele (ProviderFactory).</summary>
+    internal static string ProviderName(ProviderKind kind) =>
+        $"{(kind == ProviderKind.DeepL ? "DeepL API Free" : "Google Tradutor")} (se ele falhar, {ReserveName(kind)})";
+
+    private static string ReserveName(ProviderKind kind) => kind == ProviderKind.DeepL ? "Google Tradutor" : "MyMemory";
 
     // ---- estado ----
 
@@ -386,7 +403,7 @@ public partial class MainWindow : Window
             VisualMode.Off => ("Desligado", PowerKeys + " liga e desliga", PowerKeys),
             VisualMode.Starting => ("Preparando", "Carregando o reconhecimento", ""),
             VisualMode.Paused => ("Em pausa", Reason(s.Message), ""),
-            VisualMode.Problem when reading.TranslatorDown => ("Tradutor fora do ar", Cause(s.Translator), ""),
+            VisualMode.Problem when reading.TranslatorDown => ("Tradutor fora do ar", Cause(s.Translator, s.TranslatorError), ""),
             VisualMode.Problem => ("Algo deu errado", Failure(s.Message), ""),
             _ when hidden => ("Ao vivo", "Legendas escondidas" + (Works(CaptionKeys) ? $" · {CaptionKeys} mostra" : ""), "Escondidas"),
             _ => ("Ao vivo", Pace(s, narrow: false), Pace(s, narrow: true)),
@@ -477,11 +494,14 @@ public partial class MainWindow : Window
     private static string Capital(string line) => line.Length == 0 ? line : char.ToUpper(line[0], Portuguese) + line[1..];
 
     /// <summary>Do erro do tradutor, so a causa.</summary>
-    private static string Cause(ServiceHealth health) => health switch
+    private static string Cause(ServiceHealth health, string? error) => health switch
     {
         ServiceHealth.RateLimited => "Limite de uso atingido",
         ServiceHealth.BadCredentials => "Chave de API recusada",
-        _ => "Sem conexão",
+        _ when error?.Contains("sem conexão") == true => "Sem conexão",
+        _ when error?.Contains("demorou demais") == true => "Demorou para responder",
+        // Resposta estranha, erro do servidor: culpar a internet mandaria a pessoa conferir o que esta bom.
+        _ => "O serviço falhou",
     };
 
     /// <summary>
@@ -688,7 +708,8 @@ public partial class MainWindow : Window
     {
         if (msg == 0x0312 && _hotkeys.FirstOrDefault(h => h.Id == w.ToInt64()) is { } hotkey)
         {
-            hotkey.Run();
+            // Enquanto se marca a area os atalhos esperam: ligar no meio leria com as escolhas antigas.
+            if (!Translate.Picking) hotkey.Run();
             handled = true;
         }
         return IntPtr.Zero;

@@ -32,7 +32,10 @@ public static class OverlayText
     // O que esta na tela continua nela no ciclo seguinte, e o desenho usa a medida que o
     // posicionamento (na thread do motor) acabou de fazer.
     private const int Limit = 4000;
-    private static readonly Dictionary<(string Text, float FontPx, int MaxWidth, bool RightToLeft, bool BreakWords), (int Width, int Height)> Sizes = new();
+    private static readonly Dictionary<(string Text, float FontPx, int MaxWidth, bool RightToLeft, bool BreakWords), Size> Sizes = new();
+
+    /// <param name="Settle">Quanto descer ou subir (ate meio pixel) para a linha de base cair em pixel inteiro: fora dele o pe das letras borra.</param>
+    internal readonly record struct Size(int Width, int Height, double Settle);
 
     static OverlayText()
     {
@@ -77,6 +80,12 @@ public static class OverlayText
     /// <summary>Largura e altura do texto quebrado em maxWidth; uma palavra maior que isso aparece na largura, se nao puder ser partida.</summary>
     public static (int Width, int Height) Measure(string text, float fontPx, int maxWidth, bool rightToLeft, bool breakWords = false)
     {
+        var size = Inspect(text, fontPx, maxWidth, rightToLeft, breakWords);
+        return (size.Width, size.Height);
+    }
+
+    internal static Size Inspect(string text, float fontPx, int maxWidth, bool rightToLeft, bool breakWords = false)
+    {
         lock (Sizes)
         {
             if (Sizes.TryGetValue((text, fontPx, maxWidth, rightToLeft, breakWords), out var known)) return known;
@@ -85,15 +94,15 @@ public static class OverlayText
             // sem parti-la. Achar essa largura custa outra medicao; so acontece com palavra que pode
             // mesmo nao caber.
             if (!breakWords && LongestWord(text) * fontPx * 1.5 > maxWidth && Math.Ceiling(ft.MinWidth) is var word && word > maxWidth) ft.MaxTextWidth = word;
-            var size = ((int)Math.Ceiling(ft.WidthIncludingTrailingWhitespace), (int)Math.Ceiling(ft.Height));
+            var size = new Size((int)Math.Ceiling(ft.WidthIncludingTrailingWhitespace), (int)Math.Ceiling(ft.Height), Math.Round(ft.Baseline) - ft.Baseline);
             if (IsTall(text))
             {
-                double bottom = ft.Height + ft.OverhangAfter;
-                size.Item2 = Math.Max(size.Item2, (int)(Math.Ceiling(bottom) - Math.Floor(bottom - ft.Extent)));
+                double bottom = ft.Height + ft.OverhangAfter + size.Settle;
+                size = size with { Height = Math.Max(size.Height, (int)(Math.Ceiling(bottom) - Math.Floor(bottom - ft.Extent))) };
             }
             if (Sizes.Count >= Limit) Sizes.Clear();
             // Na largura que o texto ocupou, as linhas quebram nos mesmos lugares.
-            if (size.Item1 < maxWidth) Sizes[(text, fontPx, size.Item1, rightToLeft, breakWords)] = size;
+            if (size.Width < maxWidth) Sizes[(text, fontPx, size.Width, rightToLeft, breakWords)] = size;
             return Sizes[(text, fontPx, maxWidth, rightToLeft, breakWords)] = size;
         }
     }
@@ -109,7 +118,8 @@ public static class OverlayText
     {
         var ft = new FormattedText(text, CultureInfo.InvariantCulture,
             rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, FaceFor(text), fontPx, brush, null,
-            TextFormattingMode.Display, 1.0)
+            // Display encaixa cada letra na grade de pixels: nos tamanhos comuns o "e" fecha e o espaco some.
+            TextFormattingMode.Ideal, 1.0)
         {
             MaxTextWidth = maxWidth,
             Trimming = TextTrimming.None,

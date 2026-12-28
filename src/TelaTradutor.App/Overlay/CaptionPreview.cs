@@ -55,10 +55,10 @@ public static class CaptionPreview
         return canvas;
     }
 
-    /// <summary>A unica fala da cena, ja traduzida.</summary>
+    /// <summary>A unica fala da cena, ja traduzida. Curta e no alto: a legenda cabe embaixo, numa linha, ate no maior tamanho e na previa baixa (12 px a menos em cada ponta).</summary>
     internal static TextBlock Line() => new()
     {
-        Text = "明日は早いから、もう寝よう。", Translation = "Amanhã acordo cedo, vou dormir.", Bounds = new RectI(26, 20, 300, 26), LineHeight = 26,
+        Text = "もう寝よう。", Translation = "Vou dormir.", Bounds = new RectI(26, 14, 120, 26), LineHeight = 25,
         Lines = new List<OcrLine>(), Confidence = 1, State = BlockState.Translated,
         Background = Panel.R << 16 | Panel.G << 8 | Panel.B, Foreground = 0xFFFFFF,
     };

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -92,7 +93,7 @@ public partial class DiagnosticsPage : UserControl, IShellPage
 
         ShowTimings();
         // As linhas novas entram embaixo: quem estava no fim continua vendo as mais novas.
-        var log = string.Join(Environment.NewLine, _diagnostics.Recent());
+        var log = Shareable(string.Join(Environment.NewLine, _diagnostics.Recent()));
         if (Log.Text != log)
         {
             bool atEnd = Log.VerticalOffset >= Log.ExtentHeight - Log.ViewportHeight - 1;
@@ -207,7 +208,18 @@ public partial class DiagnosticsPage : UserControl, IShellPage
                 sb.AppendLine($"{group.Count(),4}  {group.Key.Status}  {group.Key.Reason}");
         }
         sb.AppendLine().AppendLine(string.Join("\n", _diagnostics.Recent().TakeLast(40)));
-        Notice.Copy(sb.ToString());
+        Notice.Copy(Shareable(sb.ToString()));
+    }
+
+    /// <summary>Os erros do Windows trazem caminhos inteiros, e com eles o nome da pessoa: no que se compartilha, a pasta dela vira %USERPROFILE%.</summary>
+    internal static string Shareable(string text)
+    {
+        const string folder = "%USERPROFILE%";
+        string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (profile.Length > 0)
+            foreach (var written in new[] { profile, profile.Replace('\\', '/') }) text = text.Replace(written, folder, StringComparison.OrdinalIgnoreCase);
+        // O nome curto (C:\Users\FULANO~1) e as pastas de outras contas.
+        return Regex.Replace(text, @"\b[A-Z]:[\\/]+Users[\\/]+[^\\/:*?""<>|\r\n]+(?=[\\/])", folder, RegexOptions.IgnoreCase);
     }
 
     private void OnOpenLogs(object sender, RoutedEventArgs e)

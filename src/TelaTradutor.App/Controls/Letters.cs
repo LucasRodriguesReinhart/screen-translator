@@ -19,6 +19,16 @@ public static class Letters
     public static string? GetLanguage(DependencyObject o) => (string?)o.GetValue(LanguageProperty);
     public static void SetLanguage(DependencyObject o, string? value) => o.SetValue(LanguageProperty, value);
 
+    /// <summary>
+    /// O idioma de um nome guardado, que vem sem ele: kana e hangul dizem qual e; so ideogramas, vale o que a sessao
+    /// le ("auto" ou nulo = nao se sabe, e fica a letra do tema, que e a japonesa).
+    /// </summary>
+    public static string? LanguageOf(string name, string? read) => Core.Text.TextFilters.GuessLanguage(name) switch
+    {
+        "zh" => read is null or "auto" ? null : read,
+        var known => known,
+    };
+
     private static void Choose(TextBlock block, string? language)
     {
         // A leitura diz so "zh"; quem escolheu o idioma na lista tem o codigo inteiro.
