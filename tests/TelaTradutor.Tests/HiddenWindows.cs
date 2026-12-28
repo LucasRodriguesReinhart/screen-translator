@@ -116,6 +116,7 @@ public static class HiddenWindows
         BrandScenarios.Run(bench);
         SettingsScenarios.Run(bench);
         HistoryScenarios.Run(bench);
+        ContextScenarios.Run(bench);
         DiagnosticsScenarios.Run(bench);
         CompactScenarios.Run(bench);
         TranslateScenarios.Run(bench);

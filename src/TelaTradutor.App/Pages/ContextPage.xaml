@@ -46,6 +46,7 @@
             </Style>
             <!-- O texto da linha e um botao sem corpo: clicar nele edita. -->
             <Style x:Key="CellButton" TargetType="Button">
+                <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
                 <Setter Property="Cursor" Value="IBeam"/>
                 <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrameInside}"/>
                 <Setter Property="Template">
@@ -221,7 +222,7 @@
                             <!-- Com mais de um perfil guardado, o nome do jogo vira a lista deles. -->
                             <ComboBox x:Name="Games" Margin="8,0,0,7" MinWidth="200" MaxWidth="320" HorizontalAlignment="Left" SelectionChanged="OnGame" AutomationProperties.Name="Jogo"/>
                         </DockPanel>
-                        <TextBox x:Name="Note" Grid.Row="1" MaxLength="300" LostKeyboardFocus="OnNoteLeft" KeyDown="OnNoteKey" AutomationProperties.LabeledBy="{Binding ElementName=NoteLabel}"/>
+                        <TextBox x:Name="Note" Grid.Row="1" MaxLength="300" LostKeyboardFocus="OnNoteLeft" KeyDown="OnNoteKey" AutomationProperties.Name="Sobre o jogo"/>
                         <TextBlock Grid.Row="1" Style="{StaticResource Example}" Tag="{Binding ElementName=Note}" Text="Ex.: RPG de fantasia; a protagonista é Ária"/>
                         <DockPanel x:Name="NoteProblem" Grid.Row="2" Grid.ColumnSpan="3" Margin="0,8,0,0" Visibility="Collapsed">
                             <app:StateMark DockPanel.Dock="Left" Style="{StaticResource ProblemMark}"/>
