@@ -79,6 +79,7 @@ public static class HiddenWindows
         HistoryScenarios.Run(bench);
         DiagnosticsScenarios.Run(bench);
         CompactScenarios.Run(bench);
+        TranslateScenarios.Run(bench);
         // Por ultimo: fechar a janela principal encerra a aplicacao.
         ShellScenarios.Run(bench);
         try { Directory.Delete(temp, true); } catch (IOException) { }

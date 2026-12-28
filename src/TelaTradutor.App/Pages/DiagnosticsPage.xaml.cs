@@ -1,11 +1,12 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
+using System.Windows.Input;
 using System.Windows.Threading;
 using TelaTradutor.Core;
 using TelaTradutor.Core.Pipeline;
@@ -36,7 +37,12 @@ public partial class DiagnosticsPage : UserControl, IShellPage
         _diagnostics = diagnostics;
         _lastCpu = _process.TotalProcessorTime;
         _timer.Tick += (_, _) => Refresh();
-        IsVisibleChanged += (_, _) => _timer.IsEnabled = IsVisible;
+        IsVisibleChanged += (_, _) =>
+        {
+            _timer.IsEnabled = IsVisible;
+            // De volta a vista (da barra compacta, da barra de tarefas), o proximo estado aparece na hora.
+            if (IsVisible) Enter();
+        };
         Tabs.Picked += OpenPage;
         Regions.ItemsSource = _rows;
         ShowTexts(Snapshot.Idle(EngineState.Off, ""));
@@ -103,21 +109,20 @@ public partial class DiagnosticsPage : UserControl, IShellPage
         TranslatorNote.Text = string.Join(" · ", new[] { s.Pending > 0 ? $"{s.Pending} na fila" : null, s.Failed > 0 ? $"{s.Failed} com falha" : null }.Where(note => note != null));
         ErrorRow.Visibility = s.TranslatorError == null ? Visibility.Collapsed : Visibility.Visible;
         ErrorText.Text = "Erro do tradutor: " + s.TranslatorError?.ReplaceLineEndings(" ");
-        ErrorText.ToolTip = s.TranslatorError;
 
         if (Freeze.IsChecked != true) ShowTexts(s);
     }
 
-    /// <summary>As linhas so sao trocadas quando mudam: a escolhida e o lugar da rolagem ficam.</summary>
+    /// <summary>As linhas so sao trocadas quando mudam: as escolhidas e o lugar da rolagem ficam.</summary>
     private void ShowTexts(Snapshot s)
     {
         var rows = s.Regions.OrderBy(r => r.Bounds.Y).ThenBy(r => r.Bounds.X).ToList();
         if (!_rows.SequenceEqual(rows))
         {
-            long? chosen = (Regions.SelectedItem as RegionReport)?.Id;
+            var chosen = Regions.SelectedItems.OfType<RegionReport>().Select(r => r.Id).ToHashSet();
             _rows.Clear();
             foreach (var row in rows) _rows.Add(row);
-            Regions.SelectedItem = rows.FirstOrDefault(r => r.Id == chosen);
+            foreach (var row in rows.Where(r => chosen.Contains(r.Id))) Regions.SelectedItems.Add(row);
         }
         bool off = s.State is EngineState.Off or EngineState.Error;
         Empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -149,13 +154,34 @@ public partial class DiagnosticsPage : UserControl, IShellPage
         if (e.Item is RegionReport { Reason.Length: > 0 } row) e.ClipboardRowContent.Add(new DataGridClipboardCellContent(row, Regions.Columns[^1], row.Reason));
     }
 
-    /// <summary>A dica com o texto inteiro so aparece quando ele nao coube na celula.</summary>
-    private void OnCellTip(object sender, ToolTipEventArgs e)
+    /// <summary>O motivo nao tem coluna: ordenar pela situacao junta tambem os motivos iguais.</summary>
+    private void OnSort(object sender, DataGridSortingEventArgs e)
     {
-        var cell = (TextBlock)sender;
-        var whole = new FormattedText(cell.Text, CultureInfo.CurrentUICulture, cell.FlowDirection,
-            new Typeface(cell.FontFamily, cell.FontStyle, cell.FontWeight, cell.FontStretch), cell.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(cell).PixelsPerDip);
-        if (whole.WidthIncludingTrailingWhitespace <= cell.ActualWidth) e.Handled = true;
+        if (e.Column != StatusColumn) return;
+        e.Handled = true;
+        var direction = e.Column.SortDirection == ListSortDirection.Ascending ? ListSortDirection.Descending : ListSortDirection.Ascending;
+        foreach (var column in Regions.Columns) column.SortDirection = column == e.Column ? direction : null;
+        Regions.Items.SortDescriptions.Clear();
+        Regions.Items.SortDescriptions.Add(new SortDescription(nameof(RegionReport.Status), direction));
+        Regions.Items.SortDescriptions.Add(new SortDescription(nameof(RegionReport.Reason), direction));
+    }
+
+    private void OnTimingsKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.C || Keyboard.Modifiers != ModifierKeys.Control) return;
+        Copy(TimingsText());
+        e.Handled = true;
+    }
+
+    private void OnCopyTimings(object sender, RoutedEventArgs e) => Copy(TimingsText());
+
+    /// <summary>Os tempos com todas as colunas, tambem as que nao cabem na janela estreita, e o gasto do programa.</summary>
+    internal string TimingsText() => _resources + Environment.NewLine + Environment.NewLine + _diagnostics.Report();
+
+    private void Copy(string text)
+    {
+        try { Clipboard.SetText(text); }
+        catch (System.Runtime.InteropServices.COMException ex) { _diagnostics.Log("Área de transferência ocupada", ex); }
     }
 
     private void OnCopy(object sender, RoutedEventArgs e)
@@ -176,8 +202,7 @@ public partial class DiagnosticsPage : UserControl, IShellPage
                 sb.AppendLine($"{group.Count(),4}  {group.Key.Status}  {group.Key.Reason}");
         }
         sb.AppendLine().AppendLine(string.Join("\n", _diagnostics.Recent().TakeLast(40)));
-        try { Clipboard.SetText(sb.ToString()); }
-        catch (System.Runtime.InteropServices.COMException ex) { _diagnostics.Log("Área de transferência ocupada", ex); }
+        Copy(sb.ToString());
     }
 
     private void OnOpenLogs(object sender, RoutedEventArgs e)

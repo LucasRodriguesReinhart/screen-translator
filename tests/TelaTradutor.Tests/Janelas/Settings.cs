@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
 using TelaTradutor.App;
@@ -61,6 +62,23 @@ internal static class SettingsScenarios
                 Click(Named<Button>(page, "Save"));
             });
             Equal(before, JsonSerializer.Serialize(new SettingsService(path).Current));
+            bench.NoErrors();
+        });
+
+        Test("ajustes: um arquivo com valores fora da faixa dos controles nao abre com mudanca por salvar", () =>
+        {
+            var file = Path.Combine(bench.Temp, "faixas.json");
+            foreach (var values in new[] { "50, 0.6, -3, 0.4, 0.2, 0.2, 5", "5000, 2, 50, 3, 0.95, 0.8, 20" })
+            {
+                var v = values.Split(", ");
+                File.WriteAllText(file, $"{{ \"Version\": 2, \"IntervalMs\": {v[0]}, \"FontScale\": {v[1]}, \"FixedFontSize\": {v[2]}, \"BackgroundOpacity\": {v[3]}, " +
+                                        $"\"MinConfidence\": {v[4]}, \"Sensitivity\": {v[5]}, \"MinFontSize\": {v[6]} }}");
+                With(new SettingsService(file), page =>
+                {
+                    Assert(!page.Dirty, "ninguem mexeu: " + values);
+                    Equal(Visibility.Collapsed, Bar(page), "a barra de salvar nao aparece");
+                });
+            }
             bench.NoErrors();
         });
 
@@ -213,7 +231,11 @@ internal static class SettingsScenarios
                 Equal(MainWindow.Product, Named<TextBlock>(page, "VersionText").Text, "a versao, no fim da aba");
                 var shortcuts = Named<Panel>(page, "Shortcuts");
                 Equal(3, shortcuts.Children.Count, "atalhos");
-                string Said(int row) => System.Windows.Automation.AutomationProperties.GetName(shortcuts.Children[row]);
+                // O que o leitor de tela recebe, nao so o nome gravado no elemento.
+                string Spoken(UIElement element) => UIElementAutomationPeer.CreatePeerForElement(element) is { } peer ? $"{peer.GetAutomationControlType()} {peer.GetName()}" : "nada";
+                string Said(int row) => Spoken(shortcuts.Children[row]).Replace("Group ", "");
+                Equal("Group Tema", Spoken(Named<Segmented>(page, "ThemeBox")), "a escolha diz do que e");
+                Equal("Group Prévia das legendas", Spoken(Named<UIElement>(page, "Preview")), "previa");
                 Assert(!Said(2).Contains("em uso"), "atalho livre: " + Said(2));
                 page.ShowShortcuts(new[] { "Ctrl+Alt+M" });
                 Equal(3, shortcuts.Children.Count, "atalhos");

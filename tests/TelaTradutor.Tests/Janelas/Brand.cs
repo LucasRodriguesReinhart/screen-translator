@@ -25,6 +25,15 @@ internal static class BrandScenarios
 
     private static Color Hex(string color) => (Color)ColorConverter.ConvertFromString(color);
 
+    /// <summary>O contraste entre duas cores, pela conta da WCAG.</summary>
+    private static double Contrast(Color a, Color b)
+    {
+        static double Channel(byte value) => value / 255.0 is var v && v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+        static double Luminance(Color c) => 0.2126 * Channel(c.R) + 0.7152 * Channel(c.G) + 0.0722 * Channel(c.B);
+        double x = Luminance(a), y = Luminance(b);
+        return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
+    }
+
     public static void Run(HiddenWindows.Bench bench)
     {
         Test("marca: as letras embutidas carregam (LN Caminho e Archivo 400, 600 e 700)", () =>
@@ -75,6 +84,8 @@ internal static class BrandScenarios
                 {
                     ThemeManager.Apply(AppTheme.Dark, accent);
                     Equal(ThemeManager.Light(accent), Tone("Luz"), accent.ToString());
+                    double contrast = Contrast(Tone("LuzTinta"), Tone("Luz"));
+                    Assert(contrast >= 4.5, $"{accent}: texto sobre a luz com contraste {contrast:F2}");
                 }
             }
             finally
@@ -84,6 +95,53 @@ internal static class BrandScenarios
             }
             Equal(Hex("#2A4DFF"), Tone("Luz"), "azul de volta");
             bench.NoErrors();
+        });
+
+        Test("marca: o corte tem a inclinacao do N e, com as animacoes reduzidas, tudo vai direto ao fim", () =>
+        {
+            Equal(0.768, Cut.Slope, "inclinacao");
+            // Dentro do recorte ate a diagonal, que passa por x = 100 no topo e desce 0,768 para a direita por pixel.
+            var edge = Cut.Edge(400, 200, new TranslateTransform(100, 0));
+            foreach (double y in new[] { 1.0, 100, 199 })
+            {
+                double x = 100 + 0.768 * y;
+                Assert(edge.FillContains(new Point(x - 1, y)) && !edge.FillContains(new Point(x + 1, y)), "a borda em y = " + y);
+            }
+
+            var box = new System.Windows.Shapes.Rectangle { Width = 40, Height = 40, Opacity = 1 };
+            box.Measure(new Size(40, 40));
+            box.Arrange(new Rect(0, 0, 40, 40));
+            bool done = false;
+            Motion.Reduced = true;
+            try
+            {
+                Motion.To(box, UIElement.OpacityProperty, 0.25, 500, Motion.Sai, done: () => done = true);
+                Equal(0.25, box.Opacity, "valor final na hora");
+                Assert(done && !box.HasAnimatedProperties, "nada fica andando");
+                Cut.Reveal(box);
+                Assert(box.Clip == null, "sem corte: o conteudo aparece inteiro");
+            }
+            finally { Motion.Reduced = false; }
+        });
+
+        Test("marca: na lista suspensa um nome comprido termina em reticencias, em vez de rolar para o lado", () =>
+        {
+            // A lista nao e aberta: aberta, ela apareceria no monitor de quem usa o computador.
+            var combo = new System.Windows.Controls.ComboBox { ItemsSource = new[] { "curto" } };
+            var window = HiddenWindows.Host(combo);
+            combo.ApplyTemplate();
+            var popup = (System.Windows.Controls.Primitives.Popup)combo.Template.FindName("PART_Popup", combo);
+            var scroll = (System.Windows.Controls.ScrollViewer)((System.Windows.Controls.Border)popup.Child).Child;
+            scroll.ApplyTemplate();
+            Equal(System.Windows.Controls.ScrollBarVisibility.Disabled, scroll.HorizontalScrollBarVisibility, "sem rolagem para o lado");
+
+            var item = new System.Windows.Controls.ComboBoxItem { Content = "Um título de janela muito, muito comprido, que não cabe na largura da lista de janelas" };
+            item.Measure(new Size(200, 44));
+            item.Arrange(new Rect(0, 0, 200, 44));
+            var text = HiddenWindows.Find<System.Windows.Controls.TextBlock>(item).Single();
+            Assert(text.TextTrimming == TextTrimming.CharacterEllipsis && Tips.IsCut(text), "cortado com reticencias");
+            Equal((string)item.Content, text.ToolTip as string, "o nome inteiro fica na dica");
+            window.Close();
         });
 
         // Pedir uma chave que nao existe nao da erro (DynamicResource, SetResourceReference): a peca so fica sem cor.

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Shapes;
 
@@ -51,6 +52,9 @@ public sealed class Segmented : Grid
         base.OnInitialized(e);
         Build();
     }
+
+    /// <summary>Com nome, o leitor de tela diz do que e a escolha antes da opcao.</summary>
+    protected override AutomationPeer? OnCreateAutomationPeer() => AutomationProperties.GetName(this).Length > 0 ? new GroupPeer(this) : null;
 
     private void Build()
     {

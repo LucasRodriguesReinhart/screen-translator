@@ -92,7 +92,8 @@
                      da janela, e tem o lugar guardado para a lista nao mudar de largura. -->
                 <Grid x:Name="Rows">
                     <Rectangle Height="1" VerticalAlignment="Top" Fill="{DynamicResource Linha}"/>
-                    <ListBox x:Name="List" Margin="0,1,-32,0" Padding="0,0,20,0" ScrollViewer.VerticalScrollBarVisibility="Visible" KeyDown="OnListKey"
+                    <!-- Sem o IsSynchronizedWithCurrentItem a primeira linha ja nasceria escolhida. -->
+                    <ListBox x:Name="List" IsSynchronizedWithCurrentItem="False" Margin="0,1,-32,0" Padding="0,0,20,0" ScrollViewer.VerticalScrollBarVisibility="Visible" KeyDown="OnListKey"
                              AutomationProperties.Name="Textos traduzidos">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
@@ -119,9 +120,9 @@
 
         <!-- Barra de baixo: a esquerda a contagem (ou, por um instante, o aviso depois de copiar); nenhum botao acende. -->
         <Border Grid.Row="1" BorderBrush="{DynamicResource Linha}" BorderThickness="0,1,0,0" Padding="36,0,32,0">
-            <DockPanel>
-                <Button x:Name="CopyAll" DockPanel.Dock="Right" Content="Copiar tudo" Margin="20,0,0,0" VerticalAlignment="Center" Click="OnCopyAll"/>
-                <Button x:Name="ClearAll" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Limpar" VerticalAlignment="Center" Click="OnClear"/>
+            <DockPanel KeyboardNavigation.TabNavigation="Local">
+                <Button x:Name="CopyAll" TabIndex="1" DockPanel.Dock="Right" Content="Copiar tudo" Margin="20,0,0,0" VerticalAlignment="Center" Click="OnCopyAll"/>
+                <Button x:Name="ClearAll" TabIndex="0" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Limpar" VerticalAlignment="Center" Click="OnClear"/>
                 <TextBlock x:Name="CountLabel" Style="{StaticResource Support}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,0,16,0" VerticalAlignment="Center"
                            Typography.NumeralAlignment="Tabular"/>
             </DockPanel>

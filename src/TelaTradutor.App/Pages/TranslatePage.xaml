@@ -56,7 +56,7 @@
         <!-- O lado direito de cima e da imagem: a previa e, embaixo dela, as ultimas falas. -->
         <DockPanel Grid.Column="2">
             <app:RatioBox DockPanel.Dock="Top">
-                <Border Background="{DynamicResource PadraoFundo}" BorderBrush="{DynamicResource Linha}" BorderThickness="1" AutomationProperties.Name="Prévia">
+                <Border Background="{DynamicResource PadraoFundo}" BorderBrush="{DynamicResource Linha}" BorderThickness="1">
                     <Grid>
                         <app:Trilha x:Name="Pattern"/>
                         <app:RegionMap x:Name="Map"/>

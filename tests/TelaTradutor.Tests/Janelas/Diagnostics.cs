@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -64,9 +65,19 @@ internal static class DiagnosticsScenarios
             var chosen = (DataGridRow)regions.ItemContainerGenerator.ContainerFromIndex(1);
             Assert(Find<TextBlock>(chosen).All(block => ReferenceEquals(Tone("Fundo"), block.Foreground)), "texto da linha escolhida");
             regions.SelectedIndex = -1;
+            // Varias linhas escolhidas (para copiar) continuam escolhidas quando a tabela muda.
+            foreach (var row in new[] { high, number }) regions.SelectedItems.Add(row);
+            page.Update(Reading(12, low with { Translation = "Na noite passada" }, high, number));
+            page.Refresh();
+            Equal("Novo jogo|120 / 300", string.Join("|", regions.SelectedItems.Cast<RegionReport>().Select(r => r.Translation ?? r.Original)), "as duas continuam escolhidas");
+            regions.UnselectAll();
+            // Os valores que nao cabem na janela estreita ficam inteiros na dica.
+            Equal("GPU (DirectML), modelo preciso", (string)((TextBlock)page.FindName("ReadingText")).ToolTip, "dica da leitura");
             var timings = (ItemsControl)page.FindName("Timings");
             Equal(1, timings.Items.Count, "tempos por etapa");
             Equal("100 ms", Text("AxisEnd"), "o eixo vai ate a centena seguinte ao maior p95");
+            string copied = page.TimingsText();
+            Assert(copied.StartsWith("CPU do programa: ") && copied.Contains("média") && copied.Contains("amostras") && copied.Contains("42"), "copiar os tempos leva todas as colunas: " + copied);
             // Clicar num nome de coluna ordena, e a ordem continua valendo quando as linhas mudam.
             regions.Items.SortDescriptions.Add(new System.ComponentModel.SortDescription(nameof(RegionReport.Confidence), System.ComponentModel.ListSortDirection.Descending));
             Equal("120 / 300", ((RegionReport)regions.Items[0]).Original, "ordenado pela certeza");
@@ -76,6 +87,25 @@ internal static class DiagnosticsScenarios
             Equal("120 / 300", ((RegionReport)regions.Items[0]).Original, "a ordem escolhida fica");
             Equal(Visibility.Collapsed, ((FrameworkElement)page.FindName("ErrorRow")).Visibility, "sem erro, a linha some");
             regions.Items.SortDescriptions.Clear();
+
+            // Pela situacao, os motivos iguais ficam juntos; clicar de novo inverte.
+            var small = number with { Id = 4, Original = "OK", Reason = "Texto curto demais", Bounds = new RectI(60, 10, 40, 20) };
+            var other = number with { Id = 5, Original = "99", Bounds = new RectI(60, 300, 40, 20) };
+            page.Update(Reading(12, small, number, low, other));
+            page.Refresh();
+            regions.UpdateLayout();
+            var head = Find<System.Windows.Controls.Primitives.DataGridColumnHeader>(regions).First(h => h.Content as string == "Situação");
+            Assert(regions.Columns.All(c => c.CanUserSort), "ordenar por qualquer coluna");
+            // Um clique de verdade no nome da coluna, sem passar pelo mouse de quem usa o computador.
+            void Sort() => typeof(System.Windows.Controls.Primitives.DataGridColumnHeader).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(head, null);
+            string Order() { Pump(40); return string.Join("|", regions.Items.Cast<RegionReport>().Select(r => r.Original)); }
+            Sort();
+            Equal("昨日の夜|120 / 300|99|OK", Order(), "por situacao e motivo");
+            Equal(System.ComponentModel.ListSortDirection.Ascending, regions.Columns[0].SortDirection!.Value, "a seta aparece");
+            Sort();
+            Equal("OK|120 / 300|99|昨日の夜", Order(), "invertido");
+            regions.Items.SortDescriptions.Clear();
+            regions.Columns[0].SortDirection = null;
 
             // Depois de entrar, quem atualiza e o relogio de 1 s.
             page.Update(Reading(7, low));

@@ -66,7 +66,8 @@
     </UserControl.Resources>
 
     <DockPanel>
-        <!-- Barra fixa embaixo do vazio: descartar e salvar so aparecem com mudanca por salvar. -->
+        <!-- Barra fixa embaixo do vazio: descartar e salvar so aparecem com mudanca por salvar. No teclado ela
+             vem depois das abas e das opcoes (TabIndex delas). -->
         <Border DockPanel.Dock="Bottom" Height="64" BorderBrush="{DynamicResource Linha}" BorderThickness="0,1,0,0" Padding="36,0,32,0">
             <DockPanel>
                 <!-- A dica abre em cima do botao (embaixo fica o pe da janela), com largura para a frase caber em duas linhas. -->
@@ -83,9 +84,9 @@
             </DockPanel>
         </Border>
         <TextBlock DockPanel.Dock="Top" Style="{StaticResource Title28}" Text="AJUSTES" Margin="35,4,32,12"/>
-        <app:Segmented x:Name="Tabs" DockPanel.Dock="Top" Tabs="True" Items="Aparência|Legendas|Tradução|Leitura|Captura|Privacidade" Margin="36,0,32,0"/>
+        <app:Segmented x:Name="Tabs" DockPanel.Dock="Top" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0" Tabs="True" Items="Aparência|Legendas|Tradução|Leitura|Captura|Privacidade" Margin="36,0,32,0"/>
 
-        <Grid x:Name="Panels">
+        <Grid x:Name="Panels" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
             <ScrollViewer Style="{StaticResource Panel}">
                 <StackPanel Style="{StaticResource Column}">
                     <TextBlock Style="{StaticResource Label}" Text="Tema" Margin="0,3,0,10"/>
@@ -105,9 +106,9 @@
 
             <ScrollViewer Style="{StaticResource Panel}" Visibility="Collapsed">
                 <StackPanel Style="{StaticResource Column}">
-                    <Border x:Name="Preview" Height="132" ClipToBounds="True" AutomationProperties.Name="Prévia das legendas">
+                    <app:NamedGroup x:Name="Preview" Height="132" ClipToBounds="True" AutomationProperties.Name="Prévia das legendas">
                         <Border.Background><ImageBrush x:Name="PreviewBrush" Stretch="None" AlignmentX="Left" AlignmentY="Top"/></Border.Background>
-                    </Border>
+                    </app:NamedGroup>
                     <TextBlock Style="{StaticResource Label}" Text="Onde mostrar"/>
                     <app:Segmented x:Name="DisplayBox" Items="Automático|Abaixo do original|No lugar dele" AutomationProperties.Name="Onde mostrar"/>
                     <TextBlock Style="{StaticResource Label}" Text="Cor das legendas"/>

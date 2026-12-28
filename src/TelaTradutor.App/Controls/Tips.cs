@@ -1,5 +1,9 @@
+using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Media;
 
 namespace TelaTradutor.App;
 
@@ -20,4 +24,30 @@ public static class Tips
     public static readonly CustomPopupPlacementCallback AboveRight = (popup, target, gap) => new[] { At(target.Width - popup.Width, -popup.Height - gap.Y) };
 
     private static CustomPopupPlacement At(double x, double y) => new(new Point(x, y), PopupPrimaryAxis.Horizontal);
+
+    /// <summary>Num texto que termina em reticencias: o texto inteiro vira a dica, que so abre quando ele nao coube.</summary>
+    public static readonly DependencyProperty WholeProperty = DependencyProperty.RegisterAttached("Whole", typeof(bool), typeof(Tips), new PropertyMetadata(OnWhole));
+
+    public static bool GetWhole(DependencyObject o) => (bool)o.GetValue(WholeProperty);
+    public static void SetWhole(DependencyObject o, bool value) => o.SetValue(WholeProperty, value);
+
+    private static void OnWhole(DependencyObject o, DependencyPropertyChangedEventArgs e)
+    {
+        var text = (TextBlock)o;
+        text.ToolTipOpening -= OnOpening;
+        BindingOperations.ClearBinding(text, FrameworkElement.ToolTipProperty);
+        if (e.NewValue is not true) return;
+        text.SetBinding(FrameworkElement.ToolTipProperty, new Binding(nameof(TextBlock.Text)) { Source = text });
+        text.ToolTipOpening += OnOpening;
+    }
+
+    private static void OnOpening(object sender, ToolTipEventArgs e) => e.Handled = !IsCut((TextBlock)sender);
+
+    /// <summary>O texto, numa linha so, e mais largo que o lugar dele.</summary>
+    internal static bool IsCut(TextBlock text)
+    {
+        var whole = new FormattedText(text.Text, CultureInfo.CurrentUICulture, text.FlowDirection,
+            new Typeface(text.FontFamily, text.FontStyle, text.FontWeight, text.FontStretch), text.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(text).PixelsPerDip);
+        return whole.WidthIncludingTrailingWhitespace > text.ActualWidth;
+    }
 }

@@ -28,7 +28,8 @@ public partial class MainWindow : Window
         public static Reading Of(SessionController session, Snapshot s)
         {
             bool on = session.IsOn || s.State is not (EngineState.Off or EngineState.Error);
-            bool translatorDown = on && s.Translator is ServiceHealth.Offline or ServiceHealth.RateLimited or ServiceHealth.BadCredentials;
+            // Se nem a leitura funciona, o erro que importa e o dela.
+            bool translatorDown = on && s.State != EngineState.Error && s.Translator is ServiceHealth.Offline or ServiceHealth.RateLimited or ServiceHealth.BadCredentials;
             var mode = s.State == EngineState.Error ? VisualMode.Problem
                 : !on ? VisualMode.Off
                 : s.State == EngineState.Starting ? VisualMode.Starting
@@ -48,8 +49,11 @@ public partial class MainWindow : Window
             _ => MarkKind.Live,
         };
 
-        /// <summary>O motor nao conseguiu ligar: o botao principal tenta de novo.</summary>
+        /// <summary>O motor nao conseguiu ligar, ou parou de ler: o botao principal tenta de novo.</summary>
         public bool Failed => Mode == VisualMode.Problem && !TranslatorDown;
+
+        /// <summary>Ligado e sem falha. Falhou, a sessao pode continuar aberta, mas para quem olha e como desligado: a luz e do botao.</summary>
+        public bool Running => On && !Failed;
     }
 
     private sealed record Hotkey(int Id, uint Key, string Name, Action Run);
@@ -75,16 +79,19 @@ public partial class MainWindow : Window
     private TaskCompletionSource<bool>? _consent;
     private Snapshot _shown;
     private bool? _powerLit;
-    private bool _live;
+    private bool _sparked;
     private bool _closing, _closed;
+    /// <summary>Como a janela estava antes de ir para a barra de tarefas: normal ou maximizada.</summary>
+    private WindowState _standing;
 
     public MainWindow(SettingsService settings, DiagnosticsService diagnostics) : this(settings, diagnostics, quiet: false) { }
 
     /// <summary>
-    /// Com quiet a janela nao registra os atalhos globais nem carrega o reconhecimento ao abrir: e como
-    /// os testes a criam, para nao mexer no computador de quem os roda.
+    /// Com quiet a janela nao registra os atalhos globais, nao carrega o reconhecimento ao abrir, nao
+    /// toma o foco nem mostra a barra compacta: e como os testes a criam, para nao mexer no computador
+    /// de quem os roda. "start" troca o motor de verdade por um de mentira.
     /// </summary>
-    internal MainWindow(SettingsService settings, DiagnosticsService diagnostics, bool quiet)
+    internal MainWindow(SettingsService settings, DiagnosticsService diagnostics, bool quiet, EngineStart? start = null)
     {
         InitializeComponent();
         _settings = settings;
@@ -95,7 +102,7 @@ public partial class MainWindow : Window
         ThemeManager.Changed += Dress;
         // A dica e uma placa Noite nos dois temas: as teclas dentro dela usam os tons da placa.
         ThemeManager.Dress(CompactTip, plate: true);
-        _session = new SessionController(Dispatcher, settings, diagnostics);
+        _session = new SessionController(Dispatcher, settings, diagnostics, start);
         _session.Changed += Show;
         _shown = _session.Current;
         _hotkeys = new[]
@@ -108,8 +115,7 @@ public partial class MainWindow : Window
         Navigate(ShellPage.Translate);
         Show(_session.Current);
         SourceInitialized += OnSourceInitializedWindow;
-        // Maximizada, a janela sem moldura passa alguns pixels da borda do monitor.
-        StateChanged += (_, _) => Root.Margin = new Thickness(WindowState == WindowState.Maximized ? 7 : 0);
+        StateChanged += (_, _) => OnStateChanged();
         Root.SizeChanged += (_, e) =>
         {
             // Na primeira medida ainda nao ha tamanho anterior: a janela pode ja abrir estreita.
@@ -197,7 +203,14 @@ public partial class MainWindow : Window
     {
         Translate.Reload();
         Show(_session.Current);
-        _session.Restart();
+        // Sem a permissao (desmarcada, ou perdida ao trocar de servico) nada mais sai: a traducao para, e
+        // com outro servico a pergunta aparece na hora.
+        if (_session.Provider is { } used && !Current.OnlineConsent)
+        {
+            _session.TurnOff();
+            if (used != Current.Provider) TogglePower();
+        }
+        else _session.Restart();
     }
 
     // ---- ligar e desligar ----
@@ -207,12 +220,17 @@ public partial class MainWindow : Window
     private async void TogglePower()
     {
         if (_closing || Asking) return;
-        if (_session.IsOn) { _session.TurnOff(); return; }
+        if (_session.IsOn)
+        {
+            // Com a sessao aberta e parada num erro o botao diz "Tentar de novo": desliga e liga.
+            bool retry = Reading.Of(_session, _shown).Failed;
+            _session.TurnOff();
+            if (!retry) return;
+        }
         if (!Current.OnlineConsent)
         {
-            // A pergunta aparece na janela principal: ela sai da barra compacta e da barra de tarefas.
-            if (_compact != null) ToggleCompact();
-            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            // A pergunta aparece na janela principal, que pode estar na barra compacta, minimizada ou atras do jogo.
+            BringToFront();
             if (!await AskConsent()) return;
             Current.OnlineConsent = true;
             _settings.Save();
@@ -275,16 +293,17 @@ public partial class MainWindow : Window
         _shown = s;
         var reading = Reading.Of(_session, s);
         bool hidden = _session.CaptionsHidden;
-        // Na janela estreita so cabe a parte curta do detalhe (o tempo, o atalho).
+        // O detalhe e uma linha so e nunca aparece cortado: ele traz a causa em poucas palavras e, na janela
+        // estreita, so o que cabe (o tempo, o atalho).
         bool narrow = Root.ActualWidth is > 0 and < NarrowWidth;
         var (word, detail) = reading.Mode switch
         {
             VisualMode.Off => ("Desligado", narrow ? "Ctrl+Alt+T" : "Ctrl+Alt+T liga e desliga"),
-            VisualMode.Starting => ("Preparando", Brief(s.Message)),
-            VisualMode.Paused => ("Em pausa", Brief(s.Message)),
-            VisualMode.Problem when reading.TranslatorDown => ("Tradutor fora do ar", Cause(s.Translator)),
-            VisualMode.Problem => ("Algo deu errado", Brief(s.Message)),
-            _ when hidden => ("Ao vivo", narrow ? "Legendas escondidas" : "Legendas escondidas · Ctrl+Alt+H mostra"),
+            VisualMode.Starting => ("Preparando", narrow ? "" : "Carregando os modelos de leitura"),
+            VisualMode.Paused => ("Em pausa", narrow ? "" : Reason(s.Message)),
+            VisualMode.Problem when reading.TranslatorDown => ("Tradutor fora do ar", narrow ? "" : Cause(s.Translator)),
+            VisualMode.Problem => ("Algo deu errado", narrow ? "" : s.Message.StartsWith("Falha ao ler a tela") ? "Falha ao ler a tela" : "Não foi possível ligar"),
+            _ when hidden => ("Ao vivo", narrow ? "Escondidas" : "Legendas escondidas · Ctrl+Alt+H mostra"),
             _ => ("Ao vivo", Pace(s, narrow)),
         };
         StateSquare.Kind = reading.Mark;
@@ -308,20 +327,24 @@ public partial class MainWindow : Window
         AutomationProperties.SetName(Captions, hidden ? "Mostrar as legendas" : "Esconder as legendas");
 
         // Saude das etapas, em quatro niveis: apagado (desligado), funcionando, atencao e com problema.
-        bool off = !reading.On;
+        bool off = !reading.Running;
         Health(CaptureRow, CaptureMark, off ? MarkKind.Off : s.CaptureFailures > 0 ? MarkKind.Attention : MarkKind.Working, "Captura: desligada", "Captura: com falhas");
         Health(ReadingRow, ReadingMark, off ? MarkKind.Off : s.Device.Length == 0 ? MarkKind.Attention : MarkKind.Working, "Leitura: desligada", "Leitura: preparando");
-        Health(TranslatorRow, TranslatorMark, off ? MarkKind.Off : reading.TranslatorDown ? MarkKind.Problem : s.Translator == ServiceHealth.Unknown ? MarkKind.Attention : MarkKind.Working,
+        Health(TranslatorRow, TranslatorMark, off ? MarkKind.Off : reading.TranslatorDown ? MarkKind.Problem : s.Translator == ServiceHealth.Unknown && s.Translated == 0 ? MarkKind.Attention : MarkKind.Working,
             "Tradutor: desligado", "Tradutor: ainda sem resposta");
         AutomationProperties.SetName(HealthBlock, $"Abrir o diagnóstico. {CaptureRow.ToolTip}. {ReadingRow.ToolTip}. {TranslatorRow.ToolTip}.");
 
-        bool live = reading.Mode is VisualMode.On or VisualMode.Busy;
-        if (live && !_live) RunSpark();
-        _live = live;
+        // A linha acesa corre uma vez a cada vez que se liga; voltar de uma pausa ou de um erro nao a repete.
+        if (reading.Mode is VisualMode.Off or VisualMode.Starting) _sparked = false;
+        else if (!_sparked && reading.Mode is VisualMode.On or VisualMode.Busy)
+        {
+            _sparked = true;
+            RunSpark();
+        }
 
         _history.Add(s);
-        // Com a barra compacta aberta a janela esta escondida: a pagina so se atualiza ao voltar.
-        if (_compact == null) _pages[_page].Update(s);
+        // Na barra compacta ou minimizada ninguem ve a pagina: ela so se atualiza ao voltar.
+        if (_compact == null && WindowState != WindowState.Minimized) _pages[_page].Update(s);
         _compact?.Update(reading, word, whole, hidden);
     }
 
@@ -338,12 +361,16 @@ public partial class MainWindow : Window
         };
     }
 
-    /// <summary>O detalhe do pe e uma linha so: da mensagem entra a primeira frase, sem o ponto final.</summary>
-    private static string Brief(string message)
+    /// <summary>
+    /// O motivo da pausa em poucas palavras: da mensagem do motor entra a primeira frase, sem o "Pausado"
+    /// (a palavra do estado ja diz), sem o parentese (o nome do programa ou a palavra achada) e sem o ponto.
+    /// </summary>
+    internal static string Reason(string message)
     {
-        string line = message.ReplaceLineEndings(" ");
-        int end = line.IndexOf(". ", StringComparison.Ordinal);
-        return (end < 0 ? line : line[..end]).TrimEnd('.', '…', ' ');
+        string line = message.ReplaceLineEndings(" ").Replace("Pausado: ", "").Replace("A janela escolhida está", "Janela").Replace(" escolhida", "").Replace(" selecionada", "");
+        int end = line.IndexOfAny(new[] { '.', '(' });
+        line = (end < 0 ? line : line[..end]).Trim();
+        return line.Length == 0 ? line : char.ToUpper(line[0], Portuguese) + line[1..];
     }
 
     /// <summary>Do erro do tradutor, so a causa.</summary>
@@ -362,7 +389,7 @@ public partial class MainWindow : Window
     private void ShowPower()
     {
         var reading = Reading.Of(_session, _shown);
-        bool lit = !reading.On && !(_page == ShellPage.Settings && _pages[_page] is SettingsPage { Dirty: true });
+        bool lit = !reading.Running && !(_page == ShellPage.Settings && _pages[_page] is SettingsPage { Dirty: true });
         if (lit != _powerLit)
         {
             _powerLit = lit;
@@ -420,8 +447,8 @@ public partial class MainWindow : Window
         {
             CloseCompact(open);
             Show();
-            WindowState = WindowState.Normal;
-            Activate();
+            Restore();
+            if (!_quiet) Activate();
             Show(_session.Current);
             return;
         }
@@ -431,7 +458,7 @@ public partial class MainWindow : Window
         compact.PowerClicked += TogglePower;
         compact.CaptionsClicked += ToggleCaptions;
         compact.ExpandClicked += ToggleCompact;
-        compact.Show();
+        if (!_quiet) compact.Show();
         Show(_session.Current);
         Hide();
     }
@@ -449,12 +476,35 @@ public partial class MainWindow : Window
     {
         if (_closing) return;
         if (_compact != null) ToggleCompact();
-        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Restore();
+        if (_quiet) return;
         Activate();
         // O Windows pode negar o foco a quem esta em segundo plano; a janela sobe mesmo assim.
         Topmost = true;
         Topmost = false;
     }
+
+    private void OnStateChanged()
+    {
+        // Maximizada, a janela sem moldura passa alguns pixels da borda do monitor.
+        Root.Margin = new Thickness(WindowState == WindowState.Maximized ? 7 : 0);
+        bool minimized = WindowState == WindowState.Minimized;
+        if (!minimized) _standing = WindowState;
+        // Para o WPF a janela minimizada continua visivel: esconder a pagina para os relogios e a luz que anda.
+        var visibility = minimized ? Visibility.Hidden : Visibility.Visible;
+        if (Host.Visibility == visibility) return;
+        Host.Visibility = visibility;
+        if (!minimized) _pages[_page].Update(_shown);
+    }
+
+    /// <summary>Tira a janela da barra de tarefas, do tamanho que ela estava.</summary>
+    internal void Restore()
+    {
+        if (WindowState == WindowState.Minimized) WindowState = _standing;
+    }
+
+    /// <summary>A barra compacta aberta, se houver.</summary>
+    internal CompactWindow? Compact => _compact;
 
     private void OnMinimize(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     private void OnClose(object sender, RoutedEventArgs e) => Close();

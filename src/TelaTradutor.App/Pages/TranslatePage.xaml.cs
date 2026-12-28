@@ -185,7 +185,7 @@ public partial class TranslatePage : UserControl, IShellPage
     private void OnMonitorsOpened(object? sender, EventArgs e) => LoadCapture(CaptureMode.Monitor);
 
     /// <summary>Fechou a lista sem escolher janela: a pagina volta ao modo que continua valendo.</summary>
-    private void OnWindowsClosed(object? sender, EventArgs e)
+    internal void OnWindowsClosed(object? sender, EventArgs e)
     {
         if (Current.CaptureMode != CaptureMode.Window) LoadCapture(Current.CaptureMode);
     }
@@ -219,6 +219,7 @@ public partial class TranslatePage : UserControl, IShellPage
         var monitor = Chosen(DesktopInfo.Monitors());
         var window = Window.GetWindow(this)!;
         bool wasOn = _session.IsOn;
+        var before = window.WindowState;
         _session.TurnOff();
         window.WindowState = WindowState.Minimized;
         var selector = new RegionSelectorWindow(monitor);
@@ -229,7 +230,7 @@ public partial class TranslatePage : UserControl, IShellPage
             Current.Region = new[] { region.X, region.Y, region.W, region.H };
             _settings.Save();
         }
-        window.WindowState = WindowState.Normal;
+        window.WindowState = before;
         window.Activate();
         LoadCapture(Current.CaptureMode);
         if (wasOn) _session.TurnOn();
@@ -274,7 +275,7 @@ public partial class TranslatePage : UserControl, IShellPage
                 CaptureMode.Region => "Lê só a área que você marcou e mostra a tradução por cima.",
                 _ => "Lê o texto que aparece e mostra a tradução por cima, na mesma hora.",
             },
-            MainWindow.VisualMode.Starting when s.Message.Length == 0 => "Carregando os modelos de leitura.",
+            MainWindow.VisualMode.Starting => "Carregando os modelos de leitura.",
             MainWindow.VisualMode.Problem when reading.TranslatorDown => s.TranslatorError ?? s.Message,
             MainWindow.VisualMode.On or MainWindow.VisualMode.Busy when _session.CaptionsHidden => "Legendas escondidas. Ctrl+Alt+H mostra de novo.",
             _ => s.Message,
@@ -286,7 +287,7 @@ public partial class TranslatePage : UserControl, IShellPage
         Sentence.ToolTip = mode == MainWindow.VisualMode.Off ? null : Sentence.Text;
 
         // Preparando e em pausa nada e lido: fica o padrao, com a luz andando enquanto prepara.
-        bool reads = reading.On && mode is not (MainWindow.VisualMode.Starting or MainWindow.VisualMode.Paused);
+        bool reads = reading.Running && mode is not (MainWindow.VisualMode.Starting or MainWindow.VisualMode.Paused);
         Pattern.Walking = mode == MainWindow.VisualMode.Starting;
         Pattern.Visibility = Shown(!reads);
         Map.Show(reads ? Area(s) : default, s.Regions);

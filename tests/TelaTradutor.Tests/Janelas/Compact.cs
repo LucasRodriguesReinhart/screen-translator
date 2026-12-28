@@ -54,11 +54,14 @@ internal static class CompactScenarios
                 Equal(hidden, Field.GetMarked(hide), "legendas escondidas marcam o botao, em " + mode);
                 Equal(hidden ? "Mostrar as legendas" : "Esconder as legendas", Tip("HideTip"), "dica das legendas em " + mode);
             }
-            // O motor nao ligou: o botao volta a ser o de ligar, aceso.
-            bar.Update(new MainWindow.Reading(MainWindow.VisualMode.Problem, false, false), "Algo deu errado", "", false);
-            Equal("Com problema", word.Text);
-            Equal("jogar|Tentar de novo", Icon.GetGlyph(power) + "|" + Tip("PowerTip"), "falhou ao ligar");
-            Assert(Field.GetLit(power), "falhou ao ligar: o botao acende");
+            // O motor nao ligou, ou parou de ler com a sessao aberta: o botao volta a ser o de ligar, aceso.
+            foreach (bool on in new[] { false, true })
+            {
+                bar.Update(new MainWindow.Reading(MainWindow.VisualMode.Problem, on, false), "Algo deu errado", "", false);
+                Equal("Com problema", word.Text);
+                Equal("jogar|Tentar de novo", Icon.GetGlyph(power) + "|" + Tip("PowerTip"), "falhou, sessao aberta: " + on);
+                Assert(Field.GetLit(power), "falhou: o botao acende, sessao aberta: " + on);
+            }
             Equal(Visibility.Collapsed, ((TextBlock)bar.FindName("TipMessage")).Visibility, "sem mensagem, a dica so tem o titulo");
             var plate = (FrameworkElement)bar.FindName("Root");
             Equal("336 x 44", plate.Width + " x " + plate.Height, "largura fixa: os botoes nao andam quando a palavra muda");
@@ -71,6 +74,18 @@ internal static class CompactScenarios
             Pump(60);
             bar.Close();
             bench.NoErrors();
+        });
+
+        Test("barra compacta: a posicao salva fora dos monitores volta para dentro", () =>
+        {
+            var screens = new Rect(-1920, 0, 3840, 1080);
+            string Placed(double x, double y) => FormattableString.Invariant($"{CompactWindow.Inside(new Rect(x, y, 336, 44), screens)}");
+            Equal("-1500,300", Placed(-1500, 300), "num monitor a esquerda do principal ela fica onde estava");
+            Equal("1584,12", Placed(3000, 12), "o monitor da direita foi desligado");
+            Equal("-1920,0", Placed(-5000, -90), "acima e a esquerda de tudo");
+            Equal("0,1036", Placed(0, 4000), "abaixo de tudo");
+            Equal("0,0", FormattableString.Invariant($"{CompactWindow.Inside(new Rect(50, 50, 336, 44), new Rect(0, 0, 200, 30))}"), "sem lugar, vale o canto de cima a esquerda");
+            Equal(0.55, CompactWindow.RestOpacity, "em repouso ela continua visivel");
         });
     }
 }

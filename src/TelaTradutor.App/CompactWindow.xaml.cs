@@ -18,6 +18,9 @@ public partial class CompactWindow : Window
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
 
+    /// <summary>Quanto da barra se ve quando ninguem mexe nela.</summary>
+    internal const double RestOpacity = 0.55;
+
     private readonly DispatcherTimer _rest = new() { Interval = TimeSpan.FromSeconds(4) };
     private Point? _grab;
 
@@ -43,7 +46,7 @@ public partial class CompactWindow : Window
         _rest.Tick += (_, _) =>
         {
             _rest.Stop();
-            if (!IsMouseOver) Motion.To(Root, OpacityProperty, 0.55, 500, Motion.Sai);
+            if (!IsMouseOver) Motion.To(Root, OpacityProperty, RestOpacity, 500, Motion.Sai);
         };
         MouseEnter += (_, _) => { _rest.Stop(); Motion.To(Root, OpacityProperty, 1, 120, Motion.Sai); };
         MouseLeave += (_, _) => _rest.Start();
@@ -57,10 +60,15 @@ public partial class CompactWindow : Window
     /// <summary>A posicao salva pode ser de um monitor que nao esta mais ligado.</summary>
     private void KeepInside()
     {
-        double x = SystemParameters.VirtualScreenLeft, y = SystemParameters.VirtualScreenTop;
-        Left = Math.Clamp(Left, x, Math.Max(x, x + SystemParameters.VirtualScreenWidth - ActualWidth));
-        Top = Math.Clamp(Top, y, Math.Max(y, y + SystemParameters.VirtualScreenHeight - ActualHeight));
+        var at = Inside(new Rect(Left, Top, ActualWidth, ActualHeight), new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
+            SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight));
+        Left = at.X;
+        Top = at.Y;
     }
+
+    /// <summary>O canto mais perto em que a barra cabe inteira na area dos monitores.</summary>
+    internal static Point Inside(Rect bar, Rect screens) => new(
+        Math.Clamp(bar.X, screens.X, Math.Max(screens.X, screens.Right - bar.Width)), Math.Clamp(bar.Y, screens.Y, Math.Max(screens.Y, screens.Bottom - bar.Height)));
 
     private void OnGrab(object sender, MouseButtonEventArgs e)
     {
@@ -92,9 +100,9 @@ public partial class CompactWindow : Window
         TipTitle.Text = headline;
         TipMessage.Text = message;
         TipMessage.Visibility = message.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        // Desligado, o botao de ligar e a unica coisa acesa.
-        BrandIcon.SetGlyph(PowerButton, reading.On ? "pausar" : "jogar");
-        Field.SetLit(PowerButton, !reading.On);
+        // Desligado, ou parado num erro, o botao de ligar e a unica coisa acesa.
+        BrandIcon.SetGlyph(PowerButton, reading.Running ? "pausar" : "jogar");
+        Field.SetLit(PowerButton, !reading.Running);
         PowerTip.Text = reading.Failed ? "Tentar de novo" : !reading.On ? "Ligar" : reading.Mode == MainWindow.VisualMode.Starting ? "Cancelar" : "Desligar";
         BrandIcon.SetGlyph(HideButton, captionsHidden ? "olho-cortado" : "olho");
         Field.SetMarked(HideButton, captionsHidden);

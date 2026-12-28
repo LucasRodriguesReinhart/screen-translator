@@ -597,6 +597,59 @@ public static class UnitTests
             File.Delete(path);
         });
 
+        Test("preferencias: valores fora do alcance dos controles entram na faixa deles", () =>
+        {
+            var path = Path.Combine(Path.GetTempPath(), "tt-" + Guid.NewGuid() + ".json");
+            string Read(string interval, string scale, string fixedFont, string opacity, string confidence, string sensitivity, string minFont)
+            {
+                File.WriteAllText(path, $"{{ \"Version\": 2, \"IntervalMs\": {interval}, \"FontScale\": {scale}, \"FixedFontSize\": {fixedFont}, \"BackgroundOpacity\": {opacity}, " +
+                                        $"\"MinConfidence\": {confidence}, \"Sensitivity\": {sensitivity}, \"MinFontSize\": {minFont} }}");
+                var s = new SettingsService(path).Current;
+                return FormattableString.Invariant($"{s.IntervalMs} {s.FontScale} {s.FixedFontSize} {s.BackgroundOpacity} {s.MinConfidence} {s.Sensitivity} {s.MinFontSize}");
+            }
+            Equal("100 0.7 0 0.5 0.3 0.25 7", Read("50", "0.6", "-3", "0.4", "0.2", "0.2", "5"), "baixos demais");
+            Equal("2000 1.8 32 1 0.9 0.7 16", Read("5000", "2", "50", "3", "0.95", "0.8", "20"), "altos demais");
+            Equal("150 1.25 18 0.8 0.6 0.4 9", Read("150", "1.25", "18", "0.8", "0.6", "0.4", "9"), "dentro da faixa ficam como estao");
+            File.Delete(path);
+        });
+
+        Test("copia unica: quem abre enquanto a primeira fecha fica anotado", () =>
+        {
+            string name = @"Local\TelaTradutor.teste." + Guid.NewGuid().ToString("N");
+            int signals = 0;
+            using (var first = new SingleInstance(name))
+            {
+                first.Listen(() => Interlocked.Increment(ref signals));
+                first.StopListening();
+                Assert(!first.CalledAgain(), "ninguem chamou");
+                using (var second = new SingleInstance(name)) Assert(!second.IsFirst, "a primeira ainda esta aberta");
+                Thread.Sleep(150);
+                Equal(0, Volatile.Read(ref signals), "fechando, a janela nao e chamada");
+                Assert(first.CalledAgain(), "o pedido fica guardado ate o fim");
+                Assert(!first.CalledAgain(), "e vale uma vez so");
+            }
+            using var next = new SingleInstance(name);
+            Assert(next.IsFirst, "depois de fechar, a proxima e a primeira");
+        });
+
+        Test("copia unica: percebe a versao anterior aberta e nao deixa ela abrir depois", () =>
+        {
+            string name = @"Local\TelaTradutor.teste." + Guid.NewGuid().ToString("N"), older = name + ".antiga";
+            // Como a 7.0 faz.
+            using (new Mutex(true, older, out bool alone))
+            using (var current = new SingleInstance(name, older))
+            {
+                Assert(alone, "a antiga abriu primeiro");
+                Assert(current.IsFirst && current.OlderIsOpen, "a nova percebe a antiga");
+            }
+            using (var current = new SingleInstance(name, older))
+            {
+                Assert(current.IsFirst && !current.OlderIsOpen, "sem a antiga, abre");
+                using var late = new Mutex(true, older, out bool alone);
+                Assert(!alone, "a antiga ve que o programa ja esta aberto");
+            }
+        });
+
         Test("copia unica: a segunda avisa a primeira e sai", () =>
         {
             string name = @"Local\TelaTradutor.teste." + Guid.NewGuid().ToString("N");

@@ -16,6 +16,7 @@
         <Style x:Key="Detail" TargetType="TextBlock" BasedOn="{StaticResource Support}">
             <Setter Property="TextWrapping" Value="NoWrap"/>
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="app:Tips.Whole" Value="True"/>
             <Setter Property="Margin" Value="0,0,12,0"/>
         </Style>
         <Style x:Key="DetailName" TargetType="TextBlock" BasedOn="{StaticResource Detail}">
@@ -26,8 +27,7 @@
         <Style x:Key="Cell" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
             <Setter Property="TextWrapping" Value="NoWrap"/>
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-            <EventSetter Event="ToolTipOpening" Handler="OnCellTip"/>
+            <Setter Property="app:Tips.Whole" Value="True"/>
         </Style>
         <Style x:Key="Strong" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -120,9 +120,9 @@
                      largura. O motivo nao cabe numa coluna: e a segunda linha, do prumo do original ate o fim. -->
                 <Grid>
                     <DataGrid x:Name="Regions" Margin="0,0,-32,0" Padding="0,0,20,0" VerticalScrollBarVisibility="Visible" RowDetailsVisibilityMode="Visible"
-                              CopyingRowClipboardContent="OnCopyRow" AutomationProperties.Name="Textos na tela">
+                              SelectionMode="Extended" CanUserReorderColumns="True" Sorting="OnSort" CopyingRowClipboardContent="OnCopyRow" AutomationProperties.Name="Textos na tela">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Situação" Width="116" Binding="{Binding Status}" ElementStyle="{StaticResource Strong}"/>
+                            <DataGridTextColumn x:Name="StatusColumn" Header="Situação" Width="116" Binding="{Binding Status}" ElementStyle="{StaticResource Strong}"/>
                             <DataGridTextColumn Header="Original" Width="176*" Binding="{Binding Original}" ElementStyle="{StaticResource Faded}"/>
                             <DataGridTextColumn Header="Tradução" Width="234*" Binding="{Binding Translation}" ElementStyle="{StaticResource Cell}"/>
                             <DataGridTextColumn Header="Certeza" Width="70" Binding="{Binding Confidence, StringFormat={}{0:P0}}" ElementStyle="{StaticResource Number}"
@@ -151,7 +151,10 @@
 
                 <!-- Desempenho: uma linha por etapa, na ordem do caminho; a ultima e o total que a pessoa sente.
                      Na janela menor somem Media e Amostras e a faixa das barras fica com o que sobra. -->
-                <DockPanel Visibility="Collapsed">
+                <DockPanel Visibility="Collapsed" Background="Transparent">
+                    <DockPanel.ContextMenu>
+                        <ContextMenu><MenuItem Header="Copiar os tempos" InputGestureText="Ctrl+C" Click="OnCopyTimings"/></ContextMenu>
+                    </DockPanel.ContextMenu>
                     <Border DockPanel.Dock="Top" Height="37" BorderBrush="{DynamicResource Linha}" BorderThickness="0,0,0,1">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -182,7 +185,7 @@
                     <TextBlock x:Name="NoTimings" DockPanel.Dock="Top" Style="{StaticResource Paragraph}" Foreground="{DynamicResource Apagado}" Margin="0,12,0,0"
                                Text="Ligue a tradução para ver quanto tempo cada etapa leva."/>
                     <ScrollViewer VerticalScrollBarVisibility="Visible" Margin="0,0,-32,0" Padding="0,0,20,0">
-                        <ItemsControl x:Name="Timings" Focusable="False" AutomationProperties.Name="Tempo de cada etapa, em milissegundos">
+                        <ItemsControl x:Name="Timings" FocusVisualStyle="{StaticResource FocusFrameInside}" KeyDown="OnTimingsKey" AutomationProperties.Name="Tempo de cada etapa, em milissegundos">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Border x:Name="Row" BorderBrush="{DynamicResource Linha}" BorderThickness="0,0,0,1">
@@ -230,14 +233,14 @@
 
         <!-- Barra de baixo: nenhum botao acende. -->
         <Border Grid.Row="1" BorderBrush="{DynamicResource Linha}" BorderThickness="0,1,0,0" Padding="36,0,32,0">
-            <DockPanel>
-                <Button DockPanel.Dock="Right" Content="Copiar relatório" Margin="20,0,0,0" VerticalAlignment="Center" Click="OnCopy">
+            <DockPanel KeyboardNavigation.TabNavigation="Local">
+                <Button DockPanel.Dock="Right" TabIndex="2" Content="Copiar relatório" Margin="20,0,0,0" VerticalAlignment="Center" Click="OnCopy">
                     <Button.ToolTip>
                         <ToolTip CustomPopupPlacementCallback="{x:Static app:Tips.AboveRight}" VerticalOffset="4" Content="Não inclui os textos da sua tela"/>
                     </Button.ToolTip>
                 </Button>
-                <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Abrir pasta de registros" VerticalAlignment="Center" Click="OnOpenLogs"/>
-                <CheckBox x:Name="Freeze" Content="Congelar a lista" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                <Button DockPanel.Dock="Right" TabIndex="1" Style="{StaticResource LinkButton}" Content="Abrir pasta de registros" VerticalAlignment="Center" Click="OnOpenLogs"/>
+                <CheckBox x:Name="Freeze" TabIndex="0" Content="Congelar a lista" HorizontalAlignment="Left" VerticalAlignment="Center"/>
             </DockPanel>
         </Border>
     </Grid>

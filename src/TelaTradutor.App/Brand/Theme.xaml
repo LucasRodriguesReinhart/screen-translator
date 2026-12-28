@@ -509,7 +509,7 @@
                     <Border x:Name="Box" Background="Transparent" Padding="{TemplateBinding Padding}">
                         <ContentPresenter VerticalAlignment="Center">
                             <ContentPresenter.Resources>
-                                <Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style>
+                                <Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="app:Tips.Whole" Value="True"/></Style>
                             </ContentPresenter.Resources>
                         </ContentPresenter>
                     </Border>
@@ -568,7 +568,8 @@
                             <Border Background="{DynamicResource Fundo}" BorderBrush="{DynamicResource Tinta}" BorderThickness="1.5"
                                     MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxWidth="460"
                                     MaxHeight="{TemplateBinding MaxDropDownHeight}">
-                                <ScrollViewer><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
+                                <!-- Sem o Disabled valeria o Auto do estilo padrao da ComboBox: um nome comprido rolaria para o lado em vez de terminar em reticencias. -->
+                                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
                             </Border>
                         </Popup>
                     </Grid>

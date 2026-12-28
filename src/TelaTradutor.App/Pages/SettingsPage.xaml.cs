@@ -115,7 +115,7 @@ public partial class SettingsPage : UserControl, IShellPage
             var row = new DockPanel { MinHeight = taken ? 66 : 44 };
             row.Children.Add(caps);
             row.Children.Add(text);
-            var line = new Border { Child = row, BorderThickness = new Thickness(0, Shortcuts.Children.Count > 0 ? 1 : 0, 0, 0) };
+            var line = new NamedGroup { Child = row, BorderThickness = new Thickness(0, Shortcuts.Children.Count > 0 ? 1 : 0, 0, 0) };
             line.SetResourceReference(Border.BorderBrushProperty, "Linha");
             AutomationProperties.SetName(line, keys + ": " + does + (taken ? ", em uso por outro programa" : ""));
             Shortcuts.Children.Add(line);

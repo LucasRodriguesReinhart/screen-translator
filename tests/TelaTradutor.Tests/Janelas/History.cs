@@ -83,5 +83,25 @@ internal static class HistoryScenarios
             Pump(40);
             bench.NoErrors();
         });
+
+        Test("historico: aberto ja com textos, e ao procurar, nenhuma linha nasce escolhida", () =>
+        {
+            var log = new HistoryLog();
+            log.Add(Seen(1, "はじめから", "Novo jogo"), DateTime.Now);
+            log.Add(Seen(2, "つづきから", "Continuar"), DateTime.Now);
+            var page = new HistoryPage(log);
+            var window = Host(page);
+            window.Show();
+            Pump(80);
+            var list = (ListBox)page.FindName("List");
+            Equal(2, list.Items.Count);
+            Equal(-1, list.SelectedIndex, "ao abrir");
+            ((TextBox)page.FindName("Search")).Text = "novo";
+            Pump(40);
+            Equal(1, list.Items.Count, "busca");
+            Equal(-1, list.SelectedIndex, "ao procurar");
+            window.Close();
+            bench.NoErrors();
+        });
     }
 }

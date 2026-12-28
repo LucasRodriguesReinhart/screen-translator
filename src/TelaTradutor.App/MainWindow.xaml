@@ -50,6 +50,7 @@
         </Style>
     </Window.Resources>
 
+    <!-- No teclado: a haste, a pagina (ou a pergunta), o pe e, por ultimo, os botoes da janela. -->
     <Grid x:Name="Root" Background="{DynamicResource Fundo}">
         <Grid.ColumnDefinitions><ColumnDefinition Width="212"/><ColumnDefinition/></Grid.ColumnDefinitions>
         <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="64"/></Grid.RowDefinitions>
@@ -57,7 +58,7 @@
         <!-- O vazio: a faixa de arrastar com os botoes da janela e, embaixo, a pagina atual. -->
         <Grid Grid.Column="1">
             <DockPanel>
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Right" Height="40">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Right" Height="40" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="3">
                     <Button x:Name="CompactButton" Style="{StaticResource WindowButton}" app:Icon.Glyph="reduzir" Click="OnCompact"
                             AutomationProperties.Name="Barra compacta: só uma barrinha por cima do jogo (Ctrl+Alt+M)">
                         <Button.ToolTip>
@@ -76,12 +77,13 @@
                         <Button.ToolTip><ToolTip Style="{StaticResource WindowTip}" Content="Fechar"/></Button.ToolTip>
                     </Button>
                 </StackPanel>
-                <ContentControl x:Name="Host" Focusable="False"/>
+                <ContentControl x:Name="Host" Focusable="False" KeyboardNavigation.TabNavigation="Local" TabIndex="1"/>
             </DockPanel>
 
             <!-- Pedido de permissao: da cor da moldura, cobre o vazio menos o triangulo do canto de cima a
                  direita (onde ficam os botoes da janela). Entra com o corte do N e para com ele a vista. -->
-            <Border x:Name="Consent" Background="{DynamicResource Moldura}" TextElement.Foreground="{DynamicResource Tinta}" Padding="36,0,36,28" Visibility="Collapsed">
+            <Border x:Name="Consent" Background="{DynamicResource Moldura}" TextElement.Foreground="{DynamicResource Tinta}" Padding="36,0,36,28" Visibility="Collapsed"
+                    KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
                 <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Left" MaxWidth="540">
                     <TextBlock x:Name="ConsentTitle" Style="{StaticResource Title40}" Text="ANTES DE LIGAR" Margin="-2,0,0,18"/>
                     <TextBlock x:Name="ConsentService" Style="{StaticResource Paragraph}"/>
@@ -96,7 +98,7 @@
         </Grid>
 
         <!-- A haste do L: nome do produto, menu e a saude das etapas no canto. -->
-        <DockPanel x:Name="Stem" Background="{DynamicResource Moldura}" LastChildFill="False">
+        <DockPanel x:Name="Stem" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0" Background="{DynamicResource Moldura}" LastChildFill="False">
             <TextBlock DockPanel.Dock="Top" Style="{StaticResource Title24}" Margin="25,26,0,28" Foreground="{DynamicResource Tinta}" Text="TELA&#10;TRADUTOR"/>
             <Grid DockPanel.Dock="Top">
                 <StackPanel x:Name="Menu">
@@ -121,14 +123,14 @@
         </DockPanel>
 
         <!-- O pe do L: o nome LN STUDIOS, o estado e os botoes de ligar. -->
-        <Grid x:Name="Foot" Grid.Row="1" Grid.ColumnSpan="2" Background="{DynamicResource Moldura}" ClipToBounds="True">
+        <Grid x:Name="Foot" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2" Grid.Row="1" Grid.ColumnSpan="2" Background="{DynamicResource Moldura}" ClipToBounds="True">
             <DockPanel>
                 <Path DockPanel.Dock="Left" Data="{x:Static app:Logo.Name}" Fill="{DynamicResource Tinta}" Stretch="Uniform" Width="122" Margin="26,0,64,0"
                       VerticalAlignment="Center" AutomationProperties.Name="LN STUDIOS"/>
                 <!-- Ligar, Desligar e Cancelar (que nao tem icone) tem a mesma largura, a do Desligar: o botao Legendas nao sai do lugar. -->
-                <Button x:Name="Power" DockPanel.Dock="Right" MinWidth="130" Margin="16,0,26,0" VerticalAlignment="Center" Click="OnPower"
+                <Button x:Name="Power" TabIndex="1" DockPanel.Dock="Right" MinWidth="130" Margin="16,0,26,0" VerticalAlignment="Center" Click="OnPower"
                         ToolTip="Ctrl+Alt+T" AutomationProperties.Name="Ligar ou desligar a tradução"/>
-                <Button x:Name="Captions" DockPanel.Dock="Right" Content="Legendas" VerticalAlignment="Center" Click="OnCaptions"/>
+                <Button x:Name="Captions" TabIndex="0" DockPanel.Dock="Right" Content="Legendas" VerticalAlignment="Center" Click="OnCaptions"/>
                 <!-- O quadrado de estado cai no prumo do conteudo das paginas: 212 + 36. O detalhe e uma linha so;
                      a mensagem inteira fica na dica. -->
                 <DockPanel x:Name="StateBlock" Background="Transparent" Margin="36,0,16,0" VerticalAlignment="Center">
