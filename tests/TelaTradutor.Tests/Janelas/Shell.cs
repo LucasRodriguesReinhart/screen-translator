@@ -405,7 +405,7 @@ internal static class ShellScenarios
             }
             string Area(Control c) => stem.IsAncestorOf(c) ? "haste" : foot.IsAncestorOf(c) ? "pe" : Host().IsAncestorOf(c) ? "pagina" : "janela";
             string Said(Control c) => c is ContentControl { Content: string text } ? text : c.Name;
-            foreach (var target in new[] { ShellPage.Translate, ShellPage.History, ShellPage.Settings, ShellPage.Diagnostics })
+            foreach (var target in new[] { ShellPage.Translate, ShellPage.History, ShellPage.Context, ShellPage.Settings, ShellPage.Diagnostics })
             {
                 window.Navigate(target);
                 // Com textos, os botoes de limpar e copiar do historico ligam.
@@ -416,7 +416,7 @@ internal static class ShellScenarios
                 Equal("haste pagina pe janela", string.Join(" ", stops.Select(Area).Aggregate(new List<string>(), (areas, area) => { if (areas.LastOrDefault() != area) areas.Add(area); return areas; })), "areas em " + target);
                 Equal("Legendas|Desligar", string.Join("|", stops.Where(c => Area(c) == "pe").Select(Said)), "pe");
                 var last = string.Join("|", stops.Where(c => Area(c) == "pagina").Select(Said));
-                string expected = target switch { ShellPage.History => "Limpar|Copiar tudo", ShellPage.Settings => "Restaurar padrões|Descartar|Salvar", ShellPage.Diagnostics => "Congelar a lista|Abrir pasta de registros|Copiar relatório", _ => "Ver histórico" };
+                string expected = target switch { ShellPage.History => "Limpar|Copiar tudo", ShellPage.Settings => "Restaurar padrões|Descartar|Salvar", ShellPage.Context => "Ir para Traduzir", ShellPage.Diagnostics => "Congelar a lista|Abrir pasta de registros|Copiar relatório", _ => "Ver histórico" };
                 Assert(last.EndsWith(expected), $"fim da pagina {target}: {last}");
                 if (target == ShellPage.Settings) Click(Named<Button>((SettingsPage)Host().Content, "Discard"));
             }

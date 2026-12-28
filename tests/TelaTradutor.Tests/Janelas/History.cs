@@ -1,8 +1,12 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using TelaTradutor.App;
+using TelaTradutor.Core.Context;
 using TelaTradutor.Core.Pipeline;
+using TelaTradutor.Core.Translation;
+using TextBlock = System.Windows.Controls.TextBlock;
 using static TelaTradutor.Tests.HiddenWindows;
 using static TelaTradutor.Tests.Program;
 
@@ -103,5 +107,128 @@ internal static class HistoryScenarios
             window.Close();
             bench.NoErrors();
         });
+
+        Test("historico: corrigir na linha guarda no jogo, e remover a correcao traz a traducao de antes", () =>
+        {
+            var game = new GameContext();
+            game.Open("Jogo de teste");
+            var (log, page, window) = Open(game, _ => Task.FromResult<string?>(null));
+            var list = (ListBox)page.FindName("List");
+            var count = (TextBlock)page.FindName("CountLabel");
+            HistoryEntry Chosen() => (HistoryEntry)list.SelectedItem;
+            TextBox Field() => Find<TextBox>(list).Single(box => box.IsVisible);
+
+            Equal(0, Links(list).Count, "sem linha escolhida nao ha o que fazer com ela");
+            list.SelectedIndex = 1;
+            Pump(60);
+            Equal("Corrigir|Traduzir de novo", string.Join("|", Links(list).Select(b => b.Content)));
+            Click(Links(list)[0]);
+            Pump(80);
+            Equal("Novo jogo", Field().Text, "o campo comeca com a traducao atual");
+            Field().Text = "Do zero";
+            Press(Field(), Key.Escape);
+            Pump(60);
+            Equal("Novo jogo 0", $"{Chosen().Translation} {game.Corrections.Count}", "Esc desiste");
+
+            Press((ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(1), Key.F2);
+            Pump(80);
+            Field().Text = "Do zero";
+            // A legenda na tela pode mudar enquanto a pessoa escreve: a linha e refeita e o que ela escreveu fica.
+            log.Add(Seen(2, "つづきから", "Continuar").Concat(Seen(1, "はじめから", "Recomeçar")).ToArray(), DateTime.Now, "pt-BR");
+            Pump(80);
+            Equal("Do zero", Field().Text, "o texto em andamento sobrevive a linha refeita");
+            Press(Field(), Key.Enter);
+            Pump(80);
+            Equal(new Correction("はじめから", "Do zero", "pt-BR"), game.Corrections.Single(), "guardada no perfil do jogo");
+            Equal("Do zero", Chosen().Translation, "a linha mostra a correcao e continua escolhida");
+            Equal("Correção guardada.", count.Text);
+            Equal("Corrigir|Remover a correção", string.Join("|", Links(list).Select(b => b.Content)));
+            Click(Links(list)[1]);
+            Pump(60);
+            Equal(0, game.Corrections.Count);
+            Equal("Recomeçar", Chosen().Translation, "volta a traducao que havia");
+            Equal("Correção removida.", count.Text);
+
+            // Sair do campo guarda; sem texto, desiste.
+            Click(Links(list)[0]);
+            Pump(80);
+            Field().Text = "  ";
+            ((TextBox)page.FindName("Search")).Focus();
+            Pump(80);
+            Equal("False 0", $"{page.Editing} {game.Corrections.Count}", "campo vazio: desistiu");
+            Click(Links(list)[0]);
+            Pump(80);
+            Field().Text = "Jogo novo";
+            ((TextBox)page.FindName("Search")).Focus();
+            Pump(80);
+            Equal("False Jogo novo", $"{page.Editing} {game.Corrections.Single().Translation}", "sair guarda");
+            window.Close();
+            bench.NoErrors();
+        });
+
+        Test("historico: escolher outra linha no meio da correcao guarda a primeira, e so ela", () =>
+        {
+            var game = new GameContext();
+            game.Open("Jogo de teste");
+            var (log, page, window) = Open(game, _ => Task.FromResult<string?>(null));
+            var list = (ListBox)page.FindName("List");
+            list.SelectedIndex = 1;
+            Pump(60);
+            Click(Links(list)[0]);
+            Pump(80);
+            Find<TextBox>(list).Single(box => box.IsVisible).Text = "Do zero";
+            list.SelectedIndex = 0;
+            Pump(80);
+            Equal("はじめから=Do zero", string.Join("|", game.Corrections.Select(c => $"{c.Original}={c.Translation}")));
+            Equal("Continuar|Do zero", string.Join("|", log.Entries.Select(e => e.Translation)));
+            Assert(!page.Editing && list.SelectedIndex == 0, "a escolha nova vale");
+            window.Close();
+            bench.NoErrors();
+        });
+
+        Test("historico: traduzir de novo so com a traducao ligada, e diz o que aconteceu", () =>
+        {
+            var game = new GameContext();
+            game.Open("Jogo de teste");
+            var asked = new List<string>();
+            Func<string?> answer = () => "Iniciar";
+            var (log, page, window) = Open(game, text => { asked.Add(text); return Task.FromResult(answer()); });
+            var list = (ListBox)page.FindName("List");
+            var count = (TextBlock)page.FindName("CountLabel");
+            list.SelectedIndex = 1;
+            Pump(60);
+            Assert(!Links(list)[1].IsEnabled && Links(list)[1].ToolTip is string, "desligada: nao da, e a dica diz por que");
+            page.Update(new Snapshot { State = EngineState.Running });
+            Pump(40);
+            Assert(Links(list)[1].IsEnabled, "ligada: da");
+            Click(Links(list)[1]);
+            Pump(60);
+            Equal("はじめから Iniciar", $"{asked.Single()} {((HistoryEntry)list.SelectedItem).Translation}");
+            Equal("Traduzido de novo.", count.Text);
+            Click(Links(list)[1]);
+            Pump(60);
+            Equal("O tradutor deu a mesma tradução.", count.Text);
+            answer = () => throw new TranslationException("O tradutor pediu para esperar.");
+            Click(Links(list)[1]);
+            Pump(60);
+            Equal("O tradutor pediu para esperar.", count.Text, "o motivo pronto do tradutor");
+            Equal("Iniciar", ((HistoryEntry)list.SelectedItem).Translation, "a traducao que havia fica");
+            window.Close();
+            bench.NoErrors();
+        });
+    }
+
+    private static List<Button> Links(ListBox list) => Find<Button>(list).Where(b => b.IsVisible && b.Content is string).ToList();
+
+    private static (HistoryLog Log, HistoryPage Page, Window Window) Open(GameContext game, Func<string, Task<string?>> translate)
+    {
+        var log = new HistoryLog();
+        log.Add(Seen(1, "はじめから", "Novo jogo"), DateTime.Now, "pt-BR");
+        log.Add(Seen(1, "はじめから", "Novo jogo").Concat(Seen(2, "つづきから", "Continuar")).ToArray(), DateTime.Now, "pt-BR");
+        var page = new HistoryPage(log, game, translate);
+        var window = Host(page);
+        window.Show();
+        Pump(80);
+        return (log, page, window);
     }
 }
