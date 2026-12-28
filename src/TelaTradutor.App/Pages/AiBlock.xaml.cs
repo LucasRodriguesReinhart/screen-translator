@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
+using TelaTradutor.Core;
 using TelaTradutor.Core.Context.Ai;
 
 namespace TelaTradutor.App;
@@ -28,15 +30,31 @@ public partial class AiBlock : UserControl
         /// <summary>O botao resolve o problema da pagina: e ele que acende.</summary>
         public bool Urgent { get; init; }
         public (string Name, Action Do)? Link { get; init; }
+        /// <summary>Por que a ultima instalacao ou o ultimo teste nao deu certo: aparece embaixo da placa.</summary>
+        public string? Problem { get; init; }
         /// <summary>O discreto fica embaixo do botao.</summary>
         public bool Stacked { get; init; }
         public bool Tall => Under != null;
     }
 
+    /// <summary>O que se pergunta antes de apagar algo, no lugar do estado.</summary>
+    private sealed record Question(string Text, string No, Action Do, Button From);
+
+    /// <summary>A partir daqui, cancelar o download joga fora um tempo que a pessoa sentiria.</summary>
+    private const long WorthAsking = 100_000_000;
+
     private IAiControl _ai = null!;
-    private bool _on, _asking, _busy, _lit;
+    /// <summary>A chave ligada; servidor proprio escrito em Ajustes; e ele ligado, mas faltando algo la.</summary>
+    private bool _on, _own, _missing;
+    private bool _busy, _lit, _held;
     private AiPhase? _phase;
     private Face _face = new("");
+    private Question? _question;
+    /// <summary>O que a ultima acao respondeu, se nao deu certo.</summary>
+    private string? _said;
+    /// <summary>O que o botao (ou a pergunta) da placa diz agora, e desde quando.</summary>
+    private string? _shown;
+    private long _changedAt = long.MinValue / 2;
 
     public AiBlock()
     {
@@ -54,27 +72,36 @@ public partial class AiBlock : UserControl
     /// <summary>Ha um botao ou uma barra acesa na placa: o "Ligar" do pe fica neutro.</summary>
     internal bool Lit => _lit;
     internal event Action? LitChanged;
+    /// <summary>O que falta esta em outra pagina.</summary>
+    internal event Action<ShellPage>? NavigateRequested;
+    /// <summary>Um botao que acabou de trocar de funcao espera isto: o segundo clique de um clique duplo era para o anterior.</summary>
+    internal TimeSpan SettleTime { get; set; } = TimeSpan.FromMilliseconds(600);
 
-    /// <summary>A IA que a placa mostra e se a chave da funcao esta ligada.</summary>
-    internal void Show(IAiControl ai, bool on)
+    /// <summary>A IA que a placa mostra e as preferencias que valem para ela.</summary>
+    internal void Show(IAiControl ai, AppSettings settings)
     {
-        (_ai, _on) = (ai, on);
+        (_ai, _on, _own) = (ai, settings.ContextAi != ContextAiMode.Off, settings.ContextAiBaseUrl.Length > 0);
+        _missing = settings.ContextAi == ContextAiMode.Custom && AiAddress.Missing(settings) != null;
         Show();
     }
 
     private void Show()
     {
+        HoldFocus();
         var view = _ai.View;
         if (view.Phase != _phase)
         {
             // A pergunta, o aviso e a fala do teste eram do estado anterior. O teste pode subir a IA: a fala dele
             // chega depois disso.
-            (_phase, _asking) = (view.Phase, false);
-            Notice.Visibility = Proof.Visibility = Visibility.Collapsed;
+            (_phase, _question, _said) = (view.Phase, null, null);
+            Proof.Visibility = Visibility.Collapsed;
         }
-        // Desligada e sem saber o que ha no disco, a placa nao tem o que dizer: a explicacao da chave basta.
-        Visibility = view is { Phase: AiPhase.Off, TotalBytes: 0 } ? Visibility.Collapsed : Visibility.Visible;
-        _face = _asking ? new Face("Apagar 1,4 GB da IA deste computador?", MarkKind.Attention) : FaceOf(view);
+        // Desligada e sem nada no disco, quem usa um servidor proprio nao precisa do convite de instalar.
+        Visibility = view.Phase == AiPhase.Off && (view.TotalBytes == 0 || _own && view.DoneBytes < view.TotalBytes) ? Visibility.Collapsed : Visibility.Visible;
+        var before = _shown;
+        _face = _question is { } question ? new Face(question.Text, MarkKind.Attention) : FaceOf(view);
+        _shown = _question?.Text ?? _face.Act?.Name;
+        if (before != null && _shown != null && _shown != before) _changedAt = Environment.TickCount64;
 
         bool downloading = view.Phase == AiPhase.Downloading;
         Progress.Visibility = downloading ? Visibility.Visible : Visibility.Collapsed;
@@ -83,7 +110,7 @@ public partial class AiBlock : UserControl
         Mark.Kind = _face.Mark;
         Track.Visibility = _face.Walking ? Visibility.Visible : Visibility.Collapsed;
         // O leitor de tela ouve a troca de estado, nao cada passo do download.
-        if (downloading) Main.Text = _face.Text;
+        if (downloading && _question == null) Main.Text = _face.Text;
         else if (Main.Text != _face.Text) Aloud.Say(Main, _face.Text);
         Main.FontWeight = _face.Bold ? FontWeights.SemiBold : FontWeights.Normal;
         Write(Beside, _face.Beside);
@@ -91,8 +118,8 @@ public partial class AiBlock : UserControl
 
         Plate.Padding = _face.Tall ? new Thickness(16, 14, 16, 14) : new Thickness(16, 8, 16, 8);
         Plate.MinHeight = _face.Tall ? 72 : 60;
-        Actions.Visibility = _asking || _face is { Act: null, Link: null } ? Visibility.Collapsed : Visibility.Visible;
-        Confirm.Visibility = _asking ? Visibility.Visible : Visibility.Collapsed;
+        Actions.Visibility = _question != null || _face is { Act: null, Link: null } ? Visibility.Collapsed : Visibility.Visible;
+        Confirm.Visibility = _question != null ? Visibility.Visible : Visibility.Collapsed;
         Act.Visibility = _face.Act == null ? Visibility.Collapsed : Visibility.Visible;
         Act.Content = _face.Act?.Name;
         if (_face.Urgent) Act.SetResourceReference(StyleProperty, "MainButton");
@@ -106,11 +133,37 @@ public partial class AiBlock : UserControl
         (Act.TabIndex, Link.TabIndex) = _face.Stacked ? (0, 1) : (1, 0);
         // O download e longo e o Cancelar dele continua valendo.
         Actions.IsEnabled = Confirm.IsEnabled = !_busy || downloading;
+        // O que a placa ja diz nao se repete embaixo dela.
+        Tell((_face.Problem ?? _said) is { } problem && problem != _face.Text ? problem : null);
+        ReturnFocus();
 
         bool lit = Visibility == Visibility.Visible && (_face.Urgent || _face.Walking || downloading);
         if (lit == _lit) return;
         _lit = lit;
         LitChanged?.Invoke();
+    }
+
+    private void Tell(string? problem)
+    {
+        bool news = problem != null && (Notice.Visibility != Visibility.Visible || NoticeText.Text != problem);
+        Notice.Visibility = problem == null ? Visibility.Collapsed : Visibility.Visible;
+        if (news) Aloud.Say(NoticeText, problem!);
+    }
+
+    // Os botoes somem e se apagam enquanto a IA trabalha, e o foco do teclado cairia no comeco da janela: a placa
+    // lembra que ele era dela e o devolve ao primeiro botao que servir, se a pessoa nao foi para outro lugar.
+    private void HoldFocus()
+    {
+        if (IsKeyboardFocusWithin) _held = true;
+        else if (Keyboard.FocusedElement is not (null or Window)) _held = false;
+    }
+
+    private void ReturnFocus()
+    {
+        // Sem foco nenhum a janela nao esta em uso: o programa nunca o toma de volta.
+        var now = Keyboard.FocusedElement;
+        if (!_held || !(now is Window || IsKeyboardFocusWithin && now is UIElement { IsVisible: false } or UIElement { IsEnabled: false })) return;
+        new[] { Keep, Act, Link }.FirstOrDefault(b => b.IsVisible && b.IsEnabled)?.Focus();
     }
 
     private static void Write(TextBlock block, string? text)
@@ -121,28 +174,31 @@ public partial class AiBlock : UserControl
 
     private Face FaceOf(AiView view)
     {
-        // Sem servidor local nao ha o que apagar.
-        (string, Action)? remove = view.Custom ? null : ("Remover", Ask);
+        // So se apaga o que esta neste computador.
+        (string, Action)? remove = view.Custom || view.DoneBytes < view.TotalBytes ? null : ("Remover", AskRemove);
+        (string, Action) settings = ("Ir para Ajustes", () => NavigateRequested?.Invoke(ShellPage.Settings));
         string? pace = view.TypicalMs is { } ms ? (ms / 1000).ToString("0.0", Portuguese) + " s por fala" : null;
         switch (view.Phase)
         {
             case AiPhase.Off when view.DoneBytes >= view.TotalBytes:
-                return new("IA instalada") { Bold = true, Beside = "desligada", Link = remove };
+                return new("IA instalada") { Bold = true, Beside = "desligada", Link = remove, Problem = view.Message };
             case AiPhase.Off or AiPhase.NotInstalled:
                 return new("Precisa da IA de tradução: 1,4 GB, gratuita, roda no seu computador.")
                 {
                     Under = "llama.cpp no GitHub · modelo no Hugging Face\nMIT · Apache-2.0",
-                    Act = ("Baixar e instalar", Install), Urgent = _on, Link = ("Já tenho os arquivos", Import), Stacked = true,
+                    Act = ("Baixar e instalar", Install), Urgent = _on, Link = ("Já tenho os arquivos", Import), Stacked = true, Problem = view.Message,
                 };
             case AiPhase.Downloading:
                 return new(view.TotalBytes > 0 ? $"{Size(view.DoneBytes)} de {Size(view.TotalBytes)}" : "Começando o download…")
                 {
-                    Bold = true, Under = view.Message == null ? "Pode sair desta página: o download continua." : view.Message + " Pode sair desta página.", Act = ("Cancelar", _ai.CancelInstall),
+                    Bold = true, Under = view.Message == null ? "Pode sair desta página: o download continua." : view.Message + " Pode sair desta página.", Act = ("Cancelar", Cancel),
                 };
             case AiPhase.Verifying:
                 return new(view.Message ?? "Conferindo os arquivos…") { Walking = true };
             case AiPhase.Damaged:
                 return new(view.Message ?? "O arquivo veio diferente do original e foi apagado.", MarkKind.Problem) { Act = ("Baixar de novo", Install), Urgent = true };
+            case AiPhase.Idle when view.Message is { } why and not AiControl.Resting:
+                return new("O teste não deu certo", MarkKind.Problem) { Bold = true, Act = ("Testar", Test), Link = remove, Problem = why };
             case AiPhase.Idle:
                 return new(view.Custom ? "Servidor próprio" : "IA pronta", MarkKind.Working)
                 {
@@ -162,15 +218,19 @@ public partial class AiBlock : UserControl
                 {
                     Under = "Funciona só de japonês, inglês, chinês e coreano para português do Brasil.", Link = remove,
                 };
+            case AiPhase.Failed when _missing:
+                return new(view.Message ?? "Falta configurar o servidor próprio.", MarkKind.Problem) { Act = settings, Urgent = true };
             default:
-                return new(view.Message ?? "A IA parou de responder." + StillFine, MarkKind.Problem) { Act = ("Tentar de novo", _ai.Retry), Urgent = true, Link = remove };
+                return new(view.Message ?? "A IA parou de responder." + StillFine, MarkKind.Problem) { Act = ("Tentar de novo", _ai.Retry), Urgent = true, Link = view.Custom ? settings : remove };
         }
     }
 
     /// <summary>Como os sites e o Windows mostram downloads: MB inteiros, GB com duas casas.</summary>
     private static string Size(long bytes) => bytes < 1_000_000_000 ? $"{bytes / 1_000_000} MB" : (bytes / 1e9).ToString("0.00", Portuguese) + " GB";
 
-    private void OnAct(object sender, RoutedEventArgs e) => _face.Act?.Do();
+    private bool Settled => Environment.TickCount64 - _changedAt >= SettleTime.TotalMilliseconds;
+
+    private void OnAct(object sender, RoutedEventArgs e) { if (Settled) _face.Act?.Do(); }
     private void OnLink(object sender, RoutedEventArgs e) => _face.Link?.Do();
 
     private void Install() => Work(async () => { await _ai.InstallAsync(); return null; });
@@ -191,13 +251,25 @@ public partial class AiBlock : UserControl
             return sample == null && _face.Mark == MarkKind.Working ? _ai.View.Message ?? "O teste ficou sem resposta. Tente de novo." : null;
         });
         if (sample == null) return;
-        (ProofSource.Text, ProofBefore.Text, ProofAfter.Text) = (sample.Source, sample.Before, sample.After);
+        (ProofWho.Text, ProofSource.Text, ProofBefore.Text) = (sample.Speaker, sample.Source, sample.Before);
         Proof.Visibility = Visibility.Visible;
+        AutomationProperties.SetName(ProofAfter, $"Antes: {sample.Before} Depois: {sample.After}");
+        Aloud.Say(ProofAfter, sample.After);
     }
 
-    private void Ask()
+    private void Cancel()
     {
-        _asking = true;
+        // Copiando de uma pasta (o miolo diz) nada se perde: os arquivos continuam la.
+        if (_ai.View is { Message: null, DoneBytes: >= WorthAsking and var done }) Ask(new($"Cancelar e apagar o que já veio ({Size(done)})?", "Continuar", _ai.CancelInstall, Act));
+        else _ai.CancelInstall();
+    }
+
+    private void AskRemove() => Ask(new("Apagar 1,4 GB da IA deste computador?", "Manter", () => Work(_ai.RemoveAsync), Link));
+
+    private void Ask(Question question)
+    {
+        _question = question;
+        Keep.Content = question.No;
         Show();
         Keep.Focus();
     }
@@ -206,20 +278,23 @@ public partial class AiBlock : UserControl
 
     private void StopAsking()
     {
-        _asking = false;
+        var from = _question?.From;
+        _question = null;
         Show();
-        Link.Focus();
+        from?.Focus();
     }
 
     private void OnErase(object sender, RoutedEventArgs e)
     {
-        _asking = false;
-        Work(_ai.RemoveAsync);
+        if (!Settled || _question is not { } question) return;
+        _question = null;
+        question.Do();
+        Show();
     }
 
     private void OnKey(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Escape || !_asking) return;
+        if (e.Key != Key.Escape || _question == null) return;
         StopAsking();
         e.Handled = true;
     }
@@ -230,16 +305,12 @@ public partial class AiBlock : UserControl
     private async Task Do(Func<Task<string?>> work)
     {
         if (_busy) return;
-        Notice.Visibility = Visibility.Collapsed;
+        _said = null;
         var running = work();
         _busy = !running.IsCompleted;
         Show();
-        string? problem = await running;
+        _said = await running;
         _busy = false;
         Show();
-        // O que a placa ja diz nao se repete embaixo dela.
-        if (problem == null || problem == Main.Text || problem == Beside.Text) return;
-        Notice.Visibility = Visibility.Visible;
-        Aloud.Say(NoticeText, problem);
     }
 }

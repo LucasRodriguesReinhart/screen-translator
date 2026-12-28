@@ -475,6 +475,38 @@ public static class ContextTests
             Assert(!File.Exists(Path.Combine(folder, "ff7remake.json")), "perfil vazio nao deixa arquivo");
         }));
 
+        Test("perfil: a mudanca vai para o jogo pedido, sem mexer no que esta em uso", () => WithStore((store, folder) =>
+        {
+            var game = new GameContext(store);
+            game.Open("jogo a");
+            game.Open("jogo b");
+            int version = game.Version;
+            Equal(null, game.SaveTerm(new Term("クラウド", "Cloud"), game: "jogo a"));
+            Equal(null, game.Correct("はい。", "Pode deixar.", "pt-BR", "jogo a"));
+            Equal($"0 False True {version}", $"{game.Terms.Count} {game.IsCorrected("はい。", "pt-BR")} {game.IsCorrected("はい。", "pt-BR", "jogo a")} {game.Version}");
+            Equal("Cloud Pode deixar.", $"{store.Load("jogo a", "").Terms.Single().Target} {store.Load("jogo a", "").Corrections.Single().Translation}");
+            game.Open("jogo a");
+            Equal("Cloud", game.Terms.Single().Target);
+        }));
+
+        Test("perfil: sem conseguir gravar, a mudanca vale na sessao e o jogo diz que ela nao foi para o disco", () => WithStore((store, folder) =>
+        {
+            var game = new GameContext(store);
+            game.Open("jogo");
+            File.WriteAllText(folder, "");
+            try { Equal(game.SaveTerm(new Term("クラウド", "Cloud")), game.Problem); }
+            finally { File.Delete(folder); }
+            Assert(game.Problem != null && game.Terms.Count == 1, "vale agora");
+            game.Forget();
+            Assert(game.Problem != null, "esquecer nao grava");
+            game.Open("outro");
+            Equal(null, game.Problem, "e so daquele jogo");
+            game.Open("jogo");
+            Equal(null, game.SetDefaultSpeaker(Gender.Feminine));
+            Equal(null, game.Problem, "gravou");
+            Equal("Cloud", store.Load("jogo", "").Terms.Single().Target, "com tudo o que faltava");
+        }));
+
         Test("perfil: editar, repetir e recusar com um aviso claro", () =>
         {
             var game = Playing(new Term("クラウド", "Cloud"), new Term("ティファ", "Tifa"));

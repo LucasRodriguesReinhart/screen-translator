@@ -115,6 +115,18 @@ internal static class ShellScenarios
             Pump(120);
             Assert(Host().Content is HistoryPage, "ver historico");
             Assert(((RadioButton)menu.Children[(int)ShellPage.History]).IsChecked == true, "o menu acompanha");
+
+            // Servidor proprio faltando algo: a placa da IA leva a secao dele, ja aberta.
+            (service.Current.ContextAiBaseUrl, service.Current.ContextAi) = ("http://127.0.0.1:8080", ContextAiMode.Custom);
+            service.Save();
+            window.Navigate(ShellPage.Context);
+            // O botao trocou de funcao agora: ele espera um instante antes de aceitar o clique.
+            Pump(700);
+            Click(Find<Button>(Host()).Single(b => b.Content as string == "Ir para Ajustes"));
+            Pump(120);
+            Assert(Host().Content is SettingsPage settings && Named<FrameworkElement>(settings, "OwnServerPanel").IsVisible, "a secao do servidor proprio");
+            (service.Current.ContextAiBaseUrl, service.Current.ContextAi) = ("", ContextAiMode.Off);
+            service.Save();
             window.Navigate(ShellPage.Translate);
             Pump(120);
             bench.NoErrors();

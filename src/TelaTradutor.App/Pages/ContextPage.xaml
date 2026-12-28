@@ -83,7 +83,7 @@
                     <Button Grid.Column="3" Style="{StaticResource RowIcon}" app:Icon.Glyph="lixeira" Click="OnRemoveTerm" ToolTip="Remover" AutomationProperties.Name="{Binding RemoveName}"/>
                     <DockPanel Grid.Row="1" Grid.ColumnSpan="4" Style="{StaticResource RowProblem}" VerticalAlignment="Bottom">
                         <app:StateMark DockPanel.Dock="Left" Style="{StaticResource ProblemMark}"/>
-                        <TextBlock Style="{StaticResource ProblemText}" Text="{Binding Problem}"/>
+                        <TextBlock Style="{StaticResource ProblemText}" app:Aloud.Text="{Binding Problem}"/>
                     </DockPanel>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 </Grid>
@@ -95,8 +95,8 @@
                         <ColumnDefinition Width="{DynamicResource NameColumn}"/><ColumnDefinition/><ColumnDefinition Width="144"/><ColumnDefinition Width="44"/>
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <TextBox Style="{StaticResource RowField}" Tag="source" Margin="0,0,4,0" MaxLength="60" Text="{Binding NewSource, UpdateSourceTrigger=PropertyChanged}" Loaded="OnTermField" AutomationProperties.Name="Nome no jogo"/>
-                    <TextBox Grid.Column="1" Style="{StaticResource RowField}" Margin="0,0,4,0" MaxLength="60" Text="{Binding NewTarget, UpdateSourceTrigger=PropertyChanged}" Loaded="OnTermField" AutomationProperties.Name="Como traduzir"/>
+                    <TextBox Style="{StaticResource RowField}" Tag="source" Margin="0,0,4,0" MaxLength="60" Text="{Binding NewSource, UpdateSourceTrigger=PropertyChanged}" Loaded="OnTermField" AutomationProperties.Name="Nome no jogo" AutomationProperties.HelpText="{Binding Problem, TargetNullValue=''}"/>
+                    <TextBox Grid.Column="1" Style="{StaticResource RowField}" Margin="0,0,4,0" MaxLength="60" Text="{Binding NewTarget, UpdateSourceTrigger=PropertyChanged}" Loaded="OnTermField" AutomationProperties.Name="Como traduzir" AutomationProperties.HelpText="{Binding Problem, TargetNullValue=''}"/>
                     <app:Segmented Grid.Column="2" Small="True" Fit="True" Items="—|ele|ela" Spoken="Sem indicar|Ele|Ela" Style="{StaticResource WhoBox}"
                                    Selected="{Binding Who}" AutomationProperties.Name="{Binding WhoName}"/>
                     <Button Grid.Column="3" Style="{StaticResource RowIcon}" app:Icon.Glyph="lixeira" Click="OnRemoveTerm" ToolTip="Remover" AutomationProperties.Name="{Binding RemoveName}"/>
@@ -104,7 +104,7 @@
                               ToolTip="Marque nomes como Hikari, que também significa luz" AutomationProperties.HelpText="Marque nomes como Hikari, que também significa luz"/>
                     <DockPanel Grid.Row="2" Grid.ColumnSpan="4" Style="{StaticResource RowProblem}">
                         <app:StateMark DockPanel.Dock="Left" Style="{StaticResource ProblemMark}"/>
-                        <TextBlock Style="{StaticResource ProblemText}" Text="{Binding Problem}"/>
+                        <TextBlock Style="{StaticResource ProblemText}" app:Aloud.Text="{Binding Problem}"/>
                     </DockPanel>
                 </Grid>
             </DataTemplate>
@@ -133,7 +133,7 @@
                     <Button Grid.Column="4" Style="{StaticResource RowIcon}" app:Icon.Glyph="fechar" app:Icon.GlyphSize="16" Click="OnDismiss" ToolTip="Dispensar" AutomationProperties.Name="{Binding DismissName}"/>
                     <DockPanel Grid.Row="1" Grid.ColumnSpan="5" Style="{StaticResource RowProblem}">
                         <app:StateMark DockPanel.Dock="Left" Style="{StaticResource ProblemMark}"/>
-                        <TextBlock Style="{StaticResource ProblemText}" Text="{Binding Problem}"/>
+                        <TextBlock Style="{StaticResource ProblemText}" app:Aloud.Text="{Binding Problem}"/>
                     </DockPanel>
                 </Grid>
             </DataTemplate>
@@ -143,10 +143,15 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="{DynamicResource NameColumn}"/><ColumnDefinition/><ColumnDefinition Width="{DynamicResource KeepColumn}"/><ColumnDefinition Width="44"/>
                     </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <TextBlock Style="{StaticResource Faded}" Text="{Binding Source}"/>
-                    <TextBox Grid.Column="1" Style="{StaticResource RowField}" MaxLength="60" Text="{Binding Text, Mode=OneWay}" Loaded="OnSuggestionField" LostKeyboardFocus="OnSuggestionLeft" PreviewKeyDown="OnSuggestionKey" AutomationProperties.Name="Como traduzir"/>
+                    <TextBox Grid.Column="1" Style="{StaticResource RowField}" MaxLength="60" Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}" Loaded="OnSuggestionField" LostKeyboardFocus="OnSuggestionLeft" PreviewKeyDown="OnSuggestionKey" AutomationProperties.Name="Como traduzir" AutomationProperties.HelpText="{Binding Problem, TargetNullValue=''}"/>
                     <Button Grid.Column="2" Style="{StaticResource LinkButton}" Content="Guardar" HorizontalAlignment="Right" VerticalAlignment="Top" FocusVisualStyle="{StaticResource FocusFrameInside}" Click="OnKeep" AutomationProperties.Name="{Binding KeepName}"/>
                     <Button Grid.Column="3" Style="{StaticResource RowIcon}" app:Icon.Glyph="fechar" app:Icon.GlyphSize="16" Click="OnDismiss" ToolTip="Dispensar" AutomationProperties.Name="{Binding DismissName}"/>
+                    <DockPanel Grid.Row="1" Grid.ColumnSpan="4" Style="{StaticResource RowProblem}">
+                        <app:StateMark DockPanel.Dock="Left" Style="{StaticResource ProblemMark}"/>
+                        <TextBlock Style="{StaticResource ProblemText}" app:Aloud.Text="{Binding Problem}"/>
+                    </DockPanel>
                 </Grid>
             </DataTemplate>
 
@@ -196,6 +201,11 @@
 
     <DockPanel>
         <TextBlock DockPanel.Dock="Top" Style="{StaticResource Title28}" Text="NOMES E CONTEXTO" Margin="35,4,32,12"/>
+        <!-- Fora do que rola: vale para a pagina inteira, em qualquer ponto dela. -->
+        <DockPanel x:Name="DiskProblem" DockPanel.Dock="Top" Margin="36,0,32,12" Visibility="Collapsed">
+            <app:StateMark DockPanel.Dock="Left" Style="{StaticResource ProblemMark}"/>
+            <TextBlock x:Name="DiskProblemText" Style="{StaticResource ProblemText}" MaxWidth="642" HorizontalAlignment="Left"/>
+        </DockPanel>
         <!-- Uma coluna de ate 660 px que rola inteira; a barra de rolagem acaba a 10 px da borda da janela. -->
         <ScrollViewer x:Name="Scroller" Margin="0,0,10,0" VerticalScrollBarVisibility="Visible" ScrollChanged="OnScroll">
             <Grid Margin="36,0,10,28">

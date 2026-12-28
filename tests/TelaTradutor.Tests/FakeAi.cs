@@ -15,12 +15,14 @@ internal sealed class FakeAi : IAiControl
     public string? Problem { get; set; }
     public AiSample? Sample { get; set; }
     public Task Install { get; set; } = Task.CompletedTask;
+    /// <summary>Quanto demoram o teste e a remocao.</summary>
+    public Task Working { get; set; } = Task.CompletedTask;
 
     public Task InstallAsync() { Asked.Add("instalar"); return Install; }
     public void CancelInstall() => Asked.Add("cancelar");
     public Task<string?> ImportAsync(string folder) { Asked.Add("importar " + folder); return Task.FromResult(Problem); }
-    public Task<string?> RemoveAsync() { Asked.Add("remover"); return Task.FromResult(Problem); }
-    public Task<AiSample?> TestAsync() { Asked.Add("testar"); return Task.FromResult(Sample); }
+    public async Task<string?> RemoveAsync() { Asked.Add("remover"); await Working; return Problem; }
+    public async Task<AiSample?> TestAsync() { Asked.Add("testar"); await Working; return Sample; }
     public void Retry() => Asked.Add("de novo");
     public string? GameNote { get; private set; }
 

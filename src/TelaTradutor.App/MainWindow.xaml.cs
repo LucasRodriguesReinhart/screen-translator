@@ -184,7 +184,12 @@ public partial class MainWindow : Window
                 break;
             case ShellPage.Context:
                 var context = new ContextPage(_settings, _session);
-                context.NavigateRequested += Navigate;
+                context.NavigateRequested += to =>
+                {
+                    Navigate(to);
+                    // A pagina so manda para Ajustes quando falta algo no servidor proprio.
+                    if (_pages[_page] is SettingsPage asked) asked.ShowOwnServer();
+                };
                 context.LitChanged += ShowPower;
                 created = context;
                 break;

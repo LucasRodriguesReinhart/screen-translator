@@ -279,7 +279,7 @@ internal static class ContextScenarios
             window.Show();
             Pump(80);
             var (key, block, note) = ((CheckBox)page.FindName("UseContext"), (AiBlock)page.FindName("Ai"), (TextBox)page.FindName("Note"));
-            Assert(!Seen(block), "desligada");
+            Assert(Seen(block) && !page.Lit, "desligada: o convite de instalar, apagado");
             key.IsChecked = true;
             Click(key);
             Pump(80);
@@ -291,7 +291,7 @@ internal static class ContextScenarios
             key.IsChecked = false;
             Click(key);
             Pump(80);
-            Assert(!Seen(block) && !page.Lit, "desligada de novo");
+            Assert(Seen(block) && !page.Lit, "desligada de novo");
             window.Close();
             _ = session.DisposeAsync();
             bench.NoErrors();
@@ -320,6 +320,16 @@ internal static class ContextScenarios
             Equal("A IA parou de responder. As legendas continuam normais. [Tentar de novo] [Remover] aceso", Now(new(AiPhase.Failed)));
             Equal("Falta o Visual C++. [Tentar de novo] [Remover] aceso", Now(new(AiPhase.Failed, "Falta o Visual C++.")), "o motivo do miolo vale mais que a frase geral");
             Equal("IA pronta [Testar] [] apagado", Now(new(AiPhase.Ready, Custom: true)), "do servidor proprio nao ha o que apagar");
+            Equal("Esta função ainda não vale para este par de idiomas. [] [] apagado", Now(new(AiPhase.PairUnsupported, DoneBytes: 0, TotalBytes: total)), "nada instalado: nada a remover");
+            Equal("IA instalada [] [Remover] apagado", Now(new(AiPhase.Off, DoneBytes: total, TotalBytes: total)), "desligada e instalada: da para tirar do disco");
+
+            string Notice() => Seen(s.InBlock<UIElement>("Notice")) ? s.InBlock<TextBlock>("NoticeText").Text : "";
+            Equal("Precisa da IA de tradução: 1,4 GB, gratuita, roda no seu computador. [Baixar e instalar] [Já tenho os arquivos] aceso", Now(new(AiPhase.NotInstalled, "A ligação caiu.")));
+            Equal("A ligação caiu.", Notice(), "por que a instalacao parou");
+            Equal("O teste não deu certo [Testar] [Remover] apagado", Now(new(AiPhase.Idle, "A IA não conseguiu usar a placa de vídeo.")));
+            Equal("A IA não conseguiu usar a placa de vídeo.|Problem", $"{Notice()}|{s.InBlock<StateMark>("Mark").Kind}", "um teste que falhou nunca parece pronto");
+            Equal("IA pronta [Testar] [Remover] apagado", Now(new(AiPhase.Idle, AiControl.Resting)));
+            Equal($"{AiControl.Resting}|", $"{s.InBlock<TextBlock>("Beside").Text}|{Notice()}", "descansar nao e problema");
             s.Ai.View = new(AiPhase.Off);
             Assert(!Seen(s.Block) && !s.Page.Lit, "desligada a placa some");
         }, set: a => a.UseContextAi(true)));
@@ -328,6 +338,7 @@ internal static class ContextScenarios
         {
             string Asked() { var all = string.Join("|", s.Ai.Asked); s.Ai.Asked.Clear(); return all; }
             var (act, link, notice) = (s.InBlock<Button>("Act"), s.InBlock<Button>("Link"), s.InBlock<UIElement>("Notice"));
+            s.Block.SettleTime = TimeSpan.Zero;
             s.Block.PickFolder = () => null;
             Click(link);
             Equal("", Asked(), "desistir da pasta nao pede nada");
@@ -356,6 +367,8 @@ internal static class ContextScenarios
             Pump(40);
             Equal("testar", Asked());
             Assert(Seen(s.InBlock<UIElement>("Proof")), "antes e depois");
+            Equal("アリア", s.InBlock<TextBlock>("ProofWho").Text, "quem fala");
+            Equal("Antes: Estou cansado. Depois: Estou cansada.|Polite", $"{AutomationProperties.GetName(s.InBlock<TextBlock>("ProofAfter"))}|{AutomationProperties.GetLiveSetting(s.InBlock<TextBlock>("ProofAfter"))}", "o leitor de tela ouve os dois");
             Equal("Estou cansado.|Estou cansada.", s.InBlock<TextBlock>("ProofBefore").Text + "|" + s.InBlock<TextBlock>("ProofAfter").Text);
             s.Ai.Sample = null;
             Click(act);
@@ -376,6 +389,226 @@ internal static class ContextScenarios
             Click(Find<Button>(s.Block).Single(b => b.Content as string == "Apagar"));
             Equal("remover", Asked());
         }, view: new AiView(AiPhase.NotInstalled), set: a => a.UseContextAi(true)));
+
+        Test("contexto: clique duplo na placa da IA nao desfaz o que comecou nem apaga sem perguntar", () => With(bench, s =>
+        {
+            string Asked() { var all = string.Join("|", s.Ai.Asked); s.Ai.Asked.Clear(); return all; }
+            var (act, link, erase) = (s.InBlock<Button>("Act"), s.InBlock<Button>("Link"), Find<Button>(s.Block).Single(b => b.Content as string == "Apagar"));
+            s.Ai.Install = new TaskCompletionSource().Task;
+            Click(act);
+            s.Ai.View = new AiView(AiPhase.Downloading);
+            Equal("Cancelar", act.Content);
+            Click(act);
+            Equal("instalar", Asked(), "o segundo clique era do botao anterior");
+            s.Block.SettleTime = TimeSpan.Zero;
+            Click(act);
+            Equal("cancelar", Asked(), "passado o instante, cancela");
+
+            // Com muita coisa ja baixada, pergunta.
+            s.Ai.View = new AiView(AiPhase.Downloading, DoneBytes: 900_000_000, TotalBytes: 1_379_632_072);
+            Click(act);
+            Equal("|Cancelar e apagar o que já veio (900 MB)?", $"{Asked()}|{s.InBlock<TextBlock>("Main").Text}");
+            s.Ai.View = new AiView(AiPhase.Downloading, DoneBytes: 950_000_000, TotalBytes: 1_379_632_072);
+            Assert(Seen(s.InBlock<UIElement>("Confirm")), "o andamento nao leva a pergunta embora");
+            Click(s.InBlock<Button>("Keep"));
+            Equal("|950 MB de 1,38 GB", $"{Asked()}|{s.InBlock<TextBlock>("Main").Text}", "continuar");
+            Click(act);
+            Click(erase);
+            Equal("cancelar", Asked());
+            s.Ai.View = new AiView(AiPhase.Downloading, "Copiando os arquivos.", 900_000_000, 1_379_632_072);
+            Click(act);
+            Equal("cancelar", Asked(), "copiando de uma pasta nada se perde: nao pergunta");
+        }, view: new AiView(AiPhase.NotInstalled), set: a => a.UseContextAi(true)));
+
+        Test("contexto: clique duplo em Remover nao cai em Apagar, e o foco do teclado volta para a placa", () => With(bench, s =>
+        {
+            var (act, link) = (s.InBlock<Button>("Act"), s.InBlock<Button>("Link"));
+            var erase = Find<Button>(s.Block).Single(b => b.Content as string == "Apagar");
+            Click(link);
+            Click(erase);
+            Equal(0, s.Ai.Asked.Count, "Remover duas vezes so pergunta");
+            s.Block.SettleTime = TimeSpan.Zero;
+            Click(s.InBlock<Button>("Keep"));
+
+            var working = new TaskCompletionSource();
+            (s.Ai.Working, s.Ai.Sample) = (working.Task, new AiSample("アリア", "疲れた。", "Estou cansado.", "Estou cansada.", 400));
+            act.Focus();
+            Click(act);
+            Pump(60);
+            Assert(!act.IsEnabled && !s.Block.IsKeyboardFocusWithin, "durante o teste o botao se apaga");
+            working.SetResult();
+            Pump(60);
+            Equal(act, Keyboard.FocusedElement, "depois do teste");
+
+            // Quem foi para outro lugar no meio fica la.
+            s.Ai.Working = (working = new()).Task;
+            Click(act);
+            Pump(40);
+            s.Get<TextBox>("NewSource").Focus();
+            working.SetResult();
+            Pump(60);
+            Equal(s.Get<TextBox>("NewSource"), Keyboard.FocusedElement, "o foco de quem saiu nao volta");
+
+            s.Ai.Working = (working = new()).Task;
+            link.Focus();
+            Click(link);
+            Equal(s.InBlock<Button>("Keep"), Keyboard.FocusedElement, "a pergunta comeca no que nao apaga");
+            erase.Focus();
+            Click(erase);
+            Pump(60);
+            s.Ai.View = new AiView(AiPhase.NotInstalled);
+            working.SetResult();
+            Pump(60);
+            Equal("Baixar e instalar", (Keyboard.FocusedElement as Button)?.Content, "depois de apagar");
+        }, view: new AiView(AiPhase.Ready), set: a => a.UseContextAi(true)));
+
+        Test("contexto: servidor proprio com algo faltando leva a Ajustes; recusado, tenta de novo", () => With(bench, s =>
+        {
+            ShellPage? asked = null;
+            s.Page.NavigateRequested += p => asked = p;
+            var (act, link) = (s.InBlock<Button>("Act"), s.InBlock<Button>("Link"));
+            Equal("Ir para Ajustes", act.Content);
+            Assert(!Seen(link) && s.Page.Lit, "um botao so");
+            Click(act);
+            Equal(ShellPage.Settings, asked);
+            (s.Settings.Current.ContextAiModelName, s.Settings.Current.OnlineConsent) = ("modelo", true);
+            s.Ai.View = new AiView(AiPhase.Failed, "O servidor não aceitou a chave.", Custom: true);
+            Equal("Tentar de novo|Ir para Ajustes", $"{act.Content}|{link.Content}", "configurado e recusado");
+        }, view: new AiView(AiPhase.Failed, AiAddress.NoModel, Custom: true), set: a => { a.ContextAiBaseUrl = "http://127.0.0.1:8080"; a.UseContextAi(true); }));
+
+        Test("contexto: perfil que nao grava: a mudanca vale, os campos seguem e o aviso fica no topo ate gravar", () => With(bench, s =>
+        {
+            var (line, repeated) = (s.Get<FrameworkElement>("DiskProblem"), s.Get<UIElement>("NewProblem"));
+            var folder = Path.Combine(s.Settings.Folder, "perfis");
+            void Block() { if (Directory.Exists(folder)) Directory.Delete(folder, true); File.WriteAllText(folder, ""); }
+            void Free() => File.Delete(folder);
+            string Told(string what)
+            {
+                Pump(80);
+                Assert(Seen(line) && s.Get<TextBlock>("DiskProblemText").Text.StartsWith("Não foi possível guardar"), what + ": sem aviso");
+                Assert(!Seen(repeated), what + ": outro aviso no lugar: " + s.Get<TextBlock>("NewProblemText").Text);
+                return s.Names;
+            }
+            Assert(!Seen(line), "ainda nada");
+            Block();
+            (s.Get<TextBox>("NewSource").Text, s.Get<TextBox>("NewTarget").Text) = ("アリア", "Ária");
+            Click(s.Get<Button>("Add"));
+            Equal("アリア|王都", Told("adicionar"));
+            Equal("", s.Get<TextBox>("NewSource").Text, "o nome entrou: o campo fica livre");
+            var row = s.Row("王都");
+            Click(s.In<Button>(row, b => b.ToolTip as string == "Remover"));
+            Told("remover");
+            Click(s.In<Button>(row, b => b.Content as string == "Desfazer"));
+            Told("desfazer");
+            Assert(row is { State: RowState.Shown, Problem: null }, "a linha esta inteira");
+            SuggestionRow Of(string source) => s.Get<ItemsControl>("Suggestions").Items.Cast<SuggestionRow>().Single(r => r.Source == source);
+            Click(s.In<Button>(Of("ユウタ"), b => b.Content as string == "Guardar"));
+            Told("guardar a sugestao");
+            Click(s.In<Button>(Of("ミレラ"), b => b.ToolTip as string == "Dispensar"));
+            Told("dispensar");
+            Free();
+            Find<RadioButton>(s.Get<Segmented>("Nameless")).ElementAt(1).IsChecked = true;
+            Pump(80);
+            Assert(!Seen(line), "gravou: o aviso some");
+            Equal("王都|アリア|ユウタ", string.Join("|", new ProfileStore(folder).Load("jogo de teste", "").Terms.Select(t => t.Source).OrderBy(t => t is "王都" ? 0 : t is "アリア" ? 1 : 2)), "e leva tudo o que faltava");
+        }, prepare: g => { Names(g, ("王都", "Capital Real")); Suggest(g, "ユウタ", "Yuta", 7); Suggest(g, "ミレラ", "Mirella", 5); }));
+
+        Test("contexto: o motivo de um nome recusado fica ate a pessoa mexer no texto, e o leitor de tela o ouve", () => With(bench, s =>
+        {
+            var (source, line) = (s.Get<TextBox>("NewSource"), s.Get<UIElement>("NewProblem"));
+            (source.Text, s.Get<TextBox>("NewTarget").Text) = ("あ", "A");
+            Click(s.Get<Button>("Add"));
+            Assert(Seen(line), "uma letra so");
+            Suggest(s.Game, "ユウタ", "Yuta", 5);
+            Pump(80);
+            Assert(Seen(line), "o jogo falando nao leva o aviso");
+            source.Text = "あい";
+            Assert(!Seen(line), "mexeu: some");
+
+            var row = s.Row("王都");
+            Click(s.In<Button>(row, b => b.Tag as string == "source"));
+            Pump(60);
+            var field = Find<TextBox>(s.Page).Last(f => ReferenceEquals(f.DataContext, row));
+            field.Text = "";
+            Press(field, Key.Enter);
+            Pump(40);
+            var told = Find<TextBlock>(s.Page).Single(t => t.IsVisible && t.Text == "Escreva como o nome deve ficar na tradução.");
+            Equal($"Polite|{told.Text}", $"{AutomationProperties.GetLiveSetting(told)}|{AutomationProperties.GetHelpText(field)}", "dito, e na ajuda do campo");
+        }, prepare: g => Names(g, ("王都", "Capital Real"))));
+
+        Test("contexto: remover, desfazer e remover de novo da o prazo inteiro outra vez", () => With(bench, s =>
+        {
+            s.Page.UndoTime = TimeSpan.FromMilliseconds(1000);
+            var row = s.Row("王都");
+            Click(s.In<Button>(row, b => b.ToolTip as string == "Remover"));
+            Pump(300);
+            Click(s.In<Button>(row, b => b.Content as string == "Desfazer"));
+            Pump(300);
+            Click(s.In<Button>(row, b => b.ToolTip as string == "Remover"));
+            var clock = Stopwatch.StartNew();
+            while (s.Names == "王都" && clock.ElapsedMilliseconds < 5000) Pump(20);
+            Assert(clock.ElapsedMilliseconds >= 950, $"sumiu em {clock.ElapsedMilliseconds} ms");
+        }, prepare: g => Names(g, ("王都", "Capital Real"))));
+
+        Test("contexto: com o foco nas sugestoes nada muda de lugar; ao sair, a ordem se acerta", () => With(bench, s =>
+        {
+            string Order() => string.Join("|", s.Get<ItemsControl>("Suggestions").Items.Cast<SuggestionRow>().Select(r => r.Source + r.Times));
+            Equal("ユウタ7|ミレラ5", Order());
+            var keep = s.In<Button>(s.Get<ItemsControl>("Suggestions").Items.Cast<SuggestionRow>().First(), b => b.Content as string == "Guardar");
+            keep.Focus();
+            for (int i = 0; i < 10; i++) s.Game.Observe($"ミレラさん、{i}番の船に乗ってください。", speaker: false);
+            Suggest(s.Game, "サクラバ", "Sakuraba", 9);
+            Pump(80);
+            Equal("ユウタ7|ミレラ15|サクラバ9", Order(), "conta sobe, nova no fim");
+            Equal(keep, Keyboard.FocusedElement, "o foco fica no botao");
+            s.Get<TextBox>("NewSource").Focus();
+            Pump(80);
+            Equal("ミレラ15|サクラバ9|ユウタ7", Order(), "saiu da lista");
+        }, prepare: g => { Suggest(g, "ユウタ", "Yuta", 7); Suggest(g, "ミレラ", "Mirella", 5); }));
+
+        Test("contexto: corrigir uma sugestao: vazio nao guarda, e Esc traz o que chegou no meio", () => With(bench, s =>
+        {
+            var list = s.Get<ItemsControl>("Suggestions");
+            var row = (SuggestionRow)list.Items[0];
+            Click(s.In<Button>(row, b => b.Cursor == Cursors.IBeam));
+            Pump(60);
+            var field = s.In<TextBox>(row);
+            field.Text = " ";
+            Press(field, Key.Enter);
+            Pump(60);
+            Equal("Editing 0", $"{row.State} {s.Game.Terms.Count}", "continua aberta");
+            Equal("Escreva como o nome deve ficar na tradução.", row.Problem);
+            Click(s.In<Button>(row, b => b.Content as string == "Guardar"));
+            Pump(60);
+            Equal("Editing 0", $"{row.State} {s.Game.Terms.Count}", "o botao tambem nao guarda");
+            Suggest(s.Game, "ミレラ", "Mirella", 5);
+            Pump(60);
+            Equal(1, list.Items.Count, "a lista espera a correcao");
+            Press(field, Key.Escape);
+            Pump(60);
+            Equal("Yuta  2", $"{row.Text} {row.Problem} {list.Items.Count}", "Esc volta a proposta e a lista se atualiza");
+        }, prepare: g => Suggest(g, "ユウタ", "Yuta", 7)));
+
+        Test("contexto: trocar de jogo pela lista sempre deixa voltar", () => With(bench, s =>
+        {
+            var games = s.Get<ComboBox>("Games");
+            string All() => $"{Seen(games)} {string.Join("|", games.Items.Cast<object>())}";
+            void Pick(string name) { games.SelectedItem = games.Items.Cast<object>().Single(g => g.ToString() == name); Pump(80); }
+            new ProfileStore(Path.Combine(s.Settings.Folder, "perfis")).Save("outro jogo", new GameProfile { Game = "Outro jogo", Terms = [new Term("竜", "Dragão")] });
+            s.Page.Enter();
+            Pump(60);
+            Equal("True Jogo de teste|Outro jogo", All());
+            Pick("Outro jogo");
+            Equal("True Jogo de teste|Outro jogo", All(), "o jogo sem nada guardado continua na lista");
+            Pick("Jogo de teste");
+            s.Game.SaveTerm(new Term("アリア", "Ária"));
+            Pick("Outro jogo");
+            s.Page.Enter();
+            Pump(60);
+            Equal("True Jogo de teste|Outro jogo", All());
+            Pick("Jogo de teste");
+            Equal("アリア", s.Names);
+        }));
 
         Test("contexto: tudo o que se usa tem nome para o leitor de tela, e o Tab passa por cada coisa uma vez", () => With(bench, s =>
         {

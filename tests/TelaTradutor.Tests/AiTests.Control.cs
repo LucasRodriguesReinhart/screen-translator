@@ -70,10 +70,11 @@ public static partial class AiTests
 
     private static void Control()
     {
-        Test("ia controle: desligada nao sobe nem toca no disco; ligada sem arquivos pede para instalar", () =>
+        Test("ia controle: desligada nao sobe nem cria nada no disco; ligada sem arquivos pede para instalar", () =>
         {
             using var run = new ControlRun(ContextAiMode.Off);
-            Equal(new AiView(AiPhase.Off), run.Ai.View);
+            long whole = run.Site.Files.Values.Sum(f => (long)f.Length);
+            Equal(new AiView(AiPhase.Off, TotalBytes: whole), run.Ai.View, "nada instalado");
             run.Ai.TranslationOn();
             Equal(AiPhase.Off, run.Ai.View.Phase);
             Assert(!Directory.Exists(run.Site.Root), "criou pasta");
@@ -132,7 +133,7 @@ public static partial class AiTests
             run.Change(s => s.ContextAi = ContextAiMode.Local);
             run.Wait(AiPhase.Ready);
             run.Change(s => s.ContextAi = ContextAiMode.Off);
-            Equal(AiPhase.Off, run.Ai.View.Phase);
+            Assert(run.Ai.View is { Phase: AiPhase.Off, Message: null, TotalBytes: > 0 and var whole } && run.Ai.View.DoneBytes == whole, "desligada, sabe que esta instalada: " + run.Ai.View);
             Assert(SpinWait.SpinUntil(() => run.Servers() == before, 5000), "desligar a chave");
             run.Change(s => s.TargetLanguage = "de");
             run.Change(s => s.ContextAi = ContextAiMode.Local);
@@ -189,6 +190,7 @@ public static partial class AiTests
             var empty = Path.Combine(run.Site.Folder, "vazia");
             Directory.CreateDirectory(empty);
             Assert(run.Ai.ImportAsync(empty).Result!.Contains("modelo.gguf"), "pasta vazia: " + run.Ai.View.Message);
+            Assert(run.Ai.View is { Phase: AiPhase.NotInstalled, Message: { } missing } && missing.Contains("modelo.gguf"), "continua faltando instalar, com o motivo: " + run.Ai.View);
             // O servidor ja veio; so falta o modelo.
             File.WriteAllBytes(Path.Combine(empty, "modelo.gguf"), good);
             Equal(null, run.Ai.ImportAsync(empty).Result);
@@ -270,7 +272,7 @@ public static partial class AiTests
                 Equal(AiPhase.NotInstalled, ai.View.Phase);
                 settings.Current.TargetLanguage = "es";
                 settings.Save();
-                Equal(AiPhase.PairUnsupported, ai.View.Phase);
+                Assert(ai.View is { Phase: AiPhase.PairUnsupported, DoneBytes: 0, TotalBytes: > 0 }, "nada instalado: " + ai.View);
                 (settings.Current.TargetLanguage, settings.Current.SourceLanguage) = ("pt-BR", "fr");
                 settings.Save();
                 Equal(AiPhase.PairUnsupported, ai.View.Phase);

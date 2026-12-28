@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Windows.Threading;
 using TelaTradutor.Core.Context;
 
 namespace TelaTradutor.App;
@@ -63,6 +64,8 @@ public sealed class TermRow : ContextRow
     public string NewSource { get; set; } = "";
     public string NewTarget { get; set; } = "";
     public bool Common { get; set; }
+    /// <summary>Removido: quando a linha some.</summary>
+    public DispatcherTimer? Expiry { get; set; }
     /// <summary>Qual dos dois campos recebe o foco ao abrir a edicao.</summary>
     public bool FromSource { get; private set; }
 
@@ -98,9 +101,17 @@ public sealed class SuggestionRow : ContextRow
 
     public string Source => _suggestion.Source;
     public string Text { get => _text ?? _suggestion.Proposal; set { _text = value.Trim() is { Length: > 0 } text && text != _suggestion.Proposal ? text : null; Tell(nameof(Text)); } }
+    /// <summary>O que esta sendo escrito na correcao aberta.</summary>
+    public string Draft { get; set; } = "";
     public string Times => _suggestion.Seen.ToString();
     public string Hint => _suggestion.InUse ? "Já vale nesta sessão. Clique para corrigir." : "Clique para corrigir antes de guardar.";
     public string EditName => $"{Source}, na tradução {Text}. Corrigir";
     public string KeepName => $"Guardar {Source}";
     public string DismissName => $"Dispensar {Source}";
+
+    public void Edit()
+    {
+        (Draft, Problem) = (Text, null);
+        State = RowState.Editing;
+    }
 }

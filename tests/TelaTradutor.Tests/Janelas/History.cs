@@ -213,6 +213,37 @@ internal static class HistoryScenarios
             Pump(60);
             Equal("O tradutor pediu para esperar.", count.Text, "o motivo pronto do tradutor");
             Equal("Iniciar", ((HistoryEntry)list.SelectedItem).Translation, "a traducao que havia fica");
+            answer = () => null;
+            Click(Links(list)[1]);
+            Pump(60);
+            Equal("O tradutor não devolveu uma tradução. Tente de novo.", count.Text, "ligada e sem resposta");
+            window.Close();
+            bench.NoErrors();
+        });
+
+        Test("historico: a correcao vai para o jogo em que a fala apareceu, mesmo com outro aberto", () =>
+        {
+            var game = new GameContext();
+            game.Open("Jogo A");
+            var (log, page, window) = Open(game, _ => Task.FromResult<string?>(null));
+            game.Open("Jogo B");
+            log.Add([], DateTime.Now, "pt-BR", "jogo b");
+            log.Add(Seen(3, "はじめから", "Começar").ToArray(), DateTime.Now, "pt-BR", "jogo b");
+            var list = (ListBox)page.FindName("List");
+            Equal("jogo b|jogo a|jogo a", string.Join("|", log.Entries.Select(e => e.Game)), "a mesma fala em dois jogos sao duas linhas");
+            list.SelectedItem = log.Entries.Last(e => e.Original == "はじめから");
+            Pump(60);
+            Click(Links(list)[0]);
+            Pump(80);
+            Find<TextBox>(list).Single(box => box.IsVisible).Text = "Do zero";
+            Press(Find<TextBox>(list).Single(box => box.IsVisible), Key.Enter);
+            Pump(80);
+            Equal("0 True False", $"{game.Corrections.Count} {game.IsCorrected("はじめから", "pt-BR", "jogo a")} {game.IsCorrected("はじめから", "pt-BR")}", "so o jogo A mudou");
+            Equal("Começar|Continuar|Do zero", string.Join("|", log.Entries.Select(e => e.Translation)));
+            Assert(Links(list).Any(b => b.Content as string == "Remover a correção"), "a linha certa oferece desfazer");
+            Click(Links(list)[1]);
+            Pump(60);
+            Assert(!game.IsCorrected("はじめから", "pt-BR", "jogo a"), "e tira do jogo A");
             window.Close();
             bench.NoErrors();
         });
@@ -223,8 +254,9 @@ internal static class HistoryScenarios
     private static (HistoryLog Log, HistoryPage Page, Window Window) Open(GameContext game, Func<string, Task<string?>> translate)
     {
         var log = new HistoryLog();
-        log.Add(Seen(1, "はじめから", "Novo jogo"), DateTime.Now, "pt-BR");
-        log.Add(Seen(1, "はじめから", "Novo jogo").Concat(Seen(2, "つづきから", "Continuar")).ToArray(), DateTime.Now, "pt-BR");
+        var key = game.Current?.Key;
+        log.Add(Seen(1, "はじめから", "Novo jogo"), DateTime.Now, "pt-BR", key);
+        log.Add(Seen(1, "はじめから", "Novo jogo").Concat(Seen(2, "つづきから", "Continuar")).ToArray(), DateTime.Now, "pt-BR", key);
         var page = new HistoryPage(log, game, translate);
         var window = Host(page);
         window.Show();

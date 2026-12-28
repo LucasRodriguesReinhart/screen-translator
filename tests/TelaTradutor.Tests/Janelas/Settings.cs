@@ -188,9 +188,12 @@ internal static class SettingsScenarios
                 Equal(TelaTradutor.Core.Context.Ai.AiAddress.Problem("http://exemplo.com"), Named<TextBlock>(page, "AiUrlProblemText").Text);
                 url.Text = "http://127.0.0.1:8080";
                 Equal(Visibility.Collapsed, problem.Visibility, "consertado, some na hora");
+                Assert(!page.Savable && !save.IsEnabled, "sem o modelo nao ha servidor");
+                Leave(Named<TextBox>(page, "AiModel"));
+                Equal($"Visible {TelaTradutor.Core.Context.Ai.AiAddress.NoModel}", $"{Named<FrameworkElement>(page, "AiModelProblem").Visibility} {Named<TextBlock>(page, "AiModelProblemText").Text}", "e diz o que falta");
                 Named<TextBox>(page, "AiModel").Text = " meu-modelo ";
                 Named<PasswordBox>(page, "AiKey").Password = "chave-inventada";
-                Assert(page.Savable && save.IsEnabled, "da para salvar");
+                Assert(page.Savable && save.IsEnabled && Named<FrameworkElement>(page, "AiModelProblem").Visibility == Visibility.Collapsed, "da para salvar");
                 Click(save);
                 Pump(40);
                 Assert(!page.Dirty, "gravado: nada fica pendente");

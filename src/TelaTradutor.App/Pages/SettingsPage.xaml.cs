@@ -291,6 +291,14 @@ public partial class SettingsPage : UserControl, IShellPage
         OwnServerPanel.BringIntoView();
     }
 
+    /// <summary>Aberta por quem precisa do servidor proprio: a aba e a secao dele ja a vista.</summary>
+    internal void ShowOwnServer()
+    {
+        OpenPage(2);
+        OwnServer.IsChecked = true;
+        OnOwnServer(this, new RoutedEventArgs());
+    }
+
     private void OnAiUrlLeft(object sender, KeyboardFocusChangedEventArgs e)
     {
         ShowUrlProblem();

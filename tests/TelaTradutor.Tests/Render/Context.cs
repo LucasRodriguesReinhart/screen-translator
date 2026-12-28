@@ -131,15 +131,17 @@ internal static class ContextRender
     private static void States(Sheet sheet)
     {
         var stack = new StackPanel { Margin = new Thickness(32, 24, 32, 24) };
-        void Add(string name, AiView view, bool on = true, Action<AiBlock, FakeAi>? then = null)
+        void Add(string name, AiView view, bool on = true, bool missing = false, Action<AiBlock, FakeAi>? then = null)
         {
             var label = new TextBlock { Text = name, Margin = new Thickness(0, 10, 0, 6) };
             label.SetResourceReference(FrameworkElement.StyleProperty, "Support");
             stack.Children.Add(label);
-            var ai = new FakeAi { View = view, Sample = new AiSample("アリア", "疲れた。もう帰りたい。", "Estou cansado. Quero ir para casa.", "Estou cansada. Quero ir para casa.", 412) };
-            var block = new AiBlock();
+            var ai = new FakeAi { View = view, Sample = new AiSample("Ária, falando com o irmão", "疲れた。もう帰りたい。", "Estou cansado. Quero ir para casa.", "Estou cansada. Quero ir para casa.", 412) };
+            var block = new AiBlock { SettleTime = TimeSpan.Zero };
             stack.Children.Add(block);
-            block.Show(ai, on);
+            var settings = new AppSettings { ContextAiBaseUrl = view.Custom ? "http://127.0.0.1:8080" : "", ContextAiModelName = "modelo", OnlineConsent = !missing };
+            settings.UseContextAi(on);
+            block.Show(ai, settings);
             then?.Invoke(block, ai);
         }
         void Press(AiBlock block, string name) => HiddenWindows.Click((Button)block.FindName(name));
@@ -165,10 +167,14 @@ internal static class ContextRender
         });
         Add("Instalada, com a chave desligada", new(AiPhase.Off, DoneBytes: Total, TotalBytes: Total), on: false);
         Add("Servidor próprio", ready with { Custom = true });
+        Add("Servidor próprio sem permissão", new(AiPhase.Failed, "Permita o envio dos textos em Ajustes para usar um servidor próprio.", Custom: true), missing: true);
+        Add("Instalação que parou no meio", new(AiPhase.NotInstalled, "A ligação caiu. O que já veio ficou guardado: tente de novo para continuar."));
+        Add("Teste que não deu certo", new(AiPhase.Idle, "Falta memória de vídeo livre para a IA agora."));
+        Add("Cancelar: a pergunta", new(AiPhase.Downloading, DoneBytes: 912_000_000, TotalBytes: Total), then: (b, _) => Press(b, "Act"));
         var paper = new Border { Child = stack };
         paper.SetResourceReference(Border.BackgroundProperty, "Fundo");
         var window = new Window { Content = paper, Style = (Style)Application.Current.FindResource("BrandWindow") };
-        var host = Detach(window, 724, 1960);
+        var host = Detach(window, 724, 2480);
         Pump(300);
         Layout(host);
         sheet.Shot("contexto-8", host);

@@ -61,13 +61,16 @@
             <Border x:Name="Proof" Grid.Row="1" Grid.ColumnSpan="2" BorderBrush="{DynamicResource Linha}" BorderThickness="0,1,0,0" Margin="0,8,0,6" Padding="0,11,0,0" Visibility="Collapsed">
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="76"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <TextBlock Style="{StaticResource Support}" LineHeight="24" Text="Original"/>
-                    <TextBlock x:Name="ProofSource" Grid.Column="1" Style="{StaticResource Line}" Foreground="{DynamicResource Apagado}"/>
-                    <TextBlock Grid.Row="1" Style="{StaticResource Support}" LineHeight="24" Margin="0,4,0,0" Text="Antes"/>
-                    <TextBlock x:Name="ProofBefore" Grid.Row="1" Grid.Column="1" Style="{StaticResource Line}" Margin="0,4,0,0"/>
-                    <TextBlock Grid.Row="2" Style="{StaticResource Support}" LineHeight="24" Margin="0,4,0,0" Text="Depois"/>
-                    <TextBlock x:Name="ProofAfter" Grid.Row="2" Grid.Column="1" Style="{StaticResource Line}" FontWeight="SemiBold" Margin="0,4,0,0"/>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <!-- Sem saber quem fala, o antes e o depois nao se explicam. -->
+                    <TextBlock Style="{StaticResource Support}" LineHeight="24" Text="Quem fala"/>
+                    <TextBlock x:Name="ProofWho" Grid.Column="1" Style="{StaticResource Support}" LineHeight="24"/>
+                    <TextBlock Grid.Row="1" Style="{StaticResource Support}" LineHeight="24" Margin="0,4,0,0" Text="Original"/>
+                    <TextBlock x:Name="ProofSource" Grid.Row="1" Grid.Column="1" Style="{StaticResource Line}" Margin="0,4,0,0" Foreground="{DynamicResource Apagado}"/>
+                    <TextBlock Grid.Row="2" Style="{StaticResource Support}" LineHeight="24" Margin="0,4,0,0" Text="Antes"/>
+                    <TextBlock x:Name="ProofBefore" Grid.Row="2" Grid.Column="1" Style="{StaticResource Line}" Margin="0,4,0,0"/>
+                    <TextBlock Grid.Row="3" Style="{StaticResource Support}" LineHeight="24" Margin="0,4,0,0" Text="Depois"/>
+                    <TextBlock x:Name="ProofAfter" Grid.Row="3" Grid.Column="1" Style="{StaticResource Line}" FontWeight="SemiBold" Margin="0,4,0,0"/>
                 </Grid>
             </Border>
 

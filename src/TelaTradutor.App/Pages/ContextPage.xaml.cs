@@ -36,8 +36,10 @@ public partial class ContextPage : UserControl, IShellPage
     private readonly GameContext _game;
     private readonly IAiControl _ai;
     private ObservableCollection<TermRow> _terms = new();
-    private List<SuggestionRow> _suggestions = new();
+    private ObservableCollection<SuggestionRow> _suggestions = new();
     private IReadOnlyList<GameInfo> _saved = Array.Empty<GameInfo>();
+    /// <summary>Os jogos que a pessoa deixou ao trocar pela lista: da para voltar mesmo sem nada guardado neles.</summary>
+    private readonly List<GameInfo> _left = new();
     private string? _key;
     private string _followed = "";
     private bool _filling;
@@ -56,10 +58,15 @@ public partial class ContextPage : UserControl, IShellPage
         InitializeComponent();
         (_settings, _session, _game, _ai) = (settings, session, session.Game, session.Ai);
         Terms.ItemsSource = _terms;
-        Nameless.Picked += who => { if (_game.SetDefaultSpeaker((Gender)who) is { } problem) Say(NoteProblem, NoteProblemText, problem); };
+        Suggestions.ItemsSource = _suggestions;
+        Nameless.Picked += who => { if (Refused(_game.SetDefaultSpeaker((Gender)who, _key)) is { } problem) Say(NoteProblem, NoteProblemText, problem); };
         _game.Changed += Refresh;
         _ai.Changed += () => { ShowContext(); ShowNote(); };
         Ai.LitChanged += () => LitChanged?.Invoke();
+        Ai.NavigateRequested += page => NavigateRequested?.Invoke(page);
+        // A ordem das sugestoes espera a pessoa sair delas (e nao so passar de uma linha para a outra).
+        Suggestions.MouseLeave += (_, _) => SyncSuggestions();
+        Suggestions.IsKeyboardFocusWithinChanged += (_, e) => { if (e.NewValue is false) Dispatcher.BeginInvoke(DispatcherPriority.Background, SyncSuggestions); };
         SizeChanged += (_, _) => Arrange();
         ShowContext();
         Refresh();
@@ -69,8 +76,8 @@ public partial class ContextPage : UserControl, IShellPage
 
     public void Enter()
     {
-        // Desligado, o jogo e o da janela escolhida em Traduzir; ligado, o que esta em primeiro plano. Uma
-        // troca manual aqui fica valendo ate a pessoa escolher outra janela.
+        // Desligado, o jogo e o da janela escolhida em Traduzir, e uma troca manual aqui fica valendo ate a pessoa
+        // escolher outra janela. Ligado, ela vale enquanto este programa esta na frente: de volta ao jogo, o perfil e o dele.
         if (!_session.IsOn && Current.CaptureMode == CaptureMode.Window && Current.WindowProcess.Length > 0 && Current.WindowProcess != _followed)
             _game.Open(_followed = Current.WindowProcess);
         _saved = _game.SavedGames();
@@ -101,7 +108,7 @@ public partial class ContextPage : UserControl, IShellPage
         About.Visibility = explain ? Visibility.Visible : Visibility.Collapsed;
         UseContext.ToolTip = explain ? null : What + "\n\n" + AboutCost.Text;
         System.Windows.Automation.AutomationProperties.SetHelpText(UseContext, What + " " + AboutCost.Text);
-        Ai.Show(_ai, on);
+        Ai.Show(_ai, Current);
     }
 
     // ---- o jogo ----
@@ -113,6 +120,9 @@ public partial class ContextPage : UserControl, IShellPage
         GameBlock.Visibility = Names.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
         NoGame.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
         ListGame.Text = current?.Name ?? "";
+        ShowDiskProblem();
+        // O jogo de que se saiu pode ter ganhado um perfil agora.
+        if (current?.Key != _key && IsVisible) _saved = _game.SavedGames();
         ShowGames(current);
         if (current?.Key != _key)
         {
@@ -120,8 +130,8 @@ public partial class ContextPage : UserControl, IShellPage
             _key = current?.Key;
             _terms = new ObservableCollection<TermRow>(_game.Terms.Reverse().Select(NewRow));
             Terms.ItemsSource = _terms;
-            _suggestions = new();
-            NoteProblem.Visibility = Visibility.Collapsed;
+            Suggestions.ItemsSource = _suggestions = new();
+            NoteProblem.Visibility = NewProblem.Visibility = Visibility.Collapsed;
             (NewSource.Text, NewTarget.Text, NewWho.Selected) = ("", "", 0);
             Note.Text = _ai.GameNote ?? "";
         }
@@ -132,9 +142,22 @@ public partial class ContextPage : UserControl, IShellPage
         CheckNew();
     }
 
+    /// <summary>
+    /// O que a pessoa muda vale nesta sessao mesmo sem ir para o disco. O aviso fica no topo, a vista, ate uma
+    /// gravacao dar certo.
+    /// </summary>
+    private void ShowDiskProblem()
+    {
+        if (_game.Problem is not { } problem) DiskProblem.Visibility = Visibility.Collapsed;
+        else if (DiskProblem.Visibility != Visibility.Visible || DiskProblemText.Text != problem) Say(DiskProblem, DiskProblemText, problem);
+    }
+
+    /// <summary>Por que a mudanca foi recusada. A falha do disco nao recusa nada: quem a conta e o aviso do topo.</summary>
+    private string? Refused(string? problem) => problem == _game.Problem ? null : problem;
+
     private void ShowGames(GameInfo? current)
     {
-        var games = _saved.Select(g => new Choice(g.Key, g.Name)).ToList();
+        var games = _saved.Concat(_left).DistinctBy(g => g.Key).OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).Select(g => new Choice(g.Key, g.Name)).ToList();
         if (current != null && games.All(g => g.Key != current.Key)) games.Insert(0, new(current.Key, current.Name));
         bool list = current != null && games.Count > 1;
         NoteGame.Text = list ? "" : current?.Name ?? "";
@@ -152,7 +175,9 @@ public partial class ContextPage : UserControl, IShellPage
 
     private void OnGame(object sender, SelectionChangedEventArgs e)
     {
-        if (!_filling && ((ComboBox)sender).SelectedItem is Choice game) _game.Open(game.Key);
+        if (_filling || ((ComboBox)sender).SelectedItem is not Choice game) return;
+        if (_game.Current is { } current && !_left.Contains(current)) _left.Add(current);
+        _game.Open(game.Key);
     }
 
     private void OnGoTranslate(object sender, RoutedEventArgs e) => NavigateRequested?.Invoke(ShellPage.Translate);
@@ -181,7 +206,7 @@ public partial class ContextPage : UserControl, IShellPage
     {
         NoteProblem.Visibility = Visibility.Collapsed;
         var text = Note.Text.Trim();
-        if (text != (_ai.GameNote ?? "") && _ai.SetGameNote(text.Length == 0 ? null : text) is { } problem) Say(NoteProblem, NoteProblemText, problem);
+        if (text != (_ai.GameNote ?? "") && Refused(_ai.SetGameNote(text.Length == 0 ? null : text)) is { } problem) Say(NoteProblem, NoteProblemText, problem);
     }
 
     private static void Say(FrameworkElement line, TextBlock block, string text)
@@ -192,9 +217,16 @@ public partial class ContextPage : UserControl, IShellPage
 
     // ---- adicionar um nome ----
 
-    private void OnNewText(object sender, TextChangedEventArgs e) => CheckNew();
+    private void OnNewText(object sender, TextChangedEventArgs e)
+    {
+        // Quem mexe no texto ja leu por que ele foi recusado.
+        if (NewProblemText.Text != Repeated) NewProblem.Visibility = Visibility.Collapsed;
+        CheckNew();
+    }
 
-    /// <summary>O botao so liga com os dois textos e um nome que ainda nao esta na lista.</summary>
+    private const string Repeated = "Este nome já está na lista.";
+
+    /// <summary>O botao so liga com os dois textos e um nome que ainda nao esta na lista. O jogo falando tambem passa por aqui: so o aviso de repetido e desta conta.</summary>
     private void CheckNew()
     {
         var source = TextFilters.CleanForTranslation(NewSource.Text).Trim();
@@ -202,8 +234,10 @@ public partial class ContextPage : UserControl, IShellPage
         Add.IsEnabled = !repeated && source.Length > 0 && NewTarget.Text.Trim().Length > 0;
         if (repeated) NewSource.SetResourceReference(BorderBrushProperty, "Problema");
         else NewSource.ClearValue(BorderBrushProperty);
-        const string Repeated = "Este nome já está na lista.";
-        if (!repeated) NewProblem.Visibility = Visibility.Collapsed;
+        if (!repeated)
+        {
+            if (NewProblemText.Text == Repeated) NewProblem.Visibility = Visibility.Collapsed;
+        }
         else if (NewProblem.Visibility != Visibility.Visible || NewProblemText.Text != Repeated) Say(NewProblem, NewProblemText, Repeated);
     }
 
@@ -218,7 +252,7 @@ public partial class ContextPage : UserControl, IShellPage
 
     private void AddNew()
     {
-        if (_game.SaveTerm(new Term(NewSource.Text, NewTarget.Text, (Gender)NewWho.Selected)) is { } problem)
+        if (Refused(_game.SaveTerm(new Term(NewSource.Text, NewTarget.Text, (Gender)NewWho.Selected), game: _key)) is { } problem)
         {
             Say(NewProblem, NewProblemText, problem);
             return;
@@ -236,7 +270,8 @@ public partial class ContextPage : UserControl, IShellPage
 
     private void SaveWho(TermRow row, Gender who)
     {
-        row.Problem = _game.SaveTerm(row.Term with { Gender = who }, row.Source);
+        row.Problem = null;
+        row.Problem = Refused(_game.SaveTerm(row.Term with { Gender = who }, row.Source, _key));
         SyncTerms();
     }
 
@@ -296,9 +331,11 @@ public partial class ContextPage : UserControl, IShellPage
     private bool Store(TermRow row)
     {
         var term = row.Term with { Source = row.NewSource.Trim(), Target = row.NewTarget.Trim(), CommonWord = row.Common };
-        if (term == row.Term) { row.Problem = null; return true; }
+        // O mesmo motivo, de novo, tambem precisa ser dito.
+        row.Problem = null;
+        if (term == row.Term) return true;
         int at = _game.Terms.ToList().FindIndex(t => SameName(t.Source, row.Source));
-        row.Problem = _game.SaveTerm(term, row.Source);
+        row.Problem = Refused(_game.SaveTerm(term, row.Source, _key));
         // O nome guardado pode sair um pouco diferente do escrito (espacos, sinais): vale o guardado.
         if (at >= 0 && _game.Terms is var now && at < now.Count) row.Term = now[at];
         return row.Problem == null;
@@ -310,8 +347,10 @@ public partial class ContextPage : UserControl, IShellPage
         _undoFocus = InputManager.Current.MostRecentInputDevice is KeyboardDevice ? row : null;
         row.State = RowState.Removed;
         row.Problem = null;
-        if (_game.RemoveTerm(row.Source) is { } problem) Say(NewProblem, NewProblemText, problem);
-        After(UndoTime, () => Expire(row));
+        if (Refused(_game.RemoveTerm(row.Source, _key)) is { } problem) Say(NewProblem, NewProblemText, problem);
+        // Removido, desfeito e removido de novo: o prazo e o da ultima vez.
+        row.Expiry?.Stop();
+        row.Expiry = After(UndoTime, () => Expire(row));
     }
 
     private void Expire(TermRow row)
@@ -337,7 +376,7 @@ public partial class ContextPage : UserControl, IShellPage
     private void OnUndo(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).DataContext is not TermRow row) return;
-        if (_game.SaveTerm(row.Term) is { } problem) Say(NewProblem, NewProblemText, problem);
+        if (Refused(_game.SaveTerm(row.Term, game: _key)) is { } problem) Say(NewProblem, NewProblemText, problem);
         SyncTerms();
         FocusRow(Terms, _terms.IndexOf(row));
     }
@@ -348,20 +387,29 @@ public partial class ContextPage : UserControl, IShellPage
     {
         // A lista muda sozinha enquanto o jogo fala: espera a pessoa terminar a correcao aberta.
         if (_suggestions.Any(row => row.State == RowState.Editing)) return;
-        var rows = _game.Suggestions.Select(s =>
+        // Com o mouse ou o foco nela, as linhas ficam onde estao e as novas entram no fim: nada muda debaixo do clique.
+        bool still = Suggestions.IsKeyboardFocusWithin || Suggestions.IsMouseOver;
+        var now = _game.Suggestions;
+        for (int i = _suggestions.Count - 1; i >= 0; i--)
+            if (now.All(s => s.Source != _suggestions[i].Source)) _suggestions.RemoveAt(i);
+        for (int i = 0; i < now.Count; i++)
         {
-            var row = _suggestions.FirstOrDefault(r => r.Source == s.Source) ?? new SuggestionRow(s);
-            row.Suggestion = s;
-            return row;
-        }).ToList();
-        if (Suggestions.ItemsSource == null || !rows.SequenceEqual(_suggestions)) Suggestions.ItemsSource = _suggestions = rows;
-        SuggestionsBlock.Visibility = rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            int at = 0;
+            while (at < _suggestions.Count && _suggestions[at].Source != now[i].Source) at++;
+            if (at == _suggestions.Count) _suggestions.Insert(still ? at : i, new SuggestionRow(now[i]));
+            else
+            {
+                _suggestions[at].Suggestion = now[i];
+                if (!still && at != i) _suggestions.Move(at, i);
+            }
+        }
+        SuggestionsBlock.Visibility = _suggestions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         ReachSoon();
     }
 
     private void OnEditSuggestion(object sender, RoutedEventArgs e)
     {
-        if (((FrameworkElement)sender).DataContext is SuggestionRow row) row.State = RowState.Editing;
+        if (((FrameworkElement)sender).DataContext is SuggestionRow row) row.Edit();
     }
 
     private void OnSuggestionField(object sender, RoutedEventArgs e)
@@ -375,17 +423,15 @@ public partial class ContextPage : UserControl, IShellPage
         var field = (TextBox)sender;
         if (field.DataContext is not SuggestionRow row || e.Key is not (Key.Enter or Key.Escape)) return;
         e.Handled = true;
-        int at = _suggestions.IndexOf(row);
         if (e.Key == Key.Enter)
         {
-            row.Text = field.Text;
             Keep(row);
+            return;
         }
-        else
-        {
-            row.State = RowState.Shown;
-            FocusRow(Suggestions, at);
-        }
+        (row.State, row.Problem) = (RowState.Shown, null);
+        // O que o jogo falou durante a correcao entra agora.
+        SyncSuggestions();
+        FocusRow(Suggestions, _suggestions.IndexOf(row));
     }
 
     /// <summary>Saiu sem guardar: a grafia escrita fica na linha, a espera de "Guardar".</summary>
@@ -393,11 +439,11 @@ public partial class ContextPage : UserControl, IShellPage
     {
         var field = (TextBox)sender;
         if (field.DataContext is not SuggestionRow { State: RowState.Editing } row) return;
-        row.Text = field.Text;
         AfterClick(() =>
         {
             if (row.State != RowState.Editing || field.IsKeyboardFocused) return;
-            row.State = RowState.Shown;
+            // Campo vazio: desistiu, volta a proposta.
+            (row.Text, row.State, row.Problem) = (row.Draft, RowState.Shown, null);
             SyncSuggestions();
         });
     }
@@ -407,11 +453,25 @@ public partial class ContextPage : UserControl, IShellPage
         if (((FrameworkElement)sender).DataContext is SuggestionRow row) Keep(row);
     }
 
-    private void Keep(SuggestionRow row) => Settle(row, () => _game.Accept(row.Source, row.Text));
+    private void Keep(SuggestionRow row)
+    {
+        if (row.State == RowState.Editing)
+        {
+            row.Problem = null;
+            if (row.Draft.Trim().Length == 0)
+            {
+                row.Problem = "Escreva como o nome deve ficar na tradução.";
+                FocusRow(Suggestions, _suggestions.IndexOf(row));
+                return;
+            }
+            row.Text = row.Draft;
+        }
+        Settle(row, () => _game.Accept(row.Source, row.Text, game: _key));
+    }
 
     private void OnDismiss(object sender, RoutedEventArgs e)
     {
-        if (((FrameworkElement)sender).DataContext is SuggestionRow row) Settle(row, () => _game.Dismiss(row.Source));
+        if (((FrameworkElement)sender).DataContext is SuggestionRow row) Settle(row, () => _game.Dismiss(row.Source, _key));
     }
 
     /// <summary>A pessoa decidiu: a linha some e o foco passa para a seguinte.</summary>
@@ -420,7 +480,8 @@ public partial class ContextPage : UserControl, IShellPage
         int at = _suggestions.IndexOf(row);
         bool focused = Suggestions.IsKeyboardFocusWithin;
         row.State = RowState.Shown;
-        row.Problem = decide();
+        row.Problem = null;
+        row.Problem = Refused(decide());
         SyncTerms();
         SyncSuggestions();
         if (!focused) return;
@@ -468,11 +529,12 @@ public partial class ContextPage : UserControl, IShellPage
     });
 
     /// <summary>Faz depois, no relogio da interface.</summary>
-    private static void After(TimeSpan time, Action action)
+    private static DispatcherTimer After(TimeSpan time, Action action)
     {
         var timer = new DispatcherTimer { Interval = time };
         timer.Tick += (_, _) => { timer.Stop(); action(); };
         timer.Start();
+        return timer;
     }
 
     /// <summary>
