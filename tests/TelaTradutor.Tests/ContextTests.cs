@@ -324,7 +324,9 @@ public static class ContextTests
                 try
                 {
                     new TranslationMemory(path).Save(cache);
-                    Assert(!File.Exists(path), "a do outro servico nao vai para o arquivo");
+                    var saved = new LruCache<string, TranslationResult>(100);
+                    new TranslationMemory(path).Load(saved);
+                    Equal("Primeira.", string.Join('|', saved.Export().Select(e => e.Value.Text)), "so a primeira vai para o arquivo; a do outro servico, nao");
                 }
                 finally { File.Delete(path); }
                 Equal("Primeira.", service.RetranslateAsync("行くぞ。").Result);

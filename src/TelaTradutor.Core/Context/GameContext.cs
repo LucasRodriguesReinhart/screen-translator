@@ -261,11 +261,11 @@ public sealed class GameContext
 
     // O que se aprendeu olhando a tela vale para o jogo em que foi visto: trocar de jogo ou "esquecer"
     // troca estes tres de uma vez.
-    internal SessionLanguage Language { get { lock (_gate) return _game.Language; } }
+    public SessionLanguage Language { get { lock (_gate) return _game.Language; } }
     /// <summary>So a thread do ciclo usa.</summary>
-    internal SpeakerLabels Labels { get { lock (_gate) return _game.Labels; } }
+    public SpeakerLabels Labels { get { lock (_gate) return _game.Labels; } }
     /// <summary>So a thread do ciclo usa.</summary>
-    internal TypingCorners Corners { get { lock (_gate) return _game.Corners; } }
+    public TypingCorners Corners { get { lock (_gate) return _game.Corners; } }
 
     /// <summary>Os termos que aparecem no texto (ja limpo por TextFilters.ForTranslation).</summary>
     public TermHits? Find(string text)
