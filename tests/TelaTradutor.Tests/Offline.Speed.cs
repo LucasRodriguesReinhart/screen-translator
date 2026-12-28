@@ -37,7 +37,7 @@ public static class OfflineSpeed
     /// <summary>Com a placa de video cheia (um jogo pesado aberto) o motor, de proposito, nao cria sessao nenhuma.</summary>
     private static bool NoRoom()
     {
-        long free = VideoMemory.FreeMb();
+        long free = VideoMemory.MeasureSlackMb();
         bool none = free < ShapePlan.ReserveMb + 1024;
         if (none) Console.WriteLine($"   so {free} MB de folga na placa de video: sem espaco para as sessoes, esta parte nao roda");
         return none;
@@ -45,7 +45,7 @@ public static class OfflineSpeed
 
     public static void Run()
     {
-        Console.WriteLine($"   folga na placa de video: {VideoMemory.FreeMb()} MB");
+        Console.WriteLine($"   folga na placa de video: {VideoMemory.MeasureSlackMb()} MB");
         Sessions();
         Metrics();
     }
@@ -81,6 +81,8 @@ public static class OfflineSpeed
         Assert(!engine.Sessions.Contains("próprias"), "nenhuma sessao e criada durante a leitura: " + engine.Sessions);
         TendAll(engine);
         Console.WriteLine($"   depois da calma: {engine.Sessions}");
+        // Outro programa pode ter tomado a memoria no meio: ai o certo e nao criar nada.
+        if (!engine.Sessions.Contains("próprias") && NoRoom()) return;
         int count = engine.Sessions.Split("próprias ").Last().Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
         Assert(engine.Sessions.Contains("próprias") && count is >= 1 and <= 3, $"esperava de 1 a 3 sessoes proprias (modelo medio): {engine.Sessions}");
 

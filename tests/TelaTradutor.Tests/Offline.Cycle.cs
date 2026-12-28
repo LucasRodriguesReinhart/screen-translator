@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Drawing;
 using TelaTradutor.Core;
+using TelaTradutor.Core.Capture;
+using TelaTradutor.Core.Ocr;
 using TelaTradutor.Core.Pipeline;
 using TelaTradutor.Core.Translation;
 using static TelaTradutor.Tests.Program;
@@ -43,6 +45,139 @@ public static partial class Offline
             if (motion >= 0) for (int i = 0; i < 4; i++) g.FillEllipse(disc, (motion * 23 + i * 310) % 1230, 500 + i * 10, 50, 50);
             Text(g, speech, 30, Color.White, 330, 600, "Consolas");
         });
+    }
+
+    /// <summary>
+    /// Tres quadros: a fala nova, um clarao que so existe no fim da leitura dela, e a mesma fala. O clarao tira a fala
+    /// (nada atrasado e exibido) e nunca chega a ser comparado: ela tem de ser lida outra vez assim mesmo.
+    /// </summary>
+    private static void Flash()
+    {
+        var quiet = SpeechFrame("Door 11 is open now");
+        foreach (var (what, flash) in new[] { ("clarao", SpeechFrame("")), ("outra fala por um instante", SpeechFrame("Where did you hide the map?")), ("sem piscar", null) })
+        {
+            var speech = SpeechFrame("Door 12 is open now");
+            // 0 = tela de antes; 1 = a fala apareceu; 2 = o quadro capturado no fim da leitura dela.
+            int phase = 0;
+            using var run = new Session(quiet, screen: () =>
+            {
+                if (Volatile.Read(ref phase) == 0) return quiet;
+                return Interlocked.Increment(ref phase) == 3 && flash != null ? flash : speech;
+            });
+            run.Wait(s => s.Captions.Any(c => c.Text.Contains("Door 11")) && s.Pending == 0, 60000, "primeira fala");
+            Interlocked.Exchange(ref phase, 1);
+            run.Wait(s => s.Captions.Any(c => c.Text.Contains("Door 12")), 5000, $"a fala, com {what}");
+            Thread.Sleep(500);
+            var last = run.Latest;
+            Assert(last.Captions.Any(c => c.Text.Contains("Door 12")), what + ": a fala continua na tela");
+            Assert(!last.Captions.Any(c => c.Text.Contains("Door 11") || c.Text.Contains("hide")), what + ": nada do que ja saiu");
+            Console.WriteLine($"   {what}: a fala voltou");
+        }
+    }
+
+    private static void LateTitle()
+    {
+        var game = SpeechFrame("Door 11 is open now");
+        var secret = SpeechFrame("My secret account number");
+        var provider = new HeldProvider(t => t.Contains("secret"));
+        int phase = 0;
+        // O titulo muda junto com o quadro capturado no fim da leitura da tela nova.
+        using var run = new Session(game, provider, screen: () =>
+        {
+            if (Volatile.Read(ref phase) == 0) return game;
+            Interlocked.Increment(ref phase);
+            return secret;
+        }, sensitive: () => Volatile.Read(ref phase) >= 3 ? "título contém \"senha\"" : null);
+        run.Wait(s => s.Captions.Any(c => c.Text.Contains("Door 11")), 60000, "primeira fala");
+        Interlocked.Exchange(ref phase, 1);
+        run.Wait(s => s.State == EngineState.Paused, 10000, "a pausa");
+        Thread.Sleep(300);
+        Assert(!provider.Waiting, "o texto da janela sensivel foi ao tradutor");
+        lock (run.History) Assert(!run.History.Any(s => s.Regions.Any(r => r.Original.Contains("secret"))), "e nem aparece no historico da tela");
+    }
+
+    private static void NewResolution()
+    {
+        var small = new MonitorInfo("TESTE", new RectI(0, 0, 1280, 720), true, 1.0);
+        var large = small with { Bounds = new RectI(0, 0, 1920, 1080) };
+        var now = small;
+        using var run = new Session(SpeechFrame("Door 11 is open now"), monitorNow: () => Volatile.Read(ref now));
+        run.Wait(s => s.Captions.Any(c => c.Text.Contains("Door 11")), 60000, "primeira fala");
+        run.Frame = Draw(1920, 1080, g =>
+        {
+            g.Clear(Color.FromArgb(18, 24, 38));
+            Text(g, "Door 12 is open now", 36, Color.White, 1200, 950, "Consolas");
+        });
+        Volatile.Write(ref now, large);
+        var after = run.Wait(s => s.Captions.Any(c => c.Text.Contains("Door 12")), 10000, "a fala abaixo da altura antiga");
+        Equal(large, after.Monitor, "o monitor que a camada na tela segue");
+        Assert(!after.Captions.Any(c => c.Text.Contains("Door 11")), "nada da resolucao antiga");
+        run.Frame = SpeechFrame("Door 13 is open now");
+        Volatile.Write(ref now, small);
+        after = run.Wait(s => s.Captions.Any(c => c.Text.Contains("Door 13")), 10000, "de volta a resolucao menor");
+        Equal(small, after.Monitor, "monitor da volta");
+    }
+
+    /// <summary>Sessoes de verdade que falham quando mandado, como uma placa de video que reinicia ou fica sem memoria.</summary>
+    private sealed class FaultySessions
+    {
+        /// <summary>Execucoes na placa que ainda vao falhar, e se ela recusa sessoes novas.</summary>
+        public int FailRuns;
+        public volatile bool FailOpen;
+
+        public SessionFactory Wrap(SessionFactory real) => gpu =>
+        {
+            if (gpu && FailOpen) throw SpeedTests.RuntimeFailure();
+            return new Faulty(this, real(gpu), gpu);
+        };
+
+        private sealed class Faulty(FaultySessions owner, IModelSession inner, bool gpu) : IModelSession
+        {
+            public T Run<T>(float[] input, int[] shape, OnnxModel.Reader<T> read)
+            {
+                if (gpu && Volatile.Read(ref owner.FailRuns) > 0)
+                {
+                    Interlocked.Decrement(ref owner.FailRuns);
+                    throw SpeedTests.RuntimeFailure();
+                }
+                return inner.Run(input, shape, read);
+            }
+
+            public void Dispose() => inner.Dispose();
+        }
+    }
+
+    private static void GpuFalls()
+    {
+        using (var probe = new OcrEngine(Path.Combine(_root, "models"), OcrProfile.Fast, ComputeDevice.Auto))
+            if (!probe.UsingGpu) { Console.WriteLine("   sem placa de video: nao da para medir"); return; }
+        var faulty = new FaultySessions();
+        long skipped = 0;
+        using var host = new OcrHost(() => Path.Combine(_root, "models"), _diagnostics, faulty.Wrap, () => Environment.TickCount64 + Volatile.Read(ref skipped));
+        using var run = new Session(SpeechFrame("Door 11 is open now"), host: host);
+        int door = 11;
+        void Next(string what, bool onCpu)
+        {
+            string key = $"Door {++door}";
+            var watch = Stopwatch.StartNew();
+            run.Frame = SpeechFrame(key + " is open now");
+            run.Wait(s => s.Captions.Any(c => c.Text.Contains(key)), 30000, what);
+            Console.WriteLine($"   {what}: legenda em {watch.ElapsedMilliseconds} ms");
+            run.Wait(s => s.ReadingOnCpu == onCpu, 30000, what + (onCpu ? ": aviso de leitura no processador" : ": de volta a placa"));
+        }
+
+        run.Wait(s => s.Captions.Any(c => c.Text.Contains("Door 11")) && !s.ReadingOnCpu, 60000, "primeira fala");
+        Interlocked.Exchange(ref faulty.FailRuns, 1);
+        Next("falha de uma vez so (driver que reiniciou)", onCpu: false);
+        faulty.FailOpen = true;
+        Interlocked.Exchange(ref faulty.FailRuns, 1);
+        Next("falha que continua", onCpu: true);
+        Next("a fala seguinte, no processador", onCpu: true);
+        faulty.FailOpen = false;
+        Interlocked.Add(ref skipped, 20 * 60_000);
+        run.Wait(s => !s.ReadingOnCpu, 60000, "a placa tentada de novo sozinha");
+        Next("depois de voltar", onCpu: false);
+        Equal(0, Volatile.Read(ref faulty.FailRuns), "falhas que sobraram");
     }
 
     private static long Ms(long since) => (long)Stopwatch.GetElapsedTime(since).TotalMilliseconds;

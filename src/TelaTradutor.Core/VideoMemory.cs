@@ -1,12 +1,14 @@
 using System.Runtime.InteropServices;
 using Vortice.DXGI;
 
-namespace TelaTradutor.Core.Context.Ai;
+namespace TelaTradutor.Core;
 
 /// <summary>
-/// Memoria livre da placa de video: o total que o DXGI informa menos o que TODOS os programas ocupam, do contador do
-/// Windows "GPU Adapter Memory" (o do Gerenciador de Tarefas). O QueryVideoMemoryInfo do DXGI nao serve aqui: ele so
-/// conta o uso do proprio processo, e o orcamento que devolve quase nao se mexe quando um jogo enche a placa.
+/// Memoria livre da placa de video. Ha duas medidas, e nenhuma basta sozinha:
+/// - a de verdade: o total que o DXGI informa menos o que TODOS os programas ocupam, do contador do Windows "GPU Adapter
+///   Memory" (o do Gerenciador de Tarefas). E a unica que ve o jogo e o servidor da IA, que e outro processo;
+/// - o orcamento que o Windows da a este programa (QueryVideoMemoryInfo): so conta o uso do proprio processo, mas
+///   encolhe quando o Windows decide que ele tem de ceder.
 /// </summary>
 public static partial class VideoMemory
 {
@@ -19,6 +21,73 @@ public static partial class VideoMemory
     public static long? Free() => Read()?.Free;
 
     /// <summary>
+    /// Isto fica livre para os outros: abaixo, a leitura devolve as sessoes a mais dela. Menor que os 500 MB em que o
+    /// servidor da IA desce, para um nao subir com a memoria que o outro acabou de soltar.
+    /// </summary>
+    public const int KeepFreeMb = 256;
+    private const int SlackAgeMs = 10_000;
+    private static readonly Lazy<IDXGIAdapter3?> Reader = new(OpenReader);
+    private static long _slack, _slackAt = long.MinValue / 2;
+    private static int _measuring;
+
+    /// <summary>
+    /// A folga da leitura em MB: a menor das duas medidas. Negativa = falta memoria. Volta na hora com a ultima medida
+    /// (de ate uns 10 segundos) e pede a proxima em segundo plano; antes da primeira, 0: sem saber da folga, nada de sessao a mais.
+    /// </summary>
+    public static long SlackMb()
+    {
+        if (Environment.TickCount64 - Volatile.Read(ref _slackAt) > SlackAgeMs && Interlocked.Exchange(ref _measuring, 1) == 0)
+            _ = Task.Run(() =>
+            {
+                try { MeasureSlackMb(); }
+                finally { Volatile.Write(ref _measuring, 0); }
+            });
+        return Volatile.Read(ref _slack);
+    }
+
+    /// <summary>O mesmo, medido agora (uns 30 ms).</summary>
+    public static long MeasureSlackMb()
+    {
+        long slack = 0;
+        try
+        {
+            if (Reader.Value is { } adapter)
+            {
+                var info = adapter.QueryVideoMemoryInfo(0, MemorySegmentGroup.Local);
+                var about = adapter.Description1;
+                long total = (long)(ulong)about.DedicatedVideoMemory;
+                // Placa integrada: a memoria "local" dela e a do computador, que o contador da memoria dedicada nao ve.
+                long? used = (long)info.Budget > total ? null : DedicatedUsage(Instance(about.Luid.HighPart, about.Luid.LowPart));
+                slack = Slack((long)info.Budget - (long)info.CurrentUsage, total - used);
+            }
+        }
+        catch (Exception ex) when (IsMissing(ex)) { }
+        Volatile.Write(ref _slack, slack);
+        Volatile.Write(ref _slackAt, Environment.TickCount64);
+        return slack;
+    }
+
+    /// <param name="ofBudget">Bytes que faltam para o orcamento deste programa; negativo = passou dele.</param>
+    /// <param name="free">Bytes livres de verdade na placa; null = nao se sabe.</param>
+    public static long Slack(long ofBudget, long? free) => Math.Min(ofBudget >> 20, free is { } f ? (f >> 20) - KeepFreeMb : long.MaxValue);
+
+    /// <summary>A placa que o DirectML usa (a de indice 0 na ordem do DXGI). Fica aberta ate o programa fechar.</summary>
+    private static IDXGIAdapter3? OpenReader()
+    {
+        try
+        {
+            using var factory = DXGI.CreateDXGIFactory1<IDXGIFactory1>();
+            if (factory.EnumAdapters1(0, out var adapter).Failure) return null;
+            using (adapter) return adapter!.QueryInterfaceOrNull<IDXGIAdapter3>();
+        }
+        catch (Exception ex) when (IsMissing(ex)) { return null; }
+    }
+
+    private static string Instance(int high, uint low) => $"luid_0x{high:X8}_0x{low:X8}_";
+
+    private static bool IsMissing(Exception ex) => ex is SharpGen.Runtime.SharpGenException or DllNotFoundException or EntryPointNotFoundException;
+
+    /// <summary>
     /// A placa com mais memoria propria: e a que o llama.cpp chama de Vulkan0 num computador com uma placa so, ou com ela
     /// e a integrada. Uns 30 ms; chamar fora da thread da interface.
     /// </summary>
@@ -27,10 +96,10 @@ public static partial class VideoMemory
         try
         {
             if (Largest() is not { } card) return null;
-            var used = DedicatedUsage($"luid_0x{card.Luid.HighPart:X8}_0x{card.Luid.LowPart:X8}_");
+            var used = DedicatedUsage(Instance(card.Luid.HighPart, card.Luid.LowPart));
             return used == null ? null : new Reading(card.Name, card.Total, used.Value);
         }
-        catch (Exception ex) when (ex is SharpGen.Runtime.SharpGenException or DllNotFoundException or EntryPointNotFoundException) { return null; }
+        catch (Exception ex) when (IsMissing(ex)) { return null; }
     }
 
     private static (string Name, long Total, (int HighPart, uint LowPart) Luid)? Largest()

@@ -16,7 +16,7 @@ internal sealed class AiServerLog(string? path, long limit = 256 * 1024)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
                 if (File.Exists(path) && new FileInfo(path).Length > limit) File.Move(path, path + ".1", overwrite: true);
-                File.AppendAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {line}{Environment.NewLine}", Encoding.UTF8);
+                File.AppendAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {DiagnosticsService.WithoutUserFolder(line)}{Environment.NewLine}", Encoding.UTF8);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }

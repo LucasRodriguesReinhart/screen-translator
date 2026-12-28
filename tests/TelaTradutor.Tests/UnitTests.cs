@@ -11,6 +11,12 @@ using static TelaTradutor.Tests.Program;
 
 namespace TelaTradutor.Tests;
 
+/// <summary>Servico que responde sempre com o mesmo erro HTTP; nada sai para a internet.</summary>
+public sealed class Refusing(System.Net.HttpStatusCode status) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => Task.FromResult(new HttpResponseMessage(status));
+}
+
 public sealed class FakeProvider : ITranslationProvider
 {
     public readonly List<string[]> Batches = new();
@@ -528,6 +534,29 @@ public static class UnitTests
             }
         });
 
+        Test("reserva: 401 e 403 de servico sem chave passam para a reserva; so o DeepL culpa a chave", () =>
+        {
+            foreach (var status in new[] { System.Net.HttpStatusCode.Unauthorized, System.Net.HttpStatusCode.Forbidden })
+            {
+                using var http = new HttpClient(new Refusing(status));
+                var backup = new FakeProvider();
+                var fallback = new FallbackProvider(new GoogleWebProvider(http), backup);
+                Equal("pt:a", fallback.TranslateAsync(new[] { "a" }, null, "pt", default).Result[0].Text);
+                Assert(fallback.UsingBackup, "o principal descansa");
+
+                var service = new TranslationService(new FallbackProvider(new GoogleWebProvider(http), new MyMemoryProvider(http)), null, "pt", new LruCache<string, TranslationResult>(10));
+                service.SetWanted(new[] { "a" });
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                while (service.Health == ServiceHealth.Unknown && clock.ElapsedMilliseconds < 5000) Thread.Sleep(10);
+                Equal(ServiceHealth.RateLimited, service.Health, "sem chave nao ha chave recusada");
+                Assert(!service.LastError!.Contains("chave"), service.LastError!);
+                service.DisposeAsync().AsTask().Wait();
+
+                try { new DeepLProvider(http, "x:fx").TranslateAsync(new[] { "a" }, null, "pt", default).Wait(); Assert(false, "deveria recusar"); }
+                catch (AggregateException ex) { Assert(ex.InnerException is TranslationException { BadCredentials: true }, "DeepL: a chave"); }
+            }
+        });
+
         Test("reserva: principal falha, a reserva traduz e o principal descansa", () =>
         {
             var primary = new FakeProvider { FailFirst = 1 };
@@ -579,6 +608,66 @@ public static class UnitTests
             File.WriteAllText(path, "{ \"Version\": 2, \"MinConfidence\": 0.55 }");
             Equal(0.55f, new SettingsService(path).Current.MinConfidence);
             File.Delete(path);
+        });
+
+        Test("preferencias: arquivo preso ao abrir nao e apagado, e recebe so o que mudou depois", () =>
+        {
+            var path = Path.Combine(Path.GetTempPath(), "tt-" + Guid.NewGuid() + ".json");
+            var first = new SettingsService(path);
+            first.Current.SetKey(ProviderKind.DeepL, "segredo-123:fx");
+            first.Current.ExcludedProcesses = ["MeuBanco"];
+            first.Current.IntervalMs = 500;
+            first.Save();
+            var saved = File.ReadAllText(path);
+
+            SettingsService late;
+            using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                late = new SettingsService(path);
+                Assert(late.LoadError != null && late.Current.IntervalMs == 300, "por enquanto o padrao");
+                late.Current.TargetLanguage = "es";
+                late.Save();
+            }
+            Equal(saved, File.ReadAllText(path), "ainda preso: nada foi gravado");
+            late.Save();
+            foreach (var now in new[] { late.Current, new SettingsService(path).Current })
+            {
+                Equal("segredo-123:fx", now.GetKey(ProviderKind.DeepL), "chave");
+                Equal("MeuBanco", string.Join(",", now.ExcludedProcesses), "programas");
+                Equal((500, "es"), (now.IntervalMs, now.TargetLanguage), "o que estava la, e o que a pessoa mudou");
+            }
+            late.Current.IntervalMs = 300;
+            late.Save();
+            Equal(300, new SettingsService(path).Current.IntervalMs, "dali em diante grava como sempre");
+
+            // Preso so por um instante: nem se percebe.
+            var held = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+            var release = Task.Delay(80).ContinueWith(_ => held.Dispose());
+            Equal("es", new SettingsService(path).Current.TargetLanguage);
+            release.Wait();
+            File.Delete(path);
+        });
+
+        Test("preferencias: opcao desconhecida nao leva o resto; arquivo estragado fica guardado de lado", () =>
+        {
+            var path = Path.Combine(Path.GetTempPath(), "tt-" + Guid.NewGuid() + ".json");
+            File.WriteAllText(path, "{ \"Version\": 2, \"Accent\": \"Lilac\", \"Theme\": \"Dark\", \"ExcludedProcesses\": [\"MeuBanco\"], \"Display\": { \"novo\": 1 } }");
+            var newer = new SettingsService(path);
+            Equal((AccentColor.Blue, AppTheme.Dark, Core.Layout.DisplayMode.Auto), (newer.Current.Accent, newer.Current.Theme, newer.Current.Display));
+            Assert(newer.LoadError == null && newer.Current.ExcludedProcesses.Single() == "MeuBanco", "o resto vale");
+
+            foreach (var broken in new[] { "{ \"TargetLanguage\": \"es\", quebrado", "{ \"IntervalMs\": \"muito\" }", "{ \"Region\": null, \"Region\": null }", "", "[]" })
+            {
+                File.WriteAllText(path, broken);
+                var damaged = new SettingsService(path);
+                Assert(damaged.LoadError != null, "sem aviso: " + broken);
+                Equal(broken, File.ReadAllText(path), "so abrir nao mexe no arquivo");
+                damaged.Save();
+                Equal(broken, File.ReadAllText(path + ".antigo"), "o original fica guardado");
+                Assert(new SettingsService(path).LoadError == null, "o novo abre");
+            }
+            File.Delete(path);
+            File.Delete(path + ".antigo");
         });
 
         Test("preferencias: luz e abertura tem padrao, gravam e um arquivo antigo abre sem elas", () =>
@@ -673,11 +762,29 @@ public static class UnitTests
             Assert(Told(2), "cada copia nova avisa de novo");
         });
 
+        Test("privacidade: o registro nao leva a pasta do usuario", () =>
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var dir = Path.Combine(Path.GetTempPath(), "tt-registro-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var log = new DiagnosticsService(dir);
+                log.Log("Falha", new IOException($@"arquivo '{home.ToUpperInvariant()}\a.json' e '{home.Replace('\\', '/')}/b.gguf'"));
+                var written = string.Join("\n", log.Recent()) + string.Concat(Directory.GetFiles(dir).Select(File.ReadAllText));
+                Assert(!written.Contains(home, StringComparison.OrdinalIgnoreCase) && !written.Contains(home.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase), "a pasta apareceu");
+                Assert(written.Contains(@"%USERPROFILE%\a.json") && written.Contains("%USERPROFILE%/b.gguf"), "o resto do caminho fica");
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+        });
+
         Test("privacidade: palavras sensiveis so como palavra inteira", () =>
         {
             Assert(LiveTranslator.ContainsWord("Banco do Brasil - Conta", "banco"), "banco");
             Assert(!LiveTranslator.ContainsWord("Bancoimagem de fotos", "banco"), "parte de palavra");
             Assert(LiveTranslator.ContainsWord("Digite sua senha", "senha"), "senha");
+            var words = new AppSettings { SensitiveTitles = new() { " ", "x", "banco " } };
+            Equal("banco ", LiveTranslator.SensitiveWord(words, "Banco do Brasil - Conta"), "a palavra da lista");
+            Equal(null, LiveTranslator.SensitiveWord(words, "Meu jogo x"), "palavra curta demais ou vazia nao conta");
         });
 
         Test("digitacao: so o texto que cresce no mesmo lugar espera", () =>
@@ -722,6 +829,38 @@ public static class UnitTests
             Equal(0, memory.Load(again), "arquivo corrompido");
             memory.Delete();
             Assert(!File.Exists(path), "apagar");
+        });
+
+        Test("memoria de traducoes: arquivo preso nao se perde, e apagar diz se apagou", () =>
+        {
+            var path = Path.Combine(Path.GetTempPath(), "tt-" + Guid.NewGuid() + ".dat");
+            var old = new LruCache<string, TranslationResult>(100);
+            for (int i = 0; i < 50; i++) old.Add("k" + i, new TranslationResult("velho " + i, "ja"));
+            new TranslationMemory(path).Save(old);
+
+            var memory = new TranslationMemory(path);
+            var session = new LruCache<string, TranslationResult>(100);
+            session.Add("k7", new TranslationResult("mais novo", "ja"));
+            session.Add("novo", new TranslationResult("desta sessao", "ja"));
+            using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                Equal(0, memory.Load(session), "preso");
+                bool told = false;
+                try { memory.Save(session); } catch (IOException) { told = true; }
+                Assert(told, "gravou por cima do que nao leu");
+                Assert(!memory.Delete(), "disse que apagou");
+            }
+            // Delete desistiu do que havia no arquivo; quem so tentou ler, nao.
+            memory = new TranslationMemory(path);
+            using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None)) memory.Load(session);
+            memory.Save(session);
+            var again = new LruCache<string, TranslationResult>(100);
+            Equal(51, new TranslationMemory(path).Load(again), "as de antes e a nova");
+            Assert(again.TryGet("k7", out var hit) && hit.Text == "mais novo", "a desta sessao vale mais");
+
+            File.WriteAllText(path + ".tmp", "gravacao interrompida");
+            Assert(memory.Delete() && !File.Exists(path) && !File.Exists(path + ".tmp"), "apagar");
+            Assert(memory.Delete(), "nada a apagar tambem serve");
         });
 
         Test("mudancas: pixels da propria janela nao contam", () =>

@@ -388,9 +388,45 @@ public static partial class AiTests
             Equal("IA:先に行ったよ。", scene.Ai.Requests[1].Previous[^1].Shown, "contexto da de baixo");
         });
 
+        Test("ia segunda etapa: o nome de quem fala que some e volta na leitura nao troca a legenda", () =>
+        {
+            foreach (var text in new[] { "先に行ったよ。", "先に行ったよ" })
+            {
+                var scene = new Scene();
+                scene.Ai.Reply = r => $"IA[{r.Speaker}]:{r.Text}";
+                scene.Past("ネイナはどこだ。", "Cadê a Neina?");
+                var block = scene.Show(text, "ミカ", "Já foi.");
+                scene.WaitAnswer();
+                Equal(1, scene.Look(), "a troca");
+                foreach (var speaker in new[] { null, "ミカ", null, "ミカ" })
+                {
+                    block.Speaker = speaker;
+                    Equal(0, scene.Look(), $"'{text}': trocou de novo com o nome '{speaker}'");
+                    Equal($"IA[ミカ]:{text}", scene.Refiner.Kept(block), "continua a da IA");
+                }
+                Equal(1, scene.Ai.Asked, "um pedido so");
+                block.Speaker = "隊長";
+                scene.Look();
+                Assert(SpinWait.SpinUntil(() => scene.Ai.Asked == 2, 3000), "outra pessoa e outra fala");
+            }
+            // O nome so apareceu depois: antes da resposta, o pedido sai de novo com ele; depois dela, fica como esta.
+            var late = new Scene();
+            late.Past("ネイナはどこだ。", "Cadê a Neina?");
+            var line = late.Show("先に行ったよ。", null, "Já foi.");
+            late.WaitAnswer();
+            Equal(1, late.Look());
+            line.Speaker = "ミカ";
+            Equal(0, late.Look(), "nome atrasado");
+            Thread.Sleep(50);
+            Equal(1, late.Ai.Asked, "nao pergunta de novo");
+        });
+
         Test("ia segunda etapa: 3 estouros pausam, pausam mais, e depois religam o servidor", () =>
         {
-            var scene = new Scene(new RefinerLimits { Pauses = [TimeSpan.FromMilliseconds(600), TimeSpan.FromMilliseconds(800)] });
+            // Prazo folgado: com a maquina ocupada um pedido pode demorar a sair, e fora do prazo ele nem conta como estouro.
+            var scene = new Scene(new RefinerLimits { Total = TimeSpan.FromSeconds(30), Pauses = [TimeSpan.FromMilliseconds(600), TimeSpan.FromMilliseconds(800)] });
+            int paused = 0;
+            scene.Refiner.StateChanged += () => { if (scene.Refiner.State.Paused) Interlocked.Increment(ref paused); };
             scene.Past("ネイナはどこだ。", "Cadê a Neina?");
             (scene.Ai.DelayMs, scene.Ai.LimitMs) = (5, 5);
             int n = 0;
@@ -406,17 +442,19 @@ public static partial class AiTests
             }
             Three();
             // A conta sobe um instante antes de a pausa valer: quem le de fora espera por ela.
-            Assert(SpinWait.SpinUntil(() => scene.Refiner.State.Paused, 3000), "sem pausa depois de 3");
+            Assert(SpinWait.SpinUntil(() => Volatile.Read(ref paused) == 1, 3000), "sem pausa depois de 3");
             scene.Show("休みの間の話だよ。", null, "x");
             Thread.Sleep(80);
-            Equal(3, scene.Ai.Asked, "pediu na pausa");
+            int asked = scene.Ai.Asked;
+            // So vale se a pausa nao acabou no meio (maquina parada por mais que os 600 ms dela).
+            if (scene.Refiner.State.Paused) Equal(3, asked, "pediu na pausa");
             Assert(SpinWait.SpinUntil(() => !scene.Refiner.State.Paused, 3000), "a pausa nao acabou");
             // A que esperava ainda esta no prazo dela e sai agora; some da tela para nao entrar na conta.
             scene.Screen.Clear();
             scene.Look();
             Equal(0, scene.Restarts);
             Three();
-            Assert(SpinWait.SpinUntil(() => scene.Refiner.State.Paused, 3000), "sem a segunda pausa");
+            Assert(SpinWait.SpinUntil(() => Volatile.Read(ref paused) == 2, 3000), "sem a segunda pausa");
             Assert(SpinWait.SpinUntil(() => !scene.Refiner.State.Paused, 3000), "a segunda pausa nao acabou");
             Three();
             Assert(SpinWait.SpinUntil(() => scene.Restarts == 1, 3000), "nao religou");

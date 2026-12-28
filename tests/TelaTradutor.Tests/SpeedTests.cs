@@ -57,7 +57,7 @@ public static class SpeedTests
     }
 
     /// <summary>Uma falha de verdade do ONNX Runtime (o construtor da excecao nao e publico).</summary>
-    private static OnnxRuntimeException RuntimeFailure()
+    internal static OnnxRuntimeException RuntimeFailure()
     {
         try { new InferenceSession("modelo-que-nao-existe.onnx").Dispose(); }
         catch (OnnxRuntimeException ex) { return ex; }
@@ -196,7 +196,7 @@ public static class SpeedTests
             Assert(!plan.OneByOne(Line(640), ShapePlan.FewLines + 1), "muitas: o lote sai mais barato");
             Equal(ShapePlan.Job.None, plan.Next(0, Room).Job, "quem ja tem caminho rapido nao pede sessao propria");
 
-            plan.Failed(Line(320));
+            plan.Failed(Line(320), 0);
             Assert(!plan.OneByOne(Line(320), 1), "a sessao que falhou sai");
             Equal(ShapePlan.Job.None, plan.Next(0, Room).Job, "e nao se tenta de novo");
             Assert(plan.Describe().Contains("1 sem caminho rápido por falha"), plan.Describe());
@@ -207,6 +207,36 @@ public static class SpeedTests
             var seat = wide.Next(0, Room);
             Equal(ShapePlan.Job.Reseat, seat.Job, "linha larga demais para sessao propria: so pode ficar com a sessao geral");
             Equal("1x3x48x1920", Name(seat.Shape), "uma linha dessa largura");
+        });
+
+        Test("sessoes: formato que falhou volta a ser tentado depois de um tempo, cada vez maior", () =>
+        {
+            var plan = new ShapePlan(1);
+            plan.RanGeneral(Line(160, 8), 0);
+            Ask(plan, Line(320), 5);
+            long now = 0;
+            foreach (int wait in new[] { 1, 2, 4 })
+            {
+                Equal(ShapePlan.Job.AddOwn, plan.Next(now, Room).Job, "tenta");
+                plan.Failed(Line(320), now);
+                Ask(plan, Line(320), 5);
+                now += wait * ShapePlan.RetryAfterMs;
+                Equal(ShapePlan.Job.None, plan.Next(now - 1, Room).Job, $"ainda nao, espera {wait}");
+            }
+            var next = plan.Next(now, Room);
+            Equal(ShapePlan.Job.AddOwn, next.Job, "depois da ultima espera");
+            plan.Added(next.Shape!);
+            Assert(plan.OneByOne(Line(320), 1), "deu certo: tem caminho rapido");
+            Assert(!plan.Describe().Contains("falha"), plan.Describe());
+        });
+
+        Test("sessoes: a folga de memoria de video e a menor das duas medidas", () =>
+        {
+            const long Mb = 1 << 20;
+            Equal(700L, VideoMemory.Slack(700 * Mb, 6000 * Mb), "o orcamento deste programa manda");
+            Equal(300L - VideoMemory.KeepFreeMb, VideoMemory.Slack(6000 * Mb, 300 * Mb), "a placa cheia por outro programa manda");
+            Assert(VideoMemory.Slack(6000 * Mb, 100 * Mb) < 0, "quase nada livre: devolve o que tem a mais");
+            Equal(700L, VideoMemory.Slack(700 * Mb, null), "sem a medida de verdade fica o orcamento");
         });
 
         Test("sessoes: sem folga de memoria de video nada e criado; passou do orcamento, encolhe", () =>

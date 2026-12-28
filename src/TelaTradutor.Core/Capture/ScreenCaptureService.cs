@@ -42,6 +42,10 @@ public sealed class ScreenCaptureService : IDisposable
 
     public string Backend => _capturer?.Name ?? "-";
     public int Failures { get; private set; }
+    /// <summary>Houve falha ha menos de 30 s. Uma troca de tela cheia ou um pedido de administrador falha uma vez e passa.</summary>
+    public bool FailedRecently => _failedAt is { } at && _clock() - at < RecentMs;
+    private const int RecentMs = 30_000;
+    private long? _failedAt;
     /// <summary>Idade do quadro que <see cref="Capture"/> acabou de entregar; null se nao veio do DXGI.</summary>
     public double? FrameAgeMs { get; private set; }
 
@@ -132,6 +136,7 @@ public sealed class ScreenCaptureService : IDisposable
     private void Fail(Exception ex)
     {
         Failures++;
+        _failedAt = _clock();
         _log($"Falha de captura ({Backend}): {ex.Message}");
         FrameAgeMs = null;
         _ready = false;

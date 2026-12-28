@@ -103,7 +103,7 @@ public static partial class AiTests
             Assert(log.Contains("ggml_vulkan") && log.Contains("estado: Ready"), "registro sem o que interessa: " + log);
             Assert(!log.Contains("疲れた") && !log.Contains("店主") && !log.Contains(endpoint.ApiKey!), "texto de tela ou chave no registro");
             Assert(log.Contains("extra=") && !log.Contains("vazou"), "variavel LLAMA_ do computador chegou ao servidor");
-            Equal($"--ia-falso normal -m {Path.Combine(run.Folder, "Hy-MT3-teste.gguf")} --host 127.0.0.1 --port {new Uri(endpoint.BaseUrl).Port} -c 2048 -np 1 --no-ui --offline --cache-ram 0 -dev Vulkan0 -ngl all -fit off",
+            Equal(Core.DiagnosticsService.WithoutUserFolder($"--ia-falso normal -m {Path.Combine(run.Folder, "Hy-MT3-teste.gguf")} --host 127.0.0.1 --port {new Uri(endpoint.BaseUrl).Port} -c 2048 -np 1 --no-ui --offline --cache-ram 0 -dev Vulkan0 -ngl all -fit off"),
                 log.Split('\n').First(l => l.Contains("argumentos: ")).Split("argumentos: ")[1].Trim());
 
             run.Server.Start();
@@ -111,7 +111,7 @@ public static partial class AiTests
             Assert(run.Server.Endpoint!.ApiKey != endpoint.ApiKey, "chave repetida");
         });
 
-        Test("ia servidor: queda vira nova tentativa, e depois da ultima ele para de tentar", () =>
+        Test("ia servidor: queda vira nova tentativa, as seguidas ficam espacadas, e Start nao espera a hora", () =>
         {
             using var run = new ServerRun("cai");
             run.Server.Start();
@@ -126,13 +126,19 @@ public static partial class AiTests
 
             using var dead = new ServerRun("sai");
             dead.Server.Start();
-            dead.Wait(() => dead.Last is { State: AiServerState.Failed, NextTry: null }, "desistencia");
+            dead.Wait(() => dead.Last?.NextTry > DateTimeOffset.Now.AddMinutes(9), "espera longa");
             Equal("Starting Failed Starting Failed Starting Failed", dead.States());
             Equal((AiServerFailure.ExitedEarly, 3), (dead.Server.Status.Failure, dead.Server.Status.ExitCode!.Value));
             Thread.Sleep(500);
-            Equal(6, dead.Seen.Count, "continuou tentando");
+            Equal(6, dead.Seen.Count, "tentou antes da hora");
             dead.Server.Start();
-            dead.Wait(() => dead.Seen.Count > 6, "Start depois da falha final");
+            dead.Wait(() => dead.Seen.Count == 12, "Start nao espera, e as tentativas curtas recomecam");
+
+            // Placa ocupada por um jogo carregando: passa sozinho, sem ninguem apertar nada.
+            using var late = new ServerRun("sai", o => o with { RetryWaits = [], LongWaits = [TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(80)] });
+            late.Server.Start();
+            late.Wait(() => late.Count(AiServerState.Failed) == 5, "nunca desiste");
+            Assert(late.Seen.Where(s => s.State == AiServerState.Failed).All(s => s.NextTry != null), "sem hora marcada");
         });
 
         Test("ia servidor: falhas de partida com o motivo certo", () =>
@@ -143,7 +149,10 @@ public static partial class AiTests
                 run.Server.Start();
                 run.WaitState(AiServerState.Failed);
                 Equal(null, run.Server.ProcessId, mode + ": processo");
-                return run.Server.Status;
+                var end = run.Server.Status;
+                bool final = end.Failure is AiServerFailure.MissingFiles or AiServerFailure.MissingLibrary or AiServerFailure.CouldNotStart;
+                Equal(final, end.NextTry == null, mode + ": so o que nao passa sozinho para de tentar");
+                return end;
             }
             Equal(AiServerFailure.StartTimeout, End("mudo", o => o with { StartLimit = TimeSpan.FromSeconds(2) }).Failure);
             Equal(AiServerFailure.WarmupFailed, End("aquece-mal").Failure);

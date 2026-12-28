@@ -136,6 +136,53 @@ internal static class CaptionTests
             Equal("Salvar (o jogo)", LayoutEngine.Arrange(screen, new[] { other }, measurer, new LayoutOptions()).Captions.Single().Text);
         });
 
+        Test("legenda: pedir letra maior nunca da letra menor, e com espaco livre ela cresce", () =>
+        {
+            var measurer = new WpfTextMeasurer("pt-BR");
+            string[] items = { "Mapa", "Opções", "Mina", "Equipamento", "Voltar ao jogo", "Configurações" };
+            // Um menu: linhas de 24 px a cada 36, a palavra original mais curta que a traducao.
+            List<TextBlock> Menu() => items.Select((text, i) => Block("地図", new RectI(100, 60 + i * 36, 48, 24), text)).ToList();
+            foreach (var mode in new[] { DisplayMode.Replace, DisplayMode.Auto })
+            {
+                var last = new float[items.Length];
+                for (int percent = 70; percent <= 180; percent += 5)
+                {
+                    var menu = Menu();
+                    var layout = LayoutEngine.Arrange(new RectI(0, 0, 1280, 720), menu, measurer, new LayoutOptions { Mode = mode, FontScale = percent / 100f });
+                    Equal(items.Length, layout.Captions.Count, $"{mode} {percent}%");
+                    for (int i = 0; i < items.Length; i++)
+                    {
+                        float now = layout.Captions.Single(c => c.BlockId == menu[i].Id).FontPx;
+                        Assert(now > last[i] - 0.5f, $"{mode}, '{items[i]}': {last[i]:F1} px, e a {percent}% {now:F1} px");
+                        last[i] = now;
+                        if (percent == 140) Assert(now > 24 * 0.68f * 1.2f, $"{mode}, '{items[i]}' a 140%: {now:F1} px com espaco livre ao lado");
+                    }
+                }
+            }
+        });
+
+        Test("legenda: a marca de duvida so entra na letra de sempre e na mesma linha", () =>
+        {
+            var measurer = new WpfTextMeasurer("pt-BR");
+            static TextBlock Beside(int x, int y) => Block("設定", new RectI(x, y, 60, 24), "");
+            Caption Save(int width, int neighbour)
+            {
+                var block = Block("地図", new RectI(100, 100, width, 24), "Mapa");
+                block.Uncertain = true;
+                var blocks = new[] { block, Beside(neighbour, 100), Beside(100, 72), Beside(100, 128) };
+                foreach (var other in blocks.Skip(1)) other.State = BlockState.Recognized;
+                return LayoutEngine.Arrange(new RectI(0, 0, 1280, 720), blocks, measurer, new LayoutOptions { Mode = DisplayMode.Replace }).Captions.Single();
+            }
+            var tight = Save(48, 156);
+            var sure = LayoutEngine.Arrange(new RectI(0, 0, 1280, 720), new[] { Block("地図", new RectI(100, 100, 48, 24), "Mapa") }, measurer, new LayoutOptions { Mode = DisplayMode.Replace }).Captions.Single();
+            Equal("Mapa", tight.Text, "sem lugar, so a traducao");
+            Equal(sure.FontPx, tight.FontPx, "do mesmo tamanho de uma leitura certa");
+            Assert(tight.Uncertain, "a duvida continua marcada no canto");
+            var roomy = Save(48, 400);
+            Equal("Mapa\u00A0(?)", roomy.Text, "cabe para a direita");
+            Assert(Math.Abs(roomy.FontPx - 24 * 0.68f) < 0.01 && roomy.Box.H == 26, $"na letra de sempre, numa linha: {roomy}");
+        });
+
         Test("legenda: o texto cabe na caixa e nenhuma palavra e partida, nas duas letras", () =>
         {
             var random = new Random(8);

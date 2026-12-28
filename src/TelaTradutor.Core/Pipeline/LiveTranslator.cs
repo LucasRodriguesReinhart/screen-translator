@@ -48,6 +48,13 @@ public sealed class LiveTranslator : IAsyncDisposable
     private bool _tending;
     /// <summary>O quadro guardado ainda nao passou pela comparacao.</summary>
     private bool _unseen;
+    /// <summary>
+    /// Faixas dos trechos tirados porque a tela mudou durante a leitura. O quadro que os derrubou pode nunca ser comparado
+    /// (o seguinte toma o lugar dele): se a tela ja voltou ao que era, so estas faixas dizem que falta reler.
+    /// </summary>
+    private readonly List<RectI> _dropped = new();
+    /// <summary>Quando conferir de novo em que monitor ler, e com que tamanho.</summary>
+    private long _screenCheckAt;
     private long _frameAt, _quietSince;
     /// <summary>Leituras seguidas em que os textos nao mudaram (fundo animado).</summary>
     private int _calmReads;
@@ -72,6 +79,10 @@ public sealed class LiveTranslator : IAsyncDisposable
     private readonly MonitorInfo? _testMonitor;
     /// <summary>Com quadros simulados: a espera por quadro novo (ScreenCaptureService.Wait). null = de tempos em tempos.</summary>
     public Func<int, ScreenSignal>? FrameWait { get; init; }
+    /// <summary>Com quadros simulados: o monitor de agora, que pode mudar no meio da sessao. null = o de sempre.</summary>
+    public Func<MonitorInfo>? MonitorNow { get; init; }
+    /// <summary>Com quadros simulados: o motivo de a janela da frente ser sensivel agora, ou null. null = pergunta ao Windows.</summary>
+    public Func<string?>? SensitiveNow { get; init; }
 
     public LiveTranslator(AppSettings settings, OcrHost ocrHost, ITranslationProvider provider,
         LruCache<string, TranslationResult> translationCache, ITextMeasurer measurer, DiagnosticsService diagnostics,
@@ -144,9 +155,11 @@ public sealed class LiveTranslator : IAsyncDisposable
                 catch (Exception ex)
                 {
                     consecutiveErrors++;
+                    // A mensagem do sistema, tecnica e as vezes em ingles, fica so no registro.
                     _diagnostics.Log("Falha no ciclo", ex);
                     Clear();
-                    Publish(Compose(EngineState.Error, "Falha ao ler a tela: " + ex.Message, Array.Empty<Caption>(), new()));
+                    Publish(Compose(EngineState.Error, "Falha ao ler a tela. " + (ex is CaptureFailed && !_settings.ForceGdiCapture
+                        ? "Tente a captura alternativa em Ajustes > Captura." : "Veja o registro em Diagnóstico."), Array.Empty<Caption>(), new()));
                     delay = Math.Min(5000, 500 * consecutiveErrors);
                 }
                 Rest(delay, ct);
@@ -156,7 +169,8 @@ public sealed class LiveTranslator : IAsyncDisposable
         catch (Exception ex)
         {
             _diagnostics.Log("Falha ao iniciar", ex);
-            Publish(Snapshot.Idle(EngineState.Error, "Não foi possível iniciar: " + ex.Message));
+            Publish(Snapshot.Idle(EngineState.Error, "Não foi possível iniciar o reconhecimento de texto. " + (IsDiskFull(ex)
+                ? "Falta espaço no disco para os modelos de leitura." : "Veja o registro em Diagnóstico.")));
         }
         finally
         {
@@ -202,7 +216,15 @@ public sealed class LiveTranslator : IAsyncDisposable
         }
     }
 
-    private PixelBuffer? CaptureFrame() => _frameSource != null ? _frameSource() : _capture!.Capture();
+    private sealed class CaptureFailed(Exception cause) : Exception(cause.Message, cause);
+
+    private static bool IsDiskFull(Exception ex) => ex is IOException && (ex.HResult & 0xFFFF) is 39 or 112;
+
+    private PixelBuffer? CaptureFrame()
+    {
+        try { return _frameSource != null ? _frameSource() : _capture!.Capture(); }
+        catch (Exception ex) { throw new CaptureFailed(ex); }
+    }
 
     /// <summary>
     /// Uma mudanca nestes retangulos pode ser texto novo? Nao, se fica fora da area lida ou dentro de uma
@@ -226,19 +248,57 @@ public sealed class LiveTranslator : IAsyncDisposable
             _changes.Reset();
             return;
         }
-        var monitors = DesktopInfo.Monitors();
-        _monitor = PickMonitor(_settings, monitors);
-        if (_settings.CaptureMode == CaptureMode.Window && FindWindow() is { } window)
-        {
-            var b = Win32.VisibleBounds(window);
-            _monitor = monitors.OrderByDescending(m => m.Bounds.Intersect(b).Area).First();
-        }
-        _capture = new ScreenCaptureService(_monitor, _diagnostics.Log, _settings.ForceGdiCapture) { Matters = changed => Touches(changed, _area, OwnWindows) };
-
+        _monitor = MonitorToRead();
+        _capture = OpenCapture(_monitor);
         (_engine, _options) = _ocrHost.Ready(_settings, _monitor, ct);
         _engine.ClearCache();
         _changes.Reset();
     }
+
+    private ScreenCaptureService OpenCapture(MonitorInfo monitor) =>
+        new(monitor, _diagnostics.Log, _settings.ForceGdiCapture) { Matters = changed => Touches(changed, _area, OwnWindows) };
+
+    private MonitorInfo MonitorToRead() => MonitorFor(_settings, _monitor, DesktopInfo.Monitors(),
+        _settings.CaptureMode == CaptureMode.Window && FindWindow() is { } window ? Win32.VisibleBounds(window) : null);
+
+    /// <summary>
+    /// Em que monitor ler agora: o que tem a maior parte da janela escolhida (empatou, ou ela esta minimizada ou fechada:
+    /// o de antes) ou, sem janela, o das preferencias.
+    /// </summary>
+    public static MonitorInfo MonitorFor(AppSettings s, MonitorInfo? current, IReadOnlyList<MonitorInfo> monitors, RectI? window)
+    {
+        // Durante a troca de modo o Windows pode dizer, por um instante, que nao ha monitor nenhum.
+        if (monitors.Count == 0 && current != null) return current;
+        var usual = (s.CaptureMode == CaptureMode.Window ? monitors.FirstOrDefault(m => m.DeviceName == current?.DeviceName) : null) ?? PickMonitor(s, monitors);
+        if (window is not { } w) return usual;
+        var most = monitors.MaxBy(m => m.Bounds.Intersect(w).Area)!;
+        return most.Bounds.Intersect(w).Area > usual.Bounds.Intersect(w).Area ? most : usual;
+    }
+
+    /// <summary>
+    /// O jogo pode mudar a resolucao ou a janela ir para outro monitor com a traducao ligada: confere de tempos em tempos
+    /// (<paramref name="now"/> = ja) e, se mudou, recomeca a leitura ali. Devolve se mudou.
+    /// </summary>
+    private bool FollowScreen(bool now, CancellationToken ct)
+    {
+        long time = Environment.TickCount64;
+        if (!now && time < _screenCheckAt || _frameSource != null && MonitorNow == null) return false;
+        _screenCheckAt = time + ScreenCheckMs;
+        var next = _frameSource != null ? MonitorNow!() : MonitorToRead();
+        if (next == _monitor) return false;
+        _diagnostics.Log($"A tela mudou: lendo agora {next.Bounds.W}x{next.Bounds.H}, escala {next.Scale * 100:F0}%.");
+        Clear();
+        (_monitor, _area, _frame, _unseen) = (next, default, null, false);
+        if (_frameSource == null)
+        {
+            _capture?.Dispose();
+            _capture = OpenCapture(next);
+        }
+        (_engine, _options) = _ocrHost.Ready(_settings, next, ct);
+        return true;
+    }
+
+    private const int ScreenCheckMs = 1000;
 
     /// <summary>Monitor escolhido nas preferencias, ou o principal.</summary>
     public static MonitorInfo PickMonitor(AppSettings s, IReadOnlyList<MonitorInfo> monitors) =>
@@ -276,13 +336,9 @@ public sealed class LiveTranslator : IAsyncDisposable
         int interval = _settings.IntervalMs;
         _quiet = false;
 
-        if (_settings.PauseOnSensitive && SensitiveForeground() is { } sensitive)
-        {
-            Clear();
-            Publish(Compose(EngineState.Paused, $"Pausado: janela sensível em foco ({sensitive}).", Array.Empty<Caption>(), new()));
-            return Math.Max(500, interval);
-        }
+        if (PausedBySensitive()) return Math.Max(500, interval);
 
+        FollowScreen(now: false, ct);
         if (ResolveArea(out var problem) is not { } area)
         {
             Clear();
@@ -302,6 +358,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         if (fresh != null && _capture?.FrameAgeMs is { } age) _diagnostics.Record(Stage.FrameAge, age);
         if (fresh != null) { _frame = fresh; _unseen = true; _frameAt = Environment.TickCount64; }
         if (_frame == null) return interval;
+        if ((_frame.Width != _monitor!.Bounds.W || _frame.Height != _monitor.Bounds.H) && FollowScreen(now: true, ct)) return 1;
 
         // Tela parada: a captura nao entrega quadro novo e nao ha o que comparar.
         bool compare = _unseen || !_changes.HasReference, reread = false;
@@ -309,6 +366,11 @@ public sealed class LiveTranslator : IAsyncDisposable
             ? _changes.Compare(_frame, _area, _frameSource == null ? OwnWindows() : null)
             : ChangeDetector.None;
         _unseen = false;
+        if (_dropped.Count > 0)
+        {
+            change = new FrameChange(Math.Max(change.ChangedFraction, 0.001), change.Bands.Concat(_dropped).ToList());
+            _dropped.Clear();
+        }
         if (change.Any) _quietSince = Environment.TickCount64;
         else if (_engine!.ExtrasDeferred && Environment.TickCount64 - _quietSince > 1600)
         {
@@ -324,11 +386,15 @@ public sealed class LiveTranslator : IAsyncDisposable
             if (_arrived) ShowArrived();
             var before = _blocks.Select(b => b.Text).ToHashSet();
             ReadChanges(change, ct);
+            // A pagina pinta antes de trocar o titulo: o que foi lido nesse meio tempo nao pode ir ao tradutor.
+            if (PausedBySensitive()) return Math.Max(500, interval);
             _calmReads = before.SetEquals(_blocks.Select(b => b.Text)) ? _calmReads + 1 : 0;
         }
         // Tela parada, ou so o fundo se mexendo: o motor aproveita para preparar, em segundo
         // plano, o caminho rapido dos formatos de entrada mais usados.
-        if (!change.Any || _calmReads >= CalmAfter)
+        bool calm = !change.Any || _calmReads >= CalmAfter;
+        if (_ocrHost.Recover(_settings, _monitor, calm, ct) is { } recovered) (_engine, _options) = recovered;
+        else if (calm)
         {
             bool busy = !_engine!.Tend().IsCompleted;
             if (_tending && !busy) _diagnostics.Note("Formatos prontos", _engine.Sessions);
@@ -353,6 +419,14 @@ public sealed class LiveTranslator : IAsyncDisposable
         // textos continuam os mesmos, da um respiro para a placa de video e o jogo.
         int next = change.Any ? (_calmReads >= CalmAfter ? Math.Max(interval, CalmDelayMs) : Math.Min(interval, 100)) : interval;
         return _typingWait > 0 ? Math.Min(next, _typingWait) : next;
+    }
+
+    private bool PausedBySensitive()
+    {
+        if (!_settings.PauseOnSensitive || (SensitiveNow != null ? SensitiveNow() : SensitiveForeground()) is not { } sensitive) return false;
+        Clear();
+        Publish(Compose(EngineState.Paused, $"Pausado: janela sensível em foco ({sensitive}).", Array.Empty<Caption>(), new()));
+        return true;
     }
 
     private const int CalmAfter = 4, CalmDelayMs = 220;
@@ -438,7 +512,11 @@ public sealed class LiveTranslator : IAsyncDisposable
             _frame = latest;
             _unseen = true;
             _frameAt = Environment.TickCount64;
-            _blocks.RemoveAll(b => HasChanged(latest, b));
+            foreach (var b in _blocks.Where(b => HasChanged(latest, b)).ToList())
+            {
+                _blocks.Remove(b);
+                _dropped.Add(RectI.FromEdges(_area.X, b.Bounds.Y - 24, _area.Right, b.Bounds.Bottom + 24).Intersect(_area));
+            }
         }
     }
 
@@ -565,7 +643,7 @@ public sealed class LiveTranslator : IAsyncDisposable
                     Reject(block, TargetReason);
                 item.Uncertain = TextFilters.IsUncertain(block);
                 if (block.ReadingOnly && block.State != BlockState.Rejected && !_settings.ShowReading)
-                    Reject(block, "Letra solta (leitura desligada nas configurações)");
+                    Reject(block, "Letra solta (leitura desligada em Ajustes)");
                 bool mayGrow = _settings.WaitForTyping && !old.Any(o => TypingGate.IsCounter(o, block));
                 if (mayGrow && block.State != BlockState.Rejected &&
                     old.FirstOrDefault(o => !used.Contains(o.Id) && TypingGate.IsGrowth(o, block)) is { } shorter)
@@ -597,7 +675,8 @@ public sealed class LiveTranslator : IAsyncDisposable
     private const string TypingReason = "Esperando a fala terminar de aparecer";
     private const string CoveredReason = "Fora da janela escolhida";
     private const string OwnReason = "Janela do próprio TelaTradutor";
-    private const string ExcludedReason = "Aplicativo excluído pela privacidade";
+    private const string ExcludedReason = "Programa que nunca é traduzido";
+    private const string SensitiveReason = "Janela sensível";
     private const string CutReason = "Cortado pela janela do TelaTradutor";
 
     /// <summary>Respeita a janela escolhida e a lista de aplicativos excluidos.</summary>
@@ -608,6 +687,8 @@ public sealed class LiveTranslator : IAsyncDisposable
         string? reason = null;
         if (pid == Environment.ProcessId) reason = OwnReason;
         else if (pid != 0 && _settings.ExcludedProcesses.Any(p => Matches(DesktopInfo.ProcessName(pid), p))) reason = ExcludedReason;
+        // Ao lado do jogo ela nao pausa nada, mas o texto dela tambem nao vai para o tradutor.
+        else if (_settings.PauseOnSensitive && pid != 0 && SensitiveWord(_settings, Win32.Title(root)) != null) reason = SensitiveReason;
         else if (_settings.CaptureMode == CaptureMode.Window && root != FindWindow()) reason = CoveredReason;
         else if (TextFilters.CutProbes(block).Any(p => IsOwn(_monitor.Bounds.X + p.X, _monitor.Bounds.Y + p.Y))) reason = CutReason;
 
@@ -616,7 +697,7 @@ public sealed class LiveTranslator : IAsyncDisposable
             Reject(block, reason);
             block.Translation = null;
         }
-        else if (block.Reason is CoveredReason or OwnReason or ExcludedReason or CutReason)
+        else if (block.Reason is CoveredReason or OwnReason or ExcludedReason or SensitiveReason or CutReason)
         {
             block.State = BlockState.Recognized;
             block.Reason = null;
@@ -640,9 +721,12 @@ public sealed class LiveTranslator : IAsyncDisposable
         var title = Win32.Title(hwnd);
         var process = DesktopInfo.ProcessName(pid);
         if (_settings.ExcludedProcesses.Any(p => Matches(process, p))) return process;
-        var word = _settings.SensitiveTitles.FirstOrDefault(w => w.Trim().Length > 1 && ContainsWord(title, w.Trim()));
-        return word == null ? null : $"título contém \"{word}\"";
+        return SensitiveWord(_settings, title) is { } word ? $"título contém \"{word}\"" : null;
     }
+
+    /// <summary>A palavra que faz deste titulo o de uma janela sensivel, ou null.</summary>
+    public static string? SensitiveWord(AppSettings s, string title) =>
+        s.SensitiveTitles.FirstOrDefault(w => w.Trim().Length > 1 && ContainsWord(title, w.Trim()));
 
     public static bool ContainsWord(string title, string word)
     {
@@ -838,6 +922,9 @@ public sealed class LiveTranslator : IAsyncDisposable
             _game.Observe(text, block.IsLabel);
             if (_translation.TryGetCached(text, out var result))
             {
+                // A fala continuou enquanto era lida: a traducao do pedaco nao aparece, o proximo passo ja le o resto.
+                if (_unseen && _settings.WaitForTyping && block.State != BlockState.Translated && _linesFrame != null &&
+                    FreshLetters.Appeared(_linesFrame, _frame!, block)) continue;
                 block.Recheck = false;
                 if (!result.Pinned && block.State == BlockState.Translated && _refiner?.Kept(block) is { } kept)
                     // A legenda ja e a da IA: nem a resposta do tradutor nem a falta dela a derrubam.
@@ -896,6 +983,7 @@ public sealed class LiveTranslator : IAsyncDisposable
     private void Clear()
     {
         _capture?.Forget();
+        _dropped.Clear();
         bool had = _blocks.Count > 0;
         _blocks = new();
         _lines = new();
@@ -942,7 +1030,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         Publish(Compose(_translation.Pending > 0 ? EngineState.Processing : EngineState.Running, message, layout.Captions, layout.NotShown));
     }
 
-    private string StatusKey() => $"{_translation.Health}|{_translation.Pending > 0}|{_translation.LastError}|{_blocks.Count}";
+    private string StatusKey() => $"{_translation.Health}|{_translation.Pending > 0}|{_translation.LastError}|{_blocks.Count}|{_capture?.FailedRecently}|{_ocrHost.Degraded}";
 
     private Snapshot Compose(EngineState state, string message, IReadOnlyList<Caption> captions, Dictionary<long, string> notShown)
     {
@@ -968,6 +1056,8 @@ public sealed class LiveTranslator : IAsyncDisposable
             Failed = blocks.Count(b => b.State == BlockState.Failed),
             CaptureStatus = _capture?.Backend ?? "-",
             CaptureFailures = _capture?.Failures ?? 0,
+            CaptureUnstable = _capture?.FailedRecently ?? false,
+            ReadingOnCpu = _ocrHost.Degraded,
             Translator = _translation.Health,
             TranslatorName = _translation.ProviderName,
             TranslatorError = _translation.LastError,

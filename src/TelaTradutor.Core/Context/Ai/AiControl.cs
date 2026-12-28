@@ -332,7 +332,7 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
     private static string Explain(AiInstallResult result, bool importing) => result.Error switch
     {
         AiInstallError.Canceled => "Instalação cancelada.",
-        AiInstallError.Network => "A ligação caiu. O que já veio ficou guardado: tente de novo para continuar.",
+        AiInstallError.Network => "A conexão caiu. O que já veio ficou guardado: tente de novo para continuar.",
         AiInstallError.Http => "O site dos arquivos recusou o pedido. Tente mais tarde.",
         AiInstallError.WrongFile when importing => "O arquivo dessa pasta é diferente do original e não foi usado.",
         AiInstallError.WrongFile or AiInstallError.BadArchive => "O arquivo veio diferente do original e foi apagado. Baixe de novo.",

@@ -52,8 +52,16 @@ public sealed class DiagnosticsService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
+    private static readonly string UserFolder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    /// <summary>O registro pode ser compartilhado, e a pasta do usuario leva o nome da pessoa.</summary>
+    public static string WithoutUserFolder(string text) => UserFolder.Length == 0 ? text : text
+        .Replace(UserFolder, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase)
+        .Replace(UserFolder.Replace('\\', '/'), "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
+
     public void Log(string message)
     {
+        message = WithoutUserFolder(message);
         lock (_gate)
         {
             // Evita encher o arquivo com a mesma falha repetida.

@@ -23,9 +23,10 @@ public sealed class OcrEngine : IDisposable
 
     public OcrProfile Profile { get; }
     public bool UsingGpu => _detector.UsingGpu && _universal.UsingGpu;
-    public string? GpuFailure => _detector.GpuFailure;
+    public string? GpuFailure => _detector.GpuFailure ?? _universal.GpuFailure;
 
-    public OcrEngine(string modelsDir, OcrProfile profile, ComputeDevice device, string? detModel = null, string? recModel = null)
+    public OcrEngine(string modelsDir, OcrProfile profile, ComputeDevice device, string? detModel = null, string? recModel = null,
+        Func<SessionFactory, SessionFactory>? sessions = null)
     {
         _modelsDir = modelsDir;
         _device = device;
@@ -33,8 +34,8 @@ public sealed class OcrEngine : IDisposable
         var (det, rec) = ModelNames(profile);
         det = detModel ?? det;
         rec = recModel ?? rec;
-        _detector = new TextDetector(Path.Combine(modelsDir, det), device);
-        _universal = new TextRecognizer(Path.Combine(modelsDir, rec), device, OwnSlots);
+        _detector = new TextDetector(Path.Combine(modelsDir, det), device, sessions);
+        _universal = new TextRecognizer(Path.Combine(modelsDir, rec), device, OwnSlots, sessions);
     }
 
     /// <summary>

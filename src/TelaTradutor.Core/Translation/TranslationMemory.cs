@@ -17,15 +17,22 @@ public sealed class TranslationMemory
     private readonly string _path;
     public string FilePath => _path;
 
+    /// <summary>O arquivo existe e outro programa o segurava (antivirus, copia de seguranca): nada dele foi lido ainda.</summary>
+    private bool _unread;
+
     public TranslationMemory(string? path = null) => _path = path ?? Path.Combine(UserFolders.Local, FileName);
 
-    /// <summary>Preenche o cache; arquivo ausente ou ilegivel conta como vazio.</summary>
+    /// <summary>
+    /// Preenche o cache; arquivo ausente ou estragado conta como vazio. Preso por outro programa nao: o que ha nele
+    /// entra no proximo <see cref="Save"/>, que nunca grava por cima do que nao foi lido.
+    /// </summary>
     public int Load(LruCache<string, TranslationResult> cache)
     {
+        _unread = false;
         try
         {
-            if (!File.Exists(_path)) return 0;
-            var plain = ProtectedData.Unprotect(File.ReadAllBytes(_path), null, DataProtectionScope.CurrentUser);
+            if (UserFile.Read(_path) is not { } bytes) return 0;
+            var plain = ProtectedData.Unprotect(bytes, null, DataProtectionScope.CurrentUser);
             using var zip = new GZipStream(new MemoryStream(plain), CompressionMode.Decompress);
             var entries = JsonSerializer.Deserialize<List<Entry>>(zip) ?? new();
             foreach (var e in entries)
@@ -37,16 +44,30 @@ public sealed class TranslationMemory
             }
             return entries.Count;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or JsonException or InvalidDataException)
+        catch (Exception ex) when (ex is CryptographicException or JsonException or InvalidDataException) { return 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            _unread = true;
             return 0;
         }
     }
 
+    /// <summary>O que esta no arquivo e nao esta no cache.</summary>
+    private IEnumerable<Entry> Missed(LruCache<string, TranslationResult> cache)
+    {
+        var old = new LruCache<string, TranslationResult>(int.MaxValue);
+        Load(old);
+        if (_unread) throw new IOException("As traduções guardadas estão em uso por outro programa; nada foi gravado por cima delas.");
+        return Entries(old).Where(e => !cache.TryGet(e.K, out _)).ToList();
+    }
+
+    private static IEnumerable<Entry> Entries(LruCache<string, TranslationResult> cache) =>
+        cache.Export().Where(e => e.Value.Text.Length > 0 && !e.Value.FromBackup && !e.Value.OtherEngine)
+            .Select(e => new Entry(e.Key, e.Value.Text, e.Value.DetectedLanguage));
+
     public void Save(LruCache<string, TranslationResult> cache)
     {
-        var entries = cache.Export().Where(e => e.Value.Text.Length > 0 && !e.Value.FromBackup && !e.Value.OtherEngine)
-            .Select(e => new Entry(e.Key, e.Value.Text, e.Value.DetectedLanguage)).ToList();
+        var entries = (_unread ? Missed(cache) : []).Concat(Entries(cache)).ToList();
         if (entries.Count == 0) return;
         using var memory = new MemoryStream();
         using (var zip = new GZipStream(memory, CompressionLevel.Fastest, leaveOpen: true)) JsonSerializer.Serialize(zip, entries);
@@ -56,9 +77,11 @@ public sealed class TranslationMemory
         File.Move(_path + ".tmp", _path, overwrite: true);
     }
 
-    public void Delete()
+    /// <summary>Apaga o arquivo e o que uma gravacao interrompida tenha deixado. False = ainda ha algo no disco (outro programa o segura).</summary>
+    public bool Delete()
     {
-        try { File.Delete(_path); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        _unread = false;
+        // As duas, mesmo que a primeira falhe.
+        return UserFile.Delete(_path) & UserFile.Delete(_path + ".tmp");
     }
 }
