@@ -7,14 +7,15 @@ namespace TelaTradutor.Tests;
 
 /// <summary>
 /// --ia-real pasta [pasta da medicao falas [--so-padrao]]: o caminho inteiro com os arquivos de verdade. Importa o modelo padrao e o
-/// servidor da pasta para uma instalacao temporaria, sobe (duas vezes: a primeira numa pasta nova e a mais lenta), traduz as tres sondas congeladas (e falas da prova, comparando
+/// servidor da pasta para uma instalacao temporaria, sobe (duas vezes: a primeira numa pasta nova e a mais lenta), traduz os pedidos congelados (e falas da prova, comparando
 /// com o que a bancada gravou), e remove tudo. O outro modelo roda direto da pasta. Usa a placa e cerca de 1,5 GB dela;
-/// recusa rodar se ja houver um llama-server aberto. Nao baixa nada.
+/// recusa rodar se ja houver um llama-server aberto. Nao baixa nada. Reprova com mais de 10% de estouros do limite de tempo,
+/// ou com qualquer resposta diferente da que a bancada gravou.
 /// </summary>
 public static class AiReal
 {
     private static readonly Stopwatch Clock = Stopwatch.StartNew();
-    private static int _bad;
+    private static int _bad, _late, _different, _asked;
 
     public static int Run(string[] args)
     {
@@ -46,11 +47,13 @@ public static class AiReal
         }
         finally
         {
-            Directory.Delete(Path.Combine(root, "registro"), true);
+            if (Directory.Exists(Path.Combine(root, "registro"))) Directory.Delete(Path.Combine(root, "registro"), true);
             var gone = installer.UninstallAsync(root).GetAwaiter().GetResult();
             Check(gone.Ok && !Directory.Exists(root), "remover: " + gone);
         }
         Check(Process.GetProcessesByName("llama-server").Length == 0, "nenhum llama-server ficou aberto");
+        Check(_late * 10 <= _asked, $"estouros do limite de tempo: {_late} de {_asked}");
+        Check(_different == 0, $"respostas diferentes da bancada: {_different}");
         Console.WriteLine(_bad == 0 ? "\nRESULTADO: aprovado" : $"\nRESULTADO: {_bad} problema(s)");
         return _bad == 0 ? 0 : 1;
     }
@@ -116,9 +119,12 @@ public static class AiReal
     {
         var result = translator.TranslateAsync(request).GetAwaiter().GetResult();
         times.Add(result.Elapsed.TotalMilliseconds);
+        _asked++;
+        if (result.Rejection == AiRejection.Timeout) _late++;
         bool same = expected is { } e && e.Text == result.Text && e.Rejection == result.Rejection;
         string note = expected == null || same ? "" : $"   [bancada: {expected.Value.Text ?? expected.Value.Rejection.ToString()}]";
         Console.WriteLine($"  {result.Elapsed.TotalMilliseconds,5:F0} ms {result.PromptTokens,4}+{result.CompletionTokens,-3} {id,-12} {result.Text ?? "RECUSADA: " + result.Rejection}{note}");
+        if (expected != null && !same && result.Rejection != AiRejection.Timeout) _different++;
         if (result.Rejection is AiRejection.Unreachable or AiRejection.Http or AiRejection.Malformed or AiRejection.Unsupported) Check(false, id + ": " + result.Rejection);
         return same;
     }
