@@ -88,7 +88,7 @@ public partial class MainWindow : Window
     /// <summary>"called": o programa abriu de novo porque outra copia chamou enquanto ele fechava.</summary>
     public MainWindow(SettingsService settings, DiagnosticsService diagnostics, bool called) : this(settings, diagnostics, quiet: false, start: null)
     {
-        if (IntroLayer.Length(Current, Motion.Enabled, WindowState, called) is { } seconds) Cover(seconds);
+        if (IntroLayer.Length(Current, Motion.Enabled, called) is { } seconds) Cover(seconds);
     }
 
     /// <summary>
@@ -146,19 +146,26 @@ public partial class MainWindow : Window
     /// </summary>
     internal IntroLayer Cover(double seconds)
     {
-        _intro = new IntroLayer(this, Root, seconds);
+        var intro = _intro = new IntroLayer(this, Root, seconds);
         ContentRendered += Begin;
-        _intro.Finished += () =>
+        intro.Finished += () =>
         {
             ContentRendered -= Begin;
             _intro = null;
             // Vai para o disco quando algo for salvo ou ao fechar: gravar agora travaria a janela que acabou de aparecer.
-            Current.IntroSeen = true;
+            // Quem nao chegou a ve-la (a janela nasceu minimizada) ainda tem direito a da primeira vez.
+            if (intro.Played) Current.IntroSeen = true;
         };
-        return _intro;
+        return intro;
 
         void Begin(object? sender, EventArgs e) => _intro?.Play();
     }
+
+    /// <summary>
+    /// Toda acao acaba com a abertura antes, venha do atalho global ou de um leitor de tela, que alcanca
+    /// os botoes cobertos: ninguem age numa janela que nao ve.
+    /// </summary>
+    private void EndIntro() => _intro?.Finish();
 
     /// <summary>A haste, o pe e o painel de permissao usam os tons da moldura, que mudam com o tema.</summary>
     private void Dress()
@@ -177,6 +184,7 @@ public partial class MainWindow : Window
     /// <summary>Troca a pagina do vazio (ela entra com o corte) e leva a barra acesa do menu ate o item.</summary>
     internal void Navigate(ShellPage page)
     {
+        EndIntro();
         if (Host.Content != null && page == _page) return;
         // Sair da pagina com a pergunta aberta e responder "Agora nao".
         CloseConsent(false);
@@ -246,6 +254,7 @@ public partial class MainWindow : Window
 
     private async void TogglePower()
     {
+        EndIntro();
         if (_closing || Asking) return;
         if (_session.IsOn)
         {
@@ -367,9 +376,10 @@ public partial class MainWindow : Window
             "Tradutor: desligado", "Tradutor: ainda sem resposta");
         AutomationProperties.SetName(HealthBlock, $"Abrir o diagnóstico. {CaptureRow.ToolTip}. {ReadingRow.ToolTip}. {TranslatorRow.ToolTip}.");
 
-        // A linha acesa corre uma vez a cada vez que se liga; voltar de uma pausa ou de um erro nao a repete.
-        if (reading.Mode is VisualMode.Off or VisualMode.Starting) _sparked = false;
-        else if (!_sparked && reading.Mode is VisualMode.On or VisualMode.Busy)
+        // A linha acesa corre uma vez a cada vez que se liga, junto com a luz que sai do botao; voltar de uma
+        // pausa ou de um erro nao a repete.
+        if (reading.Mode == VisualMode.Off) _sparked = false;
+        else if (!_sparked && reading.Running)
         {
             _sparked = true;
             RunSpark();
@@ -422,6 +432,10 @@ public partial class MainWindow : Window
     private void ShowPower()
     {
         var reading = Reading.Of(_session, _shown);
+        Power.IsEnabled = CompactButton.IsEnabled = !Asking;
+        string power = reading.Failed ? "Tentar de novo" : !reading.On ? "Ligar" : reading.Mode == VisualMode.Starting ? "Cancelar" : "Desligar";
+        bool changed = Power.Content as string != power;
+        if (changed) Cut.Keep(Power, PowerBefore);
         bool lit = !reading.Running && !(_page == ShellPage.Settings && _pages[_page] is SettingsPage { Dirty: true });
         if (lit != _powerLit)
         {
@@ -429,13 +443,11 @@ public partial class MainWindow : Window
             if (lit) Power.SetResourceReference(StyleProperty, "MainButton");
             else Power.ClearValue(StyleProperty);
         }
-        Power.IsEnabled = CompactButton.IsEnabled = !Asking;
-        string power = reading.Failed ? "Tentar de novo" : !reading.On ? "Ligar" : reading.Mode == VisualMode.Starting ? "Cancelar" : "Desligar";
-        if (Power.Content as string == power) return;
+        if (!changed) return;
         Power.Content = power;
         BrandIcon.SetGlyph(Power, power switch { "Cancelar" => null, "Desligar" => "pausar", _ => "jogar" });
-        // Desligar e mais curto que ligar.
-        Cut.Reveal(Power, power == "Ligar" ? 200 : 300);
+        // A luz sai do botao, ou volta a ele, pelo corte. Desligar e mais curto que ligar.
+        Cut.Reveal(Power, power == "Ligar" ? 200 : 300, before: PowerBefore);
     }
 
     /// <summary>O ritmo ao vivo: quanto leva da mudanca na tela ate a legenda, e de que idioma para qual.</summary>
@@ -466,6 +478,7 @@ public partial class MainWindow : Window
 
     private void ToggleCaptions()
     {
+        EndIntro();
         _session.CaptionsHidden = !_session.CaptionsHidden;
         Show(_session.Current);
     }
@@ -476,6 +489,7 @@ public partial class MainWindow : Window
 
     private void ToggleCompact()
     {
+        EndIntro();
         if (_closing || Asking) return;
         if (_compact is { } open)
         {
@@ -567,8 +581,6 @@ public partial class MainWindow : Window
     {
         if (msg == 0x0312 && _hotkeys.FirstOrDefault(h => h.Id == w.ToInt64()) is { } hotkey)
         {
-            // O atalho vale durante a abertura: pula e faz o que tem de fazer.
-            _intro?.Finish();
             hotkey.Run();
             handled = true;
         }

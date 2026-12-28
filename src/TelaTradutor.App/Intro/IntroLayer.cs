@@ -94,16 +94,19 @@ internal sealed class IntroLayer : FrameworkElement
     private readonly double _motion;
     private bool _done;
 
+    /// <summary>O movimento chegou a comecar.</summary>
+    public bool Played { get; private set; }
+
     /// <summary>A abertura acabou ou foi pulada, e ja saiu da janela.</summary>
     public event Action? Finished;
 
     /// <summary>
     /// Quanto dura o movimento da marca desta vez, ou nulo quando a abertura nao aparece: desligada nos
-    /// Ajustes, animacoes reduzidas (no programa ou no Windows), janela que ja nasce minimizada, ou
-    /// programa aberto de novo porque outra copia chamou enquanto ele fechava.
+    /// Ajustes, animacoes reduzidas (no programa ou no Windows), ou programa aberto de novo porque outra
+    /// copia chamou enquanto ele fechava. A janela que nasce minimizada so se sabe depois: e com OnState.
     /// </summary>
-    public static double? Length(AppSettings settings, bool motion, WindowState state, bool called) =>
-        !settings.ShowIntro || !motion || state == WindowState.Minimized || called ? null
+    public static double? Length(AppSettings settings, bool motion, bool called) =>
+        !settings.ShowIntro || !motion || called ? null
         : settings.IntroSeen ? Again : First;
 
     /// <summary>Cobre a janela. Fica parada, toda em Noite, ate Play.</summary>
@@ -127,6 +130,7 @@ internal sealed class IntroLayer : FrameworkElement
     public void Play()
     {
         if (_done) return;
+        Played = true;
         double total = _motion + Reveal;
         var clock = new DoubleAnimation(0, total, TimeSpan.FromSeconds(total));
         clock.Completed += (_, _) => Finish();

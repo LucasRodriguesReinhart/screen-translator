@@ -88,18 +88,16 @@ internal static class IntroScenarios
 
         Test("abertura: 1,8 s na primeira vez, 1,0 s depois, e nunca quando ha motivo para nao aparecer", () =>
         {
-            double? Length(Action<AppSettings>? prepare = null, bool motion = true, WindowState state = WindowState.Normal, bool called = false)
+            double? Length(Action<AppSettings>? prepare = null, bool motion = true, bool called = false)
             {
                 var settings = new AppSettings();
                 prepare?.Invoke(settings);
-                return IntroLayer.Length(settings, motion, state, called);
+                return IntroLayer.Length(settings, motion, called);
             }
             Equal<double?>(1.8, Length(), "primeira vez");
             Equal<double?>(1.0, Length(s => s.IntroSeen = true), "ja vista");
-            Equal<double?>(1.8, Length(state: WindowState.Maximized), "maximizada");
             Equal<double?>(null, Length(s => s.ShowIntro = false), "desligada nos Ajustes");
             Equal<double?>(null, Length(motion: false), "animacoes reduzidas, no programa ou no Windows");
-            Equal<double?>(null, Length(state: WindowState.Minimized), "nasce minimizada");
             Equal<double?>(null, Length(called: true), "aberta de novo por outra copia");
         });
 
@@ -176,7 +174,7 @@ internal static class IntroScenarios
             Equal(WindowState.Minimized, window.WindowState);
             Gone(root, intro, "minimizada");
             intro.Play();
-            Assert(!intro.HasAnimatedProperties, "nao toca");
+            Assert(!intro.HasAnimatedProperties && !intro.Played, "nao toca");
             window.Close();
         });
 
