@@ -51,15 +51,24 @@ public static partial class AiTests
             lock (Seen) throw new Exception($"nao chegou em {phase}: {string.Join(' ', Seen.Select(v => v.Phase).Prepend(Ai.View.Phase))} {Ai.View.Message}");
         }
 
-        /// <summary>Servidores de mentira vivos, deste mesmo exe (outra copia do projeto pode estar testando agora).</summary>
+        /// <summary>Servidores de mentira vivos que estes testes abriram: outra rodada deste mesmo exe pode estar em andamento.</summary>
         public int Servers() => Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Environment.ProcessPath)!).Count(p =>
         {
             using (p)
             {
-                try { return p.Id != Environment.ProcessId && string.Equals(p.MainModule?.FileName, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase); }
+                try { return Parent(p) == Environment.ProcessId; }
                 catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
             }
         });
+
+        private static int Parent(Process process)
+        {
+            var info = new nint[6];
+            return NtQueryInformationProcess(process.Handle, 0, info, info.Length * nint.Size, out _) == 0 ? (int)info[5] : 0;
+        }
+
+        [System.Runtime.InteropServices.DllImport("ntdll.dll")]
+        private static extern int NtQueryInformationProcess(nint process, int kind, nint[] info, int size, out int read);
 
         public void Dispose()
         {
