@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using TelaTradutor.App;
 using TelaTradutor.Core;
 using static TelaTradutor.Tests.HiddenWindows;
@@ -64,6 +65,27 @@ internal static class IntroScenarios
 
     public static void Run(Bench bench)
     {
+        Test("icone do programa: nove tamanhos, com o L branco e o N aceso em pixel inteiro sobre Noite", () =>
+        {
+            using var stream = Application.GetResourceStream(new Uri("/TelaTradutor;component/app.ico", UriKind.Relative)).Stream;
+            var frames = new IconBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames;
+            Equal("16 20 24 32 40 48 64 128 256", string.Join(" ", frames.Select(f => f.PixelWidth).Order()), "tamanhos");
+            foreach (var frame in frames)
+            {
+                int size = frame.PixelWidth, side = size switch { 16 => 16, 20 => 16, 24 => 20, 32 => 28, 40 => 32, 48 => 40, 64 => 54, _ => size * 5 / 8 };
+                var pixels = new int[size * size];
+                new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0).CopyPixels(pixels, size * 4, 0);
+                int At(int x, int y) => pixels[((size - side) / 2 + y) * size + (size - side) / 2 + x] & 0xFFFFFF;
+                // Na primeira linha: a haste do L, o N logo em seguida e, na ponta, a outra haste dele. Sem meio-tom na borda.
+                int stem = Enumerable.Range(0, side).TakeWhile(x => At(x, 0) == 0xFFFFFF).Count();
+                Assert(Math.Abs(stem - side * (side <= 32 ? 30 : 33) / 120.0) <= .5, $"{size}: haste do L de {stem}");
+                Assert(At(stem, 0) == 0x2A4DFF && At(side - 1, 0) == 0x2A4DFF, $"{size}: N encostado no L");
+                int foot = Enumerable.Range(0, side).TakeWhile(y => At(side - 1, side - 1 - y) == 0xFFFFFF).Count();
+                Assert(Math.Abs(foot - side * (side <= 32 ? 30 : 31) / 120.0) <= .5 && At(side - 1, side - 1 - foot) == 0x2A4DFF, $"{size}: pe do L de {foot}");
+                if (size > side) Assert((pixels[0] & 0xFFFFFF) == 0x05081A, $"{size}: quadrado Noite");
+            }
+        });
+
         Test("abertura: 1,8 s na primeira vez, 1,0 s depois, e nunca quando ha motivo para nao aparecer", () =>
         {
             double? Length(Action<AppSettings>? prepare = null, bool motion = true, WindowState state = WindowState.Normal, bool called = false)

@@ -1,46 +1,50 @@
-# Gera src\TelaTradutor.App\app.ico com o mascote em pixel-art sobre fundo creme.
+# Gera src\TelaTradutor.App\app.ico: o simbolo LN da LN STUDIOS (L branco, N aceso em Azul LN) sobre o
+# quadrado Noite. As hastes caem em pixel inteiro em cada tamanho; so a diagonal do N e suavizada.
 Add-Type -AssemblyName System.Drawing
-$shape = @(
-  '..BBBBBBBBBB..',
-  '..BBBBBBBBBB..',
-  '..BBEBBBBEBB..',
-  'BBBBEBBBBEBBBB',
-  'BBBBBBBBBBBBBB',
-  '..BBBBBBBBBB..',
-  '..BBBBBBBBBB..',
-  '...B.B..B.B...',
-  '...B.B..B.B...')
-$orange = [Drawing.Color]::FromArgb(255, 0xD9, 0x77, 0x57)
-$ink = [Drawing.Color]::FromArgb(255, 0x1F, 0x1E, 0x1B)
-$cream = [Drawing.Color]::FromArgb(255, 0xFA, 0xF9, 0xF5)
-$sizes = 16, 24, 32, 48, 64, 128, 256
-$images = foreach ($s in $sizes) {
-  $bmp = New-Object Drawing.Bitmap $s, $s
+$night = [Drawing.Color]::FromArgb(255, 0x05, 0x08, 0x1A)
+$light = [Drawing.Color]::FromArgb(255, 0x2A, 0x4D, 0xFF)
+
+# As medidas dos dois desenhos da marca, na caixa de 120: haste e pe do L, haste do N, quanto a diagonal
+# entra no topo alem da haste, e a inclinacao dela. O pequeno (N mais grosso) e o de simbolos ate 32 px.
+$small = @{ Stem = 30; Foot = 30; Bar = 22.5; Notch = 5.39; Lean = 0.69 }
+$normal = @{ Stem = 33; Foot = 31; Bar = 16.5; Notch = 4.46; Lean = 0.742 }
+
+# Tamanho do icone -> lado do simbolo. No de 16 ele ocupa o quadrado inteiro.
+$sizes = [ordered]@{ 16 = 16; 20 = 16; 24 = 20; 32 = 28; 40 = 32; 48 = 40; 64 = 54; 128 = 80; 256 = 160 }
+
+function Get-Pixel([double]$value) { [math]::Round($value, [MidpointRounding]::AwayFromZero) }
+
+$images = foreach ($size in $sizes.Keys) {
+  $side = $sizes[[object]$size]
+  $draw = if ($side -le 32) { $small } else { $normal }
+  $k = $side / 120
+  $stem = Get-Pixel ($draw.Stem * $k); $floor = $side - (Get-Pixel ($draw.Foot * $k)); $bar = Get-Pixel ($draw.Bar * $k)
+  # A diagonal: da ponta de cima, ao lado da haste esquerda, a de baixo, ao lado da direita.
+  $left = $stem + $bar; $right = $side - $bar; $notch = $draw.Notch * $k
+  $fall = ($right - $left - $notch) / $draw.Lean
+
+  $bmp = New-Object Drawing.Bitmap $size, $size
   $g = [Drawing.Graphics]::FromImage($bmp)
-  $g.SmoothingMode = 'AntiAlias'; $g.Clear([Drawing.Color]::Transparent)
-  $r = [float]($s * 0.22); $path = New-Object Drawing.Drawing2D.GraphicsPath
-  $w = [float]($s - 1)
-  $path.AddArc(0, 0, $r, $r, 180, 90); $path.AddArc($w - $r, 0, $r, $r, 270, 90)
-  $path.AddArc($w - $r, $w - $r, $r, $r, 0, 90); $path.AddArc(0, $w - $r, $r, $r, 90, 90); $path.CloseFigure()
-  $g.FillPath((New-Object Drawing.SolidBrush $cream), $path)
-  $g.SmoothingMode = 'None'
-  $cell = [math]::Floor($s * 0.86 / 14); if ($cell -lt 1) { $cell = 1 }
-  $ox = [math]::Floor(($s - 14 * $cell) / 2); $oy = [math]::Floor(($s - 9 * $cell) / 2)
-  for ($y = 0; $y -lt 9; $y++) { for ($x = 0; $x -lt 14; $x++) {
-    $c = $shape[$y][$x]; if ($c -eq '.') { continue }
-    $color = if ($c -eq 'E') { $ink } else { $orange }
-    $g.FillRectangle((New-Object Drawing.SolidBrush $color), $ox + $x * $cell, $oy + $y * $cell, $cell, $cell) } }
+  $g.SmoothingMode = 'AntiAlias'; $g.PixelOffsetMode = 'Half'; $g.Clear($night)
+  $margin = ($size - $side) / 2
+  $g.TranslateTransform($margin, $margin)
+  # O N primeiro e o L por cima.
+  $n = foreach ($p in @($stem, 0), @(($left + $notch), 0), @($right, $fall), @($right, 0), @($side, 0), @($side, $floor),
+    @(($right - $notch), $floor), @($left, ($floor - $fall)), @($left, $floor), @($stem, $floor)) { New-Object Drawing.PointF $p[0], $p[1] }
+  $g.FillPolygon((New-Object Drawing.SolidBrush $light), [Drawing.PointF[]]$n)
+  $g.FillRectangle([Drawing.Brushes]::White, 0, 0, $stem, $side)
+  $g.FillRectangle([Drawing.Brushes]::White, 0, $floor, $side, $side - $floor)
   $g.Dispose(); $ms = New-Object IO.MemoryStream; $bmp.Save($ms, [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose(); , $ms.ToArray()
 }
+
 $out = New-Object IO.MemoryStream; $wr = New-Object IO.BinaryWriter $out
 $wr.Write([uint16]0); $wr.Write([uint16]1); $wr.Write([uint16]$sizes.Count)
-$offset = 6 + 16 * $sizes.Count
-for ($i = 0; $i -lt $sizes.Count; $i++) {
-  $d = if ($sizes[$i] -ge 256) { 0 } else { $sizes[$i] }
+$offset = 6 + 16 * $sizes.Count; $i = 0
+foreach ($size in $sizes.Keys) {
+  $d = if ($size -ge 256) { 0 } else { $size }
   $wr.Write([byte]$d); $wr.Write([byte]$d); $wr.Write([byte]0); $wr.Write([byte]0); $wr.Write([uint16]1); $wr.Write([uint16]32)
-  $wr.Write([uint32]$images[$i].Length); $wr.Write([uint32]$offset); $offset += $images[$i].Length }
+  $wr.Write([uint32]$images[$i].Length); $wr.Write([uint32]$offset); $offset += $images[$i].Length; $i++ }
 foreach ($img in $images) { $wr.Write($img) }
 $target = Join-Path $PSScriptRoot '..\src\TelaTradutor.App\app.ico'
 [IO.File]::WriteAllBytes($target, $out.ToArray())
-[IO.File]::WriteAllBytes((Join-Path $PSScriptRoot '..\.tools\icone-256.png'), $images[-1])
-"icone salvo: $((Get-Item $target).Length) bytes"
+"icone salvo: $((Get-Item $target).Length) bytes, $($sizes.Count) tamanhos"
