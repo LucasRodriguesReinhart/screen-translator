@@ -101,6 +101,30 @@ internal static class CaptionsRender
             }), zoom: 2);
         }
 
+        // Areas estreitas (modo Regiao): colunas com o modo Automatico, Abaixo e No lugar; linhas de 64 a 300 px.
+        var areas = new List<(BitmapSource Image, int X, int Y)>();
+        int below = 8;
+        foreach (var (w, h, text) in new[] { (64, 64, "Responsabilidade"), (100, 100, "Configurações"), (220, 120, "Responsabilidade"), (300, 160, "Responsabilidade") })
+        {
+            for (int mode = 0; mode < 3; mode++)
+            {
+                var source = new RectI(w / 5, h / 4, w * 2 / 5, w > 200 ? 50 : 24);
+                var area = GameScene.Bitmap(w, h, dc =>
+                {
+                    dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x2B, 0x3A, 0x55)), null, new Rect(0, 0, w, h));
+                    dc.DrawRectangle(Brushes.Goldenrod, null, new Rect(source.X, source.Y, source.W, source.H)); // o lugar do original
+                });
+                var block = new TextBlock { Text = "装備", Translation = text, Bounds = source, LineHeight = source.H, Lines = new List<OcrLine>(), Confidence = 1, State = BlockState.Translated };
+                var layout = LayoutEngine.Arrange(new RectI(0, 0, w, h), new[] { block }, new WpfTextMeasurer("pt-BR"), new LayoutOptions { Mode = (DisplayMode)mode });
+                areas.Add((GameScene.WithCaptions(area, layout.Captions, new CaptionStyle(1, MatchColors: false)), 8 + mode * 308, below));
+            }
+            below += h + 8;
+        }
+        Shot("legendas-areas-estreitas", GameScene.Bitmap(932, below, dc =>
+        {
+            foreach (var (image, x, y) in areas) dc.DrawImage(image, new Rect(x, y, image.PixelWidth, image.PixelHeight));
+        }));
+
         var preview = new AppSettings { TargetLanguage = "pt-BR" };
         Shot("previa-ajustes-1", CaptionPreview.Draw(468, 96, preview));
         preview.MatchColors = false;
