@@ -156,6 +156,9 @@ public static class CicloVivo
         }
     }
 
+    // Pelo nome: o compilador grava o numero, e a ordem das etapas muda de uma versao para outra.
+    private static readonly Stage Detectar = Enum.Parse<Stage>("Detect"), Reconhecer = Enum.Parse<Stage>("Recognize");
+
     public static void Lado(string resultado, string[] partes)
     {
         var saida = new List<string>();
@@ -223,11 +226,11 @@ public static class CicloVivo
                 void Animar(int ms) { for (var r = Stopwatch.StartNew(); r.ElapsedMilliseconds < ms;) { s.Tela.Mostrar(fundo.Proximo()); Thread.Sleep(33); } }
                 // O comeco e a parte cara (os modelos extras ainda insistem); o resto e o dia a dia.
                 Par($"cpu_{parte}_{idioma}_comeco", new[] { Cpu(() => Animar(6000)) });
-                int leituras = diag.Counted(Stage.Detect);
+                int leituras = diag.Counted(Detectar);
                 var coleta = GC.GetTotalPauseDuration();
                 Par($"cpu_{parte}_{idioma}", Enumerable.Range(0, 2).Select(_ => Cpu(() => Animar(6000))));
-                Par($"leituras_por_s_{parte}_{idioma}", new[] { (diag.Counted(Stage.Detect) - leituras) / 12.0 });
-                Par($"leitura_media_ms_{parte}_{idioma}", new[] { diag.Stats(Stage.Detect)!.P50 + diag.Stats(Stage.Recognize)!.P50 });
+                Par($"leituras_por_s_{parte}_{idioma}", new[] { (diag.Counted(Detectar) - leituras) / 12.0 });
+                Par($"leitura_media_ms_{parte}_{idioma}", new[] { diag.Stats(Detectar)!.P50 + diag.Stats(Reconhecer)!.P50 });
                 Par($"coleta_ms_por_s_{parte}_{idioma}", new[] { (GC.GetTotalPauseDuration() - coleta).TotalMilliseconds / 12 });
             }
         Par("privada_mb", new[] { Util.PrivadaMb() });
