@@ -139,7 +139,7 @@ public static partial class AiTests
             // Placa ocupada por um jogo carregando: passa sozinho, sem ninguem apertar nada.
             using var late = new ServerRun("sai", o => o with { RetryWaits = [], LongWaits = [TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(80)] });
             late.Server.Start();
-            late.Wait(() => late.Count(AiServerState.Failed) == 5, "nunca desiste");
+            late.Wait(() => late.Count(AiServerState.Failed) >= 5, "nunca desiste");
             Assert(late.Seen.Where(s => s.State == AiServerState.Failed).All(s => s.NextTry != null), "sem hora marcada");
         });
 
