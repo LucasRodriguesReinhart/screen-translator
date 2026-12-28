@@ -140,7 +140,7 @@
                      a mensagem inteira fica na dica. -->
                 <DockPanel x:Name="StateBlock" Background="Transparent" Margin="36,0,12,0" VerticalAlignment="Center" ToolTipService.Placement="Top" ToolTipService.VerticalOffset="-4">
                     <app:StateMark x:Name="StateSquare" DockPanel.Dock="Left" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="StateWord" DockPanel.Dock="Left" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource Tinta}" Margin="9,0,0,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="StateWord" DockPanel.Dock="Left" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource Tinta}" Margin="9,0,0,1" VerticalAlignment="Center"/>
                     <TextBlock x:Name="StateDetail" FontSize="14.5" Foreground="{DynamicResource Apagado}" Margin="9,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Typography.NumeralAlignment="Tabular"/>
                 </DockPanel>

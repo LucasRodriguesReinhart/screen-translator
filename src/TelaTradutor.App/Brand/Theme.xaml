@@ -150,6 +150,9 @@
 
     <!-- ===== Botoes ===== -->
 
+    <!-- Nos rotulos centrados, a folga de 1 px embaixo (Margin 0,0,0,1) poe a linha de base onde os esbocos a
+         tem: sem ela o arredondamento do WPF desce o texto um pixel. -->
+
     <!-- Neutro: contorno de 1,5 px na cor Tinta. Mouse em cima: o L aparece, 3 px a mais por dentro do contorno
          (numa borda so de 4,5 o arredondamento do WPF daria 4). Com icone, 16 px a esquerda em vez de 20. -->
     <Style TargetType="Button">
@@ -171,7 +174,7 @@
                         </Border>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}">
                             <app:Icon x:Name="Glyph" Kind="{TemplateBinding app:Icon.Glyph}" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                            <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="False"/>
+                            <ContentPresenter Margin="0,0,0,1" VerticalAlignment="Center" RecognizesAccessKey="False"/>
                         </StackPanel>
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -223,7 +226,7 @@
                         <Border x:Name="Corner" BorderBrush="{DynamicResource Tinta}" BorderThickness="3,0,0,3" Visibility="Collapsed"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}">
                             <app:Icon x:Name="Glyph" Kind="{TemplateBinding app:Icon.Glyph}" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                            <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="False"/>
+                            <ContentPresenter Margin="0,0,0,1" VerticalAlignment="Center" RecognizesAccessKey="False"/>
                         </StackPanel>
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -261,7 +264,7 @@
                     <Border Background="Transparent">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <app:Icon x:Name="Glyph" Kind="{TemplateBinding app:Icon.Glyph}" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                            <Grid VerticalAlignment="Center">
+                            <Grid Margin="0,0,0,1" VerticalAlignment="Center">
                                 <TextBlock Text="{TemplateBinding Content}"/>
                                 <Rectangle x:Name="Under" Height="1.5" Margin="0,0,0,-2.5" VerticalAlignment="Bottom" Fill="{TemplateBinding Foreground}" Visibility="Collapsed"/>
                             </Grid>
@@ -422,7 +425,7 @@
                 <ControlTemplate TargetType="ToggleButton">
                     <Border Background="Transparent">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Grid VerticalAlignment="Center">
+                            <Grid Margin="0,0,0,1" VerticalAlignment="Center">
                                 <TextBlock Text="{TemplateBinding Content}"/>
                                 <Rectangle x:Name="Under" Height="1.5" Margin="0,0,0,-2.5" VerticalAlignment="Bottom" Fill="{TemplateBinding Foreground}" Visibility="Collapsed"/>
                             </Grid>
@@ -484,7 +487,7 @@
                     <Border x:Name="Box" Background="Transparent" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <app:Icon x:Name="Glyph" Kind="{TemplateBinding app:Icon.Glyph}" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                            <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="False"/>
+                            <ContentPresenter Margin="0,0,0,1" VerticalAlignment="Center" RecognizesAccessKey="False"/>
                         </StackPanel>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -535,7 +538,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
                     <Grid Background="Transparent">
-                        <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="False"/>
+                        <ContentPresenter Margin="0,0,0,1" VerticalAlignment="Center" RecognizesAccessKey="False"/>
                         <Rectangle x:Name="Bar" Height="3" VerticalAlignment="Bottom" Fill="Transparent"/>
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -576,7 +579,7 @@
                         <Grid>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <app:Icon x:Name="Glyph" Kind="{TemplateBinding app:Icon.Glyph}" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                                <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="False"/>
+                                <ContentPresenter Margin="0,0,0,1" VerticalAlignment="Center" RecognizesAccessKey="False"/>
                             </StackPanel>
                             <app:StateMark x:Name="Pending" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed"/>
                         </Grid>
@@ -711,7 +714,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBoxItem">
                     <Border x:Name="Box" Background="Transparent" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter VerticalAlignment="Center">
+                        <ContentPresenter Margin="0,0,0,1" VerticalAlignment="Center">
                             <ContentPresenter.Resources>
                                 <Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="app:Tips.Whole" Value="True"/></Style>
                             </ContentPresenter.Resources>
@@ -767,14 +770,14 @@
                         <DockPanel Margin="{TemplateBinding Padding}" IsHitTestVisible="False">
                             <app:Icon x:Name="Arrow" DockPanel.Dock="Right" Kind="v-baixo" Foreground="{DynamicResource Apagado}" Margin="10,0,0,0" VerticalAlignment="Center"/>
                             <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                              ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" VerticalAlignment="Center">
+                                              ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" Margin="0,0,0,1" VerticalAlignment="Center">
                                 <ContentPresenter.Resources>
                                     <Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style>
                                 </ContentPresenter.Resources>
                             </ContentPresenter>
                         </DockPanel>
                         <!-- Sem escolha: o texto de exemplo. -->
-                        <TextBlock x:Name="Example" Text="{TemplateBinding app:Field.Example}" FontWeight="Normal" Foreground="{DynamicResource Apagado}" Margin="14,0,44,0"
+                        <TextBlock x:Name="Example" Text="{TemplateBinding app:Field.Example}" FontWeight="Normal" Foreground="{DynamicResource Apagado}" Margin="14,0,44,1"
                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" IsHitTestVisible="False" Visibility="Collapsed"/>
                         <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" VerticalOffset="-1.6"
                                AllowsTransparency="False" PopupAnimation="None" Focusable="False">
@@ -1489,7 +1492,7 @@
                     <Border x:Name="Box" Background="Transparent" Padding="{TemplateBinding Padding}">
                         <DockPanel>
                             <TextBlock x:Name="Gesture" DockPanel.Dock="Right" Text="{TemplateBinding InputGestureText}" FontSize="14.5" Foreground="{DynamicResource Apagado}" Margin="24,0,0,0" VerticalAlignment="Center"/>
-                            <ContentPresenter ContentSource="Header" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                            <ContentPresenter ContentSource="Header" Margin="0,0,0,1" VerticalAlignment="Center" RecognizesAccessKey="True"/>
                         </DockPanel>
                     </Border>
                     <ControlTemplate.Triggers>
