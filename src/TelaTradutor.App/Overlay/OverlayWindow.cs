@@ -70,11 +70,11 @@ public static class OverlayText
         {
             if (Sizes.TryGetValue((text, fontPx, maxWidth, rightToLeft), out var known)) return known;
             var ft = Create(text, fontPx, maxWidth, Brushes.White, rightToLeft);
-            double width = ft.WidthIncludingTrailingWhitespace;
-            // Palavra maior que a largura: informa a largura real para o layout rejeitar. Achar essa
-            // largura custa outra medicao; so acontece com palavra que pode mesmo nao caber.
-            if (LongestWord(text) * fontPx * 1.5 > maxWidth) width = Math.Max(width, ft.MinWidth);
-            var size = ((int)Math.Ceiling(width), (int)Math.Ceiling(ft.Height));
+            // Palavra maior que a largura: informa a largura real, para o layout rejeitar, e a altura
+            // sem parti-la. Achar essa largura custa outra medicao; so acontece com palavra que pode
+            // mesmo nao caber.
+            if (LongestWord(text) * fontPx * 1.5 > maxWidth && Math.Ceiling(ft.MinWidth) is var word && word > maxWidth) ft.MaxTextWidth = word;
+            var size = ((int)Math.Ceiling(ft.WidthIncludingTrailingWhitespace), (int)Math.Ceiling(ft.Height));
             if (Sizes.Count >= Limit) Sizes.Clear();
             // Na largura que o texto ocupou, as linhas quebram nos mesmos lugares.
             if (size.Item1 < maxWidth) Sizes[(text, fontPx, size.Item1, rightToLeft)] = size;
@@ -144,7 +144,7 @@ public sealed class OverlayWindow : IDisposable
     }
 
     /// <summary>Avanca a abertura das legendas novas (1 = completas).</summary>
-    private void Open(double progress)
+    internal void Open(double progress)
     {
         bool done = progress >= 1;
         double eased = done ? 1 : 1 - Math.Pow(1 - progress, 3);

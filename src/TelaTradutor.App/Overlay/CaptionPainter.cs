@@ -85,14 +85,23 @@ internal static class CaptionPainter
         int bar = c.Replaces ? 0 : Math.Min(Caption.BarHeight, h);
         if (bar > 0) dc.DrawRectangle(Solid(ThemeManager.Light(style.Accent)), null, new Rect(0, top, w, bar));
         if (c.Uncertain) dc.DrawRectangle(Doubt, null, new Rect(w - 4, top + bar, 4, 4));
-        var text = OverlayText.Create(c.Text, c.FontPx, Math.Max(1, w - 8), fore, style.RightToLeft);
+        // Uma palavra ate 2 px mais larga que o vao cabe na margem: o LayoutEngine aceita, e ela nao pode ser partida.
+        int width = Math.Max(1, w - 8);
+        var size = OverlayText.Measure(c.Text, c.FontPx, width, style.RightToLeft);
+        var text = OverlayText.Create(c.Text, c.FontPx, Math.Max(width, size.Width), fore, style.RightToLeft);
         // O original que acompanha a traducao fica apagado: o olho acha primeiro o portugues.
         if (c.OriginalAt > 0 && !sampled) text.SetForegroundBrush(style.Dark ? Muted : MutedNight, c.OriginalAt, c.Text.Length - c.OriginalAt);
-        int lines = OverlayText.Measure(c.Text, c.FontPx, Math.Max(1, w - 8), style.RightToLeft).Height;
-        int y = top + bar + Math.Max(0, (h - bar - lines) / 2);
+        int room = h - bar, y = Math.Max(0, (room - size.Height) / 2);
+        // Caixa justa: a ponta de baixo das letras (nos ideogramas passa da linha) nao pode ser cortada
+        // enquanto sobra folga em cima.
+        if (room - size.Height < 4)
+        {
+            double bottom = text.Height + text.OverhangAfter, inkTop = bottom - text.Extent;
+            y = (int)Math.Max(Math.Min(y, Math.Floor(room - bottom)), Math.Min(0, Math.Ceiling(-inkTop)));
+        }
         double x = style.RightToLeft ? w - 4 - text.MaxTextWidth : 4;
-        dc.PushClip(new RectangleGeometry(box));
-        dc.DrawText(text, new Point(x, y));
+        dc.PushClip(new RectangleGeometry(new Rect(0, top + bar, w, room)));
+        dc.DrawText(text, new Point(x, top + bar + y));
         dc.Pop();
     }
 

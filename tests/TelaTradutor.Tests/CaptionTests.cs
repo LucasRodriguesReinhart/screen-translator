@@ -140,24 +140,42 @@ internal static class CaptionTests
                         foreach (var c in layout.Captions)
                         {
                             captions++;
-                            var ft = OverlayText.Create(c.Text, c.FontPx, c.Box.W - 8, Brushes.White, false);
+                            var (width, height) = OverlayText.Measure(c.Text, c.FontPx, c.Box.W - 8, false);
+                            Assert(OverlayText.Create(c.Text, c.FontPx, width, Brushes.White, false).MinWidth <= width + 0.01, "a medida nao parte palavras");
                             int room = c.Box.H - (c.Replaces ? 0 : Caption.BarHeight);
-                            Assert(ft.Height <= room + 2, $"altura {ft.Height} em {room}: {c.Text}");
-                            Assert(ft.MinWidth <= c.Box.W - 8 + 2, $"palavra partida ({ft.MinWidth} em {c.Box.W - 8}): {c.Text}");
+                            Assert(height <= room + 2, $"altura {height} em {room}: {c.Text}");
+                            Assert(width <= c.Box.W - 8 + 2, $"largura {width} em {c.Box.W - 8}: {c.Text}");
                             Assert(!c.Replaces && !c.Box.Intersects(c.Source) || c.Replaces, "abaixo, o original continua a vista");
                         }
                     }
             Assert(captions > 300, $"legendas conferidas: {captions}");
         });
 
-        Test("legenda: a medida guardada e a da medicao inteira", () =>
+        Test("legenda: numa caixa justa nenhum pedaco de letra e cortado", () =>
+        {
+            foreach (var text in new[] { "Opções\n設定", "Mapa\n地図", "Itens\n持ち物", "Ação, já!", "ÀÇgjpq" })
+                foreach (float font in new[] { 10f, 11.8f, 14f, 21f })
+                    foreach (bool dark in new[] { true, false })
+                    {
+                        var (w, h) = OverlayText.Measure(text, font, 600, false);
+                        int Ink(int height)
+                        {
+                            var pixels = OverlayWindow.Rasterize(new Caption(1, new RectI(0, 0, w + 8, height), text, font, true, default, 0, 0, false), new CaptionStyle(1, MatchColors: false, Dark: dark));
+                            return pixels.Count(p => p != (dark ? Night : White));
+                        }
+                        Equal(Ink(h + 40), Ink(h), $"{text} em {font} px");
+                    }
+        });
+
+        Test("legenda: a medida guardada e a da medicao inteira, sem partir palavras", () =>
         {
             foreach (var text in new[] { "Extraordinariamente a ponte", "Itens", "Salvar\nセーブ", "Não dá para voltar agora, a ponte caiu.", "WWWWWWWW iiii", "żaba nad rzeką " })
                 foreach (float font in new[] { 10f, 17.3f, 40f })
                     foreach (int width in new[] { 8, 60, 140, 900 })
                     {
                         var ft = OverlayText.Create(text, font, width, Brushes.White, false);
-                        var full = ((int)Math.Ceiling(Math.Max(ft.WidthIncludingTrailingWhitespace, ft.MinWidth)), (int)Math.Ceiling(ft.Height));
+                        ft.MaxTextWidth = Math.Max(width, Math.Ceiling(ft.MinWidth));
+                        var full = ((int)Math.Ceiling(ft.WidthIncludingTrailingWhitespace), (int)Math.Ceiling(ft.Height));
                         Equal(full, OverlayText.Measure(text, font, width, false), $"{text} {font} {width}");
                         // O desenho usa a altura medida na largura que o texto ocupou.
                         if (full.Item1 < width)

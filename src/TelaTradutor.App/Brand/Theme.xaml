@@ -564,7 +564,7 @@
                             </ContentPresenter>
                         </DockPanel>
                         <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" VerticalOffset="-2"
-                               AllowsTransparency="False" PopupAnimation="None" Focusable="False">
+                               AllowsTransparency="False" PopupAnimation="None" Focusable="False" app:OwnWindows.Counted="True">
                             <Border Background="{DynamicResource Fundo}" BorderBrush="{DynamicResource Tinta}" BorderThickness="1.5"
                                     MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxWidth="460"
                                     MaxHeight="{TemplateBinding MaxDropDownHeight}">

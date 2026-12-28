@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Reflection;
 using TelaTradutor.App.Overlay;
 using TelaTradutor.Core;
 using TelaTradutor.Core.Layout;
@@ -28,7 +27,6 @@ public static class CaptionBench
         var measurer = new WpfTextMeasurer("pt-BR");
         using var overlay = new OverlayWindow();
         overlay.Cover(screen.Offset(-30000, -30000));
-        var open = typeof(OverlayWindow).GetMethod("Open", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
         // Cada rodada muda o numero no fim das falas: desenho novo, como numa cena nova do jogo.
         List<TextBlock> Blocks(int round) => Enumerable.Range(0, 20).Select(i => new TextBlock
@@ -65,7 +63,7 @@ public static class CaptionBench
             double sum = 0;
             for (int i = 2; i <= 10; i++)
             {
-                double step = Time(() => open.Invoke(overlay, new object[] { i / 10.0 }));
+                double step = Time(() => overlay.Open(i / 10.0));
                 sum += step;
                 if (round >= 20) frame.Add(step);
             }
