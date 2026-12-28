@@ -107,8 +107,9 @@ public sealed class ChatCompletionsTranslator : IContextTranslator
             var usage = Child(root, "usage");
             return new AiResult(read.Text, read.Rejection, clock.Elapsed, Count(usage, "prompt_tokens"), Count(usage, "completion_tokens"));
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
+            // InvalidOperationException: JSON certo com um texto que nao e Unicode valido (meio par substituto, UTF-8 quebrado).
             return new AiResult(null, AiRejection.Malformed, clock.Elapsed);
         }
     }

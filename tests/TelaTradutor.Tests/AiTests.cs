@@ -52,6 +52,22 @@ public static partial class AiTests
             Assert(body.Contains(@"""content"": ""segunda\nミナ: terceira\nRen: """), "preenchimento: " + body);
         });
 
+        Test("ia: fala anterior ainda sem legenda corta a janela, em vez de deixar um buraco", () =>
+        {
+            AiTurn a = new("Bob", "Hello.", "Olá."), b = new("Ann", "The gate is shut.", "O portão está fechado."), pending = new("Bob", "Run.", "");
+            Assert(!ChatProtocols.HyMt.Build(Ask("Go, Ann.", "en", "Bob", [a, b, pending]))!.Contains("gate"), "buraco no fim");
+            string body = ChatProtocols.HyMt.Build(Ask("Go, Ann.", "en", "Bob", [pending, b]))!;
+            Assert(body.Contains("gate") && !body.Contains("Run."), "buraco antes: " + body);
+        });
+
+        Test("ia: descricao do jogo com quebra de linha entra numa linha so", () =>
+        {
+            // De proposito diferente da bancada no Index-Translate, onde ela cai numa lista numerada (nunca foi medido com quebra).
+            var item = Ask("行こう。", speaker: "レン", game: " Um RPG\nde fantasia ");
+            Assert(ChatProtocols.IndexTranslate.Build(item)!.Contains("（玩家填写）: Um RPG de fantasia\\n"), "I1");
+            Assert(ChatProtocols.HyMt.Build(item)!.Contains("player as: Um RPG de fantasia.\\n"), "H1");
+        });
+
         Test("ia: fora do que foi medido o modelo local nao e usado", () =>
         {
             foreach (var protocol in new[] { ChatProtocols.HyMt, ChatProtocols.IndexTranslate })
@@ -78,6 +94,8 @@ public static partial class AiTests
             Equal("Ela ainda não voltou.", ChatProtocols.IndexTranslate.Parse(indexPrefill.TrimEnd() + "Ela ainda não voltou.", "stop", item).Text);
             Equal("Ela disse \"não\".", ChatProtocols.IndexTranslate.Parse("""Ela disse \"não\"."}""", "stop", item).Text);
             Equal(AiRejection.Malformed, ChatProtocols.IndexTranslate.Parse("Ela voltou.\", \"4\": \"E agora?\"}", "stop", item).Rejection);
+            // Gravada pela bancada: cortada no meio de uma aspa com barra.
+            Equal(AiRejection.Malformed, ChatProtocols.IndexTranslate.Parse("""Ele disse: \"Corre!\""", "stop", Ask("He said, \"Run!\" and slammed the gate.", "en", "Anna")).Rejection);
         });
 
         Test("ia: resposta cortada, vazia ou sem fim normal e recusada", () =>
@@ -147,6 +165,9 @@ public static partial class AiTests
         {
             Equal(AiRejection.Runaway, Why(string.Concat(Enumerable.Repeat("sim, ", 40)), Ask("はい。")));
             Equal(AiRejection.None, Why("Sim, claro, pode deixar comigo.", Ask("はい。")));
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            Equal(AiRejection.Runaway, Why(new string('}', 1_000_000), Ask("はい。")));
+            Assert(clock.ElapsedMilliseconds < 2000, $"um milhao de chaves levou {clock.ElapsedMilliseconds} ms");
         });
 
         Test("ia trava: numero perdido ou trocado", () =>
@@ -158,6 +179,27 @@ public static partial class AiTests
             Equal(AiRejection.None, Why("Recuperou trinta de HP!", hp));
             Equal(AiRejection.None, Why("Custa 1.000 moedas.", Ask("It costs 1,000 coins.", "en")));
             Equal(AiRejection.None, Why("Tenho cem mil moedas.", Ask("10万枚ある。")));
+        });
+
+        Test("ia trava: hora, numero composto por extenso e dobro nao sao numero perdido", () =>
+        {
+            foreach (var (source, good, bad) in new[]
+            {
+                ("Meet me at 3:00.", "Me encontre às 3h.", "Me encontre às 5h."),
+                ("Meet me at 3:00.", "Me encontre às três horas.", "Me encontre às cinco horas."),
+                ("Meet me at 3:30.", "Me encontre às três e meia.", "Me encontre às três horas."),
+                ("It costs 150 gold.", "Custa cento e cinquenta moedas.", "Custa cento e sessenta moedas."),
+                ("It costs 1,500 gold.", "Custa mil e quinhentas moedas.", "Custa mil moedas."),
+                ("It costs 2,345 gold.", "Custa dois mil trezentos e quarenta e cinco.", "Custa dois mil trezentos e quarenta."),
+                ("I have 1,200,000 coins.", "Tenho um milhão e duzentas mil moedas.", "Tenho um milhão de moedas."),
+                ("It grew 1.5 times.", "Cresceu 1,5 vez.", "Cresceu quinze vezes."),
+            })
+            {
+                Equal(AiRejection.None, Why(good, Ask(source, "en")), good);
+                Equal(AiRejection.LostNumber, Why(bad, Ask(source, "en")), bad);
+            }
+            Equal(AiRejection.None, Why("O dano dobra.", Ask("ダメージが2倍になる。")));
+            Equal(AiRejection.LostNumber, Why("O dano aumenta.", Ask("ダメージが2倍になる。")));
         });
 
         Test("ia trava: marcador perdido", () =>
@@ -178,6 +220,21 @@ public static partial class AiTests
             Equal(AiRejection.None, Why("O céu está bonito hoje.", Ask("오늘 하늘이 예쁘다.", "ko", terms: [new("하늘", "Haneul")])));
         });
 
+        Test("ia trava: termo no plural ou no feminino nao e termo perdido", () =>
+        {
+            foreach (var (name, target, good, bad) in new[]
+            {
+                ("ポーション", "Poção", "Me dê três poções.", "Me dê três porções."), ("リング", "Anel", "Junte todos os anéis.", "Junte todos os ramos."),
+                ("ドワーフ", "Anão", "Os anões chegaram.", "Os irmãos chegaram."), ("エルフ", "Elfo", "É uma moça elfa.", "É uma moça alta."),
+                ("ナイト", "Cavaleiro", "As cavaleiras chegaram.", "Os cavalos chegaram."), ("コイン", "Moeda", "Tenho moedas.", "Tenho medo."),
+                ("ゴブリン", "Goblins", "Um goblin!", "Um monstro!"), ("トゥルー", "Leal", "Somos leais.", "Somos leigos."),
+            })
+            {
+                Equal(AiRejection.None, Why(good, Ask(name + "だ。", terms: [new(name, target)])), good);
+                Equal(AiRejection.LostTerm, Why(bad, Ask(name + "だ。", terms: [new(name, target)])), bad);
+            }
+        });
+
         Test("ia trava: artigo do genero errado no nome", () =>
         {
             AiTerm[] names = [new("心", "Kokoro", AiGender.Feminine), new("テツ", "Tetsu", AiGender.Masculine), new("光", "Hikari")];
@@ -187,6 +244,12 @@ public static partial class AiTests
             Equal(AiRejection.None, Why("Sim, a Kokoro disse isso.", Ask("うん、心がそう言ってた。", terms: names)));
             Equal(AiRejection.None, Why("Pergunte a Tetsu.", Ask("テツに聞け。", terms: names)));
             Equal(AiRejection.None, Why("O Hikari sumiu.", Ask("光が消えた。", terms: names)));
+
+            // Nome que tambem e palavra comum: fora da conversa, ou em minuscula, nao e a personagem.
+            Equal(AiRejection.None, Why("O sol já se pôs.", Ask("The sun is down.", "en", terms: [new("Soledad", "Sol", AiGender.Feminine)])));
+            Equal(AiRejection.None, Why("A Luz sumiu.", Ask("光が消えた。", terms: [new("ルス", "Luz", AiGender.Masculine)])));
+            Equal(AiRejection.None, Why("Rosa, ela gosta do rosa.", Ask("Rosa, she likes pink.", "en", terms: [new("Rosa", "Rosa", AiGender.Feminine)])));
+            Equal(AiRejection.WrongGender, Why("O Sol já saiu.", Ask("Soledad already left.", "en", terms: [new("Soledad", "Sol", AiGender.Feminine)])));
         });
 
         Test("ia trava: rotulo, aspas, chaves e pontuacao oriental saem da legenda", () =>
@@ -199,6 +262,8 @@ public static partial class AiTests
             Equal("Só estou cansada, tá?", Read("Só estou cansada、tá？", line));
             Equal("“O portão fecha.”", Read("「O portão fecha。」", Ask("「門は閉まる。」")));
             Equal(AiRejection.Malformed, Why("{\"1\": \"Só estou cansada.\"}", line));
+            Equal("Entendi... que pena.", Read("Entendi・・・que pena.", Ask("そうか・・・残念だ。")));
+            Equal("...Leon Grey?", Read("・・・Leon・Grey？", Ask("・・・レオン・グレイ？")));
         });
 
         Test("ia trava: inicial maiuscula e deslizes conhecidos do modelo", () =>
@@ -208,6 +273,19 @@ public static partial class AiTests
             Equal("Ué, o nevoeiro sumiu.", Read("ue, o nevoeiro sumiu.", Ask("あれ、霧が消えた。")));
             Equal("Foram levadas.", Read("foram levadas.", Ask("連れて行かれた。", previous: [new(null, "子供たちは？", "E as crianças?")])));
             Equal("foram levadas.", Read("foram levadas.", Ask("連れて行かれた。", previous: [new(null, "村の子供たちは…", "As crianças da vila...")])));
+        });
+
+        Test("ia trava: a inicial segue a primeira legenda; sem ela, outra pessoa falando comeca frase", () =>
+        {
+            AiRequest After(string shown, string? before, string? now) => Ask("行こう。", speaker: now, previous: [new(before, "前の台詞。", shown)]);
+            foreach (var shown in new[] { "“O portão fecha.”", "Estou pronta", "Espera...", "Que lindo!♪", "Pronto.)" })
+                Equal("Vamos.", Read("vamos.", After(shown, "X", "Y")), shown);
+            foreach (var shown in new[] { "“O portão fecha.”", "Que lindo!♪", "Pronto.)" })
+                Equal("Vamos.", Read("vamos.", After(shown, "X", "X")), "mesma pessoa: " + shown);
+            Equal("vamos.", Read("vamos.", After("Se todo mundo estiver pronto...", "X", "X")), "a mesma pessoa continua a frase");
+            Equal("Vamos.", Read("vamos.", After("Se todo mundo estiver pronto...", "X", "X") with { FirstCaption = "“Vamos lá.”" }));
+            Equal("vamos.", Read("vamos.", After("Pronto.", "X", "Y") with { FirstCaption = "vamos lá." }));
+            Equal(ChatProtocols.HyMt.Build(After("Pronto.", "X", "Y")), ChatProtocols.HyMt.Build(After("Pronto.", "X", "Y") with { FirstCaption = "Vamos lá." }), "a primeira legenda nao entra no pedido");
         });
     }
 }

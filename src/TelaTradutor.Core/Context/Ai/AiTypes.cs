@@ -2,7 +2,10 @@ namespace TelaTradutor.Core.Context.Ai;
 
 public enum AiGender { None, Masculine, Feminine }
 
-/// <summary>Fala anterior da mesma conversa: quem falou, o original e o que foi MOSTRADO na legenda.</summary>
+/// <summary>
+/// Fala anterior da mesma conversa: quem falou, o original e o que foi MOSTRADO na legenda. Shown vazio = ainda sem
+/// legenda; essa fala e as de antes dela ficam fora do pedido (nunca ponha o original no lugar).
+/// </summary>
 public sealed record AiTurn(string? Speaker, string Source, string Shown);
 
 /// <summary>Nome ou termo do glossario do jogo, com o genero quando a pessoa informou.</summary>
@@ -10,7 +13,8 @@ public sealed record AiTerm(string Source, string Target, AiGender Gender = AiGe
 
 /// <summary>
 /// O que a segunda etapa sabe sobre uma fala. As linguas sao os codigos do programa ("ja", "en", "zh-CN", "pt-BR");
-/// origem desconhecida pode vir vazia ou "auto".
+/// origem desconhecida pode vir vazia ou "auto". FirstCaption = a legenda que ja esta na tela para esta fala, se houver:
+/// nao entra no pedido, so diz se a troca comeca com maiuscula.
 /// </summary>
 public sealed record AiRequest(
     string SourceLanguage,
@@ -19,7 +23,8 @@ public sealed record AiRequest(
     string? Speaker,
     IReadOnlyList<AiTurn> Previous,
     IReadOnlyList<AiTerm> Terms,
-    string? Game);
+    string? Game,
+    string? FirstCaption = null);
 
 /// <summary>
 /// Por que a resposta da IA nao serve. Em qualquer motivo diferente de None, quem chama fica com a legenda

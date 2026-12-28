@@ -83,7 +83,8 @@ public static partial class AiTests
             string reply = "";
             using var server = new AiFakeServer(_ => FakeReply.Json(reply));
             var endpoint = new AiEndpoint(server.Url, ChatProtocols.HyMt);
-            foreach (var bad in new[] { "", "<html>", "[]", "{}", "{\"choices\":[]}", "{\"choices\":[{\"message\":{\"content\":[1]},\"finish_reason\":\"stop\"}]}" })
+            foreach (var bad in new[] { "", "<html>", "[]", "{}", "{\"choices\":[]}", "{\"choices\":[{\"message\":{\"content\":[1]},\"finish_reason\":\"stop\"}]}",
+                """{"choices":[{"message":{"content":"\ud83d"},"finish_reason":"stop"}]}""" })
             {
                 reply = bad;
                 Equal(AiRejection.Malformed, Translate(endpoint, item).Rejection, bad);

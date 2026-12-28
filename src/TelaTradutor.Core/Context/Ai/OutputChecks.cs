@@ -20,6 +20,8 @@ public static partial class OutputChecks
         var terms = request.Terms ?? [];
         string source = request.Text ?? "";
         string text = reply!.Trim();
+        // Antes da limpeza, que percorre o texto varias vezes: um servidor proprio pode devolver um milhao de letras.
+        if (IsRunaway(source + context.Speaker + (context.Speaker == null ? "" : context.TargetName(context.Speaker)), text)) return AiReply.Rejected(AiRejection.Runaway);
         if (context.Speaker != null)
             text = StripSpeakerLabel(text, source, [context.Speaker, context.TargetName(context.Speaker)]);
         text = StripWrappingQuotes(StripJsonLeftovers(text, source), source);
@@ -27,7 +29,7 @@ public static partial class OutputChecks
         if (target.Script is not (AiScript.Japanese or AiScript.Chinese or AiScript.Korean)) text = NormalizePunctuation(text);
         bool portuguese = target.Code.StartsWith("pt", StringComparison.OrdinalIgnoreCase);
         if (portuguese) text = FixPortugueseSlips(text);
-        text = FixLeadingCase(text, source, context.Window.Count > 0 ? context.Window[^1].Shown : null).Trim();
+        text = FixLeadingCase(text, source, request.FirstCaption, context.Window.Count > 0 ? context.Window[^1] : null, context.Speaker).Trim();
 
         if (!text.Any(char.IsLetterOrDigit)) return AiReply.Rejected(AiRejection.Empty);
         if (IsEcho(source, text)) return AiReply.Rejected(AiRejection.Echo);
@@ -36,7 +38,7 @@ public static partial class OutputChecks
         if (LostPlaceholder(source, text)) return AiReply.Rejected(AiRejection.LostPlaceholder);
         if (LostNumber(source, text, portuguese)) return AiReply.Rejected(AiRejection.LostNumber);
         if (LostTerm(source, text, terms)) return AiReply.Rejected(AiRejection.LostTerm);
-        if (portuguese && HasWrongArticle(text, terms)) return AiReply.Rejected(AiRejection.WrongGender);
+        if (portuguese && HasWrongArticle(text, context.Terms)) return AiReply.Rejected(AiRejection.WrongGender);
         return AiReply.Ok(text);
     }
 
@@ -117,11 +119,14 @@ public static partial class OutputChecks
         {
             if (IsRegrouped(from, m)) continue;
             string whole = Canonical(m.Value);
+            // Minutos: 3:00 vira "3h" ou "tres horas", e 3:30 "tres e meia".
+            bool minutes = m.Index > 1 && from[m.Index - 1] == ':' && char.IsAsciiDigit(from[m.Index - 2]);
+            if (minutes && whole == "0") continue;
             if (digits.Contains(whole) || m.Value.Split('.', ',').All(run => digits.Contains(Canonical(run)))) continue;
-            if (portuguese && whole == m.Value.TrimStart('0').PadLeft(1, '0') && long.TryParse(whole, out long value))
+            if (portuguese && WholeNumber().IsMatch(m.Value) && long.TryParse(whole, out long value))
             {
                 words ??= Word().Matches(to.ToLowerInvariant()).Select(w => w.Value).ToHashSet();
-                if (SpelledOut(value, words, digits)) continue;
+                if (SpelledOut(value, words, digits) || (minutes && value == 30 && words.Contains("meia"))) continue;
             }
             return true;
         }
@@ -145,7 +150,8 @@ public static partial class OutputChecks
 
     /// <summary>
     /// Artigo do genero errado colado num nome do glossario com genero informado ("o Kokoro" para Kokoro mulher).
-    /// "a Tetsu" no meio da frase fica de fora: ali "a" tambem e a preposicao ("pergunte a Tetsu").
+    /// "a Tetsu" no meio da frase fica de fora: ali "a" tambem e a preposicao ("pergunte a Tetsu"). So valem os nomes que
+    /// estao na conversa, e com a maiuscula deles: "o sol se pos" nao fala da personagem Sol.
     /// </summary>
     public static bool HasWrongArticle(string output, IEnumerable<AiTerm> terms)
     {
@@ -154,7 +160,7 @@ public static partial class OutputChecks
             if (term.Gender == AiGender.None || string.IsNullOrWhiteSpace(term.Target)) continue;
             var wrong = term.Gender == AiGender.Feminine ? MasculineArticle() : FeminineArticle();
             string name = term.Target.Trim();
-            for (int at = output.IndexOf(name, StringComparison.OrdinalIgnoreCase); at >= 0; at = output.IndexOf(name, at + 1, StringComparison.OrdinalIgnoreCase))
+            for (int at = output.IndexOf(name, StringComparison.Ordinal); at >= 0; at = output.IndexOf(name, at + 1, StringComparison.Ordinal))
             {
                 int end = at + name.Length;
                 if (end < output.Length && char.IsLetterOrDigit(output[end])) continue;
@@ -228,6 +234,8 @@ public static partial class OutputChecks
     /// </summary>
     public static string NormalizePunctuation(string output)
     {
+        // "・・・" e a reticencia dos jogos japoneses; um "・" sozinho so separa palavras.
+        output = DotRun().Replace(output, m => m.Index > 0 && char.IsLetter(output[m.Index - 1]) && m.Index + m.Length < output.Length && char.IsLetter(output[m.Index + m.Length]) ? "... " : "...");
         StringBuilder? sb = null;
         for (int i = 0; i < output.Length; i++)
         {
@@ -264,23 +272,35 @@ public static partial class OutputChecks
     }
 
     /// <summary>
-    /// Poe maiuscula na primeira letra quando a fala comeca uma frase: nao ha fala anterior ou ela terminou em
-    /// ponto, exclamacao ou interrogacao. Continuacao de frase ("As criancas da vila..." / "foram levadas") e
-    /// original que ja comeca em minuscula ficam como vieram. O Hy-MT3 escreve minuscula depois do rotulo "Nome: ".
+    /// Poe maiuscula na primeira letra (o Hy-MT3 escreve minuscula depois do rotulo "Nome: "). Vale a primeira legenda da
+    /// fala, quando ela e informada: comecava com maiuscula, a troca tambem comeca. Sem ela, comeca frase quem fala depois
+    /// de outra pessoa, ou depois de uma fala que terminou em ponto, exclamacao ou interrogacao. Continuacao de frase
+    /// ("As criancas da vila..." / "foram levadas") e original que ja comeca em minuscula ficam como vieram.
     /// </summary>
-    public static string FixLeadingCase(string output, string source, string? previousShown)
+    public static string FixLeadingCase(string output, string source, string? firstCaption = null, AiTurn? previous = null, string? speaker = null)
+    {
+        int at = FirstVisible(output);
+        if (at >= output.Length || !char.IsLower(output[at])) return output;
+        bool starts;
+        if (firstCaption != null && FirstVisible(firstCaption) is var first && first < firstCaption.Length && char.IsLetter(firstCaption[first]))
+            starts = char.IsUpper(firstCaption[first]);
+        else if (char.IsLower(source.FirstOrDefault(char.IsLetter))) starts = false;
+        else if (previous == null || (previous.Speaker != null && speaker != null && previous.Speaker != speaker)) starts = true;
+        else
+        {
+            string before = previous.Shown.TrimEnd(Closers);
+            starts = before.EndsWith('!') || before.EndsWith('?') || (before.EndsWith('.') && !before.EndsWith(".."));
+        }
+        return starts ? string.Concat(output.AsSpan(0, at), char.ToUpperInvariant(output[at]).ToString(), output.AsSpan(at + 1)) : output;
+    }
+
+    private static readonly char[] Closers = [' ', '\t', '\r', '\n', '\u3000', '"', '\'', '”', '’', '»', ')', ']', '」', '』', '）', '♪', '♫', '♥', '~'];
+
+    private static int FirstVisible(string text)
     {
         int at = 0;
-        while (at < output.Length && (char.IsWhiteSpace(output[at]) || "\"'“‘«([¿¡".Contains(output[at]))) at++;
-        if (at >= output.Length || !char.IsLower(output[at])) return output;
-        if (source.FirstOrDefault(char.IsLetter) is var first && char.IsLower(first)) return output;
-        if (previousShown != null)
-        {
-            string before = previousShown.TrimEnd();
-            bool ended = before.EndsWith('!') || before.EndsWith('?') || (before.EndsWith('.') && !before.EndsWith(".."));
-            if (!ended) return output;
-        }
-        return string.Concat(output.AsSpan(0, at), char.ToUpperInvariant(output[at]).ToString(), output.AsSpan(at + 1));
+        while (at < text.Length && (char.IsWhiteSpace(text[at]) || "\"'“‘«([¿¡".Contains(text[at]))) at++;
+        return at;
     }
 
     // ------------------------------------------------------------------ apoio
@@ -377,8 +397,8 @@ public static partial class OutputChecks
 
     private static readonly Dictionary<long, string[]> PortugueseNumbers = new()
     {
-        [0] = ["zero"], [1] = ["um", "uma", "primeiro", "primeira"], [2] = ["dois", "duas", "segundo", "segunda", "ambos", "ambas"],
-        [3] = ["três", "terceiro", "terceira"], [4] = ["quatro", "quarto", "quarta"], [5] = ["cinco", "quinto", "quinta"],
+        [0] = ["zero"], [1] = ["um", "uma", "primeiro", "primeira"], [2] = ["dois", "duas", "segundo", "segunda", "ambos", "ambas", "dobro", "dobra", "dobram", "dobrar", "dobrou", "dobrado", "dobrada", "duplo", "dupla", "duplica"],
+        [3] = ["três", "terceiro", "terceira", "triplo", "tripla", "triplica"], [4] = ["quatro", "quarto", "quarta"], [5] = ["cinco", "quinto", "quinta"],
         [6] = ["seis", "sexto", "sexta"], [7] = ["sete", "sétimo", "sétima"], [8] = ["oito", "oitavo", "oitava"],
         [9] = ["nove", "nono", "nona"], [10] = ["dez", "décimo", "décima"], [11] = ["onze"], [12] = ["doze", "dúzia"],
         [13] = ["treze"], [14] = ["catorze", "quatorze"], [15] = ["quinze"], [16] = ["dezesseis"], [17] = ["dezessete"],
@@ -392,9 +412,12 @@ public static partial class OutputChecks
     private static bool SpelledOut(long value, HashSet<string> words, HashSet<string> digits)
     {
         bool Said(long n) => digits.Contains(n.ToString()) || SpelledOut(n, words, digits);
-        if (value >= 1_000_000 && value % 1_000_000 == 0) return (words.Contains("milhão") || words.Contains("milhões")) && Said(value / 1_000_000);
-        if (value >= 1000 && value % 1000 == 0) return words.Contains("mil") && (value == 1000 || Said(value / 1000));
-        if (value is > 20 and < 100 && value % 10 != 0) return SpelledOut(value - value % 10, words, digits) && SpelledOut(value % 10, words, digits);
+        // "mil e quinhentas", "5 mil e 200", "cento e cinquenta": cada parte tem de estar la.
+        bool Parts(long unit) => SpelledOut(value - value % unit, words, digits) && Said(value % unit);
+        if (value >= 1_000_000) return value % 1_000_000 != 0 ? Parts(1_000_000) : (words.Contains("milhão") || words.Contains("milhões")) && Said(value / 1_000_000);
+        if (value >= 1000) return value % 1000 != 0 ? Parts(1000) : words.Contains("mil") && (value == 1000 || Said(value / 1000));
+        if (value > 100 && value % 100 != 0) return Parts(100);
+        if (value is > 20 and < 100 && value % 10 != 0) return Parts(10);
         return PortugueseNumbers.TryGetValue(value, out var forms) && forms.Any(words.Contains);
     }
 
@@ -439,20 +462,41 @@ public static partial class OutputChecks
         return i < 0 || ".!?…:;".Contains(text[i]);
     }
 
-    // A traducao do nome pode vir flexionada (Erva-do-Luar / Ervas-do-Luar, Protetor / Protetora).
+    // A traducao do nome pode vir flexionada (Erva-do-Luar / Ervas-do-Luar, Protetor / Protetora, Poção / Poções).
     private static bool Says(string output, string target)
     {
         if (output.Contains(target, StringComparison.OrdinalIgnoreCase)) return true;
-        var said = Word().Matches(output).Select(m => m.Value).ToList();
-        var wanted = Word().Matches(target).Select(m => m.Value).Where(w => w.Length >= 3).ToList();
+        var said = Word().Matches(output).Select(m => Plain(m.Value)).ToList();
+        var wanted = Word().Matches(target).Select(m => Plain(m.Value)).Where(w => w.Length >= 3).ToList();
         return wanted.Count > 0 && wanted.All(w => said.Any(s => SameWord(w, s)));
     }
 
+    /// <summary>A mesma palavra, no plural ou no outro genero. As duas ja sem acento e em minusculas.</summary>
     private static bool SameWord(string wanted, string said)
     {
-        int stem = wanted.Length < 6 ? wanted.Length : wanted.Length - 2;
-        return said.Length >= stem && said.Length <= wanted.Length + 3
-            && string.Compare(wanted, 0, said, 0, stem, StringComparison.OrdinalIgnoreCase) == 0;
+        if (wanted == said || Inflects(wanted, said) || Inflects(said, wanted)) return true;
+        return wanted.Length >= 6 && said.Length >= wanted.Length - 2 && said.Length <= wanted.Length + 3
+            && string.CompareOrdinal(wanted, 0, said, 0, wanted.Length - 2) == 0;
+    }
+
+    // Fim da palavra (sem acento) e no que ele vira: pocao/pocoes, anel/aneis, anao/ana, elfo/elfa.
+    private static readonly (string End, string[] Forms)[] Endings =
+    [
+        ("ao", ["oes", "aes", "aos", "a", "as", "oa", "ona"]), ("el", ["eis"]), ("al", ["ais"]), ("ol", ["ois"]), ("ul", ["uis"]), ("il", ["is", "eis"]),
+        ("m", ["ns"]), ("r", ["res", "ra", "ras"]), ("z", ["zes"]), ("s", ["ses", "sa", "sas"]),
+        ("o", ["os", "a", "as"]), ("a", ["as", "o", "os"]), ("e", ["es", "a", "as"]), ("", ["s"]),
+    ];
+
+    private static bool Inflects(string one, string other) => Endings.Any(e => one.Length >= e.End.Length + 2 && one.EndsWith(e.End, StringComparison.Ordinal)
+        && e.Forms.Any(form => other.Length == one.Length - e.End.Length + form.Length && other.EndsWith(form, StringComparison.Ordinal)
+            && string.CompareOrdinal(one, 0, other, 0, one.Length - e.End.Length) == 0));
+
+    private static string Plain(string word)
+    {
+        var sb = new StringBuilder(word.Length);
+        foreach (char c in word.Normalize(NormalizationForm.FormD))
+            if (char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark) sb.Append(char.ToLowerInvariant(c));
+        return sb.ToString();
     }
 
     private static int LabelEnd(string text, IReadOnlyList<string> names)
@@ -473,6 +517,13 @@ public static partial class OutputChecks
 
     [GeneratedRegex(@"[0-9]+(?:[.,][0-9]+)*")]
     private static partial Regex Numeral();
+
+    // Sem separador ou com separador de milhar; 1.5 e outra coisa.
+    [GeneratedRegex(@"^(?:[0-9]+|[0-9]{1,3}(?:[.,][0-9]{3})+)$")]
+    private static partial Regex WholeNumber();
+
+    [GeneratedRegex("[・･]{2,}")]
+    private static partial Regex DotRun();
 
     [GeneratedRegex(@"(?<!\p{L})(o|do|no|ao|pelo|um|dum|num|esse|este|aquele|desse|deste|daquele|nesse|neste|naquele)\s+$", RegexOptions.IgnoreCase)]
     private static partial Regex MasculineArticle();

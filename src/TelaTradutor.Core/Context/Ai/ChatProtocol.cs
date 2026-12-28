@@ -95,7 +95,9 @@ public abstract class ChatProtocol
     private static string? ReadJsonTail(string content)
     {
         int end = 0;
-        while (end < content.Length && content[end] != '"') end += content[end] == '\\' && end + 1 < content.Length ? 2 : 1;
+        while (end < content.Length && content[end] != '"') end += content[end] == '\\' ? 2 : 1;
+        // Barra solta no fim: a resposta foi cortada no meio de um escape.
+        if (end > content.Length) return null;
         if (end < content.Length && content[(end + 1)..].Trim(' ', '\n', '\r', '\t', '}', '"').Length > 0) return null;
         return PyJson.Unescape(content[..end]);
     }
@@ -139,9 +141,11 @@ internal sealed class AiContext
     public AiContext(AiRequest request)
     {
         _request = request;
+        // Sem buraco: o modelo le as linhas como falas seguidas, e pular uma sem legenda trocaria quem respondeu a quem.
         Window = (request.Previous ?? [])
-            .Where(t => !string.IsNullOrWhiteSpace(t.Source) && !string.IsNullOrWhiteSpace(t.Shown))
+            .Where(t => !string.IsNullOrWhiteSpace(t.Source))
             .TakeLast(WindowSize)
+            .Reverse().TakeWhile(t => !string.IsNullOrWhiteSpace(t.Shown)).Reverse()
             .Select(t => t with { Speaker = Clean(t.Speaker) })
             .ToList();
         Speaker = Clean(request.Speaker);
@@ -207,7 +211,7 @@ internal static class PyJson
         return sb.ToString();
     }
 
-    /// <summary>Desfaz os escapes de um trecho de string JSON; tolera escape desconhecido e barra solta no fim.</summary>
+    /// <summary>Desfaz os escapes de um trecho de string JSON; tolera escape desconhecido.</summary>
     public static string Unescape(string body)
     {
         var sb = new StringBuilder(body.Length);
