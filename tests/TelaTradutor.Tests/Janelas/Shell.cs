@@ -88,6 +88,53 @@ internal static class ShellScenarios
             bench.NoErrors();
         });
 
+        Test("janela principal: ao ligar, a luz sai do botao pelo corte e volta por ele", () =>
+        {
+            if (!Motion.Enabled) return;
+            var power = Named<Button>(window, "Power");
+            var before = Named<System.Windows.Shapes.Rectangle>(window, "PowerBefore");
+            // A cor da foto num ponto do botao que nao tem letra nem icone.
+            Color Kept()
+            {
+                var picture = (System.Windows.Media.Imaging.BitmapSource)((ImageBrush)before.Fill).ImageSource;
+                var pixel = new byte[4];
+                picture.CopyPixels(new Int32Rect(picture.PixelWidth - 8, 8, 1, 1), pixel, 4, 0);
+                return Color.FromArgb(pixel[3], pixel[2], pixel[1], pixel[0]);
+            }
+            var light = ((SolidColorBrush)window.FindResource("Luz")).Color;
+            void Gone(string why) => Assert(before.Visibility == Visibility.Collapsed && before.Fill == null && power.Clip == null, why + ": so o botao novo fica");
+
+            Assert(Lit() && power.Clip == null, "comeca aceso e parado");
+            window.Show(Snapshot.Idle(EngineState.Starting, ""));
+            Assert(!Lit() && before.Visibility == Visibility.Visible, "o botao novo ja vale e o antigo ainda se ve");
+            Equal(light, Kept(), "o antigo com a luz");
+            // No meio do caminho cada lado da diagonal mostra um dos dois, e nenhum ponto fica sem dono.
+            var move = (TranslateTransform)((TransformGroup)power.Clip!.Transform).Children[1];
+            Motion.Set(move, TranslateTransform.XProperty, 40);
+            foreach (double y in new[] { 2.0, 22, 42 })
+            {
+                double edge = 40 + Cut.Slope * y;
+                Assert(power.Clip.FillContains(new Point(edge - 1, y)) && !before.Clip.FillContains(new Point(edge - 1, y)), "a esquerda, o novo");
+                Assert(!power.Clip.FillContains(new Point(edge + 1, y)) && before.Clip.FillContains(new Point(edge + 1, y)), "a direita, o antigo");
+            }
+
+            // Desligar e ligar no mesmo instante, como ao salvar os ajustes: o Ligar aceso do meio nao pisca.
+            window.Show(DiagnosticsScenarios.Reading(12));
+            Pump(500);
+            Gone("ligado");
+            window.Show(Snapshot.Idle(EngineState.Off, ""));
+            window.Show(Snapshot.Idle(EngineState.Starting, ""));
+            Assert(Kept() != light, "a foto e do Desligar, sem luz");
+            Pump(500);
+            Gone("reiniciado");
+
+            window.Show(Snapshot.Idle(EngineState.Off, ""));
+            Assert(Lit() && Kept() != light, "ao desligar o antigo e o apagado");
+            Pump(500);
+            Gone("desligado");
+            bench.NoErrors();
+        });
+
         Test("janela principal: o menu, a saude e o atalho do historico trocam a pagina e as paginas ficam guardadas", () =>
         {
             var menu = Named<Panel>(window, "Menu");
@@ -135,12 +182,21 @@ internal static class ShellScenarios
             Assert(yes.IsDefault && Find<Button>(panel).Single(b => b != yes).IsCancel, "Enter aceita e Esc recusa");
             window.CloseConsent(false);
             Equal(false, answer.GetAwaiter().GetResult());
+            Assert(power.IsEnabled && compact.IsEnabled && Host().IsEnabled, "tudo volta na hora");
+            Assert(!panel.IsHitTestVisible, "o painel que sai nao pega o mouse");
+            // Perguntar de novo com o painel ainda saindo: ele volta e fica.
+            var again = window.AskConsent();
+            Pump(500);
+            Assert(panel.Visibility == Visibility.Visible && panel.IsHitTestVisible && !again.IsCompleted, "a pergunta nova fica");
+            Assert(panel.InputHitTest(new Point(100, panel.ActualHeight / 2)) != null, "inteira, sem o corte no meio");
+            window.CloseConsent(false);
+            Pump(400);
             Equal(Visibility.Collapsed, panel.Visibility, "a pergunta some");
-            Assert(power.IsEnabled && compact.IsEnabled && Host().IsEnabled, "tudo volta");
 
             var second = window.AskConsent();
             Pump(100);
             window.Navigate(ShellPage.History);
+            Equal(Visibility.Collapsed, panel.Visibility, "trocar de pagina tira o painel na hora");
             Pump(100);
             Assert(second.IsCompleted && !second.Result, "sair da pagina vale como Agora nao");
             Equal(Visibility.Collapsed, panel.Visibility, "o painel so existe na pagina Traduzir");
@@ -183,7 +239,9 @@ internal static class ShellScenarios
             Equal(Visibility.Visible, panel.Visibility, "com a pergunta");
             Equal(0, engine.Started.Count, "nada ligou");
             Click(Named<Button>(window, "ConsentYes"));
-            Pump(60);
+            Assert(!panel.IsHitTestVisible && power.IsEnabled, "respondida, a pergunta ja nao vale nada enquanto sai");
+            Pump(400);
+            Equal(Visibility.Collapsed, panel.Visibility, "a pergunta saiu");
             Equal(1, engine.Started.Count, "Permitir e ligar liga uma vez");
             Assert(new SettingsService(Path.Combine(bench.Temp, "janela.json")).Current.OnlineConsent, "a permissao fica gravada");
             Equal("Preparando", Word());
@@ -324,11 +382,11 @@ internal static class ShellScenarios
             window.Show(Snapshot.Idle(EngineState.Off, ""));
             Pump(900);
             window.Show(Snapshot.Idle(EngineState.Starting, ""));
-            Equal(Visibility.Collapsed, spark.Visibility, "preparando, ainda nao");
-            window.Show(reading);
-            Equal(runs, spark.Visibility, "ligou");
+            Equal(runs, spark.Visibility, "ligou: corre junto com o botao, sem esperar os modelos");
             Pump(900);
             Equal(Visibility.Collapsed, spark.Visibility, "uma volta so");
+            window.Show(reading);
+            Equal(Visibility.Collapsed, spark.Visibility, "a leitura comecar nao repete a linha");
             foreach (var pause in new[] { reading with { State = EngineState.Paused }, reading with { Translator = ServiceHealth.Offline }, reading with { State = EngineState.Error } })
             {
                 window.Show(pause);
@@ -337,7 +395,7 @@ internal static class ShellScenarios
             }
             window.Show(Snapshot.Idle(EngineState.Off, ""));
             window.Show(reading);
-            Equal(runs, spark.Visibility, "ligado de novo, corre de novo");
+            Equal(runs, spark.Visibility, "ligado de novo, com os modelos prontos, corre de novo");
             window.Show(Snapshot.Idle(EngineState.Off, ""));
             Pump(900);
             bench.NoErrors();
