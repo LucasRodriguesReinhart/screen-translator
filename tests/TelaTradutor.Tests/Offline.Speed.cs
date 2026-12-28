@@ -59,7 +59,7 @@ public static class OfflineSpeed
         using var engine = new OcrEngine(Models(), OcrProfile.Accurate, ComputeDevice.Auto);
         if (!engine.UsingGpu)
         {
-            Console.WriteLine("   sem placa de video: na CPU nao ha formato lento nem sessoes de formato fixo");
+            Console.WriteLine("   sem placa de video: na CPU nao ha formato lento nem sessoes proprias");
             Equal(Task.CompletedTask, engine.Tend(), "na CPU nao ha o que arrumar");
             return;
         }
@@ -78,11 +78,11 @@ public static class OfflineSpeed
         }
 
         var before = ReadAll();
-        Assert(!engine.Sessions.Contains("fixas"), "nenhuma sessao e criada durante a leitura: " + engine.Sessions);
+        Assert(!engine.Sessions.Contains("próprias"), "nenhuma sessao e criada durante a leitura: " + engine.Sessions);
         TendAll(engine);
         Console.WriteLine($"   depois da calma: {engine.Sessions}");
-        int count = engine.Sessions.Split("fixas ").Last().Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
-        Assert(engine.Sessions.Contains("fixas") && count is >= 1 and <= 4, $"esperava de 1 a 4 sessoes de formato fixo (modelo medio): {engine.Sessions}");
+        int count = engine.Sessions.Split("próprias ").Last().Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+        Assert(engine.Sessions.Contains("próprias") && count is >= 1 and <= 3, $"esperava de 1 a 3 sessoes proprias (modelo medio): {engine.Sessions}");
 
         var after = ReadAll();
         Console.WriteLine($"   {before.Lines.Count} linhas: {before.Ms:F0} ms e {before.Slow} execucoes lentas antes; {after.Ms:F0} ms e {after.Slow} depois");
@@ -106,10 +106,10 @@ public static class OfflineSpeed
         OneModel();
     }
 
-    /// <summary>Um modelo so: a mesma entrada pela sessao geral e pela de formato fixo, e a queda para a CPU.</summary>
+    /// <summary>Um modelo so: a mesma entrada pela sessao geral e pela propria, e a queda para a CPU.</summary>
     private static void OneModel()
     {
-        using var model = new OnnxModel(Path.Combine(Models(), "PP-OCRv6_medium_rec", "inference.onnx"), ComputeDevice.Auto, fixedSlots: 2);
+        using var model = new OnnxModel(Path.Combine(Models(), "PP-OCRv6_medium_rec", "inference.onnx"), ComputeDevice.Auto, ownSlots: 2);
         model.Run(new float[8 * 3 * 48 * 160], new[] { 8, 3, 48, 160 }, (data, shape) => 0);
         var line = new[] { 1, 3, 48, 320 };
         var input = new float[3 * 48 * 320];
@@ -136,16 +136,16 @@ public static class OfflineSpeed
         var own = Measure();
         double worst = 0;
         for (int i = 0; i < general.Output.Length; i++) worst = Math.Max(worst, Math.Abs(general.Output[i] - own.Output[i]));
-        Console.WriteLine($"   1 linha de 320 px: {general.P50:F1} ms na sessao geral, {own.P50:F1} ms na de formato fixo; maior diferenca na saida {worst:E1}");
+        Console.WriteLine($"   1 linha de 320 px: {general.P50:F1} ms na sessao geral, {own.P50:F1} ms na propria; maior diferenca na saida {worst:E1}");
         Equal(general.Output.Length, own.Output.Length, "tamanho da saida");
-        Assert(worst < 1e-3, $"a sessao de formato fixo devia dar a mesma saida (diferenca {worst:E1})");
-        Assert(own.P50 < general.P50 * 0.6, $"a sessao de formato fixo devia ser bem mais rapida: {general.P50:F1} -> {own.P50:F1} ms");
+        Assert(worst < 1e-3, $"a sessao propria devia dar a mesma saida (diferenca {worst:E1})");
+        Assert(own.P50 < general.P50 * 0.6, $"a sessao propria devia ser bem mais rapida: {general.P50:F1} -> {own.P50:F1} ms");
 
         // Falha da placa de video (aqui, uma entrada que o modelo recusa): tudo passa para a CPU.
         try { model.Run(new float[4 * 48 * 320], new[] { 1, 4, 48, 320 }, (data, shape) => 0); }
         catch (OnnxRuntimeException) { }
         Assert(!model.UsingGpu && model.GpuFailure != null, "depois da falha o modelo roda na CPU");
-        Assert(!model.OneByOne(line, 1), "na CPU nao ha sessoes de formato fixo");
+        Assert(!model.OneByOne(line, 1), "na CPU nao ha sessoes proprias");
         Equal(40L, model.Run(input, line, (data, shape) => shape[1]), "a leitura continua na CPU (passos da saida)");
     }
 
@@ -219,7 +219,7 @@ public static class OfflineSpeed
             if (gpu && !NoRoom())
             {
                 // A tela fica parada: o motor cria a sessao da largura das falas e avisa no diagnostico.
-                Wait(() => diagnostics.Report().Contains("fixas 1x"), "a sessao de formato fixo, criada com a tela parada");
+                Wait(() => diagnostics.Report().Contains("próprias 1x"), "a sessao propria, criada com a tela parada");
                 long slow = Slow();
                 Show(6);
                 Equal(slow, Slow(), "fala nova depois da pausa: deteccao e leitura sem recompilar nada");

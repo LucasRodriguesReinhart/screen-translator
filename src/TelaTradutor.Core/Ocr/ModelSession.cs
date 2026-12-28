@@ -10,11 +10,9 @@ public interface IModelSession : IDisposable
 }
 
 /// <summary>
-/// Cria uma sessao do modelo. <paramref name="fixedShape"/> so vale na placa de video: o
-/// unico formato de entrada que a sessao vai aceitar (null = qualquer um). Existe para os
-/// testes trocarem o ONNX Runtime por sessoes de mentira.
+/// Cria uma sessao do modelo. Existe para os testes trocarem o ONNX Runtime por sessoes de mentira.
 /// </summary>
-public delegate IModelSession SessionFactory(bool gpu, int[]? fixedShape);
+public delegate IModelSession SessionFactory(bool gpu);
 
 /// <summary>Sessao de verdade, do ONNX Runtime.</summary>
 internal sealed class OrtSession : IModelSession
@@ -56,10 +54,7 @@ internal sealed class OrtSession : IModelSession
     public static SessionFactory Factory(string path)
     {
         if (!File.Exists(path)) throw new FileNotFoundException("Modelo de OCR ausente: " + path);
-        // Nome de cada dimensao livre da entrada ("" nas que o modelo ja fixa), lido da
-        // primeira sessao criada (a geral, sempre antes de qualquer uma de formato fixo).
-        string[] dimensions = Array.Empty<string>();
-        return (gpu, fixedShape) =>
+        return gpu =>
         {
             using var o = new SessionOptions
             {
@@ -74,9 +69,6 @@ internal sealed class OrtSession : IModelSession
                 // Na placa de video a CPU so prepara os dados.
                 o.IntraOpNumThreads = 2;
                 o.EnableMemoryPattern = false;
-                // Com todas as dimensoes conhecidas o DirectML compila o modelo inteiro uma vez so.
-                for (int i = 0; fixedShape != null && i < dimensions.Length; i++)
-                    if (dimensions[i].Length > 0) o.AddFreeDimensionOverrideByName(dimensions[i], fixedShape[i]);
                 o.AppendExecutionProvider_DML(0);
             }
             else
@@ -86,17 +78,7 @@ internal sealed class OrtSession : IModelSession
                 // Deixa nucleos livres para o jogo/aplicativo em uso.
                 o.IntraOpNumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
             }
-            var session = new OrtSession(new InferenceSession(path, o));
-            var input = session._session.InputMetadata[session._inputs[0]];
-            if (dimensions.Length == 0)
-                dimensions = input.Dimensions.Select((d, i) => d > 0 ? "" : input.SymbolicDimensions[i] ?? "").ToArray();
-            // Um nome de dimensao que o modelo nao tem e ignorado sem aviso: confere.
-            if (fixedShape != null && !input.Dimensions.SequenceEqual(fixedShape))
-            {
-                session.Dispose();
-                throw new InvalidOperationException("O modelo não aceitou o formato fixo.");
-            }
-            return session;
+            return new OrtSession(new InferenceSession(path, o));
         };
     }
 

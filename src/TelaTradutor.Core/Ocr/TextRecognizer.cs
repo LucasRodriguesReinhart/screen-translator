@@ -193,10 +193,10 @@ public sealed class TextRecognizer : IDisposable
         Run(blank, Enumerable.Range(0, 8).ToArray(), 8, 160, new float[8 * 3 * LineImage.Height * 160], new RecognizedText[8], null);
     }
 
-    /// <param name="fixedSlots">Larguras que podem ter sessao propria na placa de video (uma linha por execucao).</param>
-    public TextRecognizer(string modelDir, ComputeDevice device, int fixedSlots = 0)
+    /// <param name="ownSlots">Larguras que podem ter sessao propria na placa de video (uma linha por execucao).</param>
+    public TextRecognizer(string modelDir, ComputeDevice device, int ownSlots = 0)
     {
-        _model = new OnnxModel(Path.Combine(modelDir, "inference.onnx"), device, fixedSlots);
+        _model = new OnnxModel(Path.Combine(modelDir, "inference.onnx"), device, ownSlots);
         _chars = CharDictionary.Load(Path.Combine(modelDir, "inference.yml"));
         _notJapanese = NotJapanese(_chars);
         _japanese = MaskFor(s => !(s.Length == 1 && _notJapanese.Contains(s[0])));
@@ -255,22 +255,22 @@ public sealed class TextRecognizer : IDisposable
     private const int PixelBudget = 5120;
 
     /// <summary>
-    /// Linhas por lote numa largura. Onde ha sessoes de formato fixo o lote e a metade: a
+    /// Linhas por lote numa largura. Onde ha sessoes proprias o lote e a metade: a
     /// reserva de memoria de video da sessao geral cresce com o maior lote que ja passou por
     /// ela (medido no modelo medio: 395 MB com os lotes inteiros, 261 MB com as metades), e
-    /// e essa diferenca que deixa as sessoes fixas caberem no limite de memoria.
+    /// e essa diferenca que deixa as sessoes proprias caberem no limite de memoria.
     /// </summary>
     public static int BatchSize(int width, bool pooled) => Math.Clamp((pooled ? PixelBudget / 2 : PixelBudget) / width, 1, 16);
 
     /// <summary>
-    /// Maior largura com direito a sessao de formato fixo. Medido no modelo medio: a sessao
-    /// de uma linha custa de 87 MB (160 px) a 134 MB (640 e 960 px) de memoria de video; nas
-    /// larguras acima, de 172 a 257 MB cada, e duas delas ja estourariam o limite.
+    /// Maior largura com direito a sessao propria. Medido no modelo medio: a sessao
+    /// de uma linha custa de 91 MB (160 px) a 153 MB (960 px) de memoria de video; nas larguras
+    /// acima passa de 170 MB, e chega a 236 MB na de 3200 px.
     /// </summary>
-    private const int FixedMaxWidth = 960;
+    private const int OwnMaxWidth = 960;
 
-    /// <summary>Quantas larguras podem ter sessao de formato fixo.</summary>
-    public static int FixedWidths => WidthBuckets.Count(w => w <= FixedMaxWidth);
+    /// <summary>Quantas larguras podem ter sessao propria.</summary>
+    public static int OwnWidths => WidthBuckets.Count(w => w <= OwnMaxWidth);
 
     public RecognizedText[] Recognize(IReadOnlyList<LineImage> lines, CancellationToken ct = default, bool[]? allowed = null)
     {
@@ -293,8 +293,8 @@ public sealed class TextRecognizer : IDisposable
     {
         const int h = LineImage.Height;
         // Largura com caminho rapido: uma linha por execucao, sempre no mesmo formato. Medido:
-        // 7 a 22 ms por linha, contra 55 a 90 ms de qualquer lote fora do formato guardado.
-        if (_model.OneByOne(new[] { 1, 3, h, width }, indexes.Length, mayOwn: width <= FixedMaxWidth))
+        // 10 a 31 ms por linha, contra 55 a 90 ms de qualquer lote fora do formato guardado.
+        if (_model.OneByOne(new[] { 1, 3, h, width }, indexes.Length, mayOwn: width <= OwnMaxWidth))
         {
             if (!_single.TryGetValue(width, out var one)) _single[width] = one = new float[3 * h * width];
             foreach (int index in indexes)

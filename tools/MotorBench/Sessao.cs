@@ -31,6 +31,9 @@ public sealed class Sessao : IDisposable
             LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR,
         };
         o.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
+        // Chaves de sessao a mais, para experimentos: MOTORBENCH_CHAVES="chave=valor,chave=valor".
+        foreach (var chave in (Environment.GetEnvironmentVariable("MOTORBENCH_CHAVES") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+            o.AddSessionConfigEntry(chave.Split('=')[0], chave.Split('=')[1]);
         if (fixa != null)
         {
             var nomes = NomesDasDimensoes(modelo);

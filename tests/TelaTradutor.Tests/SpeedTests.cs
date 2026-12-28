@@ -24,10 +24,12 @@ public static class SpeedTests
         public readonly List<string> Ran = new();
         public Func<string, bool> FailCreate = _ => false, FailRun = _ => false;
         public int Alive;
+        private int _created;
 
-        public IModelSession Create(bool gpu, int[]? fixedShape)
+        /// <summary>A primeira sessao da placa de video e a geral; as outras, proprias de um formato.</summary>
+        public IModelSession Create(bool gpu)
         {
-            string name = !gpu ? "cpu" : fixedShape == null ? "geral" : "fixa " + Name(fixedShape);
+            string name = !gpu ? "cpu" : _created++ == 0 ? "geral" : "propria";
             if (FailCreate(name)) throw RuntimeFailure();
             Alive++;
             return new Session(this, name);
@@ -35,9 +37,12 @@ public static class SpeedTests
 
         private sealed class Session(FakeSessions owner, string name) : IModelSession
         {
+            private int[]? _only;
+
             public T Run<T>(float[] input, int[] shape, OnnxModel.Reader<T> read)
             {
                 if (owner.FailRun(name)) throw RuntimeFailure();
+                if (name == "propria") Equal(Name(_only ??= shape), Name(shape), "a sessao propria so roda um formato");
                 owner.Ran.Add(name);
                 return read(new float[] { 1 }, new long[] { 1 });
             }
@@ -71,23 +76,23 @@ public static class SpeedTests
 
     public static void Run()
     {
-        Test("sessoes: largura pedida varias vezes ganha sessao fixa; uma vez so, nao", () =>
+        Test("sessoes: largura pedida varias vezes ganha sessao propria; uma vez so, nao", () =>
         {
             var plan = new ShapePlan(3);
-            Assert(!plan.OneByOne(Line(320), 1), "ainda nao existe sessao fixa");
+            Assert(!plan.OneByOne(Line(320), 1), "ainda nao existe sessao propria");
             Equal(ShapePlan.Job.None, plan.Next(0, Room).Job, "um pedido so e acaso");
             plan.OneByOne(Line(320), 2);
             plan.OneByOne(Line(480), 5);
             var next = plan.Next(0, Room);
-            Equal(ShapePlan.Job.AddFixed, next.Job, "a mais pedida primeiro");
+            Equal(ShapePlan.Job.AddOwn, next.Job, "a mais pedida primeiro");
             Equal(480, next.Shape![^1], "largura mais pedida");
             Assert(next.Evict == null, "ha vaga: ninguem sai");
             plan.Added(next.Shape);
-            Assert(plan.OneByOne(Line(480), 16), "agora roda na sessao fixa, uma linha por vez, sejam quantas forem");
+            Assert(plan.OneByOne(Line(480), 16), "agora roda na sessao propria, uma linha por vez, sejam quantas forem");
             Equal(320, plan.Next(0, Room).Shape![^1], "a seguinte na mesma calma, sem esperar novos pedidos");
         });
 
-        Test("sessoes: sem vagas (detector) nunca ha sessao fixa", () =>
+        Test("sessoes: sem vagas (detector) nunca ha sessao propria", () =>
         {
             var plan = new ShapePlan(0);
             for (int i = 0; i < 10; i++) Assert(!plan.OneByOne(Line(320), 1), "sem vaga");
@@ -104,7 +109,7 @@ public static class SpeedTests
             Equal(ShapePlan.Job.None, plan.Next(0, Room).Job, "9 pedidos contra 7 usos da menos usada: nao compensa trocar");
             plan.OneByOne(Line(640), 9);
             var next = plan.Next(0, Room);
-            Equal(ShapePlan.Job.AddFixed, next.Job, "18 pedidos contra 7 usos: troca");
+            Equal(ShapePlan.Job.AddOwn, next.Job, "18 pedidos contra 7 usos: troca");
             Equal(640, next.Shape![^1], "entra a mais pedida");
             Equal(320, next.Evict![^1], "sai a menos usada");
         });
@@ -130,7 +135,7 @@ public static class SpeedTests
             Equal(736, plan.Next(0, Room).Shape![^2], "19 contra 9: o habito mudou");
         });
 
-        Test("sessoes: onde ha sessoes fixas o lote da sessao geral e a metade", () =>
+        Test("sessoes: onde ha sessoes proprias o lote da sessao geral e a metade", () =>
         {
             foreach (var (width, whole, half) in new[] { (160, 16, 16), (320, 16, 8), (480, 10, 5), (640, 8, 4), (960, 5, 2), (1280, 4, 2), (1920, 2, 1), (3200, 1, 1) })
             {
@@ -165,7 +170,7 @@ public static class SpeedTests
             var detector = new ShapePlan(0);
             detector.RanGeneral(Band(1920, 256), 0);
             detector.RanGeneral(Band(1920, 1088), 0);
-            Equal(ShapePlan.Job.None, detector.Next(900_000, Room).Job, "sem sessoes fixas a reserva fica como sempre foi");
+            Equal(ShapePlan.Job.None, detector.Next(900_000, Room).Job, "sem sessoes proprias a reserva fica como sempre foi");
         });
 
         Test("sessoes: formato guardado de uma linha serve poucas linhas uma a uma; falha nao se repete", () =>
@@ -173,7 +178,7 @@ public static class SpeedTests
             var plan = new ShapePlan(1);
             plan.RanGeneral(Line(160, 8), 0);
             for (int i = 0; i < 4; i++) { plan.OneByOne(Line(320), 2); plan.RanGeneral(Line(320, 2), 0); }
-            Equal(ShapePlan.Job.AddFixed, plan.Next(0, Room).Job, "primeiro a sessao fixa");
+            Equal(ShapePlan.Job.AddOwn, plan.Next(0, Room).Job, "primeiro a sessao propria");
             plan.Added(Line(320));
             Equal(ShapePlan.Job.None, plan.Next(0, Room).Job, "os lotes dessa largura nao pedem a troca do formato guardado");
             for (int i = 0; i < 4; i++) { Assert(!plan.OneByOne(Line(640), 1), "sem vaga"); plan.RanGeneral(Line(640), 0); }
@@ -183,7 +188,7 @@ public static class SpeedTests
             plan.Reseated(next.Shape!);
             Assert(plan.OneByOne(Line(640), ShapePlan.SeatLines), "poucas linhas: uma a uma pelo formato guardado");
             Assert(!plan.OneByOne(Line(640), ShapePlan.SeatLines + 1), "muitas: o lote sai mais barato");
-            Equal(ShapePlan.Job.None, plan.Next(0, Room).Job, "quem ja tem caminho rapido nao pede sessao fixa");
+            Equal(ShapePlan.Job.None, plan.Next(0, Room).Job, "quem ja tem caminho rapido nao pede sessao propria");
 
             plan.Failed(Line(320));
             Assert(!plan.OneByOne(Line(320), 9), "a sessao que falhou sai");
@@ -204,7 +209,7 @@ public static class SpeedTests
             plan.RanGeneral(Line(160, 8), 0);
             plan.OneByOne(Line(320), 5);
             for (int i = 0; i < 5; i++) plan.RanGeneral(Line(640), 0);
-            Equal(ShapePlan.Job.None, plan.Next(0, ShapePlan.ReserveMb - 1).Job, "pouca folga: nem sessao fixa nem outro formato guardado");
+            Equal(ShapePlan.Job.None, plan.Next(0, ShapePlan.ReserveMb - 1).Job, "pouca folga: nem sessao propria nem outro formato guardado");
             Equal(ShapePlan.Job.None, plan.Next(0, -500).Job, "nada a devolver");
             Equal(320, plan.Next(0, ShapePlan.ReserveMb).Shape![^1], "com folga, cria");
 
@@ -220,18 +225,18 @@ public static class SpeedTests
             var fake = new FakeSessions();
             using var model = Wanted(fake, Line(320), () => free);
             model.Tend().Wait();
-            Equal(2, fake.Alive, "geral e uma fixa");
+            Equal(2, fake.Alive, "geral e uma propria");
             free = -1;
             model.Tend().Wait();
-            Equal(1, fake.Alive, "a fixa devolveu a memoria");
+            Equal(1, fake.Alive, "a propria devolveu a memoria");
             Equal(7, Run(model, Line(320)), "a leitura continua");
             Equal("geral", fake.Ran[^1], "pela sessao geral");
             Equal(Task.CompletedTask, model.Tend(), "nada mais a devolver");
         });
 
-        Test("modelo: criar a sessao fixa falha -> segue na sessao geral, ainda na placa de video", () =>
+        Test("modelo: criar a sessao propria falha -> segue na sessao geral, ainda na placa de video", () =>
         {
-            var fake = new FakeSessions { FailCreate = name => name.StartsWith("fixa") };
+            var fake = new FakeSessions { FailCreate = name => name == "propria" };
             using var model = Wanted(fake, Line(320));
             model.Tend().Wait();
             Assert(model.UsingGpu && model.GpuFailure == null, "a placa de video continua em uso");
@@ -242,7 +247,7 @@ public static class SpeedTests
             Equal(1, fake.Alive, "nenhuma sessao pela metade");
         });
 
-        Test("modelo: a sessao fixa falha ao rodar -> sai de cena e a mesma leitura sai pela geral", () =>
+        Test("modelo: a sessao propria falha ao rodar -> sai de cena e a mesma leitura sai pela geral", () =>
         {
             var fake = new FakeSessions();
             using var model = Wanted(fake, Line(320));
@@ -250,10 +255,10 @@ public static class SpeedTests
             model.Tend().Wait();
             Assert(model.OneByOne(Line(320), 1), "sessao propria criada com a tela calma");
             Run(model, Line(320));
-            Equal("fixa 1x3x48x320", fake.Ran[^1], "roda nela");
+            Equal("propria", fake.Ran[^1], "roda nela");
             Equal(ShapePlan.MinUses, model.Work.SlowRuns, "so as de antes foram lentas");
 
-            fake.FailRun = name => name.StartsWith("fixa");
+            fake.FailRun = name => name == "propria";
             Equal(7, Run(model, Line(320)), "a leitura nao se perde");
             Equal("geral", fake.Ran[^1], "saiu pela sessao geral");
             Assert(model.UsingGpu && model.GpuFailure == null, "sem cair para a CPU");
@@ -266,13 +271,13 @@ public static class SpeedTests
             var fake = new FakeSessions();
             using var model = Wanted(fake, Line(320));
             model.Tend().Wait();
-            Equal(2, fake.Alive, "geral e uma fixa");
+            Equal(2, fake.Alive, "geral e uma propria");
             fake.FailRun = name => name == "geral";
             Equal(7, Run(model, Line(480)), "a leitura sai mesmo assim");
             Equal("cpu", fake.Ran[^1], "pela CPU");
             Assert(!model.UsingGpu && model.GpuFailure != null, "a falha fica registrada");
             Equal(1, fake.Alive, "as sessoes da placa de video foram descartadas");
-            Assert(!model.OneByOne(Line(320), 1), "na CPU nao ha sessoes de formato fixo");
+            Assert(!model.OneByOne(Line(320), 1), "na CPU nao ha sessoes proprias");
             Equal(Task.CompletedTask, model.Tend(), "nem o que arrumar");
             Run(model, Line(320));
             Equal("cpu", fake.Ran[^1], "tudo na CPU dali em diante");

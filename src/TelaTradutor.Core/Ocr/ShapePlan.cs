@@ -5,13 +5,13 @@ namespace TelaTradutor.Core.Ocr;
 ///
 /// No DirectML uma sessao so guarda compilado o primeiro formato que rodou (o "assento");
 /// qualquer outro e recompilado a cada execucao, 40 a 100 ms a mais. Ha dois remedios: uma
-/// sessao de formato fixo por formato (cada uma com a sua copia dos pesos na memoria de
-/// video) e recriar a sessao geral para o assento ser outro. Esta classe so faz a conta de
+/// sessao propria por formato, que so roda ele (cada uma com a sua copia dos pesos na
+/// memoria de video), e recriar a sessao geral para o assento ser outro. Esta classe so faz a conta de
 /// quem e mais usado; quem cria e destroi sessoes e o <see cref="OnnxModel"/>.
 /// </summary>
 public sealed class ShapePlan
 {
-    public enum Job { None, AddFixed, Reseat, Drop }
+    public enum Job { None, AddOwn, Reseat, Drop }
 
     /// <summary>O que fazer com a tela calma: no maximo uma coisa por vez.</summary>
     public readonly record struct Decision(Job Job, int[]? Shape = null, int[]? Evict = null);
@@ -43,7 +43,7 @@ public sealed class ShapePlan
     /// </summary>
     public const int TrimAfterMs = 15000;
 
-    private readonly Dictionary<long, Tally> _fixed = new(), _wanted = new(), _slow = new();
+    private readonly Dictionary<long, Tally> _own = new(), _wanted = new(), _slow = new();
     private readonly HashSet<long> _failed = new();
     private readonly int _slots;
     private int[]? _seat;
@@ -57,12 +57,12 @@ public sealed class ShapePlan
     /// <summary>Quando a sessao geral de agora rodou o ultimo lote grande.</summary>
     private long? _bulkAt;
 
-    /// <param name="slots">Quantas sessoes de formato fixo cabem na memoria (0 = nenhuma).</param>
+    /// <param name="slots">Quantas sessoes proprias cabem na memoria (0 = nenhuma).</param>
     public ShapePlan(int slots) => _slots = slots;
 
     /// <summary>Para o diagnostico: o assento da sessao geral e os formatos com sessao propria.</summary>
     public string Describe() => $"geral {Name(_seat)}"
-        + (_fixed.Count == 0 ? "" : "; fixas " + string.Join(" ", _fixed.Values.Select(t => Name(t.Shape)).Order()))
+        + (_own.Count == 0 ? "" : "; próprias " + string.Join(" ", _own.Values.Select(t => Name(t.Shape)).Order()))
         + (_failed.Count == 0 ? "" : $"; {_failed.Count} sem caminho rápido por falha");
 
     private static string Name(int[]? shape) => shape == null ? "-" : $"{shape[0]}x{shape[^1]}x{shape[^2]}";
@@ -99,7 +99,7 @@ public sealed class ShapePlan
         if ((_counted += uses) < AgeEvery) return;
         _counted = 0;
         _seatUses /= 2;
-        foreach (var group in new[] { _fixed, _wanted, _slow })
+        foreach (var group in new[] { _own, _wanted, _slow })
             foreach (var tally in group.Values) tally.Uses /= 2;
     }
 
@@ -112,7 +112,7 @@ public sealed class ShapePlan
     public bool OneByOne(int[] shape, int lines, bool mayOwn = true)
     {
         long key = Key(shape);
-        if (_fixed.TryGetValue(key, out var own))
+        if (_own.TryGetValue(key, out var own))
         {
             own.Uses += lines;
             Age(lines);
@@ -146,25 +146,25 @@ public sealed class ShapePlan
     public Decision Next(long now, long freeMb)
     {
         // 0) Passou do orcamento: o conjunto encolhe, uma sessao por vez, da menos usada em diante.
-        var coldest = _fixed.Values.MinBy(t => t.Uses);
+        var coldest = _own.Values.MinBy(t => t.Uses);
         if (freeMb < 0 && coldest != null) return new Decision(Job.Drop, Evict: coldest.Shape);
         bool room = freeMb >= ReserveMb;
-        // 1) Sessao de formato fixo para o formato mais pedido; cheio, so troca se o novo
+        // 1) Sessao propria para o formato mais pedido; cheio, so troca se o novo
         //    for bem mais usado que o menos usado (senao ficaria trocando a toda hora).
         if (room && _wanted.Values.MaxBy(t => t.Uses) is { Uses: >= MinUses } wanted)
         {
-            if (_fixed.Count < _slots) return new Decision(Job.AddFixed, wanted.Shape);
+            if (_own.Count < _slots) return new Decision(Job.AddOwn, wanted.Shape);
             if (coldest != null && wanted.Uses > 2 * coldest.Uses + MinUses)
-                return new Decision(Job.AddFixed, wanted.Shape, coldest.Shape);
+                return new Decision(Job.AddOwn, wanted.Shape, coldest.Shape);
         }
         // 2) O formato lento mais usado passa a ser o assento da sessao geral. Onde ha sessoes
-        //    fixas so vale o de uma linha, que serve a qualquer leitura de poucas linhas; um
+        //    proprias so vale o de uma linha, que serve a qualquer leitura de poucas linhas; um
         //    lote no assento so serviria aos lotes daquele tamanho exato.
         var slow = _slow.Values.Where(t => (_slots == 0 || t.Shape[0] == 1) && !_failed.Contains(Key(t.Shape))).MaxBy(t => t.Uses);
         if (room && slow is { Uses: >= MinUses } && slow.Uses > 2 * _seatUses) return new Decision(Job.Reseat, slow.Shape);
         // 3) A sessao geral rodou lotes grandes (a leitura de uma tela cheia de texto) e a
         //    reserva de memoria deles nao encolhe sozinha: recria-la devolve. So onde ha
-        //    sessoes fixas, que e essa devolucao que paga a memoria delas.
+        //    sessoes proprias, que e essa devolucao que paga a memoria delas.
         if (_slots > 0 && _seat != null && _bulkAt is { } at && now - at >= TrimAfterMs) return new Decision(Job.Reseat, _seat);
         return default;
     }
@@ -173,13 +173,13 @@ public sealed class ShapePlan
     {
         // Entra com os pedidos que a trouxeram: sem isso, a recem-criada seria a primeira a sair.
         _wanted.Remove(Key(shape), out var wanted);
-        _fixed[Key(shape)] = new Tally((int[])shape.Clone()) { Uses = wanted?.Uses ?? 0 };
+        _own[Key(shape)] = new Tally((int[])shape.Clone()) { Uses = wanted?.Uses ?? 0 };
         // Os lotes dessa largura deixam de passar pela sessao geral.
         foreach (var (key, tally) in _slow.ToList())
             if (SameItem(tally.Shape, shape)) _slow.Remove(key);
     }
 
-    public void Removed(int[] shape) => _fixed.Remove(Key(shape));
+    public void Removed(int[] shape) => _own.Remove(Key(shape));
 
     public void Reseated(int[] shape)
     {
@@ -199,7 +199,7 @@ public sealed class ShapePlan
     {
         long key = Key(shape);
         _failed.Add(key);
-        _fixed.Remove(key);
+        _own.Remove(key);
         _wanted.Remove(key);
         _slow.Remove(key);
         if (IsSeat(shape)) _bulkAt = null;

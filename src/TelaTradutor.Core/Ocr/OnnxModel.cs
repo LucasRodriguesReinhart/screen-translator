@@ -9,8 +9,11 @@ public enum ComputeDevice { Auto, Cpu, Gpu }
 /// Modelo ONNX com DirectML quando disponivel e retorno automatico para CPU.
 ///
 /// Na placa de video ha a sessao geral, que aceita qualquer formato de entrada, e, para os
-/// formatos mais usados, sessoes de formato fixo (ver <see cref="ShapePlan"/>). Nenhuma
-/// sessao e criada durante uma leitura: so em <see cref="Tend"/>, em segundo plano.
+/// formatos mais usados, sessoes proprias, que so rodam um formato cada (ver
+/// <see cref="ShapePlan"/>). Nenhuma sessao e criada durante uma leitura: so em
+/// <see cref="Tend"/>, em segundo plano. Medido e descartado: fixar as dimensoes no modelo
+/// (AddFreeDimensionOverrideByName) deixa a sessao propria de 2 a 10 ms mais rapida por
+/// linha, mas segura outra copia dos pesos na RAM (uns 240 MB por sessao, contra 135).
 /// </summary>
 public sealed class OnnxModel : IDisposable
 {
@@ -19,9 +22,9 @@ public sealed class OnnxModel : IDisposable
 
     private readonly SessionFactory _create;
     private IModelSession _session;
-    private readonly Dictionary<long, IModelSession> _fixed = new();
+    private readonly Dictionary<long, IModelSession> _own = new();
     private readonly ShapePlan _plan;
-    private readonly int _fixedSlots;
+    private readonly int _ownSlots;
     private readonly Func<long> _freeMb;
     private readonly object _gate = new();
     private Task _tending = Task.CompletedTask;
@@ -34,29 +37,29 @@ public sealed class OnnxModel : IDisposable
     /// <summary>Trabalho acumulado desde a criacao (rodar e ler a saida).</summary>
     public ModelWork Work { get { lock (_gate) return _work; } }
 
-    /// <summary>O modelo esta na placa de video e pode manter sessoes de formato fixo.</summary>
-    public bool Pooled => UsingGpu && _fixedSlots > 0;
+    /// <summary>O modelo esta na placa de video e pode manter sessoes proprias.</summary>
+    public bool Pooled => UsingGpu && _ownSlots > 0;
 
     /// <summary>Para o diagnostico: os formatos de entrada que rodam sem recompilar.</summary>
     public string Sessions { get { lock (_gate) return UsingGpu ? _plan.Describe() : "CPU"; } }
 
-    /// <param name="fixedSlots">Quantas sessoes de formato fixo o modelo pode manter na placa de video.</param>
-    public OnnxModel(string path, ComputeDevice device, int fixedSlots = 0)
-        : this(OrtSession.Factory(path), device, fixedSlots, VideoMemory.FreeMb) { }
+    /// <param name="ownSlots">Quantas sessoes proprias o modelo pode manter na placa de video.</param>
+    public OnnxModel(string path, ComputeDevice device, int ownSlots = 0)
+        : this(OrtSession.Factory(path), device, ownSlots, VideoMemory.FreeMb) { }
 
     /// <param name="freeMb">Folga de memoria de video em MB (ver <see cref="VideoMemory"/>).</param>
-    public OnnxModel(SessionFactory create, ComputeDevice device, int fixedSlots, Func<long> freeMb)
+    public OnnxModel(SessionFactory create, ComputeDevice device, int ownSlots, Func<long> freeMb)
     {
         _freeMb = freeMb;
         _create = create;
-        _fixedSlots = fixedSlots;
-        _plan = new ShapePlan(fixedSlots);
+        _ownSlots = ownSlots;
+        _plan = new ShapePlan(ownSlots);
         IModelSession? session = null;
         if (device != ComputeDevice.Cpu)
         {
             try
             {
-                session = create(true, null);
+                session = create(true);
                 UsingGpu = true;
             }
             catch (Exception ex) when (ex is OnnxRuntimeException or DllNotFoundException or EntryPointNotFoundException)
@@ -64,7 +67,7 @@ public sealed class OnnxModel : IDisposable
                 GpuFailure = ex.Message;
             }
         }
-        _session = session ?? create(false, null);
+        _session = session ?? create(false);
     }
 
     /// <summary>
@@ -83,7 +86,7 @@ public sealed class OnnxModel : IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_fixed.TryGetValue(ShapePlan.Key(shape), out var own))
+            if (_own.TryGetValue(ShapePlan.Key(shape), out var own))
             {
                 try
                 {
@@ -92,7 +95,7 @@ public sealed class OnnxModel : IDisposable
                 catch (OnnxRuntimeException)
                 {
                     // So a sessao propria sai de cena: o formato volta para a sessao geral.
-                    DropFixed(shape);
+                    DropOwn(shape);
                     _plan.Failed(shape);
                 }
             }
@@ -104,10 +107,10 @@ public sealed class OnnxModel : IDisposable
             {
                 // Falha do driver ou memoria de video: continua em CPU.
                 GpuFailure = ex.Message;
-                foreach (var session in _fixed.Values) session.Dispose();
-                _fixed.Clear();
+                foreach (var session in _own.Values) session.Dispose();
+                _own.Clear();
                 _session.Dispose();
-                _session = _create(false, null);
+                _session = _create(false);
                 UsingGpu = false;
                 return Timed(_session, input, shape, read, slow: false);
             }
@@ -131,7 +134,7 @@ public sealed class OnnxModel : IDisposable
 
     /// <summary>
     /// Para chamar com a tela calma: faz, em segundo plano e uma de cada vez, a proxima
-    /// arrumacao que o uso recente pede (sessao de formato fixo para o formato mais pedido,
+    /// arrumacao que o uso recente pede (sessao propria para o formato mais pedido,
     /// ou outro formato guardado pela sessao geral). As leituras continuam enquanto isso.
     /// </summary>
     public Task Tend()
@@ -144,9 +147,9 @@ public sealed class OnnxModel : IDisposable
         }
     }
 
-    private void DropFixed(int[] shape)
+    private void DropOwn(int[] shape)
     {
-        if (!_fixed.Remove(ShapePlan.Key(shape), out var session)) return;
+        if (!_own.Remove(ShapePlan.Key(shape), out var session)) return;
         session.Dispose();
         _plan.Removed(shape);
     }
@@ -155,14 +158,14 @@ public sealed class OnnxModel : IDisposable
     {
         // Sai a menos usada antes de entrar a nova: as duas juntas passariam do limite de memoria.
         if (next.Evict != null)
-            lock (_gate) DropFixed(next.Evict);
+            lock (_gate) DropOwn(next.Evict);
         if (next.Job == ShapePlan.Job.Drop) return;
         var shape = next.Shape!;
-        bool own = next.Job == ShapePlan.Job.AddFixed;
+        bool own = next.Job == ShapePlan.Job.AddOwn;
         IModelSession? session = null;
         try
         {
-            session = _create(true, own ? shape : null);
+            session = _create(true);
             // A primeira execucao e a que compila: fica feita aqui, fora de qualquer leitura.
             session.Run(new float[shape.Aggregate(1, (a, b) => a * b)], shape, (data, dims) => 0);
         }
@@ -180,7 +183,7 @@ public sealed class OnnxModel : IDisposable
             else if (_disposed || !UsingGpu) session.Dispose();
             else if (own)
             {
-                _fixed[ShapePlan.Key(shape)] = session;
+                _own[ShapePlan.Key(shape)] = session;
                 _plan.Added(shape);
             }
             else
@@ -199,8 +202,8 @@ public sealed class OnnxModel : IDisposable
         {
             if (_disposed) return;
             _disposed = true;
-            foreach (var session in _fixed.Values) session.Dispose();
-            _fixed.Clear();
+            foreach (var session in _own.Values) session.Dispose();
+            _own.Clear();
             _session.Dispose();
         }
     }
