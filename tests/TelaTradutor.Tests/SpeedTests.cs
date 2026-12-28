@@ -18,6 +18,11 @@ public static class SpeedTests
 
     private static string Name(int[]? shape) => shape == null ? "-" : string.Join("x", shape);
 
+    private static void Ask(ShapePlan plan, int[] line, int times)
+    {
+        for (int i = 0; i < times; i++) plan.OneByOne(line, 1);
+    }
+
     /// <summary>Sessoes de mentira: anotam onde cada execucao rodou e falham quando mandado.</summary>
     private sealed class FakeSessions
     {
@@ -81,14 +86,15 @@ public static class SpeedTests
             var plan = new ShapePlan(3);
             Assert(!plan.OneByOne(Line(320), 1), "ainda nao existe sessao propria");
             Equal(ShapePlan.Job.None, plan.Next(0, Room).Job, "um pedido so e acaso");
-            plan.OneByOne(Line(320), 2);
-            plan.OneByOne(Line(480), 5);
+            Ask(plan, Line(320), 2);
+            Ask(plan, Line(480), 5);
             var next = plan.Next(0, Room);
             Equal(ShapePlan.Job.AddOwn, next.Job, "a mais pedida primeiro");
             Equal(480, next.Shape![^1], "largura mais pedida");
             Assert(next.Evict == null, "ha vaga: ninguem sai");
             plan.Added(next.Shape);
-            Assert(plan.OneByOne(Line(480), 16), "agora roda na sessao propria, uma linha por vez, sejam quantas forem");
+            Assert(plan.OneByOne(Line(480), ShapePlan.FewLines), "agora roda na sessao propria, uma linha por vez");
+            Assert(!plan.OneByOne(Line(480), ShapePlan.FewLines + 1), "muitas linhas: o lote sai mais barato");
             Equal(320, plan.Next(0, Room).Shape![^1], "a seguinte na mesma calma, sem esperar novos pedidos");
         });
 
@@ -102,12 +108,12 @@ public static class SpeedTests
         Test("sessoes: cheio, so troca quando a nova largura e bem mais usada", () =>
         {
             var plan = new ShapePlan(2);
-            foreach (int w in new[] { 160, 320 }) { plan.OneByOne(Line(w), 3); plan.Added(Line(w)); }
-            plan.OneByOne(Line(160), 10);
-            plan.OneByOne(Line(320), 4);
-            plan.OneByOne(Line(640), 9);
+            foreach (int w in new[] { 160, 320 }) { Ask(plan, Line(w), 3); plan.Added(Line(w)); }
+            Ask(plan, Line(160), 10);
+            Ask(plan, Line(320), 4);
+            Ask(plan, Line(640), 9);
             Equal(ShapePlan.Job.None, plan.Next(0, Room).Job, "9 pedidos contra 7 usos da menos usada: nao compensa trocar");
-            plan.OneByOne(Line(640), 9);
+            Ask(plan, Line(640), 9);
             var next = plan.Next(0, Room);
             Equal(ShapePlan.Job.AddOwn, next.Job, "18 pedidos contra 7 usos: troca");
             Equal(640, next.Shape![^1], "entra a mais pedida");
@@ -186,12 +192,12 @@ public static class SpeedTests
             Equal(ShapePlan.Job.Reseat, next.Job, "sem vaga, a largura seguinte fica com a sessao geral");
             Equal("1x3x48x640", Name(next.Shape), "uma linha dessa largura");
             plan.Reseated(next.Shape!);
-            Assert(plan.OneByOne(Line(640), ShapePlan.SeatLines), "poucas linhas: uma a uma pelo formato guardado");
-            Assert(!plan.OneByOne(Line(640), ShapePlan.SeatLines + 1), "muitas: o lote sai mais barato");
+            Assert(plan.OneByOne(Line(640), ShapePlan.FewLines), "poucas linhas: uma a uma pelo formato guardado");
+            Assert(!plan.OneByOne(Line(640), ShapePlan.FewLines + 1), "muitas: o lote sai mais barato");
             Equal(ShapePlan.Job.None, plan.Next(0, Room).Job, "quem ja tem caminho rapido nao pede sessao propria");
 
             plan.Failed(Line(320));
-            Assert(!plan.OneByOne(Line(320), 9), "a sessao que falhou sai");
+            Assert(!plan.OneByOne(Line(320), 1), "a sessao que falhou sai");
             Equal(ShapePlan.Job.None, plan.Next(0, Room).Job, "e nao se tenta de novo");
             Assert(plan.Describe().Contains("1 sem caminho rápido por falha"), plan.Describe());
 
@@ -207,14 +213,14 @@ public static class SpeedTests
         {
             var plan = new ShapePlan(3);
             plan.RanGeneral(Line(160, 8), 0);
-            plan.OneByOne(Line(320), 5);
+            Ask(plan, Line(320), 5);
             for (int i = 0; i < 5; i++) plan.RanGeneral(Line(640), 0);
             Equal(ShapePlan.Job.None, plan.Next(0, ShapePlan.ReserveMb - 1).Job, "pouca folga: nem sessao propria nem outro formato guardado");
             Equal(ShapePlan.Job.None, plan.Next(0, -500).Job, "nada a devolver");
             Equal(320, plan.Next(0, ShapePlan.ReserveMb).Shape![^1], "com folga, cria");
 
             plan.Added(Line(320));
-            plan.OneByOne(Line(480), 9);
+            Ask(plan, Line(480), 9);
             plan.Added(Line(480));
             Equal(ShapePlan.Job.None, plan.Next(0, 0).Job, "folga curta nao derruba o que ja existe");
             var next = plan.Next(0, -1);

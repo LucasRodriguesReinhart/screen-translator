@@ -6,8 +6,8 @@ namespace TelaTradutor.Core.Ocr;
 /// No DirectML uma sessao so guarda compilado o primeiro formato que rodou (o "assento");
 /// qualquer outro e recompilado a cada execucao, 40 a 100 ms a mais. Ha dois remedios: uma
 /// sessao propria por formato, que so roda ele (cada uma com a sua copia dos pesos na
-/// memoria de video), e recriar a sessao geral para o assento ser outro. Esta classe so faz a conta de
-/// quem e mais usado; quem cria e destroi sessoes e o <see cref="OnnxModel"/>.
+/// memoria de video), e recriar a sessao geral para o assento ser outro. Esta classe so faz a
+/// conta de quem e mais usado; quem cria e destroi sessoes e o <see cref="OnnxModel"/>.
 /// </summary>
 public sealed class ShapePlan
 {
@@ -27,10 +27,11 @@ public sealed class ShapePlan
     /// <summary>A cada tantos usos contados, todos caem pela metade: vale o habito recente.</summary>
     private const int AgeEvery = 64;
     /// <summary>
-    /// Ate tantas linhas vao uma a uma pelo assento da sessao geral; acima disso o lote,
-    /// mesmo recompilado, sai mais barato (medido: 8 linhas de 320 px, 109 ms contra 92).
+    /// Ate tantas linhas vao uma a uma pelo caminho rapido; acima disso o lote, mesmo
+    /// recompilado, sai mais barato (medido, linhas de 320 px: 4 custam 68 ms contra 73 do
+    /// lote; 8 custam 135 contra 90).
     /// </summary>
-    public const int SeatLines = 4;
+    public const int FewLines = 4;
     /// <summary>
     /// Folga de memoria de video (MB) para criar uma sessao: o jogo vem primeiro. E maior que
     /// qualquer sessao daqui, entao a que saiu por falta de memoria nao volta logo em seguida.
@@ -81,9 +82,6 @@ public sealed class ShapePlan
         return v;
     }
 
-    /// <summary>Mesmo formato, sem contar o tamanho do lote (a primeira dimensao).</summary>
-    private static bool SameItem(int[] a, int[] b) => a.AsSpan(1).SequenceEqual(b.AsSpan(1));
-
     private bool IsSeat(int[] shape) => _seat != null && _seat.AsSpan().SequenceEqual(shape);
 
     private void Count(Dictionary<long, Tally> where, int[] shape, int uses)
@@ -105,12 +103,13 @@ public sealed class ShapePlan
 
     /// <summary>
     /// Estas linhas, todas com o formato <paramref name="shape"/> (uma linha), devem rodar
-    /// uma a uma? Sim quando o formato tem sessao propria, ou e o assento da sessao geral e
-    /// as linhas sao poucas. Se nao ha caminho rapido, fica anotado o pedido de sessao
-    /// propria, a nao ser que o formato seja grande demais para ter uma (<paramref name="mayOwn"/>).
+    /// uma a uma? Sim quando sao poucas e o formato tem sessao propria ou e o assento da
+    /// sessao geral. Se nao ha caminho rapido, fica anotado o pedido de sessao propria, a nao
+    /// ser que o formato seja grande demais para ter uma (<paramref name="mayOwn"/>).
     /// </summary>
     public bool OneByOne(int[] shape, int lines, bool mayOwn = true)
     {
+        if (lines > FewLines) return false;
         long key = Key(shape);
         if (_own.TryGetValue(key, out var own))
         {
@@ -118,7 +117,7 @@ public sealed class ShapePlan
             Age(lines);
             return true;
         }
-        if (IsSeat(shape)) return lines <= SeatLines;
+        if (IsSeat(shape)) return true;
         if (mayOwn && _slots > 0 && !_failed.Contains(key)) Count(_wanted, shape, lines);
         return false;
     }
@@ -174,9 +173,8 @@ public sealed class ShapePlan
         // Entra com os pedidos que a trouxeram: sem isso, a recem-criada seria a primeira a sair.
         _wanted.Remove(Key(shape), out var wanted);
         _own[Key(shape)] = new Tally((int[])shape.Clone()) { Uses = wanted?.Uses ?? 0 };
-        // Os lotes dessa largura deixam de passar pela sessao geral.
-        foreach (var (key, tally) in _slow.ToList())
-            if (SameItem(tally.Shape, shape)) _slow.Remove(key);
+        // As linhas soltas dessa largura deixam de passar pela sessao geral.
+        _slow.Remove(Key(shape));
     }
 
     public void Removed(int[] shape) => _own.Remove(Key(shape));
