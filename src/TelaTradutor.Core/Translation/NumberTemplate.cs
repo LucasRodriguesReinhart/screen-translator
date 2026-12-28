@@ -11,7 +11,7 @@ public static class NumberTemplate
 {
     /// <summary>Marca de numero: um caractere de controle, que nunca vem em texto lido da tela.</summary>
     private const char Slot = '\u0002';
-    private const int MaxSlots = 8;
+    private const int MaxSlots = 6;
 
     /// <summary>Onde estao os numeros do texto; null se nao ha nenhum (ou ha demais).</summary>
     private static List<Range>? Numbers(string text)
@@ -74,7 +74,7 @@ public static class NumberTemplate
         }
     }
 
-    /// <summary>Numeros todos diferentes: so assim da para saber, pela traducao, onde cada um foi parar.</summary>
+    /// <summary>Numeros todos diferentes: com dois iguais nao da para ver, pela traducao, se a ordem foi mantida.</summary>
     public static bool CanTeach(string text)
     {
         if (Numbers(text) is not { } runs) return false;
@@ -85,38 +85,37 @@ public static class NumberTemplate
     }
 
     /// <summary>
-    /// A traducao com os numeros trocados por marcas, ou null quando ela nao serve de molde: cada
-    /// numero do original precisa aparecer nela exatamente uma vez, e ela nao pode ter outros.
+    /// A traducao com os numeros trocados por marcas, ou null quando ela nao serve de molde: os
+    /// numeros do original precisam estar nela uma vez cada, na mesma ordem, sem nenhum outro.
+    /// Traducao que troca os numeros de lugar fica sem molde, e cada valor continua sendo pedido.
     /// </summary>
     public static string? Learn(string text, string translation)
     {
         if (!CanTeach(text) || Numbers(text) is not { } source || Numbers(translation) is not { } found || found.Count != source.Count)
             return null;
-        var sb = new StringBuilder(translation.Length + found.Count);
-        int used = 0, at = 0;
-        foreach (var run in found)
+        var sb = new StringBuilder(translation.Length);
+        int at = 0;
+        for (int i = 0; i < found.Count; i++)
         {
-            int index = source.FindIndex(s => text.AsSpan(s).SequenceEqual(translation.AsSpan(run)));
-            if (index < 0 || (used & 1 << index) != 0) return null;
-            used |= 1 << index;
-            sb.Append(translation, at, run.Start.Value - at).Append(Slot).Append((char)('0' + index));
-            at = run.End.Value;
+            if (!text.AsSpan(source[i]).SequenceEqual(translation.AsSpan(found[i]))) return null;
+            sb.Append(translation, at, found[i].Start.Value - at).Append(Slot);
+            at = found[i].End.Value;
         }
         return sb.Append(translation, at, translation.Length - at).ToString();
     }
 
-    /// <summary>Preenche o molde com os numeros deste texto; null se o molde nao combina com ele.</summary>
+    /// <summary>Preenche o molde com os numeros deste texto, na ordem; null se o molde nao combina com ele.</summary>
     public static string? Fill(string template, string text)
     {
         if (Numbers(text) is not { } runs) return null;
         var sb = new StringBuilder(template.Length + text.Length);
-        for (int i = 0; i < template.Length; i++)
+        int next = 0;
+        foreach (char c in template)
         {
-            if (template[i] != Slot) { sb.Append(template[i]); continue; }
-            int index = ++i < template.Length ? template[i] - '0' : -1;
-            if (index < 0 || index >= runs.Count) return null;
-            sb.Append(text.AsSpan(runs[index]));
+            if (c != Slot) { sb.Append(c); continue; }
+            if (next == runs.Count) return null;
+            sb.Append(text.AsSpan(runs[next++]));
         }
-        return sb.ToString();
+        return next == runs.Count ? sb.ToString() : null;
     }
 }

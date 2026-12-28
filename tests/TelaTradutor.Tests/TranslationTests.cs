@@ -267,9 +267,7 @@ public static class TranslationTests
             var template = NumberTemplate.Learn("HP 120 / 300", "PV 120 / 300")!;
             Equal("PV 87 / 300", NumberTemplate.Fill(template, "HP 87 / 300"));
             Equal("PV 300 / 300", NumberTemplate.Fill(template, "HP 300 / 300"), "valores iguais preenchem; so nao ensinam");
-            // A traducao troca a ordem: cada numero vai para o lugar do seu, nunca o do vizinho.
-            var swapped = NumberTemplate.Learn("Page 3 of 10", "De 10 páginas, esta é a 3")!;
-            Equal("De 12 páginas, esta é a 7", NumberTemplate.Fill(swapped, "Page 7 of 12"));
+            Equal("Rodada 4 de 9", NumberTemplate.Fill(NumberTemplate.Learn("Round 2 of 5", "Rodada 2 de 5")!, "Round 4 of 9"), "as palavras em volta mudam, a ordem dos numeros nao");
             Equal("Tempo 00:07", NumberTemplate.Fill(NumberTemplate.Learn("Time 01:45", "Tempo 01:45")!, "Time 00:07"), "zeros a esquerda");
             Equal("1.250 de ouro", NumberTemplate.Fill(NumberTemplate.Learn("1,500 gold", "1.500 de ouro")!, "1,250 gold"), "separador de milhar");
         });
@@ -284,7 +282,11 @@ public static class TranslationTests
             Equal(null, NumberTemplate.Learn("Hello", "Olá"), "sem numeros");
             Equal(null, NumberTemplate.Learn("12", "112"), "numero dentro de outro nao conta");
             Assert(!NumberTemplate.CanTeach("HP 300 / 300") && NumberTemplate.CanTeach("HP 299 / 300"), "so valores diferentes ensinam");
-            Equal(null, NumberTemplate.Fill("PV \u00027", "HP 1 / 2"), "molde estragado nao e usado");
+            Equal(null, NumberTemplate.Learn("Page 3 of 10", "De 10 páginas, esta é a 3"), "numeros em outra ordem na traducao");
+            Equal(null, NumberTemplate.Learn("9 8 7 6 5 4 3", "9 8 7 6 5 4 3"), "mais de seis numeros");
+            Assert(NumberTemplate.Learn("9 8 7 6 5 4", "9 8 7 6 5 4") != null, "seis numeros ainda viram molde");
+            Equal(null, NumberTemplate.Fill("PV \u0002", "HP 1 / 2"), "molde com menos lugares do que o texto tem numeros");
+            Equal(null, NumberTemplate.Fill("PV \u0002 / \u0002 / \u0002", "HP 1 / 2"), "molde com lugares demais");
         });
 
         Test("numeros: singular e plural nao dividem o mesmo molde", () =>
@@ -315,13 +317,14 @@ public static class TranslationTests
             var service = new TranslationService(provider, null, "pt-BR", new(100), concurrency: 1);
             service.SetWanted(new[] { "HP 120 / 300" });
             WaitCached(service, "HP 120 / 300", "pt:HP 120 / 300");
-            foreach (var value in new[] { 119, 87, 5, 299 })
+            // 60 valores diferentes do mesmo contador (2, 7, 12... 297).
+            for (int value = 2; value < 300; value += 5)
             {
                 Assert(Cached(service, $"HP {value} / 300", $"pt:HP {value} / 300"), $"valor {value} preenchido na hora");
                 service.SetWanted(new[] { $"HP {value} / 300" });
             }
             Thread.Sleep(150);
-            Equal("HP 120 / 300", string.Join("|", provider.Texts), "pedidos ao tradutor");
+            Equal("HP 120 / 300", string.Join("|", provider.Texts), "pedidos ao tradutor para 61 valores");
             Assert(service.TryGetCached("HP 87 / 300", out var filled) && filled.DetectedLanguage == "xx", "o idioma detectado acompanha o molde");
             service.DisposeAsync().AsTask().Wait();
         });
@@ -380,6 +383,22 @@ public static class TranslationTests
             WaitCached(service, "8 lives", "oito vidas");
             WaitCached(service, "5 lives", "cinco vidas");
             Equal(2, provider.Log.Count, "lotes");
+            service.DisposeAsync().AsTask().Wait();
+        });
+
+        Test("numeros: traducao que troca os numeros de lugar fica sem molde", () =>
+        {
+            var provider = new ScriptedProvider
+            {
+                Reply = t => { var word = t.Split(' '); return $"De {word[3]} páginas, esta é a {word[1]}"; },
+            };
+            var service = new TranslationService(provider, null, "pt-BR", new(100), concurrency: 1);
+            service.SetWanted(new[] { "Page 3 of 10" });
+            WaitCached(service, "Page 3 of 10", "De 10 páginas, esta é a 3");
+            Assert(!service.TryGetCached("Page 7 of 12", out _), "ordem trocada: nada e preenchido por conta propria");
+            service.SetWanted(new[] { "Page 7 of 12" });
+            WaitCached(service, "Page 7 of 12", "De 12 páginas, esta é a 7");
+            Equal(2, provider.Sent, "cada valor e pedido, e os numeros saem onde o tradutor os pos");
             service.DisposeAsync().AsTask().Wait();
         });
 
