@@ -41,8 +41,9 @@
                         <Grid.ColumnDefinitions><ColumnDefinition MaxWidth="1100"/></Grid.ColumnDefinitions>
                         <Rectangle Height="1" Fill="{DynamicResource Linha}"/>
                     </Grid>
-                    <!-- Sem o IsSynchronizedWithCurrentItem a primeira linha ja nasceria escolhida. -->
-                    <ListBox x:Name="List" IsSynchronizedWithCurrentItem="False" Margin="0,1,-22,0" Padding="0,0,10,0" ScrollViewer.VerticalScrollBarVisibility="Visible" KeyDown="OnListKey"
+                    <!-- A ultima divisoria fica debaixo da linha da barra: nove linhas cabem certas, sem rolagem.
+                         Sem o IsSynchronizedWithCurrentItem a primeira linha ja nasceria escolhida. -->
+                    <ListBox x:Name="List" IsSynchronizedWithCurrentItem="False" Margin="0,1,-22,-1" Padding="0,0,10,0" ScrollViewer.VerticalScrollBarVisibility="Visible" KeyDown="OnListKey"
                              AutomationProperties.Name="Textos traduzidos">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
@@ -68,7 +69,7 @@
         </DockPanel>
 
         <!-- Barra de baixo: a esquerda a contagem (ou, por um instante, o aviso depois de copiar); nenhum botao acende. -->
-        <Border Grid.Row="1" BorderBrush="{DynamicResource Linha}" BorderThickness="0,1,0,0" Padding="36,0,32,0">
+        <Border Grid.Row="1" BorderBrush="{DynamicResource Linha}" BorderThickness="0,1,0,0" Padding="36,0,32,1">
             <DockPanel KeyboardNavigation.TabNavigation="Local">
                 <Button x:Name="CopyAll" TabIndex="1" DockPanel.Dock="Right" Content="Copiar tudo" Margin="20,0,0,0" VerticalAlignment="Center" Click="OnCopyAll"/>
                 <Button x:Name="ClearAll" TabIndex="0" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Limpar" VerticalAlignment="Center" Click="OnClear"/>

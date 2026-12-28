@@ -68,17 +68,18 @@ internal static class HistoryRender
         Shot("historico-6");
 
         // A menor janela permitida, com uma fala de varias linhas; e a maior, com a lista parada em 1100 px.
-        var tall = Lines[..8];
-        tall[1] = ("21:25", "衛兵によると、城の門は三つの封印がないと開かないそうだ。北の塔と、森の奥と、湖の底にあるらしい。",
-            "O guarda diz que a porta do castelo só abre com os três selos: um na torre do norte, um no fundo da floresta e um no lago.", "ja");
+        var tall = Lines.Where(line => line.At != "21:19").ToList();
+        tall.Insert(1, ("21:25", "衛兵によると、城の門は三つの封印がないと開かないそうだ。北の塔と、森の奥と、湖の底にあるらしい。",
+            "O guarda diz que a porta do castelo só abre com os três selos: um na torre do norte, um no fundo da floresta e um no lago.", "ja"));
         foreach (var (name, width, height) in new[] { ("historico-7", 800.0, 540.0), ("historico-grande", 1600, 724) })
         {
             (window, host) = sheet.Open(ShellRender.Game, width, height);
             page = Open(window);
             window.Show(Live(4));
             Fill((ListBox)page.FindName("List"), tall);
-            ((Notice)page.FindName("Notice")).Say("Área de transferência ocupada. Tente de novo.", problem: true);
             Shot(name);
+            ((Notice)page.FindName("Notice")).Say("Área de transferência ocupada. Tente de novo.", problem: true);
+            Shot(name + "-aviso");
         }
     }
 
@@ -88,7 +89,7 @@ internal static class HistoryRender
         return (HistoryPage)((ContentControl)window.FindName("Host")).Content;
     }
 
-    private static void Fill(ListBox list, (string At, string Original, string Translation, string? Language)[] lines)
+    private static void Fill(ListBox list, IEnumerable<(string At, string Original, string Translation, string? Language)> lines)
     {
         var entries = (ObservableCollection<HistoryEntry>)((ListCollectionView)list.ItemsSource).SourceCollection;
         entries.Clear();

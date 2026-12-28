@@ -126,8 +126,8 @@ public partial class SettingsPage : UserControl, IShellPage
             }
             var caps = new Keys { Combo = keys, Busy = taken, Margin = new Thickness(0, 9, 0, 0), VerticalAlignment = VerticalAlignment.Top };
             DockPanel.SetDock(caps, Dock.Left);
-            // A divisoria conta nos 44 px da linha (88 com o aviso, que ocupa duas).
-            var row = new DockPanel { MinHeight = (taken ? 88 : 44) - (first ? 0 : 1) };
+            // A linha tem 44 px (88 com o aviso, que ocupa duas) e a divisoria fica por dentro dela.
+            var row = new DockPanel { MinHeight = taken ? 88 : 44, Margin = new Thickness(0, first ? 0 : -1, 0, 0) };
             row.Children.Add(caps);
             row.Children.Add(text);
             var line = new NamedGroup { Child = row, BorderThickness = new Thickness(0, first ? 0 : 1, 0, 0) };

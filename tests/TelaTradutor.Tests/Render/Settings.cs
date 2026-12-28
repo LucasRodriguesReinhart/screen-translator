@@ -55,12 +55,6 @@ internal static class SettingsRender
         discard.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
         Shot("ajustes-10", 2);
-        Shot("ajustes-13", 2, scroll: 1);
-        // Nunca clicar em Apagar aqui: a janela tem a sessao de verdade, e o arquivo apagado seria o de quem usa o computador.
-        ((UIElement)page.FindName("ForgetButton")).Visibility = Visibility.Collapsed;
-        ((UIElement)page.FindName("Forgotten")).Visibility = Visibility.Visible;
-        Shot("ajustes-14", 2, scroll: 1);
-        page.Enter();
         // O servico que pede chave.
         ((ComboBox)page.FindName("Provider")).SelectedIndex = 1;
         ((PasswordBox)page.FindName("ApiKey")).Password = "chave-inventada:fx";
@@ -75,12 +69,18 @@ internal static class SettingsRender
         var excluded = (TextBox)page.FindName("Excluded");
         excluded.Text = "cofre-de-senhas, banco-digital, carteira, mensagens, navegador, gerenc";
         Field.SetRinged(excluded, true);
-        Shot("ajustes-20", 5, scroll: 1);
+        Shot("ajustes-20", 5, at: 152);
 
         // Traducoes guardadas que o Salvar vai apagar.
         (window, host) = sheet.Open(s => s.RememberTranslations = true);
         page = Open(window);
         Pump(500);
+        Shot("ajustes-13", 2, scroll: 1);
+        // Nunca clicar em Apagar aqui: a janela tem a sessao de verdade, e o arquivo apagado seria o de quem usa o computador.
+        ((UIElement)page.FindName("ForgetButton")).Visibility = Visibility.Collapsed;
+        ((UIElement)page.FindName("Forgotten")).Visibility = Visibility.Visible;
+        Shot("ajustes-14", 2, scroll: 1);
+        page.Enter();
         ((CheckBox)page.FindName("RememberTranslations")).IsChecked = false;
         Shot("ajustes-24", 2, at: 120);
 

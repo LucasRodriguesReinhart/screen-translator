@@ -14,6 +14,11 @@
             <Setter Property="HorizontalAlignment" Value="Left"/>
             <Setter Property="Margin" Value="36,21,0,28"/>
         </Style>
+        <!-- A frase de apoio de uma chave tem a mesma largura das outras (404), ao lado dos 32 da caixa. -->
+        <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+            <Setter Property="Width" Value="436"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+        </Style>
         <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource FieldLabel}">
             <Setter Property="Margin" Value="0,16,0,7"/>
         </Style>
@@ -61,7 +66,7 @@
     <DockPanel>
         <!-- Barra fixa embaixo do vazio: descartar e salvar so aparecem com mudanca por salvar. No teclado ela
              vem depois das abas e das opcoes (TabIndex delas). -->
-        <Border DockPanel.Dock="Bottom" Height="64" BorderBrush="{DynamicResource Linha}" BorderThickness="0,1,0,0" Padding="36,0,32,0">
+        <Border DockPanel.Dock="Bottom" Height="64" BorderBrush="{DynamicResource Linha}" BorderThickness="0,1,0,0" Padding="36,0,32,1">
             <DockPanel>
                 <!-- A dica abre em cima do botao (embaixo fica o pe da janela), com largura para a frase caber em duas linhas. -->
                 <Button DockPanel.Dock="Left" Style="{StaticResource LinkButton}" Content="Restaurar padrões" VerticalAlignment="Center" Click="OnDefaults">
