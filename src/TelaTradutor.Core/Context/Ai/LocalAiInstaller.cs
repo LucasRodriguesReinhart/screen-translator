@@ -32,12 +32,17 @@ public enum AiInstallError
     InUse,
     /// <summary>Importacao: o arquivo nao esta na pasta indicada (nome e tamanho).</summary>
     NotFound,
+    /// <summary>A pasta escolhida ja tem uma "servidor" (em File) que nao foi este instalador que criou. Nada foi tocado: escolher outra pasta.</summary>
+    FolderTaken,
 }
 
 /// <summary>Fim de uma operacao. NeededBytes so vem com DiskFull: o espaco livre que a instalacao pede.</summary>
 public sealed record AiInstallResult(AiInstallError Error, string? File = null, string? Detail = null, long NeededBytes = 0)
 {
     public bool Ok => Error == AiInstallError.None;
+
+    /// <summary>A remocao tirou o que havia do instalador: a raiz, se ficou vazia, pode ir junto.</summary>
+    internal bool RootIsSpent { get; init; }
 }
 
 /// <summary>O que esta instalado e conferido. PartialBytes = download interrompido que pode continuar.</summary>
@@ -110,20 +115,35 @@ public sealed class LocalAiInstaller
     public Task<AiInstallResult> ImportAsync(string source, string root, LocalAiModel model, IProgress<AiInstallProgress>? progress = null, CancellationToken ct = default) =>
         Task.Run(() => GuardAsync(root, () => RunAsync(root, model, source, progress, ct)));
 
-    /// <summary>Remove um modelo, ou tudo quando model e null. So apaga o que o instalador pos. Pare o servidor antes.</summary>
+    /// <summary>
+    /// Remove um modelo, ou tudo quando model e null. So apaga o que o instalador pos: uma pasta "servidor" alheia fica
+    /// como esta. Pare o servidor antes.
+    /// </summary>
     public Task<AiInstallResult> UninstallAsync(string root, LocalAiModel? model = null) => Task.Run(() => GuardAsync(root, () =>
     {
+        bool usedBefore = false;
         if (model == null)
         {
+            usedBefore = File.Exists(PackagePath(root)) || new[] { ServerFolder(root), OldServerFolder(root), NewServerFolder(root) }.Any(HasOwnerMark);
             DeleteFile(PackagePath(root), withMarks: true);
-            // Primeiro sai do lugar: com o servidor rodando a troca de nome falha e nada fica apagado pela metade.
-            if (Directory.Exists(ServerFolder(root))) Directory.Move(ServerFolder(root), OldServerFolder(root));
-            DeleteFolder(OldServerFolder(root));
-            DeleteFolder(NewServerFolder(root));
+            foreach (var leftover in new[] { OldServerFolder(root), NewServerFolder(root) })
+                if (HasOwnerMark(leftover)) DeleteServer(leftover);
+            if (HasOwnerMark(ServerFolder(root)))
+            {
+                // Primeiro sai do lugar: com o servidor rodando a troca de nome falha e nada fica apagado pela metade.
+                RequireOurs(OldServerFolder(root));
+                DeleteServer(OldServerFolder(root));
+                Directory.Move(ServerFolder(root), OldServerFolder(root));
+                DeleteServer(OldServerFolder(root));
+            }
         }
-        foreach (var m in model == null ? _catalog.Models : [model]) DeleteFile(ModelPath(root, m), withMarks: true);
-        DeleteIfEmpty(ModelsFolder(root));
-        return Task.FromResult(new AiInstallResult(AiInstallError.None));
+        foreach (var m in model == null ? _catalog.Models : [model])
+        {
+            usedBefore |= File.Exists(ModelPath(root, m)) || File.Exists(ModelPath(root, m) + PartialSuffix);
+            DeleteFile(ModelPath(root, m), withMarks: true);
+        }
+        if (usedBefore) DeleteIfEmpty(ModelsFolder(root));
+        return Task.FromResult(new AiInstallResult(AiInstallError.None) { RootIsSpent = usedBefore });
     }, inUse: true));
 
     // ------------------------------------------------------------------ passos
@@ -137,6 +157,8 @@ public sealed class LocalAiInstaller
     private static async Task<AiInstallResult> GuardAsync(string root, Func<Task<AiInstallResult>> work, bool inUse = false)
     {
         string turnPath = Path.Combine(root, "instalando.tmp");
+        // Uma pasta vazia que a pessoa criou e escolheu nao some por causa de uma instalacao que nao deu certo.
+        bool removeRoot = !Directory.Exists(root);
         try
         {
             Directory.CreateDirectory(root);
@@ -145,9 +167,14 @@ public sealed class LocalAiInstaller
             catch (IOException) when (File.Exists(turnPath)) { return new AiInstallResult(AiInstallError.InUse); }
             try
             {
-                using (turn) return await work().ConfigureAwait(false);
+                using (turn)
+                {
+                    var result = await work().ConfigureAwait(false);
+                    removeRoot |= result.RootIsSpent;
+                    return result;
+                }
             }
-            finally { DeleteIfEmpty(root); }
+            finally { if (removeRoot) DeleteIfEmpty(root); }
         }
         catch (StopException stop) { return stop.Result; }
         catch (OperationCanceledException) { return new AiInstallResult(AiInstallError.Canceled); }
@@ -160,9 +187,11 @@ public sealed class LocalAiInstaller
 
     private async Task<AiInstallResult> RunAsync(string root, LocalAiModel model, string? source, IProgress<AiInstallProgress>? progress, CancellationToken ct)
     {
-        DeleteFolder(NewServerFolder(root));
-        DeleteFolder(OldServerFolder(root));
         var before = Probe(root);
+        // Sobra de uma troca anterior; se algo ainda segura um arquivo dela, fica para a proxima vez.
+        if (HasOwnerMark(OldServerFolder(root))) Quietly(() => DeleteServer(OldServerFolder(root)));
+        if (!before.Server)
+            foreach (var folder in new[] { ServerFolder(root), NewServerFolder(root), OldServerFolder(root) }) RequireOurs(folder);
         var missing = new List<(AiFile File, string Target)>();
         if (!before.Server) missing.Add((_catalog.ServerPackage, PackagePath(root)));
         if (!before.Models.Contains(model)) missing.Add((model.File, ModelPath(root, model)));
@@ -200,11 +229,11 @@ public sealed class LocalAiInstaller
         }
         catch (OperationCanceledException)
         {
-            foreach (var (_, target) in missing) DeleteFile(target + PartialSuffix);
-            DeleteFile(PackagePath(root));
-            DeleteIfEmpty(ModelsFolder(root));
+            foreach (var (_, target) in missing) Quietly(() => DeleteFile(target + PartialSuffix));
+            Quietly(() => DeleteFile(PackagePath(root)));
             throw;
         }
+        finally { Quietly(() => DeleteIfEmpty(ModelsFolder(root))); }
     }
 
     /// <summary>Confere tamanho e soma de um arquivo que ja esta no disco; o que nao confere e apagado.</summary>
@@ -232,6 +261,7 @@ public sealed class LocalAiInstaller
 
     private async Task DownloadAsync(AiFile file, string partial, Meter meter, CancellationToken ct)
     {
+        long best = LengthOf(partial) ?? 0;
         for (int failures = 0; ;)
         {
             long have = LengthOf(partial) ?? 0;
@@ -244,8 +274,9 @@ public sealed class LocalAiInstaller
 
             var (error, detail) = await ReceiveAsync(file, partial, have, meter, ct).ConfigureAwait(false);
             if (error == AiInstallError.None) continue;
-            // Avancou de verdade antes de cair: a contagem de tentativas recomeca.
-            if ((LengthOf(partial) ?? 0) - have > file.Bytes / 100) failures = 0;
+            // Passou do ponto mais longe a que ja tinha chegado: a contagem recomeca. Contar so o avanco desta tentativa
+            // faria um site que nao continua (e recomeca do zero) baixar os mesmos bytes para sempre.
+            if (LengthOf(partial) is { } now && now > best + file.Bytes / 100) (best, failures) = (now, 0);
             if (failures == RetryWaits.Count) throw new StopException(error, file.Name, detail);
             await Task.Delay(RetryWaits[failures++], ct).ConfigureAwait(false);
         }
@@ -276,35 +307,47 @@ public sealed class LocalAiInstaller
             }
             bool resumed = response.StatusCode == HttpStatusCode.PartialContent;
             long? announced = resumed ? range?.Length : response.Content.Headers.ContentLength;
+            // Pedi a continuacao e veio outra coisa por inteiro (pagina de um proxy, por exemplo): o que ja estava guardado vale mais.
+            if (have > 0 && !resumed && announced != file.Bytes) return (AiInstallError.Network, "o site respondeu com outra coisa");
             if (announced is { } total && total != file.Bytes)
             {
                 DeleteFile(partial);
                 throw new StopException(AiInstallError.WrongFile, file.Name, $"o site anunciou {total} bytes, eram {file.Bytes}");
             }
-
-            await using var body = await response.Content.ReadAsStreamAsync(stall.Token).ConfigureAwait(false);
-            await using var output = new FileStream(partial, resumed ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.Asynchronous);
-            long done = resumed ? have : 0;
-            var buffer = new byte[1 << 17];
-            while (true)
+            try { return await SaveAsync(response, file, partial, resumed ? have : 0, meter, stall, ct).ConfigureAwait(false); }
+            finally
             {
-                stall.CancelAfter(StallLimit);
-                int n;
-                try { n = await body.ReadAsync(buffer, stall.Token).ConfigureAwait(false); }
-                catch (Exception ex) when (ex is IOException or HttpRequestException) { return (AiInstallError.Network, ex.Message); }
-                if (n == 0) return done == file.Bytes ? (AiInstallError.None, null) : (AiInstallError.Network, "a ligacao fechou antes do fim");
-                if (done + n > file.Bytes)
-                {
-                    await output.DisposeAsync().ConfigureAwait(false);
-                    DeleteFile(partial);
-                    throw new StopException(AiInstallError.WrongFile, file.Name, "veio mais do que o publicado");
-                }
-                await output.WriteAsync(buffer.AsMemory(0, n), ct).ConfigureAwait(false);
-                meter.ReportFile(AiInstallPhase.Downloading, file.Name, done += n);
+                // Sem tamanho anunciado nao ha como saber se era mesmo o arquivo: um pedaco disso nao serve de comeco para a proxima vez.
+                if (announced == null && !resumed && LengthOf(partial) != file.Bytes) DeleteFile(partial);
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return (AiInstallError.Network, "o site parou de responder"); }
         catch (HttpRequestException ex) { return (AiInstallError.Network, ex.Message); }
+    }
+
+    /// <summary>Grava o corpo da resposta em 'partial' a partir de 'done'.</summary>
+    private async Task<(AiInstallError Error, string? Detail)> SaveAsync(HttpResponseMessage response, AiFile file, string partial, long done, Meter meter,
+        CancellationTokenSource stall, CancellationToken ct)
+    {
+        await using var body = await response.Content.ReadAsStreamAsync(stall.Token).ConfigureAwait(false);
+        await using var output = new FileStream(partial, done > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.Asynchronous);
+        var buffer = new byte[1 << 17];
+        while (true)
+        {
+            stall.CancelAfter(StallLimit);
+            int n;
+            try { n = await body.ReadAsync(buffer, stall.Token).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is IOException or HttpRequestException) { return (AiInstallError.Network, ex.Message); }
+            if (n == 0) return done == file.Bytes ? (AiInstallError.None, null) : (AiInstallError.Network, "a ligacao fechou antes do fim");
+            if (done + n > file.Bytes)
+            {
+                await output.DisposeAsync().ConfigureAwait(false);
+                DeleteFile(partial);
+                throw new StopException(AiInstallError.WrongFile, file.Name, "veio mais do que o publicado");
+            }
+            await output.WriteAsync(buffer.AsMemory(0, n), ct).ConfigureAwait(false);
+            meter.ReportFile(AiInstallPhase.Downloading, file.Name, done += n);
+        }
     }
 
     private static string? Find(string source, AiFile file, CancellationToken ct)
@@ -348,6 +391,10 @@ public sealed class LocalAiInstaller
                     throw new InvalidDataException("o zip nao tem o " + ServerExeName);
                 long total = files.Sum(f => f.Entry.Length), done = 0;
                 var mark = new List<string> { _catalog.ServerPackage.Sha256 };
+                // O comprovante entra primeiro, ainda sem a lista: diz que a pasta e nossa mesmo se o programa cair no meio.
+                if (Directory.Exists(fresh)) DeleteServer(fresh);
+                Directory.CreateDirectory(fresh);
+                File.WriteAllText(OwnerMark(fresh), "extraindo");
                 foreach (var (entry, target) in files)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -356,34 +403,47 @@ public sealed class LocalAiInstaller
                     mark.Add($"{entry.Length}\t{target[inside.Length..]}");
                     meter.Report(AiInstallPhase.Extracting, name, done += entry.Length, total);
                 }
-                File.WriteAllLines(Path.Combine(fresh, "servidor" + CheckedSuffix), mark);
+                File.WriteAllLines(OwnerMark(fresh), mark);
             }
         }
         catch (Exception ex)
         {
-            DeleteFolder(fresh);
+            Quietly(() => DeleteServer(fresh));
             if (ex is not InvalidDataException) throw;
             DeleteFile(package);
             throw new StopException(AiInstallError.BadArchive, name, ex.Message);
         }
 
         // O antivirus costuma segurar os arquivos recem-criados por um instante.
-        for (int attempt = 1; ; attempt++)
+        try
         {
-            try
+            for (int attempt = 1; ; attempt++)
             {
-                if (Directory.Exists(ServerFolder(root))) Directory.Move(ServerFolder(root), old);
-                Directory.Move(fresh, ServerFolder(root));
-                break;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                if (attempt == 10) throw new StopException(AiInstallError.InUse, name, ex.Message);
-                await Task.Delay(300, ct).ConfigureAwait(false);
+                try
+                {
+                    if (Directory.Exists(ServerFolder(root)))
+                    {
+                        if (Directory.Exists(old)) DeleteServer(old);
+                        Directory.Move(ServerFolder(root), old);
+                    }
+                    Directory.Move(fresh, ServerFolder(root));
+                    break;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    if (attempt == 10) throw new StopException(AiInstallError.InUse, name, ex.Message);
+                    await Task.Delay(300, ct).ConfigureAwait(false);
+                }
             }
         }
-        DeleteFolder(old);
-        DeleteFile(package);
+        catch
+        {
+            Quietly(() => DeleteServer(fresh));
+            throw;
+        }
+        // O servidor novo ja esta no lugar: uma sobra que nao sai agora nao e falha da instalacao.
+        if (Directory.Exists(old)) Quietly(() => DeleteServer(old));
+        Quietly(() => DeleteFile(package));
     }
 
     // ------------------------------------------------------------------ pastas e comprovantes
@@ -394,9 +454,38 @@ public sealed class LocalAiInstaller
     private static string ModelsFolder(string root) => Path.Combine(root, "modelos");
     private string PackagePath(string root) => Path.Combine(root, _catalog.ServerPackage.Name);
 
+    // A pasta escolhida pode ter uma "servidor" da pessoa (de outro jogo, por exemplo). As nossas sempre tem o comprovante,
+    // do primeiro ao ultimo instante; sem ele, nada la dentro e movido nem apagado.
+    private static string OwnerMark(string folder) => Path.Combine(folder, "servidor" + CheckedSuffix);
+
+    private static bool HasOwnerMark(string folder) => File.Exists(OwnerMark(folder));
+
+    private static void RequireOurs(string folder)
+    {
+        bool free = Directory.Exists(folder) ? HasOwnerMark(folder) || !Directory.EnumerateFileSystemEntries(folder).Any() : !File.Exists(folder);
+        if (!free) throw new StopException(AiInstallError.FolderTaken, Path.GetFileName(folder), folder + " ja existe e nao e do instalador");
+    }
+
+    /// <summary>Apaga uma pasta de servidor nossa. O comprovante sai por ultimo: se um arquivo estiver preso, a sobra continua reconhecivel.</summary>
+    private static void DeleteServer(string folder)
+    {
+        if (!Directory.Exists(folder)) return;
+        string mark = OwnerMark(folder);
+        foreach (var inner in Directory.GetDirectories(folder)) Directory.Delete(inner, recursive: true);
+        foreach (var file in Directory.GetFiles(folder).Where(f => !f.Equals(mark, StringComparison.OrdinalIgnoreCase))) File.Delete(file);
+        DeleteFile(mark);
+        Directory.Delete(folder);
+    }
+
+    private static void Quietly(Action cleanUp)
+    {
+        try { cleanUp(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     private bool ServerIsWhole(string root)
     {
-        string mark = Path.Combine(ServerFolder(root), "servidor" + CheckedSuffix);
+        string mark = OwnerMark(ServerFolder(root));
         if (!File.Exists(mark)) return false;
         var lines = File.ReadAllLines(mark);
         return lines.Length > 1 && lines[0] == _catalog.ServerPackage.Sha256
@@ -422,11 +511,6 @@ public sealed class LocalAiInstaller
         if (!withMarks) return;
         DeleteFile(path + CheckedSuffix);
         DeleteFile(path + PartialSuffix);
-    }
-
-    private static void DeleteFolder(string path)
-    {
-        if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
     }
 
     private static void DeleteIfEmpty(string path)

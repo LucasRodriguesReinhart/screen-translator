@@ -17,6 +17,8 @@ public sealed class FakeReply
     public int? CutAfter;
     /// <summary>Espera depois de cada pedaco de 16 KB, para dar tempo de cancelar no meio.</summary>
     public int PauseMs;
+    /// <summary>Nao anuncia o tamanho: o corpo acaba quando a ligacao fecha.</summary>
+    public bool NoLength;
 
     public static FakeReply Json(string json) => new() { Body = Encoding.UTF8.GetBytes(json) };
 }
@@ -76,7 +78,8 @@ public sealed class AiFakeServer : IDisposable
 
             var reply = _handler(request);
             if (reply.DelayMs > 0) await Task.Delay(reply.DelayMs);
-            var text = new StringBuilder($"HTTP/1.1 {reply.Status} X\r\nContent-Length: {reply.Body.Length}\r\nConnection: close\r\n");
+            var text = new StringBuilder($"HTTP/1.1 {reply.Status} X\r\nConnection: close\r\n");
+            if (!reply.NoLength) text.Append($"Content-Length: {reply.Body.Length}\r\n");
             foreach (var (name, value) in reply.Headers) text.Append($"{name}: {value}\r\n");
             await stream.WriteAsync(Encoding.ASCII.GetBytes(text.Append("\r\n").ToString()));
             int end = Math.Min(reply.CutAfter ?? reply.Body.Length, reply.Body.Length);

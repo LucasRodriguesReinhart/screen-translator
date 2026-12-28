@@ -155,6 +155,120 @@ public static partial class AiTests
             Assert(plain.Install(tries: 1).Ok, "recomeco do zero");
         });
 
+        Test("ia instalador: site que nunca continua e sempre cai no mesmo ponto nao e insistido para sempre", () =>
+        {
+            using var site = new FakeSite();
+            site.Change = (request, reply) =>
+            {
+                if (request.Path != "/modelo.gguf") return reply;
+                return request.Headers.ContainsKey("Range") ? new FakeReply { Status = 416 } : new FakeReply { Body = reply.Body, CutAfter = 60_000 };
+            };
+            var install = Task.Run(() => site.Install(tries: 3));
+            Assert(install.Wait(15_000), $"insistiu {site.Server.Requests.Count} vezes");
+            Equal(AiInstallError.Network, install.Result.Error);
+            Assert(site.Server.Requests.Count <= 6, "pedidos: " + site.Server.Requests.Count);
+        });
+
+        Test("ia instalador: pagina de um proxy no lugar da continuacao nao estraga o que ja veio", () =>
+        {
+            using var site = new FakeSite();
+            int calls = 0;
+            bool announce = true;
+            site.Change = (request, reply) =>
+            {
+                if (request.Path != "/modelo.gguf") return reply;
+                if (++calls == 1) reply.CutAfter = 150_000;
+                return calls == 1 ? reply : new FakeReply { Body = new byte[300], NoLength = !announce };
+            };
+            Equal(AiInstallError.Network, site.Install().Error);
+            long partial = site.Installer().Probe(site.Root).PartialBytes;
+            Assert(partial > 0, "nada guardado");
+            foreach (var withLength in new[] { true, false })
+            {
+                announce = withLength;
+                Equal(AiInstallError.Network, site.Install().Error, "pagina, tamanho anunciado: " + withLength);
+                Equal(partial, site.Installer().Probe(site.Root).PartialBytes, "parcial, tamanho anunciado: " + withLength);
+            }
+            site.Change = (_, reply) => reply;
+            Assert(site.Install().Ok, "continuacao");
+            Equal($"bytes={partial}-", site.Server.Requests.Last().Headers["Range"]);
+
+            using var fresh = new FakeSite();
+            fresh.Change = (request, reply) => request.Path == "/modelo.gguf" ? new FakeReply { Body = new byte[300], NoLength = true } : reply;
+            Equal(AiInstallError.Network, fresh.Install().Error, "pagina logo no comeco");
+            Equal(0L, fresh.Installer().Probe(fresh.Root).PartialBytes, "pagina guardada como comeco do arquivo");
+        });
+
+        Test("ia instalador: pasta 'servidor' que ja era da pessoa nunca e tocada", () =>
+        {
+            foreach (var name in new[] { "servidor", "servidor.novo", "servidor.velho" })
+            {
+                using var site = new FakeSite();
+                string hers = Path.Combine(site.Root, name, "mundo", "meu-arquivo.txt");
+                Directory.CreateDirectory(Path.GetDirectoryName(hers)!);
+                File.WriteAllText(hers, "dela");
+                var result = site.Install();
+                Equal((AiInstallError.FolderTaken, name), (result.Error, result.File!));
+                Assert(site.Server.Requests.IsEmpty, name + ": baixou antes de ver");
+                Assert(site.Installer().UninstallAsync(site.Root).GetAwaiter().GetResult().Ok, name + ": remover");
+                Equal("dela", File.ReadAllText(hers));
+                Equal($"{name}|{name}\\mundo|{name}\\mundo\\meu-arquivo.txt", string.Join("|", site.Left()));
+            }
+            using var picked = new FakeSite();
+            Directory.CreateDirectory(Path.Combine(picked.Root, "servidor"));
+            Assert(picked.Install().Ok, "pasta 'servidor' vazia serve");
+        });
+
+        Test("ia instalador: pasta vazia que a pessoa escolheu so sai se foi usada", () =>
+        {
+            using var site = new FakeSite();
+            Directory.CreateDirectory(site.Root);
+            site.Change = (_, reply) => { reply.Status = 404; return reply; };
+            Equal(AiInstallError.Http, site.Install().Error);
+            Assert(site.Installer().UninstallAsync(site.Root).GetAwaiter().GetResult().Ok, "remover sem ter instalado");
+            Assert(Directory.Exists(site.Root) && site.Left().Length == 0, "pasta da pessoa: " + string.Join(", ", site.Left()));
+        });
+
+        Test("ia instalador: sobra 'servidor.velho' presa nao derruba a instalacao nem a remocao", () =>
+        {
+            using var site = new FakeSite();
+            Assert(site.Install().Ok, "instalar");
+            string old = Path.Combine(site.Root, "servidor.velho");
+            File.Delete(LocalAiInstaller.ServerExe(site.Root));
+            Directory.CreateDirectory(old);
+            File.Copy(Path.Combine(site.Root, "servidor", "servidor.conferido"), Path.Combine(old, "servidor.conferido"));
+            File.WriteAllText(Path.Combine(old, "ggml.dll"), "dll");
+            Assert(site.Install().Ok && !Directory.Exists(old), "sobra solta sai na instalacao");
+
+            Directory.CreateDirectory(old);
+            File.WriteAllText(Path.Combine(old, "servidor.conferido"), "velho");
+            File.WriteAllText(Path.Combine(old, "preso.dll"), "x");
+            using (new FileStream(Path.Combine(old, "preso.dll"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                File.Delete(LocalAiInstaller.ModelPath(site.Root, site.Model));
+                Assert(site.Install().Ok, "sobra presa e servidor inteiro: so falta o modelo");
+                Assert(site.Installer().Probe(site.Root).Ready(site.Model) && Directory.Exists(old), "com a sobra presa");
+            }
+            Assert(site.Installer().UninstallAsync(site.Root).GetAwaiter().GetResult().Ok, "remover com as duas pastas");
+            Assert(!Directory.Exists(site.Root), "sobrou: " + string.Join(", ", site.Left()));
+        });
+
+        Test("ia instalador: pasta antiga que nao se deixa apagar depois da troca nao falha a instalacao", () =>
+        {
+            using var site = new FakeSite();
+            Assert(site.Install().Ok, "instalar");
+            File.Delete(LocalAiInstaller.ServerExe(site.Root));
+            File.Delete(LocalAiInstaller.ModelPath(site.Root, site.Model));
+            // So leitura: a pasta muda de nome, mas o arquivo recusa ser apagado, como quando o antivirus o segura.
+            File.SetAttributes(Path.Combine(site.Root, "servidor", "ggml.dll"), FileAttributes.ReadOnly);
+            var result = site.Install();
+            string stuck = Path.Combine(site.Root, "servidor.velho", "ggml.dll");
+            Assert(result.Ok && site.Installer().Probe(site.Root).Ready(site.Model), result.ToString());
+            Assert(File.Exists(stuck), "o caso nao aconteceu");
+            File.SetAttributes(stuck, FileAttributes.Normal);
+            Assert(site.Installer().UninstallAsync(site.Root).GetAwaiter().GetResult().Ok && !Directory.Exists(site.Root), "remover depois");
+        });
+
         Test("ia instalador: arquivo que nao confere e apagado", () =>
         {
             using var site = new FakeSite();
@@ -194,6 +308,20 @@ public static partial class AiTests
             using var early = new FakeSite();
             Equal(AiInstallError.Canceled, early.Installer().InstallAsync(early.Root, early.Model, null, new CancellationToken(true)).GetAwaiter().GetResult().Error);
             Assert(!Directory.Exists(early.Root), "pasta criada a toa");
+
+            // Cancelado enquanto a troca do servidor espera um arquivo preso: a pasta nova tambem sai.
+            using var swap = new FakeSite();
+            Assert(swap.Install().Ok, "instalar");
+            File.Delete(Path.Combine(swap.Root, "servidor", "ggml.dll"));
+            using var late = new CancellationTokenSource();
+            using (new FileStream(LocalAiInstaller.ServerExe(swap.Root), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                var install = swap.Installer().InstallAsync(swap.Root, swap.Model, null, late.Token);
+                Thread.Sleep(900);
+                late.Cancel();
+                Equal(AiInstallError.Canceled, install.GetAwaiter().GetResult().Error);
+            }
+            Assert(!swap.Left().Any(p => p.StartsWith("servidor.novo") || p.EndsWith(".zip")), string.Join(", ", swap.Left()));
         });
 
         Test("ia instalador: sem espaco nem comeca; site com erro e site mudo", () =>
