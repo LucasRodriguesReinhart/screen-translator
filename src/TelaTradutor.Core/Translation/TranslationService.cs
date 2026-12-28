@@ -53,7 +53,10 @@ public sealed class TranslationService : IAsyncDisposable
         _source = source;
         _target = target;
         _cache = cache;
-        _session = sessionLanguage && source == null ? new SessionLanguage() : null;
+        // Com o japones como destino nao ha o que fixar: pedido "de japones para japones", o texto
+        // chines de um jogo que tambem mostra kana voltaria igual e ficaria sem traducao.
+        bool toJapanese = target.Split('-')[0].Equals("ja", StringComparison.OrdinalIgnoreCase);
+        _session = sessionLanguage && source == null && !toJapanese ? new SessionLanguage() : null;
         _workers = Enumerable.Range(0, concurrency).Select(_ => Task.Run(WorkAsync)).ToArray();
         // A conexao abre enquanto o reconhecimento de texto carrega: a primeira fala ja a encontra pronta.
         _ = provider.WarmUpAsync(_cts.Token);

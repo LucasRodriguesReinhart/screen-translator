@@ -544,6 +544,14 @@ public static class TranslationTests
             Assert(provider.Log.All(b => b.Source == "zh-CN"), "o idioma escolhido pelo usuario manda");
             Assert(service.TryGetCached("先生", out var kept) && kept.DetectedLanguage == null, "e nada e acrescentado a resposta");
             service.DisposeAsync().AsTask().Wait();
+
+            // Traduzindo PARA o japones: pedir "de japones para japones" devolveria o texto chines igual, sem traducao.
+            var toJapanese = new TranslationService(provider, null, "ja", new(100), concurrency: 1);
+            int before = provider.Log.Count;
+            toJapanese.SetWanted(kana.Append("开始游戏").ToList());
+            WaitCached(toJapanese, "开始游戏", "pt:开始游戏");
+            Assert(provider.Log.Skip(before).All(b => b.Source == null), "com destino japones, tudo segue em automatico");
+            toJapanese.DisposeAsync().AsTask().Wait();
         });
     }
 
