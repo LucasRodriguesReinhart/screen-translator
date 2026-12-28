@@ -229,7 +229,7 @@ public static class Integration
         bitmap.Save(path, ImageFormat.Png);
     }
 
-    private static PixelBuffer Screen() => new GdiCapturer(Primary.Bounds).Capture()!;
+    private static PixelBuffer Screen() => new GdiCapturer(Primary.Bounds).Copy();
 
     /// <summary>Mostra as legendas numa camada fotografavel, so para registrar a evidencia.</summary>
     private static void Evidence(Snapshot s, string name)
@@ -261,7 +261,7 @@ public static class Integration
         while (first == null && watch.ElapsedMilliseconds < 3000)
         {
             Command("english"); // provoca uma nova apresentacao na tela
-            first = dxgi.Capture();
+            if (dxgi.Acquire(500) is { Image: true }) first = dxgi.Copy();
         }
         var a = first ?? throw new Exception("DXGI nao entregou quadro");
         Log($"   DXGI {a.Width}x{a.Height} em {watch.ElapsedMilliseconds} ms (primeiro quadro)");

@@ -831,5 +831,6 @@ public static class UnitTests
             Equal(95.0, DiagnosticsService.Percentile(sorted, 0.95));
         });
         SpeedTests.Run();
+        CaptureTests.Run();
     }
 }

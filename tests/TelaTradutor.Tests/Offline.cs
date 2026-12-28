@@ -50,6 +50,10 @@ public static partial class Offline
             ("ia-muda", "O que muda com a fala da IA na tela: correcao, nome aprendido, caixa que some", RefinedChanges),
             ("parado", "Tela parada: custo de ficar ligado", Idle),
             ("animado", "Fundo animado com textos fixos", Animated),
+            ("quieta", "Tela parada, e uma fala nova aparece", QuietThenSpeech),
+            ("cursor", "Cursor e janelas alheias com a tela de leitura parada", PointerOnly),
+            ("pronta", "Traducao que chega com o fundo em movimento", ReadyWhileMoving),
+            ("entrada", "Fala que clareia ou desliza ate o lugar", FadeIn),
             ("sessoes", "Sessoes proprias e medicoes novas do ciclo", OfflineSpeed.Run),
         })
         {
@@ -68,26 +72,31 @@ public static partial class Offline
         private readonly LiveTranslator _live;
         private readonly object _gate = new();
         private Snapshot _latest = Snapshot.Idle(EngineState.Off, "");
-        public volatile PixelBuffer? Frame;
+        private volatile PixelBuffer _frame;
         public readonly List<Snapshot> History = new();
+        /// <summary>Com likeDxgi, a tela de mentira que a captura de verdade le.</summary>
+        public readonly FakeDesktop Desktop = new();
+        /// <summary>Chamado na thread do ciclo, logo depois de cada publicacao.</summary>
+        public Action<Snapshot>? Published;
 
-        public Session(PixelBuffer first, ITranslationProvider? provider = null, OcrHost? host = null, int interval = 150, bool likeDxgi = false, string source = "auto", GameContext? game = null, bool waitForTyping = true,
-            ContextRefiner? refiner = null)
+        public PixelBuffer Frame
         {
-            Frame = first;
-            PixelBuffer? delivered = null;
-            // Como a captura real: sem quadro novo, devolve null.
-            PixelBuffer? Next()
-            {
-                var current = Frame;
-                if (likeDxgi && ReferenceEquals(current, delivered)) return null;
-                return delivered = current;
-            }
+            get => _frame;
+            set { _frame = value; Desktop.Present(value); }
+        }
+
+        public Session(PixelBuffer first, ITranslationProvider? provider = null, OcrHost? host = null, int interval = 150, bool likeDxgi = false, string source = "auto", GameContext? game = null,
+            bool waits = true, Func<IReadOnlyList<RectI>, bool>? matters = null, bool waitForTyping = true, ContextRefiner? refiner = null)
+        {
+            _frame = first;
+            Desktop.Present(first);
+            // Como a captura real: sem quadro novo, devolve null, e a espera acorda quando ele chega.
+            var capture = new ScreenCaptureService(Desktop.Dxgi, Desktop.Gdi, _diagnostics.Log, () => Environment.TickCount64) { Matters = matters };
             var settings = new AppSettings { PauseOnSensitive = false, IntervalMs = interval, SourceLanguage = source, WaitForTyping = waitForTyping };
             var monitor = new MonitorInfo("TESTE", new RectI(0, 0, first.Width, first.Height), true, 1.0);
             _live = new LiveTranslator(settings, host ?? _ocr, provider ?? new FakeProvider(), new(4000), new WpfTextMeasurer("pt-BR"),
-                _diagnostics, Next, monitor, game, refiner);
-            _live.Updated += s => { lock (_gate) _latest = s; lock (History) History.Add(s); };
+                _diagnostics, likeDxgi ? capture.Capture : () => _frame, monitor, game, refiner) { FrameWait = likeDxgi && waits ? capture.Wait : null };
+            _live.Updated += s => { lock (_gate) _latest = s; lock (History) History.Add(s); Published?.Invoke(s); };
             _live.Start();
         }
 
@@ -309,9 +318,11 @@ public static partial class Offline
     {
         using var run = new Session(Wide(-1), interval: 100, likeDxgi: true);
         run.Wait(s => s.Displayed >= 3 && s.Pending == 0, 60000, "primeira tela");
-        Thread.Sleep(1500);
-        double cpu = CpuPercent(5000);
-        Console.WriteLine($"   CPU com a tela parada: {cpu:F1}% de um nucleo");
+        // Logo que a tela para, o motor prepara sessoes em segundo plano, uma vez so; depois disso, nada.
+        var windows = Enumerable.Range(0, 6).Select(_ => CpuPercent(5000)).ToList();
+        Console.WriteLine($"   CPU com a tela parada, a cada 5 s: {string.Join("  ", windows.Select(w => w.ToString("F1")))} (% de um nucleo)");
+        var rest = windows.Skip(3).Order().ToList();
+        Assert(rest[1] <= 0.35, $"com a tela parada o programa devia ficar perto de 0: {rest[1]:F2}%");
     }
 
     private static void Animated()

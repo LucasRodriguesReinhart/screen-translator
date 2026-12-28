@@ -86,6 +86,14 @@ public static class Quadros
             Texto(g, texto.Substring(i * 24, Math.Min(24, texto.Length - i * 24)), 34, Color.White, 70, h - 160 + i * 52, "Yu Gothic UI");
     });
 
+    /// <summary>Uma fala na parte de baixo e um texto fixo no alto, 1280x720.</summary>
+    public static PixelBuffer Fala(string fala) => Desenhar(1280, 720, g =>
+    {
+        g.Clear(Color.FromArgb(18, 24, 38));
+        Texto(g, "Quest: find the lost sword", 24, Color.Gold, 30, 30);
+        Texto(g, fala, 30, Color.White, 330, 600);
+    });
+
     /// <summary>Cenarios "parado" e "animado" do --offline: 1920x1080, 3 textos fixos e 6 circulos que andam.</summary>
     public static PixelBuffer Largo(int deslocamento) => Desenhar(1920, 1080, g =>
     {
