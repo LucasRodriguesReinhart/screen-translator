@@ -263,7 +263,7 @@ public partial class TranslatePage : UserControl, IShellPage
         if (TitleText.Text != title)
         {
             TitleText.Text = title;
-            Cut.Reveal(TitleText, 280);
+            Cut.Reveal(TitleText, mode == MainWindow.VisualMode.Off ? 200 : 280);
         }
 
         bool problem = mode == MainWindow.VisualMode.Problem;

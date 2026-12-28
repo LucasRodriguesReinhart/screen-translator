@@ -78,17 +78,22 @@ public partial class MainWindow : Window
     private CompactWindow? _compact;
     private TaskCompletionSource<bool>? _consent;
     private Snapshot _shown;
+    private IntroLayer? _intro;
     private bool? _powerLit;
     private bool _sparked;
     private bool _closing, _closed;
     /// <summary>Como a janela estava antes de ir para a barra de tarefas: normal ou maximizada.</summary>
     private WindowState _standing;
 
-    public MainWindow(SettingsService settings, DiagnosticsService diagnostics) : this(settings, diagnostics, quiet: false) { }
+    /// <summary>"called": o programa abriu de novo porque outra copia chamou enquanto ele fechava.</summary>
+    public MainWindow(SettingsService settings, DiagnosticsService diagnostics, bool called) : this(settings, diagnostics, quiet: false, start: null)
+    {
+        if (IntroLayer.Length(Current, Motion.Enabled, WindowState, called) is { } seconds) Cover(seconds);
+    }
 
     /// <summary>
     /// Com quiet a janela nao registra os atalhos globais, nao carrega o reconhecimento ao abrir, nao
-    /// toma o foco nem mostra a barra compacta: e como os testes a criam, para nao mexer no computador
+    /// toma o foco, nao faz a abertura nem mostra a barra compacta: e como os testes a criam, para nao mexer no computador
     /// de quem os roda. "start" troca o motor de verdade por um de mentira.
     /// </summary>
     internal MainWindow(SettingsService settings, DiagnosticsService diagnostics, bool quiet, EngineStart? start = null)
@@ -134,6 +139,27 @@ public partial class MainWindow : Window
     }
 
     private AppSettings Current => _settings.Current;
+
+    /// <summary>
+    /// Poe a abertura por cima da janela. O movimento so comeca depois do primeiro desenho, com a janela
+    /// ja montada embaixo: a parte pesada de abrir nao rouba quadros dele.
+    /// </summary>
+    internal IntroLayer Cover(double seconds)
+    {
+        _intro = new IntroLayer(this, Root, seconds);
+        ContentRendered += Begin;
+        _intro.Finished += () =>
+        {
+            ContentRendered -= Begin;
+            _intro = null;
+            if (Current.IntroSeen) return;
+            Current.IntroSeen = true;
+            _settings.Save();
+        };
+        return _intro;
+
+        void Begin(object? sender, EventArgs e) => _intro?.Play();
+    }
 
     /// <summary>A haste, o pe e o painel de permissao usam os tons da moldura, que mudam com o tema.</summary>
     private void Dress()
@@ -401,7 +427,8 @@ public partial class MainWindow : Window
         if (Power.Content as string == power) return;
         Power.Content = power;
         BrandIcon.SetGlyph(Power, power switch { "Cancelar" => null, "Desligar" => "pausar", _ => "jogar" });
-        Cut.Reveal(Power, 300);
+        // Desligar e mais curto que ligar.
+        Cut.Reveal(Power, power == "Ligar" ? 200 : 300);
     }
 
     /// <summary>O ritmo ao vivo: quanto leva da mudanca na tela ate a legenda, e de que idioma para qual.</summary>
@@ -533,6 +560,8 @@ public partial class MainWindow : Window
     {
         if (msg == 0x0312 && _hotkeys.FirstOrDefault(h => h.Id == w.ToInt64()) is { } hotkey)
         {
+            // O atalho vale durante a abertura: pula e faz o que tem de fazer.
+            _intro?.Finish();
             hotkey.Run();
             handled = true;
         }

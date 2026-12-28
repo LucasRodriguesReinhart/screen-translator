@@ -6,6 +6,9 @@ namespace TelaTradutor.App;
 
 public partial class App : Application
 {
+    /// <summary>Passado a propria copia que se abre de novo ao fechar, porque outra chamou nesse meio tempo.</summary>
+    private const string CalledArgument = "--chamado";
+
     private SingleInstance? _single;
     private DiagnosticsService? _diagnostics;
     private bool _errorShown;
@@ -54,7 +57,7 @@ public partial class App : Application
 
         var settings = new SettingsService();
         if (settings.LoadError != null) _diagnostics.Log(settings.LoadError);
-        var window = new MainWindow(settings, _diagnostics);
+        var window = new MainWindow(settings, _diagnostics, called: e.Args.Contains(CalledArgument));
         MainWindow = window;
         // Fechar leva alguns segundos com a janela ja escondida: quem abre o programa nesse meio tempo nao fica sem ele.
         window.Closing += (_, _) => _single.StopListening();
@@ -76,7 +79,7 @@ public partial class App : Application
     {
         bool again = _single is { IsFirst: true, OlderIsOpen: false } single && single.CalledAgain();
         _single?.Dispose();
-        if (again && Environment.ProcessPath is { } path) System.Diagnostics.Process.Start(path)?.Dispose();
+        if (again && Environment.ProcessPath is { } path) System.Diagnostics.Process.Start(path, CalledArgument)?.Dispose();
         base.OnExit(e);
     }
 }

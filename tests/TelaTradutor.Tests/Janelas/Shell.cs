@@ -88,6 +88,21 @@ internal static class ShellScenarios
             bench.NoErrors();
         });
 
+        Test("janela principal: nos testes nao ha abertura; quando ela acaba, fica gravado que ja foi vista", () =>
+        {
+            var root = Named<Grid>(window, "Root");
+            Assert(!root.Children.OfType<IntroLayer>().Any(), "janela dos testes: sem abertura");
+            Assert(!service.Current.IntroSeen, "ainda nao vista");
+            var intro = window.Cover(IntroLayer.First);
+            Pump(30);
+            Assert(ReferenceEquals(intro, root.InputHitTest(new Point(300, 20))) && ReferenceEquals(intro, root.InputHitTest(new Point(100, 580))), "cobre a janela inteira, com a faixa de arrastar");
+            intro.Finish();
+            Assert(!root.Children.OfType<IntroLayer>().Any(), "saiu");
+            Assert(service.Current.IntroSeen && File.ReadAllText(Path.Combine(bench.Temp, "janela.json")).Contains("\"IntroSeen\": true"), "gravado");
+            Assert(root.InputHitTest(new Point(470, 570)) is not (null or IntroLayer), "a janela esta em uso");
+            bench.NoErrors();
+        });
+
         Test("janela principal: o menu, a saude e o atalho do historico trocam a pagina e as paginas ficam guardadas", () =>
         {
             var menu = Named<Panel>(window, "Menu");
