@@ -82,7 +82,7 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
     public event Action? Changed;
 
     public string? GameNote => _game.Note;
-    public string? SetGameNote(string? text) => _game.SetNote(text);
+    public string? SetGameNote(string? text, string? game = null) => _game.SetNote(text, game);
 
     // ---------------------------------------------------------------- vida
 
@@ -133,10 +133,7 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
         string? problem = null;
         if (s.ContextAi == ContextAiMode.Custom)
         {
-            problem = AiAddress.Problem(s.ContextAiBaseUrl)
-                ?? (string.IsNullOrWhiteSpace(s.ContextAiModelName) ? "Escreva o nome do modelo, como o servidor o chama." : null)
-                // A permissao de enviar textos pela internet vale tambem para o servidor da pessoa.
-                ?? (s.OnlineConsent ? null : "Permita o envio dos textos em Ajustes para usar um servidor próprio.");
+            problem = AiAddress.Missing(s);
             if (problem == null) custom = AiEndpoint.Custom(s.ContextAiBaseUrl.Trim(), s.ContextAiModelName.Trim(), s.ContextAiKey);
         }
         return new Choice(s.ContextAi, model, s.TargetLanguage, s.SourceLanguage, custom, problem);
@@ -280,8 +277,9 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
         {
             (_installing, _progress, _installed) = (null, null, null);
             KeepAwake();
-            if (message != null && result.Error != AiInstallError.Canceled)
-                _installProblem = new AiView(result.Error is AiInstallError.WrongFile or AiInstallError.BadArchive ? AiPhase.Damaged : AiPhase.Failed, message);
+            // O arquivo errado pede outro download; o resto continua "falta instalar", com o motivo.
+            if (result.Error is AiInstallError.WrongFile or AiInstallError.BadArchive) _installProblem = new AiView(AiPhase.Damaged, message);
+            else if (result.Error != AiInstallError.Canceled) _note = message;
         }
         Follow();
         return message;
@@ -443,21 +441,33 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
         Changed?.Invoke();
     }
 
+    /// <summary>A mensagem de Idle quando o servidor desceu por falta de falas. Outra mensagem ali e o motivo de um teste que nao deu certo.</summary>
+    public const string Resting = "Descansando: volta quando aparecer uma fala.";
+
+    /// <summary>
+    /// Off e PairUnsupported levam o que ja esta instalado (DoneBytes) do que a IA ocupa (TotalBytes): a pagina so
+    /// oferece apagar o que existe. NotInstalled e Off trazem em Message por que a ultima instalacao nao terminou.
+    /// </summary>
     private AiView Compose()
     {
         if (_progress is { } progress) return progress;
         var choice = _choice;
-        if (choice.Mode == ContextAiMode.Off) return new AiView(AiPhase.Off);
+        AiView Sized(AiView view)
+        {
+            long total = _options.Catalog.ServerPackage.Bytes + choice.Model.File.Bytes;
+            return view with { DoneBytes = total - MissingBytes(choice.Model), TotalBytes = total };
+        }
+        if (choice.Mode == ContextAiMode.Off) return Sized(new AiView(AiPhase.Off, _installProblem?.Message ?? _note));
         bool custom = choice.Mode == ContextAiMode.Custom;
         AiView As(AiPhase phase, string? message = null) => new(phase, message ?? _note, Custom: custom);
         if (custom && choice.Problem != null) return As(AiPhase.Failed, choice.Problem);
-        if (!PairFits(choice)) return As(AiPhase.PairUnsupported);
+        if (!PairFits(choice)) return custom ? As(AiPhase.PairUnsupported) : Sized(As(AiPhase.PairUnsupported));
         if (!custom)
         {
             if (_installProblem != null) return _installProblem;
             if (!Installed.Ready(choice.Model)) return new AiView(AiPhase.NotInstalled, _note, Installed.PartialBytes, MissingBytes(choice.Model));
         }
-        if (_asleep) return As(AiPhase.Idle, "Descansando: volta quando aparecer uma fala.");
+        if (_asleep) return As(AiPhase.Idle, Resting);
         if (!custom)
         {
             var status = _server?.Status;

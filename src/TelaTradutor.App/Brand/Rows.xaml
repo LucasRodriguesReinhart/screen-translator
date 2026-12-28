@@ -1,0 +1,70 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:app="clr-namespace:TelaTradutor.App">
+    <!-- Pecas das linhas que se editam no lugar (Nomes e contexto, Historico). -->
+
+    <!-- Campo dentro de uma linha: a mesma caixa dos outros, com o anel por dentro. -->
+    <Style x:Key="RowField" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="FontSize" Value="15.5"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Grid>
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Focusable="False"/>
+                        </Border>
+                        <Border x:Name="Ring" BorderBrush="{DynamicResource Luz}" BorderThickness="3" IsHitTestVisible="False" Visibility="Collapsed"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="BorderBrush" Value="{DynamicResource Tinta}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Botao de icone da linha alta: 44 x 44, sempre a vista. -->
+    <Style x:Key="RowIcon" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource Apagado}"/>
+        <Setter Property="Width" Value="44"/>
+        <Setter Property="Height" Value="44"/>
+        <Setter Property="VerticalAlignment" Value="Top"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrameInside}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Box" Background="Transparent">
+                        <app:Icon Kind="{TemplateBinding app:Icon.Glyph}" Size="{TemplateBinding app:Icon.GlyphSize}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Linha}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Tinta}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Aviso de erro: quadrado de 8 px e a frase, na cor Tinta. -->
+    <Style x:Key="ProblemMark" TargetType="app:StateMark" BasedOn="{StaticResource {x:Type app:StateMark}}">
+        <Setter Property="Kind" Value="Problem"/>
+        <Setter Property="Width" Value="8"/>
+        <Setter Property="Height" Value="8"/>
+        <Setter Property="Margin" Value="0,7,10,0"/>
+        <Setter Property="VerticalAlignment" Value="Top"/>
+    </Style>
+    <Style x:Key="ProblemText" TargetType="TextBlock" BasedOn="{StaticResource Support}">
+        <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
+    </Style>
+</ResourceDictionary>

@@ -47,6 +47,15 @@ internal static class SettingsRender
 
         Shot("ajustes-10", 2);
         Shot("ajustes-13", 2, scroll: 1);
+        // O servidor proprio: aberto e preenchido, e com um endereco que nao serve.
+        HiddenWindows.Open((ToggleButton)page.FindName("OwnServer"), true);
+        ((TextBox)page.FindName("AiUrl")).Text = "http://127.0.0.1:8080";
+        ((TextBox)page.FindName("AiModel")).Text = "meu-modelo";
+        Shot("ajustes-15", 2, scroll: 1);
+        HiddenWindows.TypeAndLeave((TextBox)page.FindName("AiUrl"), "127.0.0.1:porta");
+        Shot("ajustes-23", 2, scroll: 1);
+        discard.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        HiddenWindows.Open((ToggleButton)page.FindName("OwnServer"), false);
         // O servico que pede chave.
         ((ComboBox)page.FindName("Provider")).SelectedIndex = 1;
         ((PasswordBox)page.FindName("ApiKey")).Password = "chave-inventada:fx";

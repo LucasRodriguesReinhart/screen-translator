@@ -5,6 +5,7 @@ using System.Windows.Media.Imaging;
 using TelaTradutor.App;
 using TelaTradutor.Core;
 using TelaTradutor.Core.Capture;
+using TelaTradutor.Core.Context.Ai;
 using TelaTradutor.Core.Pipeline;
 using TelaTradutor.Core.Translation;
 using TelaTradutor.Tests.Render;
@@ -13,7 +14,7 @@ namespace TelaTradutor.Tests;
 
 /// <summary>
 /// Desenha as janelas em imagens sem nunca mostra-las na tela (nada aparece para quem esta
-/// usando o computador). Uso: --render pasta. Uma imagem por estado, nos dois temas (as do
+/// usando o computador). Uso: --render pasta [area]. Uma imagem por estado, nos dois temas (as do
 /// tema Noite comecam com "noite-"), com o numero que o mesmo estado tem nos esbocos da
 /// interface. Aqui ficam a lista e o que os desenhos dividem; cada area tem o seu arquivo em Render/.
 /// </summary>
@@ -25,6 +26,8 @@ public static class RenderPreview
         private readonly string _folder, _temp;
 
         public AppTheme Theme { get; }
+        /// <summary>Onde ficam as preferencias e os perfis das janelas desenhadas.</summary>
+        public string Temp => _temp;
         public DiagnosticsService Diagnostics { get; }
 
         public Sheet(string folder, string temp, AppTheme theme)
@@ -37,14 +40,14 @@ public static class RenderPreview
             Save(element, Path.Combine(_folder, (Theme == AppTheme.Dark ? "noite-" : "") + name + ".png"));
 
         /// <summary>A janela principal com preferencias proprias, tirada da janela (que nunca e mostrada) para desenhar em memoria.</summary>
-        public (MainWindow Window, Border Host) Open(Action<AppSettings>? prepare = null, double width = 940, double height = 600)
+        public (MainWindow Window, Border Host) Open(Action<AppSettings>? prepare = null, double width = 940, double height = 600, IAiControl? ai = null)
         {
             var settings = new SettingsService(Path.Combine(_temp, Guid.NewGuid().ToString("N") + ".json"));
             settings.Current.Theme = Theme;
             settings.Current.OnlineConsent = true;
             prepare?.Invoke(settings.Current);
             settings.Save();
-            var window = new MainWindow(settings, Diagnostics, quiet: true);
+            var window = new MainWindow(settings, Diagnostics, quiet: true, ai: ai);
             var host = Detach(window, width, height);
             // O relogio das animacoes so anda depois que algo foi desenhado.
             for (int i = 0; i < 3; i++) { Draw(host); Pump(40); }
@@ -52,7 +55,7 @@ public static class RenderPreview
         }
     }
 
-    public static int Run(string folder)
+    public static int Run(string folder, string? only = null)
     {
         Directory.CreateDirectory(folder);
         QuietApp.Start();
@@ -64,14 +67,12 @@ public static class RenderPreview
             {
                 var sheet = new Sheet(folder, temp, theme);
                 // Primeiro o diagnostico: as medicoes inventadas dele aparecem no pe das outras.
-                DiagnosticsRender.Run(sheet);
-                ShellRender.Run(sheet);
-                IntroRender.Run(sheet);
-                HistoryRender.Run(sheet);
-                SettingsRender.Run(sheet);
-                CompactRender.Run(sheet);
-                RegionRender.Run(sheet);
-                CaptionsRender.Run(sheet);
+                foreach (var (name, draw) in new (string, Action<Sheet>)[]
+                {
+                    ("diagnostico", DiagnosticsRender.Run), ("principal", ShellRender.Run), ("abertura", IntroRender.Run), ("historico", HistoryRender.Run), ("contexto", ContextRender.Run),
+                    ("ajustes", SettingsRender.Run), ("compacta", CompactRender.Run), ("regiao", RegionRender.Run), ("legendas", CaptionsRender.Run),
+                })
+                    if (only == null || only == name) draw(sheet);
             }
         }
         finally { Directory.Delete(temp, true); }

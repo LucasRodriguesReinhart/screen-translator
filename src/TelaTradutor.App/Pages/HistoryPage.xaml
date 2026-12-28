@@ -3,6 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:app="clr-namespace:TelaTradutor.App">
     <UserControl.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="/TelaTradutor;component/Brand/Rows.xaml"/>
+        </ResourceDictionary.MergedDictionaries>
         <!-- Celula de uma linha: 14 px a esquerda e 4 a direita (18 entre duas colunas), 6 em cima e embaixo.
              Na linha escolhida (cheia de Tinta) todo o texto passa para a cor do Fundo. -->
         <Style x:Key="Cell" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
@@ -75,6 +79,41 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+        <!-- O que da para fazer com a linha escolhida: botoes discretos na cor do Fundo, embaixo do texto dela. -->
+        <Style x:Key="RowLink" TargetType="Button" BasedOn="{StaticResource LinkButton}">
+            <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
+            <Setter Property="FontSize" Value="14.5"/>
+            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="Margin" Value="0,0,20,0"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrameInside}"/>
+            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+        </Style>
+        <Style x:Key="WhenEditing" TargetType="FrameworkElement">
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
+                        <Condition Binding="{Binding Editing, RelativeSource={RelativeSource AncestorType=app:HistoryPage}}" Value="True"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Visibility" Value="Visible"/>
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="WhenChosen" TargetType="FrameworkElement">
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
+                        <Condition Binding="{Binding Editing, RelativeSource={RelativeSource AncestorType=app:HistoryPage}}" Value="False"/>
+                        <Condition Binding="{Binding CanCorrect, RelativeSource={RelativeSource AncestorType=app:HistoryPage}}" Value="True"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Visibility" Value="Visible"/>
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+        </ResourceDictionary>
     </UserControl.Resources>
 
     <Grid>
@@ -93,17 +132,60 @@
                 <Grid x:Name="Rows">
                     <Rectangle Height="1" VerticalAlignment="Top" Fill="{DynamicResource Linha}"/>
                     <!-- Sem o IsSynchronizedWithCurrentItem a primeira linha ja nasceria escolhida. -->
-                    <ListBox x:Name="List" IsSynchronizedWithCurrentItem="False" Margin="0,1,-32,0" Padding="0,0,20,0" ScrollViewer.VerticalScrollBarVisibility="Visible" KeyDown="OnListKey"
+                    <ListBox x:Name="List" IsSynchronizedWithCurrentItem="False" Margin="0,1,-32,0" Padding="0,0,20,0" ScrollViewer.VerticalScrollBarVisibility="Visible" KeyDown="OnListKey" SelectionChanged="OnChoose"
                              AutomationProperties.Name="Textos traduzidos">
+                        <ListBox.ContextMenu>
+                            <ContextMenu Opened="OnMenu">
+                                <MenuItem Header="Copiar" InputGestureText="Ctrl+C" Click="OnCopyChosen"/>
+                                <MenuItem x:Name="MenuCorrect" Header="Corrigir" InputGestureText="F2" Click="OnCorrect"/>
+                                <MenuItem x:Name="MenuAgain" Header="Traduzir de novo" Click="OnAgain"/>
+                                <MenuItem x:Name="MenuUncorrect" Header="Remover a correção" Click="OnUncorrect"/>
+                            </ContextMenu>
+                        </ListBox.ContextMenu>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Grid>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="58"/><ColumnDefinition Width="254*"/><ColumnDefinition Width="304*"/><ColumnDefinition Width="44"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Style="{StaticResource Faded}" FontSize="14.5" Text="{Binding Time}" Typography.NumeralAlignment="Tabular"/>
                                     <TextBlock Grid.Column="1" Style="{StaticResource Faded}" app:Found.Text="{Binding Original}"/>
                                     <TextBlock Grid.Column="2" Style="{StaticResource Cell}" FontWeight="SemiBold" app:Found.Text="{Binding Translation}"/>
+                                    <Border Grid.Column="2" Margin="0,0,4,0">
+                                        <Border.Style><Style TargetType="Border" BasedOn="{StaticResource WhenEditing}"/></Border.Style>
+                                        <TextBox Style="{StaticResource RowField}" MinHeight="36" Padding="12,5" TextWrapping="Wrap" MaxLength="2000"
+                                                 Text="{Binding Draft, RelativeSource={RelativeSource AncestorType=app:HistoryPage}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                 IsVisibleChanged="OnField" LostKeyboardFocus="OnFieldLeft" PreviewKeyDown="OnFieldKey" AutomationProperties.Name="Tradução corrigida"/>
+                                    </Border>
+                                    <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="14,0,0,0">
+                                        <StackPanel.Style><Style TargetType="StackPanel" BasedOn="{StaticResource WhenChosen}"/></StackPanel.Style>
+                                        <Button Style="{StaticResource RowLink}" Content="Corrigir" Click="OnCorrect"/>
+                                        <Button Style="{StaticResource RowLink}" Content="Traduzir de novo" Click="OnAgain"
+                                                Visibility="{Binding AgainVisibility, RelativeSource={RelativeSource AncestorType=app:HistoryPage}}"
+                                                IsEnabled="{Binding CanTranslateAgain, RelativeSource={RelativeSource AncestorType=app:HistoryPage}}"
+                                                ToolTip="{Binding AgainTip, RelativeSource={RelativeSource AncestorType=app:HistoryPage}}"/>
+                                        <Button Style="{StaticResource RowLink}" Content="Remover a correção" Click="OnUncorrect"
+                                                Visibility="{Binding UncorrectVisibility, RelativeSource={RelativeSource AncestorType=app:HistoryPage}}"/>
+                                    </StackPanel>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="Enter guarda, Esc desiste. A correção vale neste jogo daqui em diante.">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource Support}">
+                                                <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
+                                                <Setter Property="Margin" Value="14,7,14,7"/>
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <MultiDataTrigger>
+                                                        <MultiDataTrigger.Conditions>
+                                                            <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
+                                                            <Condition Binding="{Binding Editing, RelativeSource={RelativeSource AncestorType=app:HistoryPage}}" Value="True"/>
+                                                        </MultiDataTrigger.Conditions>
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </MultiDataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                     <Button Grid.Column="3" Style="{StaticResource CopyOne}" Click="OnCopyOne" ToolTip="Copiar" AutomationProperties.Name="Copiar"/>
                                 </Grid>
                             </DataTemplate>

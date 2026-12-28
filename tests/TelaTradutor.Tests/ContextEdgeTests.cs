@@ -589,6 +589,8 @@ public static class ContextEdgeTests
             Equal("nw (Terceiro)", GameWatcher.NameFor("nw", @"D:\Terceiro\bin\win64\nw.exe"));
             Equal("FF7Remake", GameWatcher.NameFor("FF7Remake", @"D:\x\FF7Remake.exe"), "nome proprio continua como era");
             Equal("Game", GameWatcher.NameFor("Game", null));
+            Equal("FF7Remake", GameWatcher.OfWindow("FF7Remake", "Final"));
+            Equal(null, GameWatcher.OfWindow("rpg2003", "janela que nao existe"), "com ela fechada nao se sabe qual jogo e");
             Equal("con_.jogo", ProfileStore.KeyFor("con.jogo.exe"));
         });
     }

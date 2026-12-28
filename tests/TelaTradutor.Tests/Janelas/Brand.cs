@@ -163,6 +163,9 @@ internal static class BrandScenarios
                 // As chaves da propria janela ou pagina valem para o XAML e para o codigo dela.
                 string markup = file.EndsWith(".cs") ? file[..^3] : file;
                 var local = File.Exists(markup) ? Regex.Matches(File.ReadAllText(markup), "x:Key=\"(\\w+)\"").Select(m => m.Groups[1].Value).ToHashSet() : new HashSet<string>();
+                // E as do dicionario que ela junta as suas.
+                if (File.Exists(markup))
+                    foreach (Match shared in Regex.Matches(File.ReadAllText(markup), "Source=\"/TelaTradutor;component/Brand/(\\w+)\\.xaml\"")) local.UnionWith(Load(shared.Groups[1].Value).Keys.OfType<string>());
                 var keys = file.EndsWith(".xaml")
                     ? Regex.Matches(text, @"\{(?:DynamicResource|StaticResource)\s+(\w+)\}").Select(m => m.Groups[1].Value)
                     : Regex.Matches(text, @"(?:SetResourceReference|FindResource)\((.*?)\);").SelectMany(m => Regex.Matches(m.Groups[1].Value, "\"(\\w+)\"")).Select(m => m.Groups[1].Value);

@@ -33,5 +33,5 @@ public interface IAiControl
     Task<AiSample?> TestAsync();               // null = não deu; o motivo fica em View
     void Retry();
     string? GameNote { get; }                  // "Sobre o jogo", guardado no perfil do jogo atual
-    string? SetGameNote(string? text);         // null = deu certo
+    string? SetGameNote(string? text, string? game = null);   // null = deu certo; game: ver GameContext
 }

@@ -12,11 +12,12 @@ public sealed class TranslationMemory
 {
     private sealed record Entry(string K, string T, string? L);
 
+    public const string FileName = "traducoes.dat";
+
     private readonly string _path;
     public string FilePath => _path;
 
-    public TranslationMemory(string? path = null) => _path = path ??
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TelaTradutor", "traducoes.dat");
+    public TranslationMemory(string? path = null) => _path = path ?? Path.Combine(UserFolders.Local, FileName);
 
     /// <summary>Preenche o cache; arquivo ausente ou ilegivel conta como vazio.</summary>
     public int Load(LruCache<string, TranslationResult> cache)

@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using TelaTradutor.Core;
+using TelaTradutor.Core.Context.Ai;
 using TelaTradutor.Core.Native;
 using TelaTradutor.Core.Pipeline;
 using TelaTradutor.Core.Translation;
@@ -94,9 +95,9 @@ public partial class MainWindow : Window
     /// <summary>
     /// Com quiet a janela nao registra os atalhos globais, nao carrega o reconhecimento ao abrir, nao
     /// toma o foco, nao faz a abertura nem mostra a barra compacta: e como os testes a criam, para nao mexer no computador
-    /// de quem os roda. "start" troca o motor de verdade por um de mentira.
+    /// de quem os roda. "start" troca o motor de verdade por um de mentira e "ai", a IA.
     /// </summary>
-    internal MainWindow(SettingsService settings, DiagnosticsService diagnostics, bool quiet, EngineStart? start = null)
+    internal MainWindow(SettingsService settings, DiagnosticsService diagnostics, bool quiet, EngineStart? start = null, IAiControl? ai = null)
     {
         InitializeComponent();
         _settings = settings;
@@ -107,7 +108,7 @@ public partial class MainWindow : Window
         ThemeManager.Changed += Dress;
         // A dica e uma placa Noite nos dois temas: as teclas dentro dela usam os tons da placa.
         ThemeManager.Dress(CompactTip, plate: true);
-        _session = new SessionController(Dispatcher, settings, diagnostics, start);
+        _session = new SessionController(Dispatcher, settings, diagnostics, start, ai);
         _session.Changed += Show;
         _shown = _session.Current;
         _hotkeys = new[]
@@ -139,6 +140,7 @@ public partial class MainWindow : Window
     }
 
     private AppSettings Current => _settings.Current;
+    internal SessionController Session => _session;
 
     /// <summary>
     /// Poe a abertura por cima da janela. O movimento so comeca depois do primeiro desenho, com a janela
@@ -213,10 +215,18 @@ public partial class MainWindow : Window
                 created = translate;
                 break;
             case ShellPage.History:
-                created = new HistoryPage(_history);
+                created = new HistoryPage(_history, _session.Game, _session.RetranslateAsync);
                 break;
             case ShellPage.Context:
-                created = new ContextPage();
+                var context = new ContextPage(_settings, _session);
+                context.NavigateRequested += to =>
+                {
+                    Navigate(to);
+                    // A pagina so manda para Ajustes quando falta algo no servidor proprio.
+                    if (_pages[_page] is SettingsPage asked) asked.ShowOwnServer();
+                };
+                context.LitChanged += ShowPower;
+                created = context;
                 break;
             case ShellPage.Settings:
                 var settings = new SettingsPage(_settings, _session);
@@ -385,7 +395,7 @@ public partial class MainWindow : Window
             RunSpark();
         }
 
-        _history.Add(s);
+        _history.Add(s, _session.Game.Current?.Key);
         // Na barra compacta ou minimizada ninguem ve a pagina: ela so se atualiza ao voltar.
         if (_compact == null && WindowState != WindowState.Minimized) _pages[_page].Update(s);
         _compact?.Update(reading, word, whole, hidden);
@@ -427,7 +437,7 @@ public partial class MainWindow : Window
     /// <summary>
     /// O botao de ligar. Desligado, e a unica coisa acesa da vista; ligado, a luz passa para o que esta
     /// sendo lido. Tambem perde a luz enquanto outro botao aceso esta a vista: "Salvar", nos Ajustes
-    /// com mudanca por salvar, e "Permitir e ligar", na pergunta (ai ele e a barra compacta esperam).
+    /// com mudanca por salvar, o que resolve a IA em Nomes e contexto, e "Permitir e ligar", na pergunta (ai ele e a barra compacta esperam).
     /// </summary>
     private void ShowPower()
     {
@@ -436,7 +446,7 @@ public partial class MainWindow : Window
         string power = reading.Failed ? "Tentar de novo" : !reading.On ? "Ligar" : reading.Mode == VisualMode.Starting ? "Cancelar" : "Desligar";
         bool changed = Power.Content as string != power;
         if (changed) Cut.Keep(Power, PowerBefore);
-        bool lit = !reading.Running && !(_page == ShellPage.Settings && _pages[_page] is SettingsPage { Dirty: true });
+        bool lit = !reading.Running && !(_pages.GetValueOrDefault(_page) is SettingsPage { Savable: true } or ContextPage { Lit: true });
         if (lit != _powerLit)
         {
             _powerLit = lit;

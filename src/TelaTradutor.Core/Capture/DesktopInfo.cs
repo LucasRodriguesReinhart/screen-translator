@@ -51,6 +51,13 @@ public static class DesktopInfo
         return list;
     }
 
+    /// <summary>A janela escolhida pela pessoa, se esta aberta: a do titulo guardado ou, com outro titulo, a unica do programa.</summary>
+    public static WindowInfo? Find(string process, string title)
+    {
+        var same = Windows().Where(w => w.ProcessName == process).ToList();
+        return same.FirstOrDefault(w => w.Title == title) ?? (same.Count == 1 ? same[0] : null);
+    }
+
     private static readonly HashSet<IntPtr> Own = new();
 
     /// <summary>O programa registra as proprias janelas para nao reagir as animacoes delas.</summary>

@@ -166,6 +166,54 @@ internal static class SettingsScenarios
             bench.NoErrors();
         });
 
+        Test("ajustes: o servidor proprio de IA so salva com um endereco que serve, e troca quem faz a segunda leitura", () =>
+        {
+            var file = Path.Combine(bench.Temp, "servidor.json");
+            var service = new SettingsService(file);
+            service.Current.UseContextAi(true);
+            With(service, page =>
+            {
+                page.OpenPage(2);
+                Pump(60);
+                var (panel, url, problem, save) = (Named<FrameworkElement>(page, "OwnServerPanel"), Named<TextBox>(page, "AiUrl"), Named<FrameworkElement>(page, "AiUrlProblem"), Named<Button>(page, "Save"));
+                Equal(Visibility.Collapsed, panel.Visibility, "comeca fechado");
+                Open(Named<System.Windows.Controls.Primitives.ToggleButton>(page, "OwnServer"), true);
+                Pump(60);
+                Equal(Visibility.Visible, panel.Visibility);
+                url.Text = "http://exemplo.com";
+                Equal(Visibility.Collapsed, problem.Visibility, "enquanto escreve nao reclama");
+                Assert(page.Dirty && !page.Savable && !save.IsEnabled, "mas nao deixa salvar");
+                Leave(url);
+                Equal(Visibility.Visible, problem.Visibility, "ao sair, diz o que ha de errado");
+                Equal(TelaTradutor.Core.Context.Ai.AiAddress.Problem("http://exemplo.com"), Named<TextBlock>(page, "AiUrlProblemText").Text);
+                url.Text = "http://127.0.0.1:8080";
+                Equal(Visibility.Collapsed, problem.Visibility, "consertado, some na hora");
+                Assert(!page.Savable && !save.IsEnabled, "sem o modelo nao ha servidor");
+                Leave(Named<TextBox>(page, "AiModel"));
+                Equal($"Visible {TelaTradutor.Core.Context.Ai.AiAddress.NoModel}", $"{Named<FrameworkElement>(page, "AiModelProblem").Visibility} {Named<TextBlock>(page, "AiModelProblemText").Text}", "e diz o que falta");
+                Named<TextBox>(page, "AiModel").Text = " meu-modelo ";
+                Named<PasswordBox>(page, "AiKey").Password = "chave-inventada";
+                Assert(page.Savable && save.IsEnabled && Named<FrameworkElement>(page, "AiModelProblem").Visibility == Visibility.Collapsed, "da para salvar");
+                Click(save);
+                Pump(40);
+                Assert(!page.Dirty, "gravado: nada fica pendente");
+                Equal(ContextAiMode.Custom, service.Current.ContextAi, "a funcao ligada passa a usar o servidor proprio");
+                Click(Find<Button>(page).Single(b => b.Content as string == "Restaurar padrões"));
+                Pump(40);
+                Equal("http://127.0.0.1:8080|chave-inventada", url.Text + "|" + Named<PasswordBox>(page, "AiKey").Password, "os padroes nao apagam o que e da pessoa");
+                Click(Named<Button>(page, "Discard"));
+                url.Text = "";
+                Leave(url);
+                Equal(Visibility.Collapsed, problem.Visibility, "sem endereco nao ha erro");
+                Click(save);
+                Equal(ContextAiMode.Local, service.Current.ContextAi, "sem endereco volta a IA deste computador");
+            });
+            var stored = new SettingsService(file).Current;
+            Equal("meu-modelo|chave-inventada", stored.ContextAiModelName + "|" + stored.ContextAiKey);
+            Assert(!File.ReadAllText(file).Contains("chave-inventada"), "a chave nunca vai aberta para o disco");
+            bench.NoErrors();
+        });
+
         Test("ajustes: trocar de servico guarda a chave protegida e pede a permissao de novo", () =>
         {
             var file = Path.Combine(bench.Temp, "servico.json");

@@ -20,7 +20,7 @@ public sealed class SessionController : IAsyncDisposable
     private readonly SettingsService _settings;
     private readonly HttpClient _http = TranslationHttp.Create(MainWindow.Product.Replace(' ', '/'));
     private readonly LruCache<string, TranslationResult> _cache = new(8000);
-    private readonly TranslationMemory _memory = new();
+    private readonly TranslationMemory _memory;
     private bool _remembered;
     private OcrHost? _ocr;
     private readonly EngineStart _start;
@@ -38,7 +38,7 @@ public sealed class SessionController : IAsyncDisposable
     public GameContext Game { get; }
 
     /// <summary>A IA que refaz falas com contexto: estado, instalacao e teste para a pagina; Changed chega na thread da interface.</summary>
-    public IAiControl Ai => _ai;
+    public IAiControl Ai { get; }
     private readonly AiControl _ai;
     private bool _restarting;
 
@@ -65,20 +65,22 @@ public sealed class SessionController : IAsyncDisposable
     /// <summary>O servico em uso agora; nulo com a traducao desligada.</summary>
     public ProviderKind? Provider => IsOn ? _running!.Provider : null;
 
-    /// <summary>Com "start" os testes trocam o motor de verdade (captura, modelos, internet) por um de mentira.</summary>
-    internal SessionController(Dispatcher dispatcher, SettingsService settings, DiagnosticsService diagnostics, EngineStart? start = null)
+    /// <summary>Com "start" os testes trocam o motor de verdade (captura, modelos, internet) por um de mentira, e com "ai", o que a pagina mostra da IA.</summary>
+    internal SessionController(Dispatcher dispatcher, SettingsService settings, DiagnosticsService diagnostics, EngineStart? start = null, IAiControl? ai = null)
     {
         _start = start ?? StartEngine;
         _dispatcher = dispatcher;
         _settings = settings;
         Diagnostics = diagnostics;
+        // Tudo o que e da pessoa fica junto das preferencias dela: com elas em outra pasta (testes), nada de verdade e tocado.
+        _memory = new TranslationMemory(System.IO.Path.Combine(settings.LocalFolder, TranslationMemory.FileName));
         var ui = new DispatcherSynchronizationContext(dispatcher);
-        Game = new GameContext(new ProfileStore(), ui);
-        var root = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TelaTradutor", "ia");
-        _ai = new AiControl(settings, Game, diagnostics, new AiControlOptions(root)
+        Game = new GameContext(new ProfileStore(System.IO.Path.Combine(settings.Folder, "perfis")), ui);
+        _ai = new AiControl(settings, Game, diagnostics, new AiControlOptions(System.IO.Path.Combine(settings.LocalFolder, "ia"))
         {
             Ui = ui, LogPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(diagnostics.LogPath)!, "ia-servidor.log"),
         });
+        Ai = ai ?? _ai;
     }
 
     /// <summary>

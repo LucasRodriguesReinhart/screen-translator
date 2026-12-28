@@ -41,7 +41,7 @@ public sealed class DiagnosticsService
 
     public DiagnosticsService(string? directory = null)
     {
-        directory ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TelaTradutor", "logs");
+        directory ??= Path.Combine(UserFolders.Local, "logs");
         _logPath = Path.Combine(directory, "telatradutor.log");
         try
         {

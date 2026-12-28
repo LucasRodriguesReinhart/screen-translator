@@ -751,6 +751,35 @@ public static class UnitTests
             Equal(0, TextFilters.CutProbes(Block(60, lines: 2)).Count, "paragrafo tambem");
         });
 
+        Test("historico: a correcao troca a linha no lugar e a traducao de antes fica guardada nela", () =>
+        {
+            var log = new HistoryLog();
+            RegionReport[] One(string original, string translation) => new[] { new RegionReport(1, default, original, translation, "Exibido", null, 1, "ja") };
+            log.Add(One("はじめから", "Novo jogo"), now: DateTime.Now, "pt-BR");
+            log.Add(One("つづきから", "Continuar"), now: DateTime.Now, "pt-BR");
+            var entry = log.Entries[1];
+            log.Rewrite(entry, "Do zero", entry.Translation);
+            Equal("Continuar|Do zero", string.Join("|", log.Entries.Select(e => e.Translation)));
+            // O texto volta a tela: sobe para o topo e continua sabendo o que havia antes da correcao.
+            log.Add(One("はじめから", "Do zero"), now: DateTime.Now, "pt-BR");
+            Equal("Do zero Novo jogo", $"{log.Entries[0].Translation} {log.Entries[0].Before}");
+            // O mesmo original em outro idioma de destino e outra linha.
+            log.Rewrite(log.Entries[0] with { Target = "en" }, "From scratch", null);
+            Equal("Do zero", log.Entries[0].Translation);
+        });
+
+        Test("ajustes: ligar a IA com contexto escolhe o servidor proprio quando ha endereco", () =>
+        {
+            var s = new AppSettings();
+            s.UseContextAi(true);
+            Equal(ContextAiMode.Local, s.ContextAi);
+            s.ContextAiBaseUrl = "http://127.0.0.1:8080";
+            s.UseContextAi(true);
+            Equal(ContextAiMode.Custom, s.ContextAi);
+            s.UseContextAi(false);
+            Equal(ContextAiMode.Off, s.ContextAi);
+        });
+
         Test("historico: guarda o que aparece, sem repetir o que continua na tela", () =>
         {
             static RegionReport Seen(string original, string? translation) => new(1, default, original, translation, "Exibido", null, 1, "ja");

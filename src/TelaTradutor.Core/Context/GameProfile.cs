@@ -43,8 +43,7 @@ public sealed class ProfileStore
     /// <summary>Arquivos danificados: guardados de lado antes de qualquer gravacao por cima.</summary>
     private readonly HashSet<string> _damaged = new();
 
-    public ProfileStore(string? folder = null) => _folder = folder ??
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TelaTradutor", "perfis");
+    public ProfileStore(string? folder = null) => _folder = folder ?? Path.Combine(UserFolders.Roaming, "perfis");
 
     /// <summary>Nome de arquivo seguro para o processo: minusculas, sem ".exe" e sem caractere proibido.</summary>
     public static string KeyFor(string process)
@@ -99,12 +98,20 @@ public sealed class ProfileStore
                 {
                     if (attempt < 4) { Thread.Sleep(40); continue; }
                     busy = true;
-                    problem = "Não foi possível abrir os nomes deste jogo agora, e nada foi alterado. Tente de novo em instantes. (" + ex.Message + ")";
+                    problem = $"Não foi possível abrir os nomes deste jogo agora: {Why(ex, "abrir")}. Nada foi alterado; tente de novo em instantes.";
                     return new GameProfile { Game = game };
                 }
             }
         }
     }
+
+    /// <summary>A mensagem do .NET vem em ingles e com o caminho inteiro: aqui so o motivo.</summary>
+    private static string Why(Exception ex, string what) => (ex.HResult & 0xFFFF) switch
+    {
+        39 or 112 => "o disco está cheio",
+        32 or 33 => "outro programa está usando o arquivo",
+        _ => "o Windows não deixou " + what,
+    };
 
     /// <summary>Grava o perfil; vazio, apaga o arquivo. Devolve o problema, ou null.</summary>
     public string? Save(string key, GameProfile profile)
@@ -134,7 +141,7 @@ public sealed class ProfileStore
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                return "Não foi possível guardar o perfil do jogo: " + ex.Message;
+                return $"Não foi possível guardar o perfil do jogo: {Why(ex, "gravar")}. As mudanças valem só até fechar o programa.";
             }
         }
     }

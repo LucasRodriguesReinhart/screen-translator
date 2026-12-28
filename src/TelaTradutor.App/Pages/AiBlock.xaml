@@ -1,0 +1,83 @@
+<UserControl x:Class="TelaTradutor.App.AiBlock"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:TelaTradutor.App" KeyDown="OnKey">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/TelaTradutor;component/Brand/Rows.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="Line" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+                <Setter Property="FontSize" Value="15.5"/>
+            </Style>
+            <!-- Barra reta de progresso: 6 px, fundo Linha, parte feita em Luz. -->
+            <Style TargetType="ProgressBar">
+                <Setter Property="Height" Value="6"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ProgressBar">
+                            <Grid>
+                                <Border x:Name="PART_Track" Background="{DynamicResource Linha}"/>
+                                <Border x:Name="PART_Indicator" Background="{DynamicResource Luz}" HorizontalAlignment="Left"/>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <!-- A placa da IA: o estado a esquerda, o que da para fazer a direita e, embaixo, a fala do teste ou o aviso. -->
+    <Border x:Name="Plate" Background="{DynamicResource Suave}">
+        <Grid KeyboardNavigation.TabNavigation="Local">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+
+            <StackPanel VerticalAlignment="Center">
+                <ProgressBar x:Name="Progress" Maximum="1" Margin="0,0,0,8" AutomationProperties.Name="Download da IA"/>
+                <DockPanel>
+                    <app:StateMark x:Name="Mark" DockPanel.Dock="Left" Margin="0,6,11,0" VerticalAlignment="Top"/>
+                    <app:Pista x:Name="Track" DockPanel.Dock="Left" Margin="0,2,11,0" VerticalAlignment="Top"/>
+                    <StackPanel>
+                        <WrapPanel>
+                            <TextBlock x:Name="Main" Style="{StaticResource Line}"/>
+                            <TextBlock x:Name="Beside" Style="{StaticResource Support}" LineHeight="24" Margin="10,0,0,0"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="Under" Style="{StaticResource Support}"/>
+                    </StackPanel>
+                </DockPanel>
+            </StackPanel>
+
+            <!-- Lado a lado: o discreto antes do botao. Empilhados: embaixo dele. -->
+            <DockPanel x:Name="Actions" Grid.Column="1" Margin="24,0,0,0" VerticalAlignment="Center">
+                <Button x:Name="Link" Style="{StaticResource LinkButton}" Click="OnLink"/>
+                <Button x:Name="Act" VerticalAlignment="Center" Click="OnAct"/>
+            </DockPanel>
+            <StackPanel x:Name="Confirm" Grid.Column="1" Orientation="Horizontal" Margin="24,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
+                <Button Content="Apagar" Click="OnErase"/>
+                <Button x:Name="Keep" Content="Manter" Margin="12,0,0,0" Click="OnKeep"/>
+            </StackPanel>
+
+            <Border x:Name="Proof" Grid.Row="1" Grid.ColumnSpan="2" BorderBrush="{DynamicResource Linha}" BorderThickness="0,1,0,0" Margin="0,8,0,6" Padding="0,11,0,0" Visibility="Collapsed">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="76"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <!-- Sem saber quem fala, o antes e o depois nao se explicam. -->
+                    <TextBlock Style="{StaticResource Support}" LineHeight="24" Text="Quem fala"/>
+                    <TextBlock x:Name="ProofWho" Grid.Column="1" Style="{StaticResource Support}" LineHeight="24"/>
+                    <TextBlock Grid.Row="1" Style="{StaticResource Support}" LineHeight="24" Margin="0,4,0,0" Text="Original"/>
+                    <TextBlock x:Name="ProofSource" Grid.Row="1" Grid.Column="1" Style="{StaticResource Line}" Margin="0,4,0,0" Foreground="{DynamicResource Apagado}"/>
+                    <TextBlock Grid.Row="2" Style="{StaticResource Support}" LineHeight="24" Margin="0,4,0,0" Text="Antes"/>
+                    <TextBlock x:Name="ProofBefore" Grid.Row="2" Grid.Column="1" Style="{StaticResource Line}" Margin="0,4,0,0"/>
+                    <TextBlock Grid.Row="3" Style="{StaticResource Support}" LineHeight="24" Margin="0,4,0,0" Text="Depois"/>
+                    <TextBlock x:Name="ProofAfter" Grid.Row="3" Grid.Column="1" Style="{StaticResource Line}" FontWeight="SemiBold" Margin="0,4,0,0"/>
+                </Grid>
+            </Border>
+
+            <DockPanel x:Name="Notice" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,8,0,6" Visibility="Collapsed">
+                <app:StateMark DockPanel.Dock="Left" Style="{StaticResource ProblemMark}"/>
+                <TextBlock x:Name="NoticeText" Style="{StaticResource ProblemText}"/>
+            </DockPanel>
+        </Grid>
+    </Border>
+</UserControl>

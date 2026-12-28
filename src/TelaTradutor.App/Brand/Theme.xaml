@@ -304,13 +304,14 @@
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="FontSize" Value="15.5"/>
         <Setter Property="MinHeight" Value="44"/>
+        <Setter Property="Padding" Value="14,0"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrame}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Box" Background="Transparent" BorderBrush="{DynamicResource Tinta}" BorderThickness="{TemplateBinding BorderThickness}" Padding="14,0">
+                    <Border x:Name="Box" Background="Transparent" BorderBrush="{DynamicResource Tinta}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <app:Icon x:Name="Glyph" Kind="{TemplateBinding app:Icon.Glyph}" Margin="0,0,8,0" VerticalAlignment="Center"/>
                             <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="False"/>

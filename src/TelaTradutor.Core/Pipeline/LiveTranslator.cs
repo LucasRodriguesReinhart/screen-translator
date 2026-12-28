@@ -580,10 +580,7 @@ public sealed class LiveTranslator : IAsyncDisposable
     private IntPtr? FindWindow()
     {
         if (_windowHandle != IntPtr.Zero && Win32.IsWindow(_windowHandle)) return _windowHandle;
-        var windows = DesktopInfo.Windows();
-        var sameProcess = windows.Where(w => w.ProcessName == _settings.WindowProcess).ToList();
-        var match = sameProcess.FirstOrDefault(w => w.Title == _settings.WindowTitle)
-                    ?? (sameProcess.Count == 1 ? sameProcess[0] : null);
+        var match = DesktopInfo.Find(_settings.WindowProcess, _settings.WindowTitle);
         _windowHandle = match?.Handle ?? IntPtr.Zero;
         return match?.Handle;
     }

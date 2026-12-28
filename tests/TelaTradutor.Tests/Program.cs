@@ -1,4 +1,5 @@
 using System.Text;
+using TelaTradutor.Core;
 
 namespace TelaTradutor.Tests;
 
@@ -20,16 +21,25 @@ public static class Program
         if (args.Contains("--jogo")) return FakeGame.Run();
         Console.OutputEncoding = Encoding.UTF8;
         if (args.FirstOrDefault(a => a.StartsWith("--ia-")) is { } ai) return AiModes.Run(ai, args);
-        if (args.Contains("--offline")) return Offline.Run(args);
+        if (args.Contains("--offline")) return Away(Offline.Run(args));
         if (args.Contains("--rede")) return NetworkCheck.Run(args);
         if (args.Contains("--preview")) return ImagePreview.Run(args[^2], args[^1]);
-        if (args.Contains("--render")) return RenderPreview.Run(args[Array.IndexOf(args, "--render") + 1]);
+        if (args.Contains("--render")) return Away(RenderPreview.Run(args[Array.IndexOf(args, "--render") + 1], args.ElementAtOrDefault(Array.IndexOf(args, "--render") + 2)));
         if (args.Contains("--legendas-tempo")) return CaptionBench.Run(args.Length > 1 ? int.Parse(args[^1]) : 200);
         if (args.Contains("--memory")) return MemoryProbe.Run(args);
         if (args.Contains("--integration")) return Integration.Run(args);
         if (args.Contains("--janelas")) HiddenWindows.Run(); else { if (!args.Contains("--so-ia")) UnitTests.Run(); AiTests.Run(); }
+        Test("testes: nada passou pelas pastas de verdade da pessoa", () => Equal(0, Away(0)));
         Console.WriteLine($"\n{_passed} aprovados, {_failed} reprovados");
         return _failed == 0 ? 0 : 1;
+    }
+
+    /// <summary>Os testes usam pastas temporarias. Um que abrisse as de verdade podia apagar os nomes e as traducoes de quem usa o computador.</summary>
+    private static int Away(int result)
+    {
+        if (!UserFolders.Used) return result;
+        Console.WriteLine("algo pediu a pasta de verdade do programa (UserFolders): passe uma pasta temporaria a quem a usa");
+        return 1;
     }
 
     public static void Test(string name, Action action)

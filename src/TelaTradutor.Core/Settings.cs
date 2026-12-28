@@ -99,6 +99,9 @@ public sealed class AppSettings
     public List<string> SensitiveTitles { get; set; } = new() { "senha", "password", "banco", "bank", "cofre" };
     public bool PauseOnSensitive { get; set; } = true;
 
+    /// <summary>Liga ou desliga a IA com contexto. Ligada, um servidor proprio com endereco vale no lugar da IA local.</summary>
+    public void UseContextAi(bool on) => ContextAi = !on ? ContextAiMode.Off : ContextAiBaseUrl.Length > 0 ? ContextAiMode.Custom : ContextAiMode.Local;
+
     public string? GetKey(ProviderKind provider) => Unprotect(provider.ToString());
 
     public void SetKey(ProviderKind provider, string? key) => Protect(provider.ToString(), key);
@@ -137,12 +140,17 @@ public sealed class SettingsService
 
     public AppSettings Current { get; private set; }
     public string? LoadError { get; private set; }
+    /// <summary>A pasta das preferencias: os perfis dos jogos ficam ao lado delas.</summary>
+    public string Folder => Path.GetDirectoryName(_path)!;
+    /// <summary>Onde fica o que nao viaja com a conta do Windows: as traducoes guardadas e os arquivos da IA. Com as preferencias em outra pasta (testes), e ela.</summary>
+    public string LocalFolder { get; }
     /// <summary>As preferencias foram gravadas (na thread de quem gravou): a IA liga e desliga por aqui, sem religar a traducao.</summary>
     public event Action? Saved;
 
     public SettingsService(string? path = null)
     {
-        _path = path ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TelaTradutor", "settings.json");
+        _path = path ?? Path.Combine(UserFolders.Roaming, "settings.json");
+        LocalFolder = path == null ? UserFolders.Local : Folder;
         Current = Load();
     }
 

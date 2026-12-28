@@ -15,7 +15,7 @@ namespace TelaTradutor.Core.Context;
 ///   Corrections        traducoes corrigidas pela pessoa; Correct guarda, RemoveCorrection tira
 ///   DefaultSpeaker     genero de quem fala quando a fala nao tem rotulo
 ///   Note               "Sobre o jogo", que so a IA le
-///   Problem            o arquivo do jogo nao abriu: a frase a mostrar no topo da pagina (senao null)
+///   Problem            o arquivo do jogo nao abriu, ou o que mudou nao foi para o disco: a frase a mostrar no topo da pagina
 ///   Changed            algo acima mudou: leia tudo de novo
 /// Com a traducao ligada o jogo em foco troca sozinho. Por isso todo metodo que muda algo aceita game:
 /// passe o Key do jogo que esta na tela da pagina (ou da linha do historico), e a mudanca vai para o
@@ -75,7 +75,7 @@ public sealed class GameContext
 
     public GameInfo? Current { get { lock (_gate) return _game.Info.Key.Length == 0 ? null : _game.Info; } }
 
-    /// <summary>Por que a lista deste jogo nao abriu, em uma frase para mostrar; null se abriu.</summary>
+    /// <summary>Por que a lista deste jogo nao abriu, ou por que o que mudou nela ainda nao foi para o disco (vale nesta sessao); null = nada a dizer.</summary>
     public string? Problem { get { lock (_gate) return _game.Problem; } }
 
     public IReadOnlyList<GameInfo> SavedGames() => _store?.List() ?? Array.Empty<GameInfo>();
@@ -127,6 +127,9 @@ public sealed class GameContext
         game.Info = game.Info with { Name = game.Profile.Game };
         game.RetryAt = Environment.TickCount64 + 3000;
     }
+
+    /// <summary>O jogo desta chave; sem chave, o que esta em uso.</summary>
+    private Game Of(string? key) => key == null || key == _game.Info.Key ? _game : Get(ProfileStore.KeyFor(key), key);
 
     // ---------------------------------------------------------------- termos
 
@@ -181,7 +184,7 @@ public sealed class GameContext
     public string? Accept(string source, string? target = null, Gender gender = Gender.None, string? game = null)
     {
         if (string.IsNullOrWhiteSpace(target))
-            lock (_gate) target = (game == null ? _game : _games.GetValueOrDefault(game))?.Names.Suggestions().FirstOrDefault(s => s.Source == source)?.Proposal;
+            lock (_gate) target = Of(game).Names.Suggestions().FirstOrDefault(s => s.Source == source)?.Proposal;
         return target == null ? "Esta sugestão não está mais na lista." : SaveTerm(new Term(source, target, gender), game: game);
     }
 
@@ -195,6 +198,13 @@ public sealed class GameContext
     // ---------------------------------------------------------------- correcoes
 
     public IReadOnlyList<Correction> Corrections { get { lock (_gate) return _game.Profile.Corrections.ToList(); } }
+
+    /// <summary>A traducao deste texto do historico, neste jogo e neste idioma, e a que a pessoa escreveu?</summary>
+    public bool IsCorrected(string original, string target, string? game = null)
+    {
+        var text = TextFilters.ForTranslation(original);
+        lock (_gate) return Of(game).Profile.Corrections.Any(c => c.Original == text && c.Target == target);
+    }
 
     /// <summary>
     /// Daqui em diante este texto, neste jogo e neste idioma, tem esta traducao. original e o texto
@@ -344,6 +354,8 @@ public sealed class GameContext
     // ----------------------------------------------------------------
 
     private const string NoGame = "Ligue a tradução com o jogo aberto: os nomes ficam guardados no perfil dele.";
+    /// <summary>Diferente de Problem de proposito: com ele a mudanca vale nesta sessao; aqui ela nem entrou.</summary>
+    private const string Stuck = "A mudança não entrou: a lista deste jogo ainda não abriu. Tente de novo em instantes.";
 
     private static string Clean(string source) => TextFilters.CleanForTranslation(source ?? "").Trim();
     private static bool SameText(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
@@ -364,15 +376,14 @@ public sealed class GameContext
         string? problem;
         lock (_gate)
         {
-            var game = key == null || key == _game.Info.Key ? _game : Get(ProfileStore.KeyFor(key), key);
+            var game = Of(key);
             if (game.Info.Key.Length == 0) return NoGame;
             // Gravar agora trocaria a lista inteira da pessoa por esta mudanca so.
             if (game.Busy) Read(game);
-            if (game.Busy) return game.Problem;
+            if (game.Busy) return Stuck;
             if (edit(game.Profile) is { } refused) return refused;
             if (game == _game) Refresh();
-            problem = _store?.Save(game.Info.Key, game.Profile);
-            if (problem == null) game.Problem = null;
+            game.Problem = problem = _store?.Save(game.Info.Key, game.Profile);
         }
         Notify();
         return problem;

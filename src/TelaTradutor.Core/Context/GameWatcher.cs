@@ -1,3 +1,6 @@
+using TelaTradutor.Core.Capture;
+using TelaTradutor.Core.Native;
+
 namespace TelaTradutor.Core.Context;
 
 /// <summary>
@@ -37,6 +40,18 @@ public sealed class GameWatcher
         while (folder != null && InnerFolders.Contains(Path.GetFileName(folder))) folder = Path.GetDirectoryName(folder);
         var name = folder == null ? "" : Path.GetFileName(folder);
         return name.Length == 0 ? process : $"{process} ({name})";
+    }
+
+    /// <summary>
+    /// O jogo da janela escolhida em Traduzir, com o mesmo nome que ele tem com a traducao ligada. null = o processo
+    /// tem um nome que muitos jogos usam, e sem a janela aberta nao ha como saber qual deles e.
+    /// </summary>
+    public static string? OfWindow(string process, string title)
+    {
+        if (!Generic.Contains(process)) return process;
+        if (DesktopInfo.Find(process, title) is not { } window) return null;
+        Win32.GetWindowThreadProcessId(window.Handle, out uint pid);
+        return NameFor(process, DesktopInfo.ProcessPath(pid));
     }
 
     private readonly GameContext _game;
