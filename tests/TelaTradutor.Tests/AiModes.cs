@@ -13,7 +13,7 @@ public static class AiModes
     public static int Run(string mode, string[] args) => mode switch
     {
         "--ia-bancada" => AiBench.Run(args[^1]),
-        "--ia-real" => AiReal.Run(args[^1]),
+        "--ia-real" => AiReal.Run(args),
         "--ia-falso" => FakeServer(args[1], int.Parse(args[Array.IndexOf(args, "--port") + 1])),
         "--ia-pai" => Parent(args[1]),
         _ => 2,
@@ -35,7 +35,7 @@ public static class AiModes
         if (mode == "sai") return 3;
         if (mode == "sem-dll") return unchecked((int)0xC0000135);
         string? key = Environment.GetEnvironmentVariable("LLAMA_API_KEY");
-        int healthChecks = 0, posts = 0;
+        int healthChecks = 0;
         using var server = new AiFakeServer(request =>
         {
             if (request.Path == "/health") return new FakeReply { Status = mode == "mudo" || Interlocked.Increment(ref healthChecks) < 3 ? 503 : 200 };
@@ -43,7 +43,7 @@ public static class AiModes
             Console.WriteLine("I srv corpo: " + request.Body);
             Console.WriteLine("I ggml_vulkan: tudo bem");
             if (mode == "aquece-mal") return new FakeReply { Status = 500 };
-            if (mode == "cai" && Interlocked.Increment(ref posts) == 2) Environment.Exit(5);
+            if (mode == "cai" && request.Body.Contains("疲れた")) Environment.Exit(5);
             return FakeReply.Json("""{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"Olá."}}]}""");
         }, port);
         Thread.Sleep(Timeout.Infinite);

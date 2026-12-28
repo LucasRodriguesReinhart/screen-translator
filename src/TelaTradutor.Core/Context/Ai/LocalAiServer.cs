@@ -71,6 +71,12 @@ public sealed record LocalAiServerOptions(string ServerExe, string ModelPath)
 /// </summary>
 public sealed class LocalAiServer : IAsyncDisposable, IDisposable
 {
+    // Fala inventada do tamanho de um pedido comum, com contexto: um pedido curto nao aquece o que o longo usa.
+    private static readonly AiRequest WarmupLine = new("en", "pt-BR", "I told you, we cannot stay here any longer.", "Anna",
+        [new("Guard", "The gate closes at sunset, traveler.", "O portão fecha ao pôr do sol, viajante."), new("Anna", "Then we still have an hour.", "Então ainda temos uma hora.")],
+        [new("Anna", "Anna", AiGender.Feminine)], "a fantasy adventure");
+    private const int WarmupRounds = 8;
+
     private const int DllNotFound = unchecked((int)0xC0000135), EntryPointNotFound = unchecked((int)0xC0000139);
 
     /// <summary>
@@ -246,13 +252,7 @@ public sealed class LocalAiServer : IAsyncDisposable, IDisposable
                     return (early, child.ExitCode, default);
 
                 Set(new(AiServerState.Warming));
-                var warmup = await new ChatCompletionsTranslator(Http, () => endpoint, _options.WarmupLimit)
-                    .TranslateAsync(new AiRequest("en", "pt-BR", "Hello.", null, [], [], null), ct).ConfigureAwait(false);
-                ct.ThrowIfCancellationRequested();
-                if (warmup.Rejection is AiRejection.Timeout or AiRejection.Unreachable or AiRejection.Http)
-                    return (AiServerFailure.WarmupFailed, child.ExitCode, default);
-
-                _log.Write($"aquecido em {warmup.Elapsed.TotalMilliseconds:F0} ms");
+                if (!await WarmUpAsync(endpoint, ct).ConfigureAwait(false)) return (AiServerFailure.WarmupFailed, child.ExitCode, default);
                 Volatile.Write(ref gameText, true);
                 long since = Environment.TickCount64;
                 _endpoint = endpoint;
@@ -266,6 +266,24 @@ public sealed class LocalAiServer : IAsyncDisposable, IDisposable
                 _child = null;
             }
         }
+    }
+
+    /// <summary>
+    /// Repete a fala de aquecimento ate ela sair depressa. Na primeira vez numa pasta a placa ainda monta os programas
+    /// dela pedido a pedido: sem isto, as primeiras falas do jogo estouravam todas o limite de 1 s.
+    /// </summary>
+    private async Task<bool> WarmUpAsync(AiEndpoint endpoint, CancellationToken ct)
+    {
+        var translator = new ChatCompletionsTranslator(Http, () => endpoint, _options.WarmupLimit);
+        for (int round = 1; round <= WarmupRounds; round++)
+        {
+            var result = await translator.TranslateAsync(WarmupLine, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            if (result.Rejection is AiRejection.Timeout or AiRejection.Unreachable or AiRejection.Http) return false;
+            _log.Write($"aquecimento {round}: {result.Elapsed.TotalMilliseconds:F0} ms");
+            if (round > 1 && result.Elapsed < ChatCompletionsTranslator.LocalTimeout / 2) break;
+        }
+        return true;
     }
 
     // Os da bancada; cada um conferido no --help do b13741.

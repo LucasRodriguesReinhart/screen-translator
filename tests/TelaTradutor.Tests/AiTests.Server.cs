@@ -45,13 +45,13 @@ public static partial class AiTests
         }
     }
 
-    private static bool Alive(int pid)
+    public static bool Alive(int pid)
     {
         try { using var p = Process.GetProcessById(pid); return !p.HasExited; }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return false; }
     }
 
-    private static int VisibleWindows(int pid)
+    public static int VisibleWindows(int pid)
     {
         int count = 0;
         Win32.EnumWindows((hwnd, _) =>
