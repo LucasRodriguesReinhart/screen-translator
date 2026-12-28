@@ -13,6 +13,7 @@ public static partial class AiTests
     {
         Protocols();
         Checks();
+        Client();
     }
 
     private static void Protocols()

@@ -54,9 +54,6 @@ public abstract class ChatProtocol
         return reply.Accepted && Misreads(request, reply.Text!) ? AiReply.Rejected(AiRejection.Misread) : reply;
     }
 
-    /// <summary>Pedido descartavel de aquecimento (o primeiro pedido de um servidor recem-subido leva segundos).</summary>
-    public string BuildWarmup() => Build(new AiRequest("en", "pt-BR", "Hello.", null, [], [], null))!;
-
     /// <summary>
     /// Se esta forma de pedido atende a fala. Quem chama nao precisa perguntar antes: um pedido nao atendido volta
     /// na hora com o motivo Unsupported, sem ir ao servidor.

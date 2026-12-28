@@ -57,10 +57,15 @@ public readonly record struct AiReply(string? Text, AiRejection Rejection)
     public static AiReply Rejected(AiRejection why) => new(null, why);
 }
 
-/// <summary>Resultado de um pedido: o texto (so quando Rejection e None), o tempo gasto e a contagem de tokens.</summary>
+/// <summary>
+/// Resultado de um pedido: o texto (so quando Rejection e None), o tempo gasto e a contagem de tokens. HttpStatus e
+/// RetryAfter so vem com o motivo Http (429 = limite do servico da pessoa: esperar, nunca insistir).
+/// </summary>
 public sealed record AiResult(string? Text, AiRejection Rejection, TimeSpan Elapsed, int PromptTokens = 0, int CompletionTokens = 0)
 {
     public bool Accepted => Rejection == AiRejection.None && Text != null;
+    public int HttpStatus { get; init; }
+    public TimeSpan? RetryAfter { get; init; }
 }
 
 /// <summary>

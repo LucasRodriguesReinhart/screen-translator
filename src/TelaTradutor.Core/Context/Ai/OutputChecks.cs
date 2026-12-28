@@ -86,8 +86,8 @@ public static partial class OutputChecks
     }
 
     /// <summary>
-    /// Tamanho descontrolado: mais que 3 vezes o esperado para a origem, mais 30 letras de folga. Nas 2.400
-    /// traducoes boas e respostas gravadas pela bancada, a maior chegou a 45% desse limite.
+    /// Tamanho descontrolado: mais que 3 vezes o esperado para a origem, mais 30 letras de folga. Nas 920
+    /// respostas diferentes gravadas pela bancada, a maior chegou a 56% desse limite.
     /// </summary>
     public static bool IsRunaway(string source, string output) => Weight(output) > 3 * Weight(source) + 30;
 
