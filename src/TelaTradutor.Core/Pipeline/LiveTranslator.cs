@@ -52,6 +52,10 @@ public sealed class LiveTranslator : IAsyncDisposable
     private int _calmReads;
     /// <summary>Milissegundos ate algum trecho que esta sendo digitado ficar pronto.</summary>
     private int _typingWait;
+    /// <summary>O ultimo passo nao achou quadro novo nenhum: a tela esta quieta.</summary>
+    private bool _quiet;
+    /// <summary>Chegou traducao desde a ultima vez que o ciclo olhou.</summary>
+    private volatile bool _arrived;
 
     public event Action<Snapshot>? Updated;
 
@@ -65,6 +69,8 @@ public sealed class LiveTranslator : IAsyncDisposable
     /// <summary>Quadros simulados (testes sem tela): substitui a captura e a consulta ao Windows.</summary>
     private readonly Func<PixelBuffer?>? _frameSource;
     private readonly MonitorInfo? _testMonitor;
+    /// <summary>Com quadros simulados: a espera por quadro novo (ScreenCaptureService.Wait). null = de tempos em tempos.</summary>
+    public Func<int, ScreenSignal>? FrameWait { get; init; }
 
     public LiveTranslator(AppSettings settings, OcrHost ocrHost, ITranslationProvider provider,
         LruCache<string, TranslationResult> translationCache, ITextMeasurer measurer, DiagnosticsService diagnostics,
@@ -82,7 +88,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         var source = settings.SourceLanguage == "auto" ? null : settings.SourceLanguage;
         // Lotes menores em paralelo: as primeiras legendas aparecem antes.
         _translation = new TranslationService(provider, source, settings.TargetLanguage, translationCache, concurrency: 3, game: _game);
-        _translation.Changed += Wake;
+        _translation.Changed += Arrived;
         _translation.BatchTimed += (ms, _) =>
         {
             diagnostics.Record(Stage.Translate, ms);
@@ -90,8 +96,15 @@ public sealed class LiveTranslator : IAsyncDisposable
         };
     }
 
-    public void Start() => _loop ??= Task.Factory.StartNew(RunAsync, CancellationToken.None,
-        TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+    // Thread propria do comeco ao fim: o ciclo passa a maior parte do tempo parado, esperando a tela.
+    public void Start() => _loop ??= Task.Factory.StartNew(Run, CancellationToken.None,
+        TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    private void Arrived()
+    {
+        _arrived = true;
+        Wake();
+    }
 
     private void Wake()
     {
@@ -100,14 +113,14 @@ public sealed class LiveTranslator : IAsyncDisposable
         catch (ObjectDisposedException) { }
     }
 
-    private async Task RunAsync()
+    private void Run()
     {
         var ct = _cts.Token;
         bool owned = false;
         try
         {
             Publish(Snapshot.Idle(EngineState.Starting, "Carregando o reconhecimento de texto..."));
-            await _ocrHost.Gate.WaitAsync(ct).ConfigureAwait(false);
+            _ocrHost.Gate.Wait(ct);
             owned = true;
             Prepare(ct);
 
@@ -129,7 +142,7 @@ public sealed class LiveTranslator : IAsyncDisposable
                     Publish(Compose(EngineState.Error, "Falha ao ler a tela: " + ex.Message, Array.Empty<Caption>(), new()));
                     delay = Math.Min(5000, 500 * consecutiveErrors);
                 }
-                await _wake.WaitAsync(delay, ct).ConfigureAwait(false);
+                Rest(delay, ct);
             }
         }
         catch (OperationCanceledException) { }
@@ -147,7 +160,48 @@ public sealed class LiveTranslator : IAsyncDisposable
         }
     }
 
+    /// <summary>Fatia da espera pela tela, que nao da para interromper: e o atraso maximo ao ligar para uma traducao.</summary>
+    private const int SliceMs = 15;
+
+    /// <summary>
+    /// Descansa ate o proximo passo, no maximo <paramref name="delay"/>. Traducao que chega acorda na
+    /// hora. Com a tela quieta, um quadro novo tambem acorda, e a fala nova nao espera o intervalo; se
+    /// o ultimo passo recebeu quadro (jogo que apresenta sem parar, texto mudando), vale o ritmo de sempre.
+    /// </summary>
+    private void Rest(int delay, CancellationToken ct)
+    {
+        var wait = FrameWait ?? (_capture is { CanWait: true } capture ? capture.Wait : null);
+        if (!_quiet || wait == null)
+        {
+            _wake.Wait(delay, ct);
+            return;
+        }
+        var watch = Stopwatch.StartNew();
+        while (delay - watch.ElapsedMilliseconds is > 0 and var left)
+        {
+            if (_wake.Wait(0, ct)) return;
+            int slice = (int)Math.Min(left, SliceMs);
+            long before = watch.ElapsedMilliseconds;
+            var signal = wait(slice);
+            if (signal == ScreenSignal.Frame) return;
+            // Cursor andando (ate mil avisos por segundo) ou video fora da area: gasta o resto da fatia parado.
+            if (signal == ScreenSignal.Irrelevant && before + slice - watch.ElapsedMilliseconds is > 0 and var rest && _wake.Wait((int)rest, ct)) return;
+        }
+    }
+
     private PixelBuffer? CaptureFrame() => _frameSource != null ? _frameSource() : _capture!.Capture();
+
+    /// <summary>
+    /// Uma mudanca nestes retangulos pode ser texto novo? Nao, se fica fora da area lida ou dentro de uma
+    /// janela do proprio programa.
+    /// </summary>
+    public static bool Touches(IReadOnlyList<RectI> changed, RectI area, Func<IReadOnlyList<RectI>> ownWindows)
+    {
+        var inside = changed.Select(r => r.Intersect(area)).Where(r => !r.IsEmpty).ToList();
+        if (inside.Count == 0) return false;
+        var own = ownWindows();
+        return !inside.All(r => own.Any(w => w.Contains(r)));
+    }
 
     private void Prepare(CancellationToken ct)
     {
@@ -166,7 +220,7 @@ public sealed class LiveTranslator : IAsyncDisposable
             var b = Win32.VisibleBounds(window);
             _monitor = monitors.OrderByDescending(m => m.Bounds.Intersect(b).Area).First();
         }
-        _capture = new ScreenCaptureService(_monitor, _diagnostics.Log, _settings.ForceGdiCapture);
+        _capture = new ScreenCaptureService(_monitor, _diagnostics.Log, _settings.ForceGdiCapture) { Matters = changed => Touches(changed, _area, OwnWindows) };
 
         (_engine, _options) = _ocrHost.Ready(_settings, _monitor, ct);
         _engine.ClearCache();
@@ -207,6 +261,7 @@ public sealed class LiveTranslator : IAsyncDisposable
     private int Step(CancellationToken ct)
     {
         int interval = _settings.IntervalMs;
+        _quiet = false;
 
         if (_settings.PauseOnSensitive && SensitiveForeground() is { } sensitive)
         {
@@ -229,13 +284,15 @@ public sealed class LiveTranslator : IAsyncDisposable
 
         var watch = Stopwatch.StartNew();
         var fresh = CaptureFrame();
-        _diagnostics.Record(Stage.Capture, watch.Elapsed.TotalMilliseconds);
+        // So conta captura que trouxe quadro: a consulta vazia, quase de graca, esconderia o custo dela.
+        if (fresh != null) _diagnostics.Record(Stage.Capture, watch.Elapsed.TotalMilliseconds);
         if (fresh != null && _capture?.FrameAgeMs is { } age) _diagnostics.Record(Stage.FrameAge, age);
         if (fresh != null) { _frame = fresh; _unseen = true; _frameAt = Environment.TickCount64; }
         if (_frame == null) return interval;
 
         // Tela parada: a captura nao entrega quadro novo e nao ha o que comparar.
-        var change = _unseen || !_changes.HasReference
+        bool compare = _unseen || !_changes.HasReference, reread = false;
+        var change = compare
             ? _changes.Compare(_frame, _area, _frameSource == null ? OwnWindows() : null)
             : ChangeDetector.None;
         _unseen = false;
@@ -245,10 +302,13 @@ public sealed class LiveTranslator : IAsyncDisposable
             // A tela parou e sobrou texto sem passar pelos modelos de outras escritas: rele uma vez.
             _quietSince = Environment.TickCount64;
             change = new FrameChange(1, new List<RectI> { _area });
+            reread = true;
         }
+        _quiet = !compare && !reread;
         if (change.Any)
         {
             _changeStamp = Stopwatch.GetTimestamp();
+            if (_arrived) ShowArrived();
             var before = _blocks.Select(b => b.Text).ToHashSet();
             ReadChanges(change, ct);
             _calmReads = before.SetEquals(_blocks.Select(b => b.Text)) ? _calmReads + 1 : 0;
@@ -262,6 +322,7 @@ public sealed class LiveTranslator : IAsyncDisposable
             _tending = busy;
         }
 
+        _arrived = false;
         var arrived = _timing.Take();
         UpdateTranslations();
 
@@ -282,6 +343,25 @@ public sealed class LiveTranslator : IAsyncDisposable
     }
 
     private const int CalmAfter = 4, CalmDelayMs = 220;
+
+    /// <summary>
+    /// A tela mudou de novo e ha traducao pronta: ela aparece ja, sem esperar a leitura que vem a
+    /// seguir. So aplica: nenhum trecho sai daqui (a leitura precisa deles para reconhecer a mesma
+    /// frase e a fala que cresce) e a fila do tradutor fica como esta.
+    /// </summary>
+    private void ShowArrived()
+    {
+        UpdateTranslations(beforeReading: true);
+        if (!_dirty) return;
+        _dirty = false;
+        ArrangeAndPublish();
+        if (_timing.Take() is { } at) _diagnostics.Record(Stage.TranslationShown, Environment.TickCount64 - at);
+    }
+
+    /// <summary>O trecho continua na tela como foi lido, sem letras novas ao lado?</summary>
+    private bool StillThere(TextBlock block) => !HasChanged(_frame!, block) &&
+        // Sobre video, os pixels em volta mudam sempre: ai basta a leitura seguinte ter dado o mesmo texto.
+        (!_settings.WaitForTyping || block.Confirmed || _linesFrame != null && !GrewSince(_linesFrame, _frame!, block));
 
     private void ReadChanges(FrameChange change, CancellationToken ct)
     {
@@ -454,6 +534,7 @@ public sealed class LiveTranslator : IAsyncDisposable
             if (match != null)
             {
                 used.Add(match.Id);
+                match.Confirmed = true;
                 match.Bounds = block.Bounds;
                 match.Lines = block.Lines;
                 match.LineHeight = block.LineHeight;
@@ -661,7 +742,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         }
     }
 
-    private void UpdateTranslations()
+    private void UpdateTranslations(bool beforeReading = false)
     {
         WatchGame(Environment.TickCount64);
         if (_translation.Revision != _revision)
@@ -675,6 +756,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         foreach (var block in _blocks)
         {
             if (block.State is BlockState.Rejected or BlockState.Translated && !NeedsRecheck(block)) continue;
+            if (beforeReading && !StillThere(block)) continue;
             if (TypingGate.Remaining(block, now) is > 0 and var left)
             {
                 _typingWait = _typingWait == 0 ? left : Math.Min(_typingWait, left);
@@ -734,6 +816,7 @@ public sealed class LiveTranslator : IAsyncDisposable
                 _dirty = true;
             }
         }
+        if (beforeReading) return;
         LearnNames(wanted);
         _translation.SetWanted(wanted.OrderByDescending(w => w.Priority).Select(w => w.Text).ToList());
     }
@@ -746,6 +829,7 @@ public sealed class LiveTranslator : IAsyncDisposable
 
     private void Clear()
     {
+        _capture?.Forget();
         bool had = _blocks.Count > 0;
         _blocks = new();
         _lines = new();
@@ -871,7 +955,7 @@ public sealed class LiveTranslator : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        _translation.Changed -= Wake;
+        _translation.Changed -= Arrived;
         _cts.Cancel();
         if (_loop != null)
         {
