@@ -68,6 +68,12 @@ public sealed record LocalAiServerOptions(string ServerExe, string ModelPath)
     public TimeSpan WarmupLimit { get; init; } = TimeSpan.FromSeconds(90);
     public IReadOnlyList<TimeSpan> RetryWaits { get; init; } = [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2)];
 
+    /// <summary>
+    /// Depois delas, para o que pode passar sozinho (placa ocupada por um jogo carregando): a ultima se repete. Crescem
+    /// porque numa placa que nunca da conta cada tentativa carrega o modelo a toa.
+    /// </summary>
+    public IReadOnlyList<TimeSpan> LongWaits { get; init; } = [TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(30), TimeSpan.FromHours(1)];
+
     /// <summary>Pronto por este tempo antes de cair ou descarregar = a partida deu certo: as esperas voltam ao comeco da lista.</summary>
     public TimeSpan StableAfter { get; init; } = TimeSpan.FromMinutes(10);
 
@@ -107,6 +113,8 @@ public sealed class LocalAiServer : IAsyncDisposable, IDisposable
     private CancellationTokenSource _stop = new();
     private Task _work = Task.CompletedTask;
     private bool _gaveUp;
+    /// <summary>Completada, a proxima tentativa sai ja, sem esperar a hora marcada.</summary>
+    private TaskCompletionSource _hurry = new();
     private volatile bool _disposed;
     private volatile AiServerStatus _status = new(AiServerState.Stopped);
     private volatile AiEndpoint? _endpoint;
@@ -127,11 +135,12 @@ public sealed class LocalAiServer : IAsyncDisposable, IDisposable
         _log = new AiServerLog(options.LogPath);
     }
 
-    /// <summary>Liga (ou tenta de novo depois de uma falha final, ate de dentro do aviso dela). Volta na hora; sem efeito se ja esta ligado.</summary>
+    /// <summary>Liga (ou tenta de novo ja, depois de uma falha, ate de dentro do aviso dela). Volta na hora; sem efeito se ja esta ligado.</summary>
     public void Start()
     {
         lock (_gate)
         {
+            _hurry.TrySetResult();
             if (_disposed || (!_work.IsCompleted && !_stop.IsCancellationRequested && !_gaveUp)) return;
             _gaveUp = false;
             _stop = new CancellationTokenSource();
@@ -226,14 +235,22 @@ public sealed class LocalAiServer : IAsyncDisposable, IDisposable
                     await Task.Delay(_options.UnloadWaits[Math.Min(unloads++, _options.UnloadWaits.Count - 1)], ct).ConfigureAwait(false);
                     continue;
                 }
-                if (failure == AiServerFailure.MissingLibrary || failures == _options.RetryWaits.Count)
+                int late = failures - _options.RetryWaits.Count;
+                if (failure == AiServerFailure.MissingLibrary || late >= 0 && (failure == AiServerFailure.CouldNotStart || _options.LongWaits.Count == 0))
                 {
                     GiveUp(failure, exitCode);
                     return;
                 }
-                var wait = _options.RetryWaits[failures++];
+                var wait = late < 0 ? _options.RetryWaits[failures] : _options.LongWaits[Math.Min(late, _options.LongWaits.Count - 1)];
+                failures++;
+                Task hurry;
+                lock (_gate) hurry = (_hurry = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
                 Set(new(AiServerState.Failed, failure, exitCode, DateTimeOffset.Now + wait));
-                await Task.Delay(wait, ct).ConfigureAwait(false);
+                using var sleep = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                await Task.WhenAny(hurry, Task.Delay(wait, sleep.Token)).ConfigureAwait(false);
+                await sleep.CancelAsync().ConfigureAwait(false);
+                // A pessoa pediu: as esperas voltam ao comeco.
+                if (hurry.IsCompleted) failures = 0;
             }
         }
         catch (OperationCanceledException) { Set(new(AiServerState.Stopped)); }
@@ -399,10 +416,18 @@ public sealed class LocalAiServer : IAsyncDisposable, IDisposable
         }
     }
 
+    /// <summary>
+    /// Sorteada abaixo da faixa que o Windows distribui a quem pede "qualquer porta" (49152 em diante): entre conferir e
+    /// o servidor abrir, outro programa podia levar uma daquelas.
+    /// </summary>
     private static int FreePort()
     {
-        using var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        return ((IPEndPoint)probe.LocalEndpoint).Port;
+        for (int attempt = 1; ; attempt++)
+        {
+            using var probe = new TcpListener(IPAddress.Loopback, attempt <= 20 ? Random.Shared.Next(20_000, 48_000) : 0);
+            try { probe.Start(); }
+            catch (SocketException) when (attempt <= 20) { continue; }
+            return ((IPEndPoint)probe.LocalEndpoint).Port;
+        }
     }
 }

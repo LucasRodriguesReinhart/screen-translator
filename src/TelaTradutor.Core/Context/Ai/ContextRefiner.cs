@@ -34,6 +34,7 @@ public sealed class ContextRefiner
 
     private sealed class Line
     {
+        /// <summary>Quem fala, da ultima vez em que a leitura achou o nome: ele escapa numa passada e volta na outra.</summary>
         public required string? Speaker;
         public required long Order;
         public Step Step;
@@ -130,15 +131,18 @@ public sealed class ContextRefiner
             _pass++;
             foreach (var block in blocks)
             {
-                if (!IsSpeech(block)) continue;
-                if (!_lines.TryGetValue(block.Id, out var line) || line.Speaker != block.Speaker)
+                bool known = _lines.TryGetValue(block.Id, out var line);
+                if (block.IsLabel || !known && !IsSpeech(block)) continue;
+                // O nome que so apareceu depois da legenda da IA nao a troca outra vez.
+                if (known && line!.Speaker == null && line.Shown != null) line.Speaker = block.Speaker;
+                if (!known || block.Speaker != null && line!.Speaker != block.Speaker)
                 {
                     if (line != null) Remove(block.Id, line);
                     _lines[block.Id] = line = new Line { Speaker = block.Speaker, Order = ++_order };
                     Volatile.Write(ref _lastSpeechAt, now);
                     speech = true;
                 }
-                line.Pass = _pass;
+                line!.Pass = _pass;
                 if (line.Request != null && IsOutdated(line, block))
                 {
                     // A pessoa acabou de mudar um nome: ela espera ver a troca, e o prazo conta dai.
@@ -191,7 +195,7 @@ public sealed class ContextRefiner
         int version = _game.Version;
         if (line.Version == version) return false;
         var terms = TermsFor(line.Request!);
-        if (line.Gender != _game.GenderOf(block.Speaker) || line.Request!.Game != _game.Note || line.Terms.Except(terms).Any() ||
+        if (line.Gender != _game.GenderOf(line.Request!.Speaker) || line.Request!.Game != _game.Note || line.Terms.Except(terms).Any() ||
             terms.Except(line.Terms).Intersect(_game.Terms).Any()) return true;
         line.Version = version;
         return false;
@@ -290,19 +294,19 @@ public sealed class ContextRefiner
         int letters = text.Count(char.IsLetter);
         if (!AiLanguages.IsMeasured(AiLanguages.Source(language), AiLanguages.Target(_target)) ||
             letters < (language == "en" ? 5 : 3) || text.Length > _limits.LongestText ||
-            previous.Count == 0 && (block.Speaker == null || _game.GenderOf(block.Speaker) == Gender.None) ||
+            previous.Count == 0 && (line.Speaker == null || _game.GenderOf(line.Speaker) == Gender.None) ||
             IsDecided(text) || !_writesNames(text))
         {
             line.Step = Step.Done;
             return;
         }
 
-        var request = new AiRequest(language, _target, AsShown(block.Text), Named(block.Speaker),
+        var request = new AiRequest(language, _target, AsShown(block.Text), Named(line.Speaker),
             previous.TakeLast(2).Select(p => new AiTurn(Named(p.Speaker), AsShown(p.Original), p.Shown)).ToList(), [], _game.Note,
             block.State == BlockState.Translated ? block.Plain ?? block.Translation : null);
         var terms = TermsFor(request);
         line.Request = request with { Terms = terms.Select(t => new AiTerm(t.Source, t.Target, (AiGender)(int)t.Gender)).ToList() };
-        (line.Model, line.Terms, line.Gender, line.Version) = (model, terms, _game.GenderOf(block.Speaker), version);
+        (line.Model, line.Terms, line.Gender, line.Version) = (model, terms, _game.GenderOf(line.Speaker), version);
         // As legendas das falas anteriores ficam fora da chave: com elas, a caixa que some e volta era pedida de novo e
         // trocava de legenda outra vez, so porque a de cima tinha ganhado a dela no meio.
         line.Key = string.Join('\u0001', new[] { model, language, _target, request.Text, request.Speaker, line.Gender.ToString(), request.Game }
@@ -353,7 +357,7 @@ public sealed class ContextRefiner
             return null;
         }
         var text = OutputChecks.FixLeadingCase(line.Answer!, line.Request!.Text, caption, line.Request.Previous.LastOrDefault(), line.Request.Speaker);
-        if (AiLanguages.BaseCode(_target) == "pt" && _game.GenderOf(block.Speaker) == Gender.Feminine) text = SpeakerGender.Feminine(text);
+        if (AiLanguages.BaseCode(_target) == "pt" && _game.GenderOf(line.Speaker) == Gender.Feminine) text = SpeakerGender.Feminine(text);
         if (caption != null && Letters(text) == Letters(caption))
         {
             _diagnostics.Ai.Add(AiCount.Same);
@@ -409,7 +413,11 @@ public sealed class ContextRefiner
                 if (line.Cancel == cancel)
                     (line.Cancel, line.Step, line.Answer) = (null, result.Accepted ? Step.Answered : Step.Done, result.Accepted ? result.Text : null);
             }
-            if (restart && !_restart()) Pause(_limits.Pauses[^1]);
+            if (restart && !_restart())
+            {
+                Pause(_limits.Pauses[^1]);
+                state = true;
+            }
             if (result.Accepted) Changed?.Invoke();
             if (state) StateChanged?.Invoke();
         }
@@ -435,6 +443,8 @@ public sealed class ContextRefiner
         }
 
         bool restart = false;
+        // Antes da pausa, que tambem mexe no estado: sem isso ninguem era avisado de que ela comecou.
+        var before = _state;
         if (result.Rejection is AiRejection.Timeout or AiRejection.Unreachable or AiRejection.Http)
         {
             if (result.HttpStatus == 429) Pause(result.RetryAfter ?? _limits.Pauses[0]);
@@ -449,7 +459,6 @@ public sealed class ContextRefiner
 
         var sorted = _times.Order().ToArray();
         double? typical = sorted.Length == 0 ? null : DiagnosticsService.Percentile(sorted, 0.5);
-        var before = _state;
         _state = new RefinerState(Environment.TickCount64 < _pausedUntil, sorted.Length == _limits.Window && typical > _limits.SlowMs, typical, result.HttpStatus);
         return (before != _state, restart);
     }
