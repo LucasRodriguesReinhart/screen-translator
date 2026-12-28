@@ -27,7 +27,13 @@ public sealed class TranslationMemory
             var plain = ProtectedData.Unprotect(File.ReadAllBytes(_path), null, DataProtectionScope.CurrentUser);
             using var zip = new GZipStream(new MemoryStream(plain), CompressionMode.Decompress);
             var entries = JsonSerializer.Deserialize<List<Entry>>(zip) ?? new();
-            foreach (var e in entries) cache.Add(e.K, new TranslationResult(e.T, e.L));
+            foreach (var e in entries)
+            {
+                var key = CacheKey.Upgrade(e.K, out bool fromBackup);
+                // Traducao antiga da reserva: volta a valer com a reserva em uso, nunca no lugar de uma do servico principal.
+                if (fromBackup && cache.TryGet(key, out _)) continue;
+                cache.Add(key, new TranslationResult(e.T, e.L) { FromBackup = fromBackup });
+            }
             return entries.Count;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or JsonException or InvalidDataException)
@@ -38,7 +44,7 @@ public sealed class TranslationMemory
 
     public void Save(LruCache<string, TranslationResult> cache)
     {
-        var entries = cache.Export().Where(e => e.Value.Text.Length > 0)
+        var entries = cache.Export().Where(e => e.Value.Text.Length > 0 && !e.Value.FromBackup && !e.Value.OtherEngine)
             .Select(e => new Entry(e.Key, e.Value.Text, e.Value.DetectedLanguage)).ToList();
         if (entries.Count == 0) return;
         using var memory = new MemoryStream();

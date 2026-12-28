@@ -5,7 +5,18 @@ using System.Text.Json;
 
 namespace TelaTradutor.Core.Translation;
 
-public sealed record TranslationResult(string Text, string? DetectedLanguage);
+public sealed record TranslationResult(string Text, string? DetectedLanguage)
+{
+    /// <summary>
+    /// Veio da reserva: so vale enquanto ela estiver em uso (com o principal de volta, o texto e
+    /// pedido a ele) e nao vai para o arquivo de traducoes guardadas.
+    /// </summary>
+    public bool FromBackup { get; init; }
+    /// <summary>Texto escolhido pela pessoa ou nome fixado: aparece exatamente assim, sem leitura ao lado.</summary>
+    public bool Pinned { get; init; }
+    /// <summary>Veio do outro servico, a pedido da pessoa ("traduzir de novo"): vale so nesta sessao.</summary>
+    public bool OtherEngine { get; init; }
+}
 
 public sealed class TranslationException : Exception
 {
@@ -22,10 +33,43 @@ public sealed class TranslationException : Exception
 public interface ITranslationProvider
 {
     string Name { get; }
+    /// <summary>Identificador fixo para a chave do cache: o nome de exibicao muda enquanto a reserva esta em uso.</summary>
+    string CacheId => Name;
+    /// <summary>True enquanto quem responde e a reserva, e nao o servico principal.</summary>
+    bool UsingBackup => false;
     int MaxItems { get; }
     int MaxChars { get; }
     /// <summary>source = null significa deteccao automatica.</summary>
     Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<string> texts, string? source, string target, CancellationToken ct);
+    /// <summary>Abre a conexao antes do primeiro texto, sem gastar um pedido de traducao.</summary>
+    Task WarmUpAsync(CancellationToken ct) => Task.CompletedTask;
+
+    /// <summary>
+    /// Aceita termos escritos dentro da frase. So o Google foi medido assim: nos outros o termo vale
+    /// para o texto inteiro e para consertar a grafia da resposta.
+    /// </summary>
+    bool AppliesTerms => false;
+    /// <summary>O outro servico da cadeia, para "traduzir de novo"; null se nao ha.</summary>
+    ITranslationProvider? Alternative => null;
+    Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<TermedText> texts, string? source, string target, CancellationToken ct) =>
+        TermTranslation.TranslateAsync(this, texts, source, target, ct);
+}
+
+public static class ProviderCall
+{
+    /// <summary>
+    /// Pede a traducao. Servico com limite de tempo proprio o acusa como cancelamento; se ninguem
+    /// cancelou, e falha do servico: solta como cancelamento, encerraria o trabalhador da fila.
+    /// </summary>
+    public static async Task<IReadOnlyList<TranslationResult>> AskAsync(this ITranslationProvider provider,
+        IReadOnlyList<TermedText> texts, string? source, string target, CancellationToken ct)
+    {
+        try { return await provider.TranslateAsync(texts, source, target, ct).ConfigureAwait(false); }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            throw new TranslationException($"{provider.Name}: o serviço demorou demais para responder.", inner: ex);
+        }
+    }
 }
 
 /// <summary>
@@ -62,17 +106,46 @@ public abstract class HttpProvider : ITranslationProvider
     protected HttpProvider(HttpClient http) => _http = http;
 
     public abstract string Name { get; }
+    public abstract string CacheId { get; }
+    public virtual bool AppliesTerms => false;
     public virtual int MaxItems => 50;
     public virtual int MaxChars => 5000;
 
     public abstract Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<string> texts, string? source, string target, CancellationToken ct);
 
-    protected async Task<JsonDocument> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    public virtual Task WarmUpAsync(CancellationToken ct) => Task.CompletedTask;
+
+    /// <summary>So abre a conexao (DNS, TCP, TLS): nenhum texto e enviado e a resposta nao importa.</summary>
+    protected async Task OpenConnectionAsync(string url, CancellationToken ct)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Head, url) { Version = _http.DefaultRequestVersion, VersionPolicy = _http.DefaultVersionPolicy };
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        }
+        catch (HttpRequestException) { }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task<HttpResponseMessage> SendOnceAsync(Func<HttpRequestMessage> create, CancellationToken ct)
+    {
+        using var request = create();
+        // Pedido montado a mao nao herda a versao padrao do HttpClient (so GetAsync e PostAsync herdam).
+        request.Version = _http.DefaultRequestVersion;
+        request.VersionPolicy = _http.DefaultVersionPolicy;
+        return await _http.SendAsync(request, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>create monta o pedido: um HttpRequestMessage so pode ser enviado uma vez, e ele pode sair duas.</summary>
+    protected async Task<JsonDocument> SendAsync(Func<HttpRequestMessage> create, CancellationToken ct)
     {
         HttpResponseMessage response;
         try
         {
-            response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+            // Conexao que caiu enquanto estava parada so aparece no pedido seguinte: tenta mais uma vez
+            // em silencio, em vez de descansar o servico por 30 s e gastar a cota da reserva.
+            try { response = await SendOnceAsync(create, ct).ConfigureAwait(false); }
+            catch (HttpRequestException) { response = await SendOnceAsync(create, ct).ConfigureAwait(false); }
         }
         catch (HttpRequestException ex)
         {
@@ -118,6 +191,8 @@ public sealed class GoogleWebProvider : HttpProvider
     public GoogleWebProvider(HttpClient http) : base(http) { }
 
     public override string Name => "Google (gratuito, não oficial)";
+    public override string CacheId => "google";
+    public override bool AppliesTerms => true;
     public override int MaxItems => 16;
     public override int MaxChars => 2000;
 
@@ -125,13 +200,14 @@ public sealed class GoogleWebProvider : HttpProvider
     {
         var url = "https://translate.googleapis.com/translate_a/t?client=gtx&sl=" + Uri.EscapeDataString(source ?? "auto") +
                   "&tl=" + Uri.EscapeDataString(target) + "&format=text";
-        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        using var json = await SendAsync(() => new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = new FormUrlEncodedContent(texts.Select(t => new KeyValuePair<string, string>("q", t))),
-        };
-        using var json = await SendAsync(request, ct).ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
         return Parse(json.RootElement, texts.Count, source != null);
     }
+
+    public override Task WarmUpAsync(CancellationToken ct) => OpenConnectionAsync("https://translate.googleapis.com/", ct);
 
     /// <summary>
     /// Formatos observados: ["t1","t2"] (idioma informado), [["t1","ja"],["t2","en"]]
@@ -159,6 +235,7 @@ public sealed class DeepLProvider : HttpProvider
     public DeepLProvider(HttpClient http, string key) : base(http) => _key = key;
 
     public override string Name => "DeepL Free";
+    public override string CacheId => "deepl";
 
     public static string TargetCode(string code) => code switch
     {
@@ -175,12 +252,11 @@ public sealed class DeepLProvider : HttpProvider
         const string host = "api-free.deepl.com";
         var body = new Dictionary<string, object> { ["text"] = texts, ["target_lang"] = TargetCode(target) };
         if (source != null) body["source_lang"] = source.Split('-')[0].ToUpperInvariant();
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"https://{host}/v2/translate")
+        using var json = await SendAsync(() => new HttpRequestMessage(HttpMethod.Post, $"https://{host}/v2/translate")
         {
             Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json"),
-        };
-        request.Headers.Authorization = new AuthenticationHeaderValue("DeepL-Auth-Key", _key);
-        using var json = await SendAsync(request, ct).ConfigureAwait(false);
+            Headers = { Authorization = new AuthenticationHeaderValue("DeepL-Auth-Key", _key) },
+        }, ct).ConfigureAwait(false);
         var list = json.RootElement.GetProperty("translations").EnumerateArray()
             .Select(t => new TranslationResult(t.GetProperty("text").GetString()!,
                 t.TryGetProperty("detected_source_language", out var d) ? d.GetString()?.ToLowerInvariant() : null))
@@ -199,6 +275,7 @@ public sealed class MyMemoryProvider : HttpProvider
     public MyMemoryProvider(HttpClient http) : base(http) { }
 
     public override string Name => "MyMemory (gratuito)";
+    public override string CacheId => "mymemory";
     public override int MaxItems => 16;
     public override int MaxChars => 2000;
 
@@ -221,8 +298,7 @@ public sealed class MyMemoryProvider : HttpProvider
         if (Encoding.UTF8.GetByteCount(text) > 500) throw new TranslationException(Name + ": trecho longo demais para a reserva.");
         var pair = (source ?? "autodetect") + "|" + target;
         var url = "https://api.mymemory.translated.net/get?q=" + Uri.EscapeDataString(text) + "&langpair=" + Uri.EscapeDataString(pair);
-        using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        using var json = await SendAsync(request, ct).ConfigureAwait(false);
+        using var json = await SendAsync(() => new HttpRequestMessage(HttpMethod.Get, url), ct).ConfigureAwait(false);
         return Parse(json.RootElement, Name);
     }
 
@@ -256,28 +332,44 @@ public sealed class FallbackProvider : ITranslationProvider
 
     public bool UsingBackup => Environment.TickCount64 < Volatile.Read(ref _primaryBlockedUntil);
     public string Name => UsingBackup ? $"{_backup.Name} (reserva de {_primary.Name})" : _primary.Name;
+    /// <summary>A cadeia e uma so para o cache, esteja o principal ou a reserva respondendo.</summary>
+    public string CacheId => _primary.CacheId;
     public int MaxItems => Math.Min(_primary.MaxItems, _backup.MaxItems);
     public int MaxChars => Math.Min(_primary.MaxChars, _backup.MaxChars);
+    public bool AppliesTerms => _primary.AppliesTerms;
+    public ITranslationProvider? Alternative => UsingBackup ? _primary : _backup;
 
-    public async Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<string> texts, string? source, string target, CancellationToken ct)
+    public Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<string> texts, string? source, string target, CancellationToken ct) =>
+        TranslateAsync(texts.Select(t => new TermedText(t, null)).ToList(), source, target, ct);
+
+    /// <summary>Cada servico recebe os termos do jeito que aceita: a reserva, so os textos.</summary>
+    public async Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<TermedText> texts, string? source, string target, CancellationToken ct)
     {
         if (!UsingBackup)
         {
-            try { return await _primary.TranslateAsync(texts, source, target, ct).ConfigureAwait(false); }
+            try { return await _primary.AskAsync(texts, source, target, ct).ConfigureAwait(false); }
             catch (TranslationException ex) when (!ex.BadCredentials)
             {
                 // Limite: descansa o principal por mais tempo que numa falha comum.
                 Volatile.Write(ref _primaryBlockedUntil, Environment.TickCount64 + (ex.RateLimited ? 120_000 : 30_000));
-                try { return await _backup.TranslateAsync(texts, source, target, ct).ConfigureAwait(false); }
+                try { return await BackupAsync(texts, source, target, ct).ConfigureAwait(false); }
                 catch (TranslationException) { throw ex; }
             }
         }
-        try { return await _backup.TranslateAsync(texts, source, target, ct).ConfigureAwait(false); }
+        try { return await BackupAsync(texts, source, target, ct).ConfigureAwait(false); }
         catch (TranslationException)
         {
             // Reserva tambem falhou: volta a tentar o principal.
             Volatile.Write(ref _primaryBlockedUntil, 0);
-            return await _primary.TranslateAsync(texts, source, target, ct).ConfigureAwait(false);
+            return await _primary.AskAsync(texts, source, target, ct).ConfigureAwait(false);
         }
     }
+
+    private async Task<IReadOnlyList<TranslationResult>> BackupAsync(IReadOnlyList<TermedText> texts, string? source, string target, CancellationToken ct)
+    {
+        var results = await _backup.AskAsync(texts, source, target, ct).ConfigureAwait(false);
+        return results.Select(r => r with { FromBackup = true }).ToList();
+    }
+
+    public Task WarmUpAsync(CancellationToken ct) => _primary.WarmUpAsync(ct);
 }

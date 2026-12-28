@@ -421,7 +421,8 @@ public static class UnitTests
             var provider = new FakeProvider();
             var cache = new LruCache<string, TranslationResult>(100);
             var service = new TranslationService(provider, null, "pt", cache);
-            var texts = Enumerable.Range(0, 25).Select(i => "t" + i).ToList();
+            // Letras, nao numeros: textos que so mudam no numero viram molde e so um deles e enviado.
+            var texts = Enumerable.Range(0, 25).Select(i => "t" + (char)('a' + i)).ToList();
             service.SetWanted(texts.Concat(texts).ToList());
             Assert(SpinWait.SpinUntil(() => texts.All(t => service.TryGetCached(t, out _)), 3000), "nao traduziu tudo");
             Equal(25, provider.Batches.Sum(b => b.Length), "textos enviados");
@@ -437,7 +438,7 @@ public static class UnitTests
         {
             var provider = new FakeProvider { DelayMs = 300 };
             var service = new TranslationService(provider, null, "pt", new(100), concurrency: 1);
-            service.SetWanted(Enumerable.Range(0, 30).Select(i => "old" + i).ToList());
+            service.SetWanted(Enumerable.Range(0, 30).Select(i => "old" + (char)('A' + i)).ToList());
             Thread.Sleep(80);
             service.SetWanted(new[] { "new" });
             Assert(SpinWait.SpinUntil(() => service.TryGetCached("new", out _), 3000), "novo nao chegou");
@@ -539,6 +540,9 @@ public static class UnitTests
             fallback.TranslateAsync(new[] { "b" }, null, "pt", default).Wait();
             Equal(1, primary.Batches.Count, "principal descansando");
         });
+
+        TranslationTests.Run();
+        ContextTests.Run();
 
         Test("mudancas: quadro igual nao reprocessa; mudanca local gera faixa", () =>
         {

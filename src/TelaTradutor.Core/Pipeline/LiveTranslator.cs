@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using TelaTradutor.Core.Capture;
+using TelaTradutor.Core.Context;
 using TelaTradutor.Core.Layout;
 using TelaTradutor.Core.Native;
 using TelaTradutor.Core.Ocr;
@@ -48,14 +49,24 @@ public sealed class LiveTranslator : IAsyncDisposable
 
     public event Action<Snapshot>? Updated;
 
+    private readonly GameContext _game;
+    private readonly GameWatcher _watcher;
+    private readonly SpeakerLabels _labels;
+    private readonly TypingCorners _corners = new();
+    /// <summary>Ultima TranslationService.Revision conferida contra o que esta na tela.</summary>
+    private int _revision;
+
     /// <summary>Quadros simulados (testes sem tela): substitui a captura e a consulta ao Windows.</summary>
     private readonly Func<PixelBuffer?>? _frameSource;
     private readonly MonitorInfo? _testMonitor;
 
     public LiveTranslator(AppSettings settings, OcrHost ocrHost, ITranslationProvider provider,
         LruCache<string, TranslationResult> translationCache, ITextMeasurer measurer, DiagnosticsService diagnostics,
-        Func<PixelBuffer?>? frameSource = null, MonitorInfo? testMonitor = null)
+        Func<PixelBuffer?>? frameSource = null, MonitorInfo? testMonitor = null, GameContext? game = null)
     {
+        _game = game ?? new GameContext();
+        _watcher = new GameWatcher(_game);
+        _labels = new SpeakerLabels(_game.IsName);
         _frameSource = frameSource;
         _testMonitor = testMonitor;
         _settings = settings;
@@ -64,7 +75,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         _diagnostics = diagnostics;
         var source = settings.SourceLanguage == "auto" ? null : settings.SourceLanguage;
         // Lotes menores em paralelo: as primeiras legendas aparecem antes.
-        _translation = new TranslationService(provider, source, settings.TargetLanguage, translationCache, concurrency: 3);
+        _translation = new TranslationService(provider, source, settings.TargetLanguage, translationCache, concurrency: 3, game: _game);
         _translation.Changed += Wake;
         _translation.BatchTimed += (ms, _) => diagnostics.Record(Stage.Translate, ms);
     }
@@ -303,6 +314,9 @@ public sealed class LiveTranslator : IAsyncDisposable
         foreach (var b in _blocks)
             // Nada novo ao lado enquanto lia: a fala ja estava parada desde que o quadro foi capturado.
             if (b.GrewAt != 0 && b.GrewAt >= _frameAt && (latest == null || !GrewSince(frame, latest, b))) b.GrewAt = _frameAt;
+            // Apareceram letras ao lado de um trecho novo enquanto ele era lido: e o primeiro pedaco de uma fala.
+            else if (b.GrewAt == 0 && latest != null && b.State == BlockState.Recognized && _settings.WaitForTyping &&
+                     !previous.Contains(b) && GrewSince(frame, latest, b)) b.GrewAt = b.GrowingSince = Environment.TickCount64;
         if (latest != null)
         {
             _frame = latest;
@@ -395,7 +409,7 @@ public sealed class LiveTranslator : IAsyncDisposable
 
     private void Rebuild(PixelBuffer frame, List<TextBlock> old)
     {
-        var next = TextGrouper.Group(_lines);
+        var next = _labels.Group(_lines);
         var result = new List<TextBlock>(next.Count);
         var used = new HashSet<long>();
 
@@ -410,6 +424,8 @@ public sealed class LiveTranslator : IAsyncDisposable
                 match.Bounds = block.Bounds;
                 match.Lines = block.Lines;
                 match.LineHeight = block.LineHeight;
+                match.Recheck |= match.Speaker != block.Speaker || match.IsLabel != block.IsLabel;
+                (match.Speaker, match.IsLabel) = (block.Speaker, block.IsLabel);
                 item = match;
             }
             else
@@ -418,25 +434,19 @@ public sealed class LiveTranslator : IAsyncDisposable
                 if (TextFilters.RejectReason(block, _settings.MinConfidence) is { } reason) Reject(block, reason);
                 else if (TextFilters.GuessLanguage(block.Text) == BaseLanguage(_settings.TargetLanguage)
                          && BaseLanguage(_settings.TargetLanguage) is "ko" or "ru" or "ar" or "ja")
-                    Reject(block, "Já está no idioma de destino");
+                    Reject(block, TargetReason);
                 item.Uncertain = TextFilters.IsUncertain(block);
-                if (block.ReadingOnly && block.State != BlockState.Rejected)
-                {
-                    if (_settings.ShowReading)
-                    {
-                        // Letra solta: a leitura e local, nada vai pela internet.
-                        block.State = BlockState.Translated;
-                        block.Translation = TextFilters.Reading(block.Text);
-                        block.SourceLanguage = "ja";
-                    }
-                    else Reject(block, "Letra solta (leitura desligada nas configurações)");
-                }
+                if (block.ReadingOnly && block.State != BlockState.Rejected && !_settings.ShowReading)
+                    Reject(block, "Letra solta (leitura desligada nas configurações)");
                 if (_settings.WaitForTyping && block.State != BlockState.Rejected &&
                     old.FirstOrDefault(o => !used.Contains(o.Id) && TypingGate.IsGrowth(o, block)) is { } shorter)
                 {
                     block.GrewAt = Environment.TickCount64;
                     block.GrowingSince = shorter.GrowingSince != 0 ? shorter.GrowingSince : block.GrewAt;
+                    _corners.Remember(block);
                 }
+                else if (_settings.WaitForTyping && block.State == BlockState.Recognized && _corners.IsFirstPiece(block))
+                    block.GrewAt = block.GrowingSince = Environment.TickCount64;
             }
             item.Thumbprint = frame.Thumbprint(item.Bounds);
             (item.Background, item.Foreground) = SampleColors(frame, item.Bounds, _settings.MatchColors);
@@ -572,43 +582,112 @@ public sealed class LiveTranslator : IAsyncDisposable
         return Comparable(reading) == Comparable(translation) ? translation : $"{translation} ({reading})";
     }
 
+    private const string EmptyReason = "O tradutor devolveu uma resposta vazia";
+    private const string SameReason = "A tradução é igual ao original";
+    private const string TargetReason = "Já está no idioma de destino";
+
+    /// <summary>O jogo e o dono da janela escolhida ou, no modo tela, da janela em primeiro plano.</summary>
+    private void WatchGame(long now)
+    {
+        if (_frameSource != null) return;
+        if (_settings.CaptureMode == CaptureMode.Window) { _game.Open(_settings.WindowProcess); return; }
+        Win32.GetWindowThreadProcessId(Win32.GetForegroundWindow(), out uint pid);
+        var process = pid == 0 || pid == Environment.ProcessId ? "" : DesktopInfo.ProcessName(pid);
+        _watcher.See(_settings.ExcludedProcesses.Any(p => Matches(process, p)) ? "" : process, now);
+    }
+
+    /// <summary>
+    /// So volta a ser traduzido o que ja tinha sido: recusado por outro motivo (privacidade, leitura
+    /// ruim) nunca vai ao tradutor por causa de um termo novo.
+    /// </summary>
+    private bool NeedsRecheck(TextBlock block) => block.Recheck && !block.ReadingOnly &&
+        (block.State == BlockState.Translated || block.Reason is EmptyReason or SameReason ||
+         block.Reason == TargetReason && TextFilters.GuessLanguage(block.Text) != BaseLanguage(_settings.TargetLanguage));
+
+    /// <summary>A legenda como a pessoa vai ver.</summary>
+    private string Shown(TextBlock block, TranslationResult result)
+    {
+        var text = !result.Pinned && BaseLanguage(_settings.TargetLanguage) == "pt" && _game.GenderOf(block.Speaker) == Gender.Feminine
+            ? SpeakerGender.Feminine(result.Text) : result.Text;
+        return result.Pinned ? text : WithReading(block.Text, text);
+    }
+
+    /// <summary>
+    /// Traduz sozinhas as palavras que parecem nome, so quando nao ha nada da tela esperando: a
+    /// legenda nunca divide a vez com isto.
+    /// </summary>
+    private void LearnNames(List<(string Text, double Priority)> wanted)
+    {
+        foreach (var word in _game.Unanswered())
+        {
+            var text = TextFilters.ForTranslation(word);
+            // A reserva nao segue a regra de maiusculas que separa nome de palavra comum.
+            if (_translation.TryGetCached(text, out var result)) { if (!result.FromBackup) _game.Answer(word, result.Text); }
+            else if (wanted.Count == 0 && _translation.Health == ServiceHealth.Online) wanted.Add((text, 0));
+        }
+    }
+
     private void UpdateTranslations()
     {
+        WatchGame(Environment.TickCount64);
+        if (_translation.Revision != _revision)
+        {
+            _revision = _translation.Revision;
+            foreach (var b in _blocks) b.Recheck = true;
+        }
         var wanted = new List<(string Text, double Priority)>();
         _typingWait = 0;
         long now = Environment.TickCount64;
         foreach (var block in _blocks)
         {
-            if (block.State is BlockState.Rejected or BlockState.Translated) continue;
+            if (block.State is BlockState.Rejected or BlockState.Translated && !NeedsRecheck(block)) continue;
             if (TypingGate.Remaining(block, now) is > 0 and var left)
             {
                 _typingWait = _typingWait == 0 ? left : Math.Min(_typingWait, left);
                 if (block.Reason != TypingReason) { block.Reason = TypingReason; _dirty = true; }
+                _translation.Expect();
                 continue;
             }
             if (block.Reason == TypingReason) { block.Reason = null; _dirty = true; }
+            if (block.ReadingOnly)
+            {
+                // Letra solta: a leitura e local, nada vai pela internet.
+                block.State = BlockState.Translated;
+                block.Translation = TextFilters.Reading(block.Text);
+                block.SourceLanguage = "ja";
+                _dirty = true;
+                continue;
+            }
             var text = TextFilters.ForTranslation(block.Text);
+            _game.Observe(text, block.IsLabel);
             if (_translation.TryGetCached(text, out var result))
             {
+                block.Recheck = false;
                 if (string.IsNullOrWhiteSpace(result.Text))
                 {
                     _diagnostics.Log($"O tradutor devolveu resposta vazia para um trecho de {text.Length} caracteres.");
-                    Reject(block, "O tradutor devolveu uma resposta vazia");
+                    Reject(block, EmptyReason);
                 }
                 else if (Comparable(result.Text) == Comparable(text))
-                    Reject(block, "A tradução é igual ao original");
+                    Reject(block, SameReason);
                 else if (result.DetectedLanguage != null && BaseLanguage(result.DetectedLanguage) == BaseLanguage(_settings.TargetLanguage))
-                    Reject(block, "Já está no idioma de destino");
+                    Reject(block, TargetReason);
                 else
                 {
                     block.State = BlockState.Translated;
-                    block.Translation = WithReading(block.Text, result.Text);
+                    block.Translation = Shown(block, result);
                     block.SourceLanguage = result.DetectedLanguage;
                     block.Reason = null;
+                    _game.Dialogue.Add(block, block.Translation, _game.Current?.Key, now);
                 }
                 _dirty = true;
                 continue;
             }
+            // Escritas nao latinas primeiro; depois textos maiores.
+            double priority = (TextFilters.GuessLanguage(block.Text) != null ? 1000 : 0) + block.LineHeight + Math.Min(block.Text.Length, 200) / 10.0;
+            wanted.Add((text, priority));
+            // A legenda que ja esta na tela fica como esta ate a nova chegar: nada pisca.
+            if (block.State == BlockState.Translated) continue;
 
             bool pending = _translation.IsPending(text);
             var state = pending ? BlockState.Translating
@@ -620,12 +699,14 @@ public sealed class LiveTranslator : IAsyncDisposable
                 block.Reason = state == BlockState.Failed ? _translation.LastError : null;
                 _dirty = true;
             }
-            // Escritas nao latinas primeiro; depois textos maiores.
-            double priority = (TextFilters.GuessLanguage(block.Text) != null ? 1000 : 0) + block.LineHeight + Math.Min(block.Text.Length, 200) / 10.0;
-            wanted.Add((text, priority));
         }
+        LearnNames(wanted);
         _translation.SetWanted(wanted.OrderByDescending(w => w.Priority).Select(w => w.Text).ToList());
     }
+
+    /// <summary>"Traduzir de novo" para um texto do historico (RegionReport.Original). Ver TranslationService.RetranslateAsync.</summary>
+    public async Task<string?> RetranslateAsync(string original, CancellationToken ct = default) =>
+        await _translation.RetranslateAsync(TextFilters.ForTranslation(original), ct).ConfigureAwait(false);
 
     // ---------------------------------------------------------------- exibicao
 
