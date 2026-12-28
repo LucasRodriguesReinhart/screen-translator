@@ -6,7 +6,7 @@ namespace TelaTradutor.Core.Context;
 public sealed record DialogueLine(string Original, string Shown, string? Speaker);
 
 /// <summary>
-/// As ultimas falas da cena, para um tradutor que use contexto (etapa B; hoje ninguem le). Vive so
+/// As ultimas falas da cena, para a IA que refaz a fala com contexto (ContextRefiner). Vive so
 /// na memoria: nunca vai para arquivo nem para o diagnostico. Recebe apenas trechos que ganharam
 /// legenda, ou seja, que ja passaram pelas regras de privacidade. Pode ser lida de qualquer thread.
 /// </summary>
@@ -39,20 +39,41 @@ public sealed class DialogueMemory
         if (!IsDialogue(block)) return;
         lock (_gate)
         {
-            var language = TextFilters.GuessLanguage(block.Text);
-            // Kanji puro e "zh" para o palpite local: dentro de uma cena japonesa continua sendo ela.
-            bool otherLanguage = language != _language && !(language is "zh" or "ja" && _language is "zh" or "ja");
-            if (_lines.Count > 0 && (nowMs - _lastAt > PauseMs || otherLanguage || game != _game || !SamePlace(block))) _lines.Clear();
-            (_lastAt, _language, _game, _place, _lineHeight) = (nowMs, language, game, block.Bounds, block.LineHeight);
+            if (!SameScene(block, game, nowMs)) _lines.Clear();
+            (_lastAt, _language, _game, _place, _lineHeight) = (nowMs, TextFilters.GuessLanguage(block.Text), game, block.Bounds, block.LineHeight);
 
             var line = new DialogueLine(block.Text, shown, block.Speaker);
-            int known = _lines.FindIndex(l => l.BlockId == block.Id);
-            // Fala que saiu pela metade (o jogo parou no meio dela) da lugar a completa.
-            if (known < 0 && _lines.Count > 0 && _lines[^1].Line is var last && block.Text.StartsWith(last.Original, StringComparison.Ordinal)) known = _lines.Count - 1;
+            int known = IndexOf(block);
             if (known >= 0) _lines[known] = (line, block.Id);
             else _lines.Add((line, block.Id));
             if (_lines.Count > Capacity) _lines.RemoveAt(0);
         }
+    }
+
+    /// <summary>As falas que vem antes desta na cena, ainda que ela mesma nao tenha legenda; vazio se ela comeca outra cena.</summary>
+    public IReadOnlyList<DialogueLine> Before(TextBlock block, string? game, long nowMs)
+    {
+        lock (_gate)
+        {
+            if (_lines.Count == 0 || !SameScene(block, game, nowMs)) return Array.Empty<DialogueLine>();
+            int known = IndexOf(block);
+            return _lines.Take(known < 0 ? _lines.Count : known).Select(l => l.Line).ToList();
+        }
+    }
+
+    private bool SameScene(TextBlock block, string? game, long nowMs)
+    {
+        var language = TextFilters.GuessLanguage(block.Text);
+        // Kanji puro e "zh" para o palpite local: dentro de uma cena japonesa continua sendo ela.
+        bool otherLanguage = language != _language && !(language is "zh" or "ja" && _language is "zh" or "ja");
+        return nowMs - _lastAt <= PauseMs && !otherLanguage && game == _game && SamePlace(block);
+    }
+
+    private int IndexOf(TextBlock block)
+    {
+        int known = _lines.FindIndex(l => l.BlockId == block.Id);
+        // Fala que saiu pela metade (o jogo parou no meio dela) da lugar a completa.
+        return known < 0 && _lines.Count > 0 && block.Text.StartsWith(_lines[^1].Line.Original, StringComparison.Ordinal) ? _lines.Count - 1 : known;
     }
 
     /// <summary>A mesma caixa de dialogo: as falas comecam perto umas das outras. A segunda frase de uma caixa fica algumas linhas abaixo.</summary>

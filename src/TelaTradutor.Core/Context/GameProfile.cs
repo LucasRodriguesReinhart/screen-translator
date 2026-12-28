@@ -18,9 +18,11 @@ public sealed class GameProfile
     public List<string> Dismissed { get; set; } = new();
     /// <summary>Genero de quem fala quando a fala nao tem rotulo.</summary>
     public Gender DefaultSpeaker { get; set; }
+    /// <summary>"Sobre o jogo": o que a pessoa quer que a IA saiba (genero, epoca, tom).</summary>
+    public string? Note { get; set; }
 
     [JsonIgnore]
-    public bool IsEmpty => Terms.Count == 0 && Corrections.Count == 0 && Dismissed.Count == 0 && DefaultSpeaker == Gender.None;
+    public bool IsEmpty => Terms.Count == 0 && Corrections.Count == 0 && Dismissed.Count == 0 && DefaultSpeaker == Gender.None && Note == null;
 }
 
 /// <summary>Perfis em %APPDATA%\TelaTradutor\perfis, um arquivo por jogo. So existe arquivo de jogo em que a pessoa guardou algo.</summary>
