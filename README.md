@@ -8,7 +8,7 @@ Tradutor de tela para jogos no Windows. Ele lê o texto que aparece na tela, tra
 
 As imagens deste documento são desenhos do próprio programa com um jogo e textos inventados.
 
-**O que ainda não foi testado:** a 8.0 foi testada com telas simuladas, em um PC só (Windows 10, Radeon RX 6600). Ela ainda não foi usada em um jogo de verdade. Também não foram testados Windows 11, placas NVIDIA ou Intel, mais de um monitor e escala do Windows acima de 100%. Detalhes no [relatório de testes](docs/RELATORIO_DE_TESTES.md).
+**O que ainda não foi testado:** a 8.0 foi testada com telas simuladas, em um PC só (Windows 10, Radeon RX 6600). Nada dela foi medido em um jogo de verdade. Também não foram testados Windows 11, placas NVIDIA ou Intel, mais de um monitor e escala do Windows acima de 100%. Detalhes no [relatório de testes](docs/RELATORIO_DE_TESTES.md).
 
 ## Usar
 
@@ -69,9 +69,14 @@ O programa tenta manter os nomes iguais, mas o tradutor às vezes perde um deles
 
 ## IA local, experimental
 
-**O que faz.** A legenda aparece na hora, como sempre. Depois a IA relê a fala junto com as duas anteriores e pode corrigir a legenda no lugar: quem fala, ele ou ela, você ou vocês, palavras de dois sentidos. Se ela demorar, falhar ou faltar memória, fica a primeira legenda.
+**O que faz.** A IA lê a fala junto com as duas anteriores para acertar quem fala, ele ou ela, você ou vocês, palavras de dois sentidos. Se responde antes do serviço de tradução, a legenda já aparece com o texto dela. Se responde até 1,5 segundo depois, entra no lugar da que estava, uma vez só. Se demorar mais, falhar ou faltar memória, fica a do serviço.
 
-**Legenda rápida.** Com ela ligada, a IA mostra a legenda primeiro, sem esperar o serviço de tradução, e a do serviço pode corrigir em seguida, uma vez só. Vem ligada junto com a IA e precisa da placa de vídeo livre. Desligue em **Nomes e contexto**.
+**Legenda rápida.** Com ela ligada, a IA traduz também as falas que não dependem da conversa, e quem responder primeiro mostra a legenda. A da IA fica: a do serviço não a troca depois. Menus e botões continuam só com o serviço. Vem ligada junto com a IA e precisa da placa de vídeo livre. Desligue em **Nomes e contexto**.
+
+- **Tempo:** em 16 falas inventadas, com a IA e o Google de verdade e a tela simulada, a primeira legenda levou 0,4 segundo; a resposta do Google, 1 segundo (1,6 em japonês, 0,6 em inglês). São medianas, de uma rodada só, sem jogo aberto na mesma placa.
+- **Por que a do serviço não corrige:** em 94 falas comuns, trocar sempre deixava o mesmo número de legendas boas (80) e mudava 81 delas na tela. Nas que dependem da conversa, as boas caíam de 64 para 22 em 78.
+- **O preço:** palavra errada da IA continua na tela mesmo quando o serviço acertaria. Foi assim em 8 das 72 falas da prova mais nova: uma chave inglesa virou "chave de fenda". Para trocar, use **Traduzir de novo** ou corrija no **Histórico**.
+- **Fala sem ponto final e sem o nome de quem fala** pode ser tomada por menu. Aí ela espera o serviço, como antes.
 
 **Como ligar.** Em **Nomes e contexto**, ligue **Usar o contexto da conversa** e clique em **Baixar e instalar**. Para apagar tudo, clique em **Remover**.
 
@@ -88,9 +93,9 @@ O programa tenta manter os nomes iguais, mas o tradutor às vezes perde um deles
 **O que esperar**
 
 - Funciona só de japonês, inglês, chinês e coreano para português do Brasil.
-- Em falas comuns quase nada muda. Ela ajuda quando a frase depende da conversa.
+- Ela ajuda quando a frase depende da conversa. Em falas comuns, erra tanto quanto o Google, em falas diferentes: em 72, cada um acertou 61. Com a **Legenda rápida** desligada, a IA quase não mexe nelas.
 - Ela também erra. Em um teste com 120 falas inventadas, a maioria escrita de propósito para depender do contexto, 59 legendas serviam antes da IA e 99 depois. De 3 a 4 ficaram piores: "Você gosta de doces?" virou "Você gosta de chuva?", e um nome da lista foi trocado por outro. Sem saber quem fala, foram de 59 para cerca de 90.
-- Quem julgou esse teste foram **agentes de IA, não pessoas**, e nenhum falante nativo conferiu. O ganho em um jogo de verdade deve ser menor e ainda não foi medido.
+- Quem julgou esses testes foram **agentes de IA, não pessoas**, e nenhum falante nativo conferiu. O ganho em um jogo de verdade deve ser menor e ainda não foi medido.
 
 **Servidor próprio (avançado).** Em **Ajustes > Tradução** você pode indicar um servidor seu, compatível com a API da OpenAI, no lugar da IA local. Esse caminho só foi testado com um servidor de mentira.
 
@@ -112,10 +117,10 @@ As imagens da tela são lidas no seu computador. Elas não são salvas nem envia
 |---|---|---|
 | Google gratuito | O texto lido. Os nomes que você fixou, e os aprendidos na sessão, vão dentro da frase em que aparecem | É o serviço padrão, ou a reserva do DeepL |
 | MyMemory ou DeepL | Só o texto lido | Quando está em uso |
-| Servidor próprio de IA | A fala, as duas anteriores com as legendas, quem fala, os nomes da sua lista que aparecem na conversa e o que você escreveu em **Sobre o jogo** | Só se você indicar um |
+| Servidor próprio de IA | A fala, as duas anteriores com as legendas, quem fala, os nomes da sua lista que aparecem na conversa e o que você escreveu em **Sobre o jogo** | Só se você indicar um. Com a **Legenda rápida** ligada, vão todas as falas; desligada, só as que têm fala anterior ou quem fala com "ele" ou "ela" marcado |
 | GitHub e Hugging Face | Só o pedido de download | Só ao instalar a IA local |
 
-A IA local não envia nada: ela roda no seu computador e só o próprio programa fala com ela. A primeira legenda continua vindo do serviço de tradução.
+A IA local não envia nada: ela roda no seu computador e só o próprio programa fala com ela. O texto continua indo também ao serviço de tradução, mesmo quando a legenda que aparece é a da IA.
 
 Programas da lista **Programas que nunca são traduzidos** ficam de fora, e a tradução pausa quando o título da janela da frente tem palavras como "senha" ou "banco". As duas listas ficam em **Ajustes > Privacidade**.
 

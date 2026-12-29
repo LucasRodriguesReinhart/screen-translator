@@ -1,5 +1,36 @@
 # Relatório de testes
 
+## Legenda rápida, depois da 8.0.1 — 28/12/2026
+
+Mesmo PC da 8.0. **Nada foi visto em um jogo de verdade.** A lógica passou em 350 de 350, as janelas em 113 de 113 e o ciclo simulado em 26 de 26 cenários.
+
+**Tempo.** 16 falas inventadas (10 em japonês, 6 em inglês), sem contexto, uma vez cada, com o ciclo inteiro, a IA local e o Google de verdade; só a tela era desenhada na memória. Uma rodada, sem jogo na mesma placa. Contado da mudança na tela.
+
+| | Primeira legenda: mediana / maior | Resposta do Google: mediana / maior |
+|---|---|---|
+| Todas | **0,40 / 0,67 s** | 0,98 / 3,2 s |
+| Japonês | **0,41 / 0,67 s** | 1,56 / 3,2 s |
+| Inglês | **0,38 / 0,43 s** | 0,59 / 0,66 s |
+
+As 16 legendas nasceram da IA e nenhuma mudou depois. Na simulação (tradutor de 1.500 ms, IA de 300 ms), IA fora do ar, com defeito ou muda não atrasou a legenda; sem tradutor, a da IA fica.
+
+**Qual legenda fica.** Duas provas de falas inventadas, a de 120 da 8.0 e uma nova, às cegas, com 72 falas comuns. "Serve" quer dizer que nenhum dos dois juízes a considerou errada.
+
+| Regra | Nova, 72 | Antiga, 120 | Legendas que mudam na tela |
+|---|---|---|---|
+| **Fica a da IA (a do programa)** | **61** | **102** | 0 |
+| O tradutor troca sempre | 61 | 58 | 66 e 93 |
+| O tradutor troca só sem contexto | 60 | 99 | 12 e 12 |
+| Troca quando muda um substantivo | 64 | 99 | 16 e 8 |
+
+- As 192 falas passaram também pelo código do programa, com as travas de verdade: 61 e 102, os mesmos números.
+- A última regra pode ser melhor nas falas comuns (83 contra 80 em 94), mas foi escrita depois de ler a prova nova e perdeu na antiga. Precisa de outra prova às cegas, de umas 200 falas comuns.
+- **Os juízes são agentes de IA, não pessoas**, e as falas são inventadas. Quantas falas de um jogo dependem da conversa não foi medido. Chinês e coreano têm só 10 falas cada na prova nova.
+
+**O que é fala.** Nas mesmas provas, sem dizer quem fala: 158 de 172 falas foram reconhecidas, e 2 de 20 textos de menu foram tomados por fala. Tirando a pontuação do fim, 108 de 172 e 1 de 20. O resto espera o tradutor. As listas de finais de frase não foram conferidas por falantes nativos.
+
+**Não testado:** jogo de verdade, placa ocupada pelo jogo, servidor próprio de verdade.
+
 ## Versão 8.0 — 28/12/2026
 
 **Nada desta versão foi visto em um jogo de verdade nem na tela real.** Tudo abaixo usa telas desenhadas na memória, janelas fora da área visível e, quase sempre, um tradutor de mentira. Um PC só: Windows 10, Ryzen 5 5500, 16 GB, Radeon RX 6600 de 8 GB.
@@ -71,7 +102,7 @@ As tabelas são do código de pouco antes do último acerto de memória do motor
 
 ### IA com contexto
 
-**A primeira legenda não muda.** No ciclo simulado, com a IA desligada, fora do ar, com defeito, muda ou recusada, as legendas saíram idênticas e no mesmo tempo, dentro da variação do teste.
+**A primeira legenda não muda** (na 8.0; a legenda rápida, de depois, mudou isso). No ciclo simulado, com a IA desligada, fora do ar, com defeito, muda ou recusada, as legendas saíram idênticas e no mesmo tempo, dentro da variação do teste.
 
 **Prova de qualidade.** 120 falas inventadas em japonês, inglês, chinês e coreano, passadas pelo mesmo código do programa, com o modelo padrão (Hy-MT3 1.8B). 78 delas foram escritas para depender do contexto. "Serve" quer dizer que o juiz não a considerou errada.
 

@@ -37,7 +37,7 @@ licencas/               textos das licenças de terceiros
 6. Agrupa linhas em frases; frase igual no mesmo lugar mantém o identificador e a tradução.
 7. Envia à tradução só o que não está no cache; o que saiu da tela é cancelado antes do envio.
 8. Posiciona e desenha. Tradução que chega entre uma leitura e outra aparece logo, se os pixels do trecho não mudaram.
-9. Com a IA ligada, pede a fala também a ela e pode trocar a legenda uma vez (ver "IA com contexto").
+9. Com a IA ligada, pede a fala também a ela: a legenda pode nascer da IA ou ser trocada pela dela uma vez (ver "IA com contexto").
 
 Todo o estado das regiões pertence a uma única thread, o que evita condições de corrida.
 
@@ -112,11 +112,12 @@ Na 8.0, `TypingCorners` lembra os cantos da tela em que já houve fala digitada.
 
 Desligada por padrão. A regra que manda em tudo: **a IA nunca atrasa nem derruba a primeira legenda.**
 
-- **Quando pede.** `ContextRefiner` pede só de japonês, inglês, chinês e coreano para português do Brasil, em textos que parecem fala, com fala anterior na cena ou com o gênero de quem fala conhecido, e com até 150 letras.
-- **Quando troca.** Uma vez por fala, no lugar, até 1,5 s depois da primeira legenda, e só se a resposta passar pelas travas de `OutputChecks` (vazia, escrita errada, número ou nome perdido, artigo do gênero errado). Diferença só de maiúscula ou pontuação não troca.
-- **Legenda rápida** (`FastCaption`, ligada de fábrica, só vale com a IA ligada). O tradutor leva de 1 a 3 s em uma fala nova em japonês; a IA local, menos de meio segundo. Então a IA é perguntada também pelas falas sem contexto, e a legenda que nasce dela é um rascunho (`TextBlock.Draft`): o pedido ao tradutor continua na fila e, quando a resposta chega, `CaptionChoice` decide uma vez só qual das duas fica. A regra atual é provisória: sem contexto entra a do tradutor, com contexto fica a da IA, e nada muda depois de 2,5 s. Se o tradutor responde primeiro, o rascunho é cancelado; se não responde, ou a resposta não serve, o rascunho fica.
+- **Quando pede.** `ContextRefiner` pede só de japonês, inglês, chinês e coreano para português do Brasil, em textos que parecem fala, com fala anterior na cena ou com o gênero de quem fala conhecido, e com até 150 letras. Com a legenda rápida, também sem esse contexto.
+- **Quando troca.** A legenda do tradutor pela da IA, só em fala com contexto: uma vez, no lugar, até 1,5 s depois da primeira legenda, e só se a resposta passar pelas travas de `OutputChecks` (vazia, escrita errada, número ou nome perdido, artigo do gênero errado). Diferença só de maiúscula ou pontuação não troca.
+- **Legenda rápida** (`FastCaption`, ligada de fábrica, só vale com a IA ligada). O tradutor leva de 1 a 3 s em uma fala nova em japonês; a IA local, menos de meio segundo. Então a IA é perguntada também pelas falas sem contexto, e quem responde primeiro mostra. O pedido ao tradutor sai do mesmo jeito (`TextBlock.AwaitsTranslator`): dele vêm a língua, a tradução guardada e a legenda quando a IA falha ou é recusada.
+- **Qual das duas fica** (`CaptionChoice`). A da IA, com ou sem contexto; a do tradutor nunca a troca. Se ele chega primeiro, a IA só entra em fala com contexto, e o pedido sem contexto é cancelado. A escolha saiu de medida, não de gosto: nenhuma das 18 regras de troca testadas ficou acima de "fica a da IA" fora da margem de erro (ver o [relatório](RELATORIO_DE_TESTES.md)). Correção da pessoa, "Traduzir de novo" e nomes fixados valem mais que as duas.
 - **O que é fala.** `SpokenLine` separa fala de menu sem depender do ponto final: quem fala, letras que apareceram uma a uma, pontuação ou o jeito de terminar a frase em cada idioma, longe de lista. Na dúvida é menu, e só o tradutor é perguntado.
-- **Fila.** Falas com contexto na frente, depois a mais nova. No máximo três rascunhos em aberto; um rascunho em andamento dá a vez à fala com contexto.
+- **Fila.** Falas com contexto na frente, depois a mais nova. No máximo três falas sem contexto em aberto; uma delas em andamento dá a vez à fala com contexto.
 - **Limite.** 1 s por pedido, um pedido por vez. Três estouros seguidos pausam a IA.
 - **Servidor local.** `LocalAiServer` roda o `llama-server` do llama.cpp como processo escondido, só em `127.0.0.1`, em uma porta livre e com uma chave nova a cada partida. O Windows encerra o processo junto com o programa, mesmo em uma queda.
 - **Memória de vídeo.** Sobe com 2,4 GB livres, desce abaixo de 0,5 GB e dorme depois de 10 minutos sem fala.
