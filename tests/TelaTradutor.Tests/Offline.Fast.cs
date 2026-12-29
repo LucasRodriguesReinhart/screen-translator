@@ -89,6 +89,7 @@ public static partial class Offline
         }
         Together();
         TypedFast();
+        MovingFast();
         MenuFast();
     }
 
@@ -154,6 +155,41 @@ public static partial class Offline
         Equal(string.Join('|', speeches), ai.Texts, "so a fala completa vai a IA");
         Equal("IA:" + speeches[1], game.Dialogue.Recent[^1].Shown, "conversa");
         Equal("pt:" + speeches[0], game.Dialogue.Recent[^2].Shown, "conversa");
+    }
+
+    /// <summary>
+    /// Com o cenario andando sem parar, o rascunho sai antes da leitura seguinte, como a traducao que chega: nada pisca, e a
+    /// troca continua sendo uma so.
+    /// </summary>
+    private static void MovingFast()
+    {
+        const string speech = "灯台の明かりが消えた。";
+        int tick = 0;
+        PixelBuffer Frame(string text) => Draw(1280, 720, g =>
+        {
+            g.Clear(Color.FromArgb(24, 40, 60));
+            for (int k = 0; k < 12; k++) g.FillRectangle(Brushes.SteelBlue, (k * 110 + tick * 7) % 1300, 40 + k * 9, 26, 40);
+            Text(g, text, 34, Color.White, 200, 590, "Yu Gothic UI");
+        });
+        var game = new GameContext();
+        game.Open("jogo");
+        var ai = new ScriptedAi { DelayMs = QuickAi };
+        using var run = new Session(Frame(""), new ScriptedProvider { DelayMs = SlowTranslator, AppliesTerms = true }, interval: 100, likeDxgi: true, game: game, refiner: Quick(game, ai));
+        run.Wait(s => s.State is EngineState.Running, 60000, "motor");
+        Thread.Sleep(400);
+        long first = -1;
+        var watch = Stopwatch.StartNew();
+        while (watch.ElapsedMilliseconds < SlowTranslator + 1500)
+        {
+            tick++;
+            run.Frame = Frame(speech);
+            if (first < 0 && run.Latest.Captions.Any(c => c.Text.Contains(speech[..^1]))) first = watch.ElapsedMilliseconds;
+            Thread.Sleep(20);
+        }
+        string journey;
+        lock (run.History) journey = Journey(run.History, speech).Replace(speech, "");
+        Console.WriteLine($"   cenario andando: primeira legenda em {first} ms; {journey}");
+        Equal("IA: > pt:|1", $"{journey}|{ai.Asked}", "cenario andando");
     }
 
     /// <summary>Tela de menu nas quatro linguas: nada dela vai a IA.</summary>

@@ -32,8 +32,8 @@ public sealed record RefinerState(bool Paused = false, bool Slow = false, double
 /// IA, com ela lenta ou caida, Look devolve vazio e a legenda do tradutor fica como esta.
 /// Com a legenda rapida (Fast), ela tambem e perguntada pelas falas sem contexto, e a legenda que nasce dela e um rascunho:
 /// quando a do tradutor chega, CaptionChoice decide, uma vez so, qual das duas fica.
-/// Um pedido por vez: primeiro as falas com contexto, e entre iguais a mais nova; o que sai da tela e cancelado. Enter, Look, Kept e Leave sao da thread
-/// do ciclo; Changed e StateChanged tocam numa thread do pool.
+/// Um pedido por vez: primeiro as falas com contexto, e entre iguais a mais nova; o que sai da tela e cancelado.
+/// Enter, Hear, Look, Kept e Leave sao da thread do ciclo; Changed e StateChanged tocam numa thread do pool.
 /// </summary>
 public sealed class ContextRefiner
 {
