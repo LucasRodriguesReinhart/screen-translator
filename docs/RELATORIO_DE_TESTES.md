@@ -29,6 +29,19 @@ Em conversa com ponto final a opção quase não muda o tempo: ali a IA já era 
 
 **Depois da revisão.** Dois revisores acharam casos em que a legenda piscava ou mudava com a opção ligada. Cada um virou teste: registro que rola com a linha nova em cima ou embaixo, fala que para no meio, o mesmo texto em dois lugares, nome de quem fala lido com outra letra, tradutor preso, resposta atrasada que apagava a conversa.
 
+**Segunda revisão (29/12).** Outra leitura, das correções da primeira, achou mais casos. Também viraram teste:
+
+- a legenda de um texto curto ficava em cima do texto que tomava o lugar dele (ミカ → ユウタ, On → Off), e o cabeçalho de menu trocado assim ia para a IA;
+- a legenda do começo da fala piscava com o tradutor fora do ar, e não tinha limite de tempo;
+- a mesma fala mudava de legenda ao rolar, quando a IA e o tradutor tinham respondido juntos;
+- duas falas de texto igual trocavam de legenda entre si;
+- a conversa perdia o contexto quando o registro rolava uma página;
+- a legenda na língua antiga voltava depois de trocar a língua de destino.
+
+Fica um defeito conhecido: se o registro rola exatamente a distância entre duas falas de texto igual, as duas legendas se trocam. Com a opção desligada, uma das duas já ficava errada.
+
+**Mudou também para quem não usa a opção:** "Traduzir de novo" sobre uma legenda da IA mostra primeiro a do serviço; o idioma da linha do Histórico se atualiza enquanto o texto está na tela; uma legenda posta de novo sem mudar não recomeça a conversa; e o resumo da IA no Diagnóstico separa as legendas que nasceram dela das trocas.
+
 **Qual legenda fica.** Duas provas de falas inventadas, a de 120 da 8.0 e uma nova, às cegas, com 72 falas comuns. "Serve" quer dizer que nenhum dos dois juízes a considerou errada.
 
 | Regra | Nova, 72 | Antiga, 120 | Legendas que mudam na tela |
@@ -42,7 +55,7 @@ Em conversa com ponto final a opção quase não muda o tempo: ali a IA já era 
 - A última regra pode ser melhor nas falas comuns (83 contra 80 em 94), mas foi escrita depois de ler a prova nova e perdeu na antiga. Precisa de outra prova às cegas, de umas 200 falas comuns.
 - **Os juízes são agentes de IA, não pessoas**, e as falas são inventadas. Quantas falas de um jogo dependem da conversa não foi medido. Chinês e coreano têm só 10 falas cada na prova nova.
 
-**O que é fala.** Nas mesmas provas, sem dizer quem fala: 160 de 172 falas foram reconhecidas, e 1 de 20 textos de menu foi tomado por fala. Tirando a pontuação do fim, 108 de 172 e nenhum de 20. O resto espera o tradutor. As listas de finais de frase não foram conferidas por falantes nativos.
+**O que é fala.** Nas mesmas provas, sem dizer quem fala: 160 de 172 falas foram reconhecidas, e 1 de 20 textos de menu foi tomado por fala. Tirando a pontuação do fim, 108 de 172 e nenhum de 20. O resto espera o tradutor. Essa amostra de menu é quase toda de botões e rótulos. Em outra, de 120 textos de interface nas quatro línguas, 43 passaram por fala: 1 dos 40 botões e rótulos e 42 dos 80 avisos, dicas e perguntas que terminam em pontuação (medido antes do último ajuste nas perguntas em inglês e coreano). Se a IA traduz bem esses textos não foi medido. As listas de finais de frase não foram conferidas por falantes nativos.
 
 **Não testado:** jogo de verdade, placa ocupada pelo jogo, servidor próprio de verdade.
 

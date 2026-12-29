@@ -277,7 +277,7 @@ public static partial class Offline
             using (run)
             {
                 for (int n = 1; n <= start.Length; n++) { run.Frame = DialogueFrame("", start[..n]); Thread.Sleep(40); }
-                Thread.Sleep(1000);
+                run.Wait(s => s.Captions.Any(c => c.Text == "IA:" + start), 8000, "a legenda do comeco");
                 (provider.Fail, provider.DelayMs) = (true, 100);
                 if (refuses) ai.Refuse = _ => AiRejection.Misread;
                 for (int n = 1; n <= end.Length; n++) { run.Frame = DialogueFrame("", start + end[..n]); Thread.Sleep(40); }
@@ -294,15 +294,15 @@ public static partial class Offline
         }
 
         // Um texto curto da lugar a outro de uma vez, no mesmo canto. O novo nao e o antigo com mais letras: fica sem legenda
-        // ate a dele chegar, e o que e de menu continua so com o tradutor.
+        // ate a dele chegar, e o que e de menu continua so com o tradutor. A leitura da letra solta ("e") tambem nao e legenda da fala.
         {
             var ai = new ScriptedAi { DelayMs = QuickAi };
             var (run, _) = Quickly(Slow(), ai, Spread());
             using (run)
-                foreach (var (old, next) in new[] { ("え？", "灯台の明かりが消えた。"), ("What?", "What are you doing in my house?"), ("On", "Off"), ("ミカ", "ユウタ"), ("武器", "アクセサリー") })
+                foreach (var (old, next) in new[] { ("え？", "灯台の明かりが消えた。"), ("What?", "What are you doing in my house?"), ("On", "Off"), ("ミカ", "ユウタ"), ("武器", "アクセサリー"), ("え", "えっと、橋がまた落ちたんだって。") })
                 {
                     run.Frame = Spread((old, 70, 560));
-                    run.Wait(s => s.Captions.Any(c => c.Text.Contains(old.TrimEnd('？', '?'))), 8000, old);
+                    run.Wait(s => s.Captions.Any(c => s.Regions.First(r => r.Id == c.BlockId).Original.Length <= old.Length), 8000, old);
                     lock (run.History) run.History.Clear();
                     run.Frame = Spread((next, 70, 560));
                     run.Wait(s => s.Captions.Any(c => c.Text.Contains(next[..^1])), 8000, next);

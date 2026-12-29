@@ -658,7 +658,9 @@ public sealed class LiveTranslator : IAsyncDisposable
                 {
                     block.GrewAt = Environment.TickCount64;
                     block.GrowingSince = shorter.GrowingSince != 0 ? shorter.GrowingSince : block.GrewAt;
-                    if (_refiner?.Fast == true && TypingGate.Continues(shorter, block)) (block.Typed, block.Held) = (true, shorter.Caption);
+                    if (_refiner?.Fast == true && TypingGate.Continues(shorter, block))
+                        // A leitura de uma letra solta ("e" para え) nao e a legenda do comeco da fala.
+                        (block.Typed, block.Held) = (true, shorter.ReadingOnly ? null : shorter.Caption);
                     _game.Corners.Remember(block);
                 }
                 else if (mayGrow && block.State == BlockState.Recognized && _game.Corners.IsFirstPiece(block))
