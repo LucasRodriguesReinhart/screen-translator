@@ -140,6 +140,12 @@ internal static class ContextRender
         Scroll(stuck.Page, stuck.Host, 1);
         sheet.Shot("contexto-sem-disco-fim", stuck.Host);
 
+        // Mais alta, para a legenda rapida e os nomes caberem na mesma imagem: e a do README.
+        var tall = Open(sheet, true, ready with { TypicalMs = 414 }, height: 720);
+        tall.Window.Show(Live(4));
+        Pump(900);
+        sheet.Shot("contexto-alta", tall.Host);
+
         States(sheet);
     }
 

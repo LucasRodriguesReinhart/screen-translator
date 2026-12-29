@@ -347,6 +347,11 @@ internal static class ContextScenarios
             Assert(!s.Settings.Current.FastCaption && !new SettingsService(Path.Combine(s.Settings.Folder, "settings.json")).Current.FastCaption, "gravada");
             s.Ai.View = new AiView(AiPhase.Ready);
             Assert(fast.IsChecked == false, "continua desligada");
+            var hint = s.Get<TextBlock>("FastText");
+            Assert(hint.Text.Contains("placa de vídeo"), "IA local: " + hint.Text);
+            s.Settings.Current.ContextAiBaseUrl = "https://exemplo.test/v1";
+            s.Ai.View = new AiView(AiPhase.Ready);
+            Assert(hint.Text.Contains("seu servidor"), "servidor proprio: " + hint.Text);
         }));
 
         Test("contexto: a placa da IA pede uma coisa por vez: instalar, trazer, cancelar, testar, remover", () => With(bench, s =>

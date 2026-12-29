@@ -20,9 +20,11 @@ namespace TelaTradutor.App;
 /// </summary>
 public partial class ContextPage : UserControl, IShellPage
 {
-    private const string What = "A legenda aparece na hora, como sempre. Depois a IA relê a fala com as duas anteriores e pode corrigir quem fala, ele ou ela, você ou vocês. Em falas comuns quase não muda; às vezes erra.";
+    private const string What = "A IA lê a fala com as duas anteriores para acertar quem fala, ele ou ela, você ou vocês. A legenda dela aparece primeiro ou entra no lugar da do tradutor; se ela não responder, fica a do tradutor. Às vezes erra.";
     private const string Cost = "Usa cerca de 1,5 GB da placa de vídeo e pode reduzir os quadros por segundo.";
     private const string OwnServerCost = "As falas, os nomes da lista e o que você escreveu em Sobre o jogo vão para o servidor próprio que você indicou em Ajustes > Tradução.";
+    private const string FastHint = "A IA mostra a legenda primeiro, sem esperar o tradutor, e é ela que fica. Precisa da placa de vídeo livre.";
+    private const string OwnServerFastHint = "A IA mostra a legenda primeiro, sem esperar o tradutor, e é ela que fica. Mais falas vão para o seu servidor.";
     /// <summary>Quanto alem do que esta a vista as linhas ja ficam desenhadas: a roda do mouse e o Tab nao chegam a uma linha vazia.</summary>
     private const double Ahead = 400;
 
@@ -109,7 +111,9 @@ public partial class ContextPage : UserControl, IShellPage
         bool on = Current.ContextAi != ContextAiMode.Off;
         UseContext.IsChecked = on;
         AboutText.Text = What;
-        AboutCost.Text = Current.ContextAiBaseUrl.Length > 0 ? OwnServerCost : Cost;
+        bool ownServer = Current.ContextAiBaseUrl.Length > 0;
+        AboutCost.Text = ownServer ? OwnServerCost : Cost;
+        FastText.Text = ownServer ? OwnServerFastHint : FastHint;
         // Instalada e ligada, a explicacao ja foi lida: vira a dica da chave.
         bool explain = !on || _ai.View.Phase is AiPhase.Off or AiPhase.NotInstalled or AiPhase.Downloading or AiPhase.Verifying or AiPhase.Damaged;
         About.Visibility = explain ? Visibility.Visible : Visibility.Collapsed;
