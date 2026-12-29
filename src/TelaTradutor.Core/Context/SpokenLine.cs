@@ -85,8 +85,8 @@ public static class SpokenLine
     private static bool EndsLikeJapaneseSpeech(string text)
     {
         var t = text.TrimEnd('」', '』', '♪', '~', '〜', '～', 'ー', ' ');
-        // "魔法使いだ": o verbo ser grudado num nome em kanji ou katakana.
-        bool isIt = t.Length > 1 && t[^1] == 'だ' && t[^2] is >= '一' and <= '鿿' or >= 'ァ' and <= 'ヶ';
+        // "敵だ", "魔法使いだ": o verbo ser grudado num nome.
+        bool isIt = t.Length > 2 && t[^1] == 'だ' && (t[^2] is >= '一' and <= '鿿' or >= 'ァ' and <= 'ヶ' || t[^2] == 'い' && t[^3] != 'あ');
         return isIt || Japanese.Any(end => t.EndsWith(end, StringComparison.Ordinal));
     }
 

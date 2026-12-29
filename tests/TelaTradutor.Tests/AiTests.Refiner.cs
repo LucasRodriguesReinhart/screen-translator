@@ -51,10 +51,14 @@ public static partial class AiTests
         public bool NamesWritten = true;
         public int Restarts, Changes;
 
-        public Scene(RefinerLimits? limits = null, string? source = null)
+        /// <summary>A legenda rapida: desligada, vale tudo o que ja valia antes dela.</summary>
+        public bool Fast;
+
+        public Scene(RefinerLimits? limits = null, string? source = null, bool fast = false)
         {
+            Fast = fast;
             Game.Open("jogo");
-            Refiner = new ContextRefiner(Game, Ai, () => Model, Diagnostics, limits, () => { Restarts++; return true; });
+            Refiner = new ContextRefiner(Game, Ai, () => Model, Diagnostics, limits, () => { Restarts++; return true; }, () => Fast);
             Refiner.Changed += () => Interlocked.Increment(ref Changes);
             Refiner.Enter("pt-BR", _ => source, _ => NamesWritten);
         }
@@ -72,7 +76,8 @@ public static partial class AiTests
         /// <summary>O que o ciclo faz com o que Look devolve.</summary>
         public int Look()
         {
-            var ready = Refiner.Look(Screen);
+            Refiner.Hear(Screen);
+            var ready = Refiner.Look(Screen.Where(b => b.State != BlockState.Rejected).ToList());
             foreach (var (block, text) in ready)
             {
                 (block.State, block.Translation, block.Plain) = (BlockState.Translated, text, text);
@@ -81,10 +86,26 @@ public static partial class AiTests
             return ready.Count;
         }
 
+        /// <summary>O que o ciclo faz quando chega a resposta do tradutor (null = uma que nao serve de legenda).</summary>
+        public void Translate(TextBlock block, string? caption, string? language = null)
+        {
+            var kept = block.State == BlockState.Translated || caption == null ? Refiner.Kept(block, caption) : null;
+            if ((kept ?? caption) is not { } shown) block.State = BlockState.Rejected;
+            else
+            {
+                (block.State, block.Translation, block.Plain, block.SourceLanguage) = (BlockState.Translated, shown, shown, language);
+                Game.Dialogue.Add(block, shown, "jogo", Environment.TickCount64);
+            }
+            block.Draft = false;
+            Look();
+        }
+
         public TextBlock Show(string text, string? speaker = null, string? caption = null, int y = 560, string? language = null)
         {
             Screen.Clear();
             var block = Speech(text, speaker, caption, y, language);
+            // No ciclo o texto e ouvido assim que e lido, antes de qualquer legenda.
+            block.Spoken = Fast && SpokenLine.Is(block, [block]);
             Screen.Add(block);
             Look();
             return block;

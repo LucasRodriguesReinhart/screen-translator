@@ -14,6 +14,7 @@ public static partial class AiTests
         Protocols();
         Checks();
         Refiner();
+        FastCaption();
         Client();
         Installer();
         Server();
