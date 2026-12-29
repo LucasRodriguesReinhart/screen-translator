@@ -71,6 +71,8 @@ O programa tenta manter os nomes iguais, mas o tradutor às vezes perde um deles
 
 **O que faz.** A legenda aparece na hora, como sempre. Depois a IA relê a fala junto com as duas anteriores e pode corrigir a legenda no lugar: quem fala, ele ou ela, você ou vocês, palavras de dois sentidos. Se ela demorar, falhar ou faltar memória, fica a primeira legenda.
 
+**Legenda rápida.** Com ela ligada, a IA mostra a legenda primeiro, sem esperar o serviço de tradução, e a do serviço pode corrigir em seguida, uma vez só. Vem ligada junto com a IA e precisa da placa de vídeo livre. Desligue em **Nomes e contexto**.
+
 **Como ligar.** Em **Nomes e contexto**, ligue **Usar o contexto da conversa** e clique em **Baixar e instalar**. Para apagar tudo, clique em **Remover**.
 
 ![A chave da IA e o botão de instalar](docs/evidencias/interface-ia.png)

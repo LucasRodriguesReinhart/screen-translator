@@ -311,6 +311,12 @@ public static partial class AiTests
             Assert(settings.FastCaption, "padrao");
             settings.FastCaption = false;
             Assert(!settings.Clone().FastCaption, "gravada");
+            using var run = new ControlRun(ContextAiMode.Off);
+            Assert(!run.Ai.Refiner.Fast, "IA desligada");
+            run.Change(s => s.ContextAi = ContextAiMode.Local);
+            Assert(run.Ai.Refiner.Fast, "IA ligada");
+            run.Change(s => s.FastCaption = false);
+            Assert(!run.Ai.Refiner.Fast, "a chave desligada");
         });
     }
 }
