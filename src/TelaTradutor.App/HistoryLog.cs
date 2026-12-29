@@ -45,7 +45,7 @@ public sealed class HistoryLog
                 for (int i = 0; i < Math.Min(Entries.Count, 40); i++)
                     if (Entries[i].Original == r.Original)
                     {
-                        if (Entries[i].Translation != translation) Entries[i] = Entries[i] with { Translation = translation };
+                        if (Entries[i].Translation != translation) Entries[i] = Entries[i] with { Translation = translation, Language = r.Language ?? Entries[i].Language };
                         break;
                     }
                 continue;

@@ -119,6 +119,13 @@ public sealed class LiveTranslator : IAsyncDisposable
         Wake();
     }
 
+    /// <summary>A legenda rapida tambem nao espera a leitura que vem a seguir. Ver ShowArrived.</summary>
+    private void RefinerAnswered()
+    {
+        if (_refiner!.Fast) _arrived = true;
+        Wake();
+    }
+
     private void Wake()
     {
         try { _wake.Release(); }
@@ -139,7 +146,7 @@ public sealed class LiveTranslator : IAsyncDisposable
             if (_refiner != null)
             {
                 _refiner.Enter(_settings.TargetLanguage, _translation.SourceOf, _translation.WritesNames);
-                _refiner.Changed += Wake;
+                _refiner.Changed += RefinerAnswered;
             }
 
             int consecutiveErrors = 0;
@@ -180,7 +187,7 @@ public sealed class LiveTranslator : IAsyncDisposable
             if (owned && _refiner != null)
             {
                 // Antes de soltar a vez: a sessao seguinte usa o mesmo.
-                _refiner.Changed -= Wake;
+                _refiner.Changed -= RefinerAnswered;
                 _refiner.Leave();
             }
             if (owned) _ocrHost.Gate.Release();
@@ -669,6 +676,8 @@ public sealed class LiveTranslator : IAsyncDisposable
     {
         block.State = BlockState.Rejected;
         block.Reason = reason;
+        // O que e recusado (janela sensivel, por exemplo) nao continua esperando o tradutor.
+        block.Draft = false;
     }
 
     private static bool IsOwn(int x, int y) => DesktopInfo.WindowAt(x, y).ProcessId == Environment.ProcessId;
@@ -837,6 +846,16 @@ public sealed class LiveTranslator : IAsyncDisposable
         !result.Pinned && BaseLanguage(_settings.TargetLanguage) == "pt" && _game.GenderOf(block.Speaker) == Gender.Feminine
             ? SpeakerGender.Feminine(result.Text) : result.Text;
 
+    /// <summary>Por que a resposta do tradutor nao serve de legenda, ou null se serve.</summary>
+    private string? Useless(string text, TranslationResult result) =>
+        string.IsNullOrWhiteSpace(result.Text) ? EmptyReason
+        : Comparable(result.Text) == Comparable(text) ? SameReason
+        : result.DetectedLanguage != null && BaseLanguage(result.DetectedLanguage) == BaseLanguage(_settings.TargetLanguage) ? TargetReason : null;
+
+    /// <summary>A fala continuou enquanto era lida: o que se leu dela e so um pedaco.</summary>
+    private bool WentOn(TextBlock block) => _unseen && _settings.WaitForTyping && block.State != BlockState.Translated && _linesFrame != null &&
+        FreshLetters.Appeared(_linesFrame, _frame!, block);
+
     /// <summary>Poe a legenda na fala, como a pessoa vai ver, e na conversa.</summary>
     private void Show(TextBlock block, string plain, bool pinned, long now)
     {
@@ -852,11 +871,13 @@ public sealed class LiveTranslator : IAsyncDisposable
     /// A segunda etapa: a IA refaz as falas que dependem do que veio antes. Aqui so se mostra o que ja esta pronto; o ciclo
     /// nunca espera por ela.
     /// </summary>
-    private void Refine(long now)
+    private void Refine(long now, bool beforeReading)
     {
         if (_refiner == null) return;
+        bool fast = _refiner.Fast;
+        if (beforeReading && !fast) return;
         var speeches = _blocks.Where(b => b.State != BlockState.Rejected && b.Reason != TypingReason).ToList();
-        foreach (var (block, text) in _refiner.Look(speeches)) Show(block, text, pinned: false, now);
+        foreach (var (block, text) in _refiner.Look(speeches, !fast ? null : beforeReading ? StillThere : b => !WentOn(b))) Show(block, text, pinned: false, now);
     }
 
     /// <summary>
@@ -895,12 +916,13 @@ public sealed class LiveTranslator : IAsyncDisposable
             _revision = _translation.Revision;
             foreach (var b in _blocks) b.Recheck = true;
         }
+        _refiner?.Hear(_blocks);
         var wanted = new List<(string Text, double Priority)>();
         _typingWait = 0;
         long now = Environment.TickCount64;
         foreach (var block in _blocks)
         {
-            if (block.State is BlockState.Rejected or BlockState.Translated && !NeedsRecheck(block)) continue;
+            if (block.State is BlockState.Rejected or BlockState.Translated && !block.Draft && !NeedsRecheck(block)) continue;
             if (beforeReading && !StillThere(block)) continue;
             if (TypingGate.Remaining(block, now) is > 0 and var left && !IsKnownCounter(block))
             {
@@ -923,27 +945,29 @@ public sealed class LiveTranslator : IAsyncDisposable
             _game.Observe(text, block.IsLabel);
             if (_translation.TryGetCached(text, out var result))
             {
-                // A fala continuou enquanto era lida: a traducao do pedaco nao aparece, o proximo passo ja le o resto.
-                if (_unseen && _settings.WaitForTyping && block.State != BlockState.Translated && _linesFrame != null &&
-                    FreshLetters.Appeared(_linesFrame, _frame!, block)) continue;
+                // A traducao do pedaco nao aparece: o proximo passo ja le o resto.
+                if (WentOn(block)) continue;
                 block.Recheck = false;
-                if (!result.Pinned && block.State == BlockState.Translated && _refiner?.Kept(block) is { } kept)
-                    // A legenda ja e a da IA: nem a resposta do tradutor nem a falta dela a derrubam.
-                    Show(block, kept, pinned: false, now);
-                else if (string.IsNullOrWhiteSpace(result.Text))
+                var useless = Useless(text, result);
+                if (!result.Pinned && (block.State == BlockState.Translated || useless != null) &&
+                    _refiner?.Kept(block, useless == null ? Plain(block, result) : null) is { } kept)
                 {
-                    _diagnostics.Log($"O tradutor devolveu resposta vazia para um trecho de {text.Length} caracteres.");
-                    Reject(block, EmptyReason);
+                    // A legenda ja e a da IA: nem a resposta do tradutor nem a falta dela a derrubam. So a de um rascunho pode
+                    // ser trocada, e quem escolheu foi o Kept.
+                    if (block.Draft) block.SourceLanguage = result.DetectedLanguage;
+                    Show(block, kept, pinned: false, now);
                 }
-                else if (Comparable(result.Text) == Comparable(text))
-                    Reject(block, SameReason);
-                else if (result.DetectedLanguage != null && BaseLanguage(result.DetectedLanguage) == BaseLanguage(_settings.TargetLanguage))
-                    Reject(block, TargetReason);
+                else if (useless != null)
+                {
+                    if (useless == EmptyReason) _diagnostics.Log($"O tradutor devolveu resposta vazia para um trecho de {text.Length} caracteres.");
+                    Reject(block, useless);
+                }
                 else
                 {
                     block.SourceLanguage = result.DetectedLanguage;
                     Show(block, Plain(block, result), result.Pinned, now);
                 }
+                block.Draft = false;
                 _dirty = true;
                 continue;
             }
@@ -964,8 +988,8 @@ public sealed class LiveTranslator : IAsyncDisposable
                 _dirty = true;
             }
         }
+        Refine(now, beforeReading);
         if (beforeReading) return;
-        Refine(now);
         LearnNames(wanted);
         _translation.SetWanted(wanted.OrderByDescending(w => w.Priority).Select(w => w.Text).ToList());
     }

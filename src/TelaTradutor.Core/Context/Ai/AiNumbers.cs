@@ -8,6 +8,10 @@ public enum AiCount
     Swapped,
     /// <summary>Falas em que a IA respondeu antes do tradutor: a legenda ja nasceu dela.</summary>
     First,
+    /// <summary>Legenda rapida: das que nasceram da IA, as que ainda podiam ser corrigidas pelo tradutor.</summary>
+    Draft,
+    /// <summary>Rascunhos que a legenda do tradutor trocou.</summary>
+    Corrected,
     /// <summary>Resposta igual a legenda, fora pontuacao e maiuscula.</summary>
     Same,
     /// <summary>Resposta boa que passou do prazo da fala, ou fala que nem chegou a vez.</summary>
@@ -34,7 +38,8 @@ public sealed class AiNumbers
 
     /// <summary>Uma linha curta ("IA: 12 pedidos, 5 trocas"), ou null se ela ainda nao trabalhou.</summary>
     public string? Summary => this[AiCount.Asked] + this[AiCount.Remembered] == 0 ? null
-        : $"IA: {Of(this[AiCount.Asked], "pedido", "pedidos")}, {Of(this[AiCount.Swapped] + this[AiCount.First], "troca", "trocas")}";
+        : $"IA: {Of(this[AiCount.Asked], "pedido", "pedidos")}, {Of(this[AiCount.Swapped] + this[AiCount.First], "troca", "trocas")}" +
+          (this[AiCount.Corrected] == 0 ? "" : ", " + Of(this[AiCount.Corrected], "correção", "correções"));
 
     /// <summary>As contas inteiras, para o relatorio copiado; null se nao ha o que contar.</summary>
     public string? Report()
@@ -43,6 +48,7 @@ public sealed class AiNumbers
         var text = $"IA: {Of(this[AiCount.Asked], "pedido", "pedidos")}; legendas trocadas {this[AiCount.Swapped]}, nascidas da IA {this[AiCount.First]}, " +
                    $"iguais à que já estava {this[AiCount.Same]}, fora do prazo {this[AiCount.Late]}, pedidos cancelados {this[AiCount.Gone]}, " +
                    $"respostas já guardadas {this[AiCount.Remembered]}";
+        if (this[AiCount.Draft] > 0) text += $"{Environment.NewLine}Legenda rápida: {Of(this[AiCount.Draft], "rascunho", "rascunhos")}, {Of(this[AiCount.Corrected], "corrigido", "corrigidos")} pelo tradutor";
         var refused = Enum.GetValues<AiRejection>().Where(why => this[why] > 0).OrderByDescending(why => this[why]).Select(why => $"{Name(why)} {this[why]}").ToList();
         return refused.Count == 0 ? text : $"{text}{Environment.NewLine}IA, recusas: {string.Join(", ", refused)}";
     }

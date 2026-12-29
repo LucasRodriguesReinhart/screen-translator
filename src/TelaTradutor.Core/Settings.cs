@@ -65,6 +65,8 @@ public sealed class AppSettings
     /// <summary>Servidor proprio. AiAddress.Problem diz se o endereco serve.</summary>
     public string ContextAiBaseUrl { get; set; } = "";
     public string ContextAiModelName { get; set; } = "";
+    /// <summary>Legenda rapida: a IA mostra a legenda primeiro e o tradutor pode corrigir em seguida. So vale com a IA ligada.</summary>
+    public bool FastCaption { get; set; } = true;
     /// <summary>Chave do servidor proprio, guardada em ProtectedKeys como as dos tradutores.</summary>
     [JsonIgnore]
     public string? ContextAiKey { get => Unprotect(nameof(ContextAi)); set => Protect(nameof(ContextAi), value); }

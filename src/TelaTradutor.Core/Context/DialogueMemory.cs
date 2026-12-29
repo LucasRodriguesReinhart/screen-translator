@@ -34,7 +34,7 @@ public sealed class DialogueMemory
     /// </summary>
     public static bool IsDialogue(TextBlock block) =>
         !block.IsLabel && !block.ReadingOnly && block.Text.Count(char.IsLetter) >= 2 &&
-        (block.Speaker != null || block.GrowingSince != 0 || EndsLikeSpeech(block.Text) && !block.Text.Any(char.IsDigit));
+        (block.Speaker != null || block.GrowingSince != 0 || block.Spoken || EndsLikeSpeech(block.Text) && !block.Text.Any(char.IsDigit));
 
     private static bool EndsLikeSpeech(string text) => TextGrouper.EndsSentence(text) || text.TrimEnd() is { Length: > 0 } t && "…」』、，,".Contains(t[^1]);
 
