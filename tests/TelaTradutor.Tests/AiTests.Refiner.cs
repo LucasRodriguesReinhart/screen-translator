@@ -179,7 +179,7 @@ public static partial class AiTests
             var request = scene.Ai.Requests[0];
             Equal("ja|あいつなら、先に行ったよ。|隊長|ネイナはどこだ？|Cadê a Neina?", $"{request.SourceLanguage}|{request.Text}|{request.Previous[0].Speaker}|{request.Previous[0].Source}|{request.Previous[0].Shown}");
             Equal(1, scene[AiCount.Swapped]);
-            Equal("IA: 1 pedido, 1 troca", scene.Diagnostics.Ai.Summary);
+            Equal("IA: 1 pedido, 0 legendas primeiro, 1 troca", scene.Diagnostics.Ai.Summary);
         });
 
         Test("ia segunda etapa: igual fora pontuacao e caixa nao troca; recusa deixa a legenda", () =>

@@ -4,7 +4,7 @@ namespace TelaTradutor.Core.Context;
 
 /// <summary>
 /// Legenda rapida: este texto e alguem falando, mesmo sem contexto nenhum e sem ponto final (muitos jogos nao poem)?
-/// Menu, rotulo e botao ficam so com o tradutor, que os responde em menos de 100 ms. Os sinais, do mais forte ao mais
+/// Menu, rotulo, botao e aviso do jogo (GameNotice) ficam so com o tradutor, que os responde em menos de 100 ms. Os sinais, do mais forte ao mais
 /// fraco: quem fala, letras que apareceram uma a uma, pontuacao de fala e, sem nada disso, o jeito de terminar a frase em
 /// cada lingua, longe de lista. Na duvida e menu: a fala so espera o tradutor, como sempre esperou.
 /// </summary>
@@ -22,24 +22,31 @@ public static class SpokenLine
         if (block.Speaker != null) return true;
         if (IsProgress(text)) return false;
         if (block.GrowingSince != 0) return true;
-        if (text.Any(char.IsDigit)) return false;
-
-        bool latin = TextFilters.GuessLanguage(text) == null;
+        var language = TextFilters.GuessLanguage(text);
+        if (GameNotice.Is(text, language)) return false;
+        bool latin = language == null, stops = HasSpeechStop(text);
         var words = latin ? EnglishWords.Split(text) : [];
-        if (HasSpeechStop(text))
+        // "あと2人いるはずだ。" e fala; "HPが50回復。" e placar, e so o fim da frase diz qual e qual.
+        if (text.Any(char.IsDigit))
+            return stops && text.AsSpan().IndexOfAny(":/|%+=<>") < 0 && (latin ? EnglishWords.HasPeople(words) && !EnglishWords.IsTitle(words) : EndsLikeSpeech(text.TrimEnd(Stops), language));
+        if (stops)
             // "Saved.", "Level up!" e "New Record!" sao aviso; "GAME OVER!" tambem, e fala toda em maiusculas e mais comprida.
-            return !latin || words.Count >= 4 && TextFilters.IsCapitals(text) || (words.Count >= 3 || EnglishWords.HasPeople(words)) && !EnglishWords.IsTitle(words);
+            return !latin || words.Count >= 4 && TextFilters.IsCapitals(text) || (words.Count >= 3 || EnglishWords.HasPeople(words)) && !EnglishWords.IsTitle(words) ||
+                   EnglishWords.IsShout(text, words);
 
         if (letters < ShortestWithoutStop || text.AsSpan().IndexOfAny(":/|%+=<>") >= 0 || IsInList(block, screen)) return false;
-        return TextFilters.GuessLanguage(text) switch
-        {
-            "ja" => EndsLikeJapaneseSpeech(text),
-            "zh" => IsChineseSpeech(text),
-            "ko" => IsKoreanSpeech(text),
-            null => EnglishWords.IsSpoken(words),
-            _ => false,
-        };
+        return latin ? EnglishWords.IsSpoken(words) : EndsLikeSpeech(text, language);
     }
+
+    private static readonly char[] Stops = ['.', '!', '?', '。', '…', '」', '』', '"', '\'', ')', '”', '’', '♪', ' '];
+
+    private static bool EndsLikeSpeech(string text, string? language) => text.Length > 1 && language switch
+    {
+        "ja" => EndsLikeJapaneseSpeech(text),
+        "zh" => IsChineseSpeech(text),
+        "ko" => IsKoreanSpeech(text),
+        _ => false,
+    };
 
     /// <summary>Ponto, exclamacao, interrogacao, reticencias ou aspas de fala. Dois-pontos e rotulo ("名前：").</summary>
     private static bool HasSpeechStop(string text) =>

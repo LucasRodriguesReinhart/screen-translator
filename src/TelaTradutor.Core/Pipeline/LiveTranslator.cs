@@ -658,6 +658,7 @@ public sealed class LiveTranslator : IAsyncDisposable
                 {
                     block.GrewAt = Environment.TickCount64;
                     block.GrowingSince = shorter.GrowingSince != 0 ? shorter.GrowingSince : block.GrewAt;
+                    if (_refiner?.Fast == true) block.Held = shorter.Caption;
                     _game.Corners.Remember(block);
                 }
                 else if (mayGrow && block.State == BlockState.Recognized && _game.Corners.IsFirstPiece(block))
@@ -949,12 +950,17 @@ public sealed class LiveTranslator : IAsyncDisposable
                 if (WentOn(block)) continue;
                 block.Recheck = false;
                 var useless = Useless(text, result);
-                if (!result.Pinned && (block.State == BlockState.Translated || useless != null) &&
+                bool fast = _refiner?.Fast == true;
+                // "Ja esta em portugues", e nada no texto desmente: a da IA seria o mesmo texto com outras palavras.
+                bool readable = fast && useless == TargetReason && TextFilters.GuessLanguage(text) == null && !EnglishWords.IsEnglish(text);
+                if (!result.Pinned && !readable && (block.State == BlockState.Translated || useless != null || fast) &&
                     _refiner?.Kept(block, useless != null) is { } kept)
                 {
                     // A legenda ja e a da IA: nem a resposta do tradutor nem a falta dela a derrubam. Dele fica a lingua.
-                    if (block.AwaitsTranslator) block.SourceLanguage = result.DetectedLanguage;
-                    Show(block, kept, pinned: false, now);
+                    bool shown = block.AwaitsTranslator && block.State == BlockState.Translated && block.Plain == kept;
+                    if (block.AwaitsTranslator || block.State != BlockState.Translated) block.SourceLanguage = result.DetectedLanguage;
+                    // Ja na tela e na conversa: posta de novo, tomaria o lugar da cena que comecou depois dela.
+                    if (!shown) Show(block, kept, pinned: false, now);
                 }
                 else if (useless != null)
                 {
@@ -997,8 +1003,9 @@ public sealed class LiveTranslator : IAsyncDisposable
     public Task<string?> RetranslateAsync(string original, CancellationToken ct = default)
     {
         var text = ForTranslation(original);
-        // A pessoa quer ver a outra traducao, e nao a da IA de novo.
-        _refiner?.Drop(text);
+        // A pessoa quer ver a outra traducao, e nao a da IA de novo: primeiro a do tradutor, que a da IA escondia.
+        if (_refiner?.Drop(text) is { } ours)
+            return _translation.RevealAsync(text, r => Useless(text, r) == null && !CaptionChoice.SameLetters(r.Text, ours), ct);
         return _translation.RetranslateAsync(text, ct);
     }
 
@@ -1040,8 +1047,9 @@ public sealed class LiveTranslator : IAsyncDisposable
         _diagnostics.Record(Stage.Layout, watch.Elapsed.TotalMilliseconds);
         // Da mudanca na tela ate a legenda, trecho por trecho: cada legenda que sai pela
         // primeira vez conta o seu proprio tempo, sem esperar as outras.
+        var held = _blocks.Where(b => b.Held != null && b.State != BlockState.Translated).Select(b => b.Id).ToList();
         foreach (var caption in layout.Captions)
-            if (_awaited.Remove(caption.BlockId, out long seen))
+            if (!held.Contains(caption.BlockId) && _awaited.Remove(caption.BlockId, out long seen))
                 _diagnostics.Record(Stage.Total, Stopwatch.GetElapsedTime(seen).TotalMilliseconds);
         if (_awaited.Count > 0)
         {

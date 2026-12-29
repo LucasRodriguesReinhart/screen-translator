@@ -78,7 +78,7 @@ public static class LayoutEngine
             notShown[empty.Id] = "Tradução vazia";
 
         // Selos de leitura primeiro: sao pequenos e ficam dentro da propria casa.
-        var translated = blocks.Where(b => b.State == BlockState.Translated && !string.IsNullOrWhiteSpace(b.Translation))
+        var translated = blocks.Where(b => !string.IsNullOrWhiteSpace(b.Caption))
             .OrderByDescending(b => b.ReadingOnly)
             .ThenByDescending(b => priority.Contains(b.Id)).ThenBy(b => b.Bounds.Y).ThenBy(b => b.Bounds.X).ToList();
 
@@ -97,7 +97,7 @@ public static class LayoutEngine
             // A leitura entre parenteses e a marca de duvida ajudam, mas nao espremem a traducao: sem lugar para
             // elas na altura do original (a leitura em letra legivel, a marca na de sempre), so a traducao e
             // colocada. A duvida continua marcada no canto da legenda.
-            var translation = block.Translation!;
+            var translation = block.Caption!;
             caption = null;
             var full = options with { MinFontPx = BaseFont(block, options) / (float)options.DpiScale };
             if (ReadingAt(block) is > 0 and var at)
@@ -142,7 +142,7 @@ public static class LayoutEngine
     {
         if (!Kana.IsShortKanaWord(block.Text)) return 0;
         var reading = $" ({Kana.Romaji(block.Text.Trim())})";
-        return block.Translation!.EndsWith(reading, StringComparison.Ordinal) ? block.Translation.Length - reading.Length : 0;
+        return block.Caption!.EndsWith(reading, StringComparison.Ordinal) ? block.Caption.Length - reading.Length : 0;
     }
 
     /// <summary>

@@ -44,6 +44,12 @@ public sealed class DialogueMemory
         if (!IsDialogue(block)) return;
         lock (_gate)
         {
+            // Mostrada de novo como ja estava: nada mudou na conversa, nem a cena.
+            if (_lines.Any(l => l.BlockId == block.Id && l.Line.Original == block.Text && l.Line.Shown == shown && l.Line.Speaker == block.Speaker))
+            {
+                _lastAt = nowMs;
+                return;
+            }
             if (!SameScene(block, game, nowMs)) _lines.Clear();
             int known = IndexOf(block);
             (_lastAt, _language, _game, _place, _lineHeight) = (nowMs, TextFilters.GuessLanguage(block.Text), game, block.Bounds, block.LineHeight);
@@ -52,6 +58,16 @@ public sealed class DialogueMemory
             if (known >= 0) _lines[known] = (line, block.Id, block.Bounds.Y);
             else _lines.Add((line, block.Id, block.Bounds.Y));
             if (_lines.Count > Capacity) _lines.RemoveAt(0);
+        }
+    }
+
+    /// <summary>A fala que estava no trecho from agora esta em block: o registro rolou, ou a caixa sumiu por um instante.</summary>
+    public void Moved(long from, TextBlock block)
+    {
+        lock (_gate)
+        {
+            int known = _lines.FindIndex(l => l.BlockId == from);
+            if (known >= 0) _lines[known] = (_lines[known].Line, block.Id, block.Bounds.Y);
         }
     }
 

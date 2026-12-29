@@ -65,8 +65,12 @@ public sealed class AppSettings
     /// <summary>Servidor proprio. AiAddress.Problem diz se o endereco serve.</summary>
     public string ContextAiBaseUrl { get; set; } = "";
     public string ContextAiModelName { get; set; } = "";
-    /// <summary>Legenda rapida: a IA e perguntada por toda fala, com ou sem contexto, e quem responder primeiro mostra. So vale com a IA ligada.</summary>
-    public bool FastCaption { get; set; } = true;
+    /// <summary>Legenda rapida: a IA e perguntada por toda fala, com ou sem contexto, e quem responder primeiro mostra. null = a
+    /// pessoa nao mexeu: ligada com a IA deste computador, desligada com um servidor proprio, que passaria a receber mais falas.</summary>
+    public bool? FastCaption { get; set; }
+    /// <summary>A legenda rapida vale agora. So com a IA ligada.</summary>
+    [JsonIgnore]
+    public bool UsesFastCaption => ContextAi != ContextAiMode.Off && (FastCaption ?? ContextAi == ContextAiMode.Local);
     /// <summary>Chave do servidor proprio, guardada em ProtectedKeys como as dos tradutores.</summary>
     [JsonIgnore]
     public string? ContextAiKey { get => Unprotect(nameof(ContextAi)); set => Protect(nameof(ContextAi), value); }

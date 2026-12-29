@@ -70,7 +70,7 @@ public sealed class AiControl : IAiControl, IContextTranslator, IAsyncDisposable
         _custom = new ChatCompletionsTranslator(_customHttp, () => _choice?.Custom);
         _choice = Read();
         Refiner = new ContextRefiner(game, this, Model, diagnostics, options.Limits, RestartServer,
-            () => settings.Current is { FastCaption: true, ContextAi: not ContextAiMode.Off });
+            () => settings.Current.UsesFastCaption);
         Refiner.StateChanged += Publish;
         Refiner.SpeechSeen += Wake;
         _timer = new Timer(_ => FallAsleep(), null, Timeout.Infinite, Timeout.Infinite);

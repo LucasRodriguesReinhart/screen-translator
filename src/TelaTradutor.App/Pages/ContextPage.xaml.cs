@@ -23,8 +23,9 @@ public partial class ContextPage : UserControl, IShellPage
     private const string What = "A IA lê a fala com as duas anteriores para acertar quem fala, ele ou ela, você ou vocês. A legenda dela aparece primeiro ou entra no lugar da do tradutor; se ela não responder, fica a do tradutor. Às vezes erra.";
     private const string Cost = "Usa cerca de 1,5 GB da placa de vídeo e pode reduzir os quadros por segundo.";
     private const string OwnServerCost = "As falas, os nomes da lista e o que você escreveu em Sobre o jogo vão para o servidor próprio que você indicou em Ajustes > Tradução.";
-    private const string FastHint = "A IA mostra a legenda primeiro, sem esperar o tradutor, e é ela que fica. Precisa da placa de vídeo livre.";
-    private const string OwnServerFastHint = "A IA mostra a legenda primeiro, sem esperar o tradutor, e é ela que fica. Mais falas vão para o seu servidor.";
+    private const string FastWhat = "Na maioria das falas, a IA mostra a legenda primeiro, e é ela que fica. Menus, avisos e falas muito curtas ainda esperam o tradutor. ";
+    private const string FastHint = FastWhat + "Precisa da placa de vídeo livre.";
+    private const string OwnServerFastHint = FastWhat + "Ligada, quase todas as falas vão para o seu servidor.";
     /// <summary>Quanto alem do que esta a vista as linhas ja ficam desenhadas: a roda do mouse e o Tab nao chegam a uma linha vazia.</summary>
     private const double Ahead = 400;
 
@@ -121,7 +122,7 @@ public partial class ContextPage : UserControl, IShellPage
         System.Windows.Automation.AutomationProperties.SetHelpText(UseContext, What + " " + AboutCost.Text);
         Ai.Show(_ai, Current);
         FastBlock.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        Fast.IsChecked = Current.FastCaption;
+        Fast.IsChecked = Current.UsesFastCaption;
     }
 
     // ---- o jogo ----

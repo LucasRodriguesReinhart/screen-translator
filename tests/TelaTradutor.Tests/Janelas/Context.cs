@@ -344,7 +344,7 @@ internal static class ContextScenarios
             Assert(Seen(block) && fast.IsChecked == true, "com a IA ligada");
             fast.IsChecked = false;
             Click(fast);
-            Assert(!s.Settings.Current.FastCaption && !new SettingsService(Path.Combine(s.Settings.Folder, "settings.json")).Current.FastCaption, "gravada");
+            Assert(s.Settings.Current.FastCaption == false && new SettingsService(Path.Combine(s.Settings.Folder, "settings.json")).Current.FastCaption == false, "gravada");
             s.Ai.View = new AiView(AiPhase.Ready);
             Assert(fast.IsChecked == false, "continua desligada");
             var hint = s.Get<TextBlock>("FastText");
@@ -352,6 +352,10 @@ internal static class ContextScenarios
             s.Settings.Current.ContextAiBaseUrl = "https://exemplo.test/v1";
             s.Ai.View = new AiView(AiPhase.Ready);
             Assert(hint.Text.Contains("seu servidor"), "servidor proprio: " + hint.Text);
+            // Sem a pessoa ter escolhido, o servidor proprio nao recebe falas a mais.
+            (s.Settings.Current.FastCaption, s.Settings.Current.ContextAi) = (null, ContextAiMode.Custom);
+            s.Ai.View = new AiView(AiPhase.Ready);
+            Assert(fast.IsChecked == false, "servidor proprio comeca desligada");
         }));
 
         Test("contexto: a placa da IA pede uma coisa por vez: instalar, trazer, cancelar, testar, remover", () => With(bench, s =>

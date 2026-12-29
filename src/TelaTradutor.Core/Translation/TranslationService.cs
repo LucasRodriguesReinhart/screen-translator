@@ -168,26 +168,48 @@ public sealed class TranslationService : IAsyncDisposable
     /// do servico sai como TranslationException, com a mensagem pronta para mostrar. Pedir outra vez
     /// antes de a resposta chegar espera a mesma resposta.
     /// </summary>
-    public Task<string?> RetranslateAsync(string text, CancellationToken ct = default)
+    public Task<string?> RetranslateAsync(string text, CancellationToken ct = default) => Once(text, () => AskAgainAsync(text, ct));
+
+    /// <summary>
+    /// "Traduzir de novo" com a legenda da IA na tela: a deste servico a pessoa ainda nao viu. Se ela esta guardada ou a
+    /// caminho, e so mostra-la; se nao serve (serves), vale perguntar ao outro da cadeia.
+    /// </summary>
+    public Task<string?> RevealAsync(string text, Func<TranslationResult, bool> serves, CancellationToken ct = default) => Once(text, async () =>
+    {
+        long until = Environment.TickCount64 + 15_000;
+        TranslationResult result;
+        while (!TryGetCached(text, out result))
+        {
+            if (!IsPending(text) || Environment.TickCount64 > until) return await AskAgainAsync(text, ct, first: true).ConfigureAwait(false);
+            await Task.Delay(50, ct).ConfigureAwait(false);
+        }
+        if (!serves(result)) return await AskAgainAsync(text, ct).ConfigureAwait(false);
+        Interlocked.Increment(ref _retranslated);
+        Changed?.Invoke();
+        return result.Text;
+    });
+
+    private Task<string?> Once(string text, Func<Task<string?>> ask)
     {
         lock (_asking)
         {
             if (_asking.TryGetValue(text, out var running)) return running;
             var task = Task.Run(async () =>
             {
-                try { return await AskAgainAsync(text, ct).ConfigureAwait(false); }
+                try { return await ask().ConfigureAwait(false); }
                 finally { lock (_asking) _asking.Remove(text); }
             });
             return _asking[text] = task;
         }
     }
 
-    private async Task<string?> AskAgainAsync(string text, CancellationToken ct)
+    /// <summary>first: a este servico, e nao ao outro.</summary>
+    private async Task<string?> AskAgainAsync(string text, CancellationToken ct, bool first = false)
     {
         if (Health == ServiceHealth.RateLimited && Environment.TickCount64 < Volatile.Read(ref _blockedUntil))
             throw new TranslationException(LastError ?? "Limite de uso atingido.", rateLimited: true);
         var request = RequestFor(text);
-        bool other = !(TryGetCached(request, out var current) && current.OtherEngine) && _provider.HasAlternative;
+        bool other = !first && !(TryGetCached(request, out var current) && current.OtherEngine) && _provider.HasAlternative;
         var source = request.Source ?? (TextFilters.GuessLanguage(text) is "ja" or "ko" ? TextFilters.GuessLanguage(text) : null);
         var asked = new[] { new TermedText(text, request.Terms) };
         var result = (other ? await _provider.AskAlternativeAsync(asked, source, _target, ct).ConfigureAwait(false)

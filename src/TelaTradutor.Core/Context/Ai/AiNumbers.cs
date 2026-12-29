@@ -32,9 +32,9 @@ public sealed class AiNumbers
     internal void Add(AiCount what) => Interlocked.Increment(ref _counts[(int)what]);
     internal void Add(AiRejection why) => Interlocked.Increment(ref _refused[(int)why]);
 
-    /// <summary>Uma linha curta ("IA: 12 pedidos, 5 trocas"), ou null se ela ainda nao trabalhou.</summary>
+    /// <summary>Uma linha curta ("IA: 12 pedidos, 7 legendas primeiro, 5 trocas"), ou null se ela ainda nao trabalhou.</summary>
     public string? Summary => this[AiCount.Asked] + this[AiCount.Remembered] == 0 ? null
-        : $"IA: {Of(this[AiCount.Asked], "pedido", "pedidos")}, {Of(this[AiCount.Swapped] + this[AiCount.First], "troca", "trocas")}";
+        : $"IA: {Of(this[AiCount.Asked], "pedido", "pedidos")}, {Of(this[AiCount.First], "legenda", "legendas")} primeiro, {Of(this[AiCount.Swapped], "troca", "trocas")}";
 
     /// <summary>As contas inteiras, para o relatorio copiado; null se nao ha o que contar.</summary>
     public string? Report()

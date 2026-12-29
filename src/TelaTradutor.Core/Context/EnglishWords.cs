@@ -1,4 +1,5 @@
 using System.Buffers;
+using TelaTradutor.Core.Text;
 
 namespace TelaTradutor.Core.Context;
 
@@ -22,6 +23,21 @@ public static class EnglishWords
         "i", "you", "he", "she", "we", "they", "me", "him", "us", "them", "my", "his", "our", "it's", "that's", "he's", "she's", "there's", "let's", "who's", "where's",
     };
 
+    /// <summary>Palavras comuns do portugues, do espanhol, do frances e do italiano que nao existem em ingles.</summary>
+    private static readonly HashSet<string> NotEnglish = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "que", "de", "da", "dos", "das", "em", "um", "uma", "uns", "umas", "por", "para", "pra", "com", "sem", "mas", "ou", "se", "eu", "ele", "ela", "eles", "elas", "isso", "isto",
+        "meu", "minha", "seu", "sua", "nosso", "nossa", "gente", "onde", "quando", "como", "quem", "aqui", "ali", "agora", "muito", "mais", "foi", "ser", "estou", "vai", "vamos",
+        "tem", "tenho", "quero", "pode", "nada", "tudo", "el", "los", "las", "una", "y", "pero", "donde", "esta", "le", "la", "les", "des", "du", "je", "tu", "il", "et", "est", "pas", "che", "di", "sono",
+    };
+
+    /// <summary>Com uma destas, duas palavras e um ponto de exclamacao sao o jogo comemorando.</summary>
+    private static readonly HashSet<string> Scores = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "level", "record", "complete", "completed", "clear", "cleared", "game", "quest", "mission", "stage", "round", "wave", "bonus", "combo", "score", "saved", "unlocked", "obtained",
+        "acquired", "achievement", "trophy", "item", "new", "critical", "hit", "kill", "victory", "defeat", "perfect", "ready", "time", "loading", "health", "ammo", "inventory",
+    };
+
     private static readonly HashSet<string> Small = new() { "a", "an", "the", "of", "to", "in", "on", "at", "for", "from", "with", "and", "or", "by" };
     private static readonly string[] Contractions = { "n't", "'re", "'ll", "'ve", "'m" };
     private static readonly SearchValues<char> Edges = SearchValues.Create("\"'“”‘’()[]…,.!?;:-–—");
@@ -40,6 +56,16 @@ public static class EnglishWords
     /// <summary>E ingles com certeza? Uma letra acentuada ja deixa a duvida.</summary>
     public static bool IsEnglish(string text) =>
         text.All(c => !char.IsLetter(c) || char.IsAscii(c)) && Split(text).Any(w => OnlyEnglish.Contains(w) || IsContraction(w));
+
+    /// <summary>
+    /// Pode ser ingles, se a conversa e em ingles? Uma letra acentuada ou uma palavra de outra lingua dizem que nao: a tela
+    /// de um jogo em ingles tambem tem texto ja em portugues (o bate-papo, por exemplo), e esse nao se traduz.
+    /// </summary>
+    public static bool MayBeEnglish(string text) => text.All(c => !char.IsLetter(c) || char.IsAscii(c)) && !Split(text).Any(NotEnglish.Contains);
+
+    /// <summary>"Look out!", "Hurry up!": duas palavras gritadas, que nao sao titulo nem placar ("Level up!").</summary>
+    public static bool IsShout(string text, IReadOnlyList<string> words) =>
+        words.Count == 2 && text[^1] is '!' or '?' && !IsTitle(words) && !TextFilters.IsCapitals(text) && !words.Any(Scores.Contains);
 
     /// <summary>"Return to Title": so as palavrinhas ficam em minuscula, como em botao e titulo. "Where is Neina?" e frase.</summary>
     public static bool IsTitle(IReadOnlyList<string> words) => words.All(w => !char.IsLower(w[0]) || Small.Contains(w));

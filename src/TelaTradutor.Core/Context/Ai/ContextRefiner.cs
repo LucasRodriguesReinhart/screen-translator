@@ -21,6 +21,10 @@ public sealed record RefinerLimits
     /// cabem antes de ele responder; mais do que isso aparecendo juntas e uma pagina de texto, e ali ele chega primeiro.
     /// </summary>
     public int Alone { get; init; } = 3;
+    /// <summary>Uma resposta normal do tradutor ja teria chegado: a fala que ainda espera por ele deixa de contar em Alone.</summary>
+    public TimeSpan TranslatorLate { get; init; } = TimeSpan.FromSeconds(3);
+    /// <summary>Legenda rapida: o mesmo texto que some e volta neste tempo e a mesma fala (o registro rolou, um menu passou por cima).</summary>
+    public TimeSpan Return { get; init; } = TimeSpan.FromSeconds(2);
 }
 
 /// <summary>HttpStatus: o codigo da ultima recusa do servidor, 0 se a ultima resposta veio.</summary>
@@ -41,6 +45,11 @@ public sealed class ContextRefiner
 
     private sealed class Line
     {
+        public required long Id;
+        public required string Text;
+        public long LeftAt;
+        /// <summary>Acabou de voltar noutro trecho, que ainda nao tem a legenda dela.</summary>
+        public bool Moved;
         /// <summary>Quem fala, da ultima vez em que a leitura achou o nome: ele escapa numa passada e volta na outra.</summary>
         public required string? Speaker;
         public required long Order;
@@ -72,8 +81,14 @@ public sealed class ContextRefiner
     private readonly Dictionary<long, Line> _lines = new();
     /// <summary>Resposta por contexto; vazia = a IA respondeu e nao serviu (a resposta seria a mesma de novo).</summary>
     private readonly LruCache<string, string> _answers = new(2000);
+    /// <summary>No lugar da resposta: o tradutor chegou antes, e a da IA nao serve mais enquanto a dele servir.</summary>
+    private const string TranslatorFirst = "\u0001";
     /// <summary>Legendas da IA para falas em que a resposta do tradutor nao serve: sem isto, a fala que volta ficaria sem legenda.</summary>
     private readonly LruCache<string, (string Caption, IReadOnlyList<Term> Terms)> _onlyOurs = new(200);
+    /// <summary>Texto por texto, a legenda da IA que esta (ou ficou por ultimo) na tela.</summary>
+    private readonly LruCache<string, string> _ours = new(2000);
+    /// <summary>Falas com a legenda da IA que sairam da tela ha pouco. Ver RefinerLimits.Return.</summary>
+    private readonly List<Line> _left = new();
     /// <summary>Textos que a pessoa mandou traduzir de novo: a escolha dela fica.</summary>
     private readonly HashSet<string> _chosen = new(StringComparer.Ordinal);
     private readonly Queue<double> _times = new();
@@ -128,6 +143,7 @@ public sealed class ContextRefiner
         lock (_gate)
         {
             (_target, _sourceOf, _writesNames, _detected) = (target, sourceOf, writesNames, null);
+            _left.Clear();
             Volatile.Write(ref _lastSpeechAt, Environment.TickCount64);
         }
     }
@@ -135,14 +151,42 @@ public sealed class ContextRefiner
     public void Leave() => Look(Array.Empty<TextBlock>());
 
     /// <summary>
-    /// Legenda rapida: marca o que e fala entre os textos ainda sem legenda. Antes de a primeira legenda sair, porque a
-    /// memoria da conversa tambem se guia por isso.
+    /// Legenda rapida: reconhece a fala que so mudou de lugar e marca o que e fala entre os textos ainda sem legenda. Antes
+    /// de a primeira legenda sair, porque a memoria da conversa tambem se guia por isso.
     /// </summary>
     public void Hear(IReadOnlyList<TextBlock> screen)
     {
         if (!Fast) return;
+        Follow(screen);
         foreach (var block in screen)
             if (!block.Spoken && block.State is not (BlockState.Translated or BlockState.Rejected)) block.Spoken = SpokenLine.Is(block, screen);
+    }
+
+    /// <summary>
+    /// A fala que rolou ou sumiu por um instante volta como um trecho novo, mas e a mesma: continua com a legenda (ou com o
+    /// pedido) que tinha. Perguntada de novo, ela piscaria e podia voltar com outras palavras.
+    /// </summary>
+    private void Follow(IReadOnlyList<TextBlock> screen)
+    {
+        lock (_gate)
+        {
+            long now = Environment.TickCount64;
+            _left.RemoveAll(l => now - l.LeftAt > _limits.Return.TotalMilliseconds);
+            if (_lines.Count + _left.Count == 0) return;
+            HashSet<long>? here = null;
+            foreach (var block in screen)
+            {
+                if (block.IsLabel || block.State == BlockState.Rejected || _lines.ContainsKey(block.Id)) continue;
+                here ??= screen.Select(b => b.Id).ToHashSet();
+                var line = _lines.Values.Where(l => !here.Contains(l.Id) && (l.Shown != null || l.Step is Step.Asking or Step.Answered)).Concat(_left)
+                    .FirstOrDefault(l => l.Text == block.Text && (l.Speaker == null || block.Speaker == null || l.Speaker == block.Speaker));
+                if (line == null) continue;
+                if (!_left.Remove(line)) _lines.Remove(line.Id);
+                _game.Dialogue.Moved(line.Id, block);
+                (line.Id, line.Moved) = (block.Id, line.Shown != null);
+                _lines[block.Id] = line;
+            }
+        }
     }
 
     /// <summary>
@@ -162,12 +206,13 @@ public sealed class ContextRefiner
             {
                 bool known = _lines.TryGetValue(block.Id, out var line);
                 if (block.IsLabel || !known && !(IsSpeech(block) || fast && block.Spoken)) continue;
-                // O nome que so apareceu depois da legenda da IA nao a troca outra vez.
-                if (known && line!.Speaker == null && line.Shown != null) line.Speaker = block.Speaker;
+                // O nome que so apareceu depois da legenda da IA nao a troca outra vez, nem o que foi lido com outra letra.
+                if (known && line!.Shown != null && (line.Speaker == null || fast && block.Speaker != null && _game.GenderOf(block.Speaker) is var gender &&
+                    (gender == Gender.None || gender == line.Gender))) line.Speaker = block.Speaker;
                 if (!known || block.Speaker != null && line!.Speaker != block.Speaker)
                 {
                     if (line != null) Remove(block.Id, line);
-                    _lines[block.Id] = line = new Line { Speaker = block.Speaker, Order = ++_order };
+                    _lines[block.Id] = line = new Line { Id = block.Id, Text = block.Text, Speaker = block.Speaker, Order = ++_order };
                     Volatile.Write(ref _lastSpeechAt, now);
                     speech = true;
                 }
@@ -183,23 +228,38 @@ public sealed class ContextRefiner
                 else if (line.Step is Step.Asking or Step.Answered && !CaptionChoice.AiEnters(HasTranslator(block), !line.Alone))
                 {
                     // O tradutor chegou primeiro: a resposta nao serve mais, nem quando a fala voltar.
-                    _answers.Add(line.Key, "");
+                    if (!_answers.TryGet(line.Key, out _)) _answers.Add(line.Key, TranslatorFirst);
                     Withdraw(line);
+                    line.Step = Step.Done;
                 }
                 if (block.State == BlockState.Translated)
                 {
-                    if (line.CaptionAt == 0) line.CaptionAt = now;
+                    if (line.CaptionAt == 0)
+                    {
+                        line.CaptionAt = now;
+                        if (HasTranslator(block)) _ours.Remove(TextFilters.ForTranslation(block.Text));
+                    }
                     if (TextFilters.GuessLanguage(block.Text) == null) _detected = block.SourceLanguage ?? _detected;
                 }
-                if (line.Step is Step.Waiting or Step.Answered && ready?.Invoke(block) == false) continue;
-                if (line.Step == Step.Waiting) Prepare(line, block, blocks, now, fast);
-                if (line.Step != Step.Answered || Settle(line, block, now, fast) is not { } text) continue;
+                if ((line.Moved || line.Step is Step.Waiting or Step.Answered) && ready?.Invoke(block) == false) continue;
+                if (line.Step == Step.Waiting) Prepare(line, block, blocks, swaps, now, fast);
+                var text = line.Moved ? Again(line, block) : line.Step == Step.Answered ? Settle(line, block, now, fast) : null;
+                line.Moved = false;
+                if (text == null) continue;
                 (swaps ??= new()).Add((block, text));
                 // Ja na conversa: a fala de baixo, nesta mesma passada, tem esta como contexto.
                 _game.Dialogue.Add(block, text, _game.Current?.Key, now);
             }
             foreach (var (id, line) in _lines.Where(l => l.Value.Pass != _pass).ToList())
-                Remove(id, line);
+            {
+                if (fast && line.Shown != null)
+                {
+                    line.LeftAt = now;
+                    _left.Add(line);
+                    _lines.Remove(id);
+                }
+                else Remove(id, line);
+            }
             var next = Next();
             if (!_asking && next != null)
             {
@@ -282,10 +342,20 @@ public sealed class ContextRefiner
             foreach (var line in _lines.Values.Where(l => l.Step is Step.Asking or Step.Answered && l.Model != _model())) Withdraw(line);
     }
 
-    /// <summary>A pessoa pediu outra traducao deste texto: a IA nao mexe mais nele.</summary>
-    public void Drop(string text)
+    /// <summary>
+    /// A pessoa pediu outra traducao deste texto: a IA nao mexe mais nele. Devolve a legenda da IA que ela esta vendo, ou
+    /// null se a legenda e do tradutor.
+    /// </summary>
+    public string? Drop(string text)
     {
-        lock (_gate) _chosen.Add(TextFilters.ForTranslation(text));
+        lock (_gate)
+        {
+            text = TextFilters.ForTranslation(text);
+            _chosen.Add(text);
+            var seen = _ours.TryGet(text, out var ours) ? ours : null;
+            _ours.Remove(text);
+            return seen;
+        }
     }
 
     /// <summary>"Esquecer": some tudo o que veio da tela.</summary>
@@ -295,6 +365,8 @@ public sealed class ContextRefiner
         {
             _answers.Clear();
             _onlyOurs.Clear();
+            _ours.Clear();
+            _left.Clear();
             _chosen.Clear();
         }
     }
@@ -318,7 +390,7 @@ public sealed class ContextRefiner
     private static bool IsSpeech(TextBlock block) =>
         !block.IsLabel && !block.ReadingOnly && (block.Speaker != null || block.Text.TrimEnd() is { Length: > 0 } t && "。！？!?.…」".Contains(t[^1]));
 
-    private void Prepare(Line line, TextBlock block, IReadOnlyList<TextBlock> blocks, long now, bool fast)
+    private void Prepare(Line line, TextBlock block, IReadOnlyList<TextBlock> blocks, List<(TextBlock Block, string)>? given, long now, bool fast)
     {
         if (line.CaptionAt != 0 && now - line.CaptionAt > _limits.Total.TotalMilliseconds)
         {
@@ -327,9 +399,11 @@ public sealed class ContextRefiner
             return;
         }
         if (_model() is not { } model) return;
-        // A fala de cima ainda nao tem legenda: vale esperar por ela, que e o contexto desta.
-        if (blocks.Any(b => b != block && b.State is BlockState.Recognized or BlockState.Translating && b.Bounds.Y < block.Bounds.Y &&
-                            block.Bounds.Y - b.Bounds.Y <= block.LineHeight * 5 && DialogueMemory.IsDialogue(b))) return;
+        // A fala de cima ainda nao tem legenda: vale esperar por ela, que e o contexto desta. A que ganhou a dela nesta mesma
+        // passada (given) ja esta na conversa.
+        bool waits = blocks.Any(b => b != block && b.State is BlockState.Recognized or BlockState.Translating && b.Bounds.Y < block.Bounds.Y &&
+                            block.Bounds.Y - b.Bounds.Y <= block.LineHeight * 5 && DialogueMemory.IsDialogue(b) && !(fast && given?.Any(g => g.Block == b) == true));
+        if (waits && !fast) return;
 
         // Lida antes dos nomes: se um mudar no meio, a proxima passada confere de novo.
         int version = _game.Version;
@@ -338,7 +412,7 @@ public sealed class ContextRefiner
         var language = Language(block, text, previous, fast);
         if (language == null)
         {
-            if (line.CaptionAt != 0) line.Step = Step.Done;
+            if (line.CaptionAt != 0 && !waits) line.Step = Step.Done;
             return;
         }
         int letters = text.Count(char.IsLetter);
@@ -348,7 +422,7 @@ public sealed class ContextRefiner
             alone && !(fast && block.Spoken) ||
             IsDecided(text) || !_writesNames(text))
         {
-            line.Step = Step.Done;
+            if (!waits) line.Step = Step.Done;
             return;
         }
 
@@ -364,6 +438,17 @@ public sealed class ContextRefiner
             .Concat(terms.Select(t => $"{t.Source}\u0002{t.Target}\u0002{t.Gender}")).Append("\u0003")
             .Concat(request.Previous.SelectMany(p => new[] { p.Speaker, p.Source })));
         bool remembered = _answers.TryGet(line.Key, out var known);
+        if (waits && !(remembered && known.Length > 0 && known != TranslatorFirst))
+        {
+            line.Request = null;
+            return;
+        }
+        // A dele nao serve mais (era da reserva, por exemplo) e ainda nao ha outra: a IA volta a valer.
+        if (remembered && known == TranslatorFirst && !HasTranslator(block))
+        {
+            _answers.Remove(line.Key);
+            remembered = false;
+        }
         if (!remembered)
         {
             // A do tradutor ja esta na tela: nem se pergunta. A que a fala ja teve da IA volta com ela, por isso so aqui.
@@ -371,7 +456,7 @@ public sealed class ContextRefiner
             return;
         }
         _diagnostics.Ai.Add(AiCount.Remembered);
-        if (known.Length == 0) line.Step = Step.Done;
+        if (known.Length == 0 || known == TranslatorFirst) line.Step = Step.Done;
         else (line.Step, line.Answer) = (Step.Answered, known);
     }
 
@@ -395,7 +480,8 @@ public sealed class ContextRefiner
         if (guess == "zh" && previous.Any(p => TextFilters.GuessLanguage(p.Original) == "ja")) return "ja";
         if (guess != null) return guess;
         // Letras latinas. A primeira fala da sessao nao tem de quem herdar a lingua: so sai na frente a que e ingles sem duvida.
-        if (fast && !HasTranslator(block)) return EnglishWords.IsEnglish(text) ? "en" : _detected == null ? null : AiLanguages.BaseCode(_detected);
+        if (fast && !HasTranslator(block))
+            return EnglishWords.IsEnglish(text) ? "en" : _detected == null || !EnglishWords.MayBeEnglish(text) ? null : AiLanguages.BaseCode(_detected);
         var detected = block.State == BlockState.Translated ? block.SourceLanguage : previous.Count > 0 ? _detected : null;
         return detected == null ? null : AiLanguages.BaseCode(detected);
     }
@@ -404,6 +490,14 @@ public sealed class ContextRefiner
         r.Previous.Select(p => p.Source).Append(r.Text).Concat(r.Previous.Select(p => p.Speaker).Append(r.Speaker).OfType<string>()));
 
     // ---------------------------------------------------------------- quando trocar
+
+    /// <summary>A legenda que a fala ja tinha, para o trecho em que ela voltou; null se nao ha o que mudar.</summary>
+    private string? Again(Line line, TextBlock block)
+    {
+        if (line.Shown == null || block.State == BlockState.Translated && block.Plain == line.Shown || IsDecided(TextFilters.ForTranslation(block.Text))) return null;
+        if (block.State != BlockState.Translated) line.Open = block.AwaitsTranslator = true;
+        return line.Shown;
+    }
 
     /// <summary>A resposta chegou: devolve a legenda nova, ou null se fica a que esta.</summary>
     private string? Settle(Line line, TextBlock block, long now, bool fast)
@@ -430,6 +524,7 @@ public sealed class ContextRefiner
             line.CaptionAt = now;
             if (fast) line.Open = block.AwaitsTranslator = true;
         }
+        _ours.Add(TextFilters.ForTranslation(block.Text), text);
         return line.Shown = text;
     }
 
@@ -439,7 +534,9 @@ public sealed class ContextRefiner
     {
         if (Environment.TickCount64 < _pausedUntil || _model() == null) return null;
         // Com o tradutor fora do ar a da IA e a unica legenda que ha: sem limite, um por vez.
-        bool full = _lines.Values.Count(l => l.Alone && (l.Open || l.Step is Step.Asking or Step.Answered)) >= _limits.Alone;
+        // O tradutor que passou da hora de responder tambem nao segura as outras.
+        long late = Environment.TickCount64 - (long)_limits.TranslatorLate.TotalMilliseconds;
+        bool full = _lines.Values.Count(l => l.Alone && (l.Open && l.CaptionAt > late || l.Step is Step.Asking or Step.Answered)) >= _limits.Alone;
         return _lines.Values.Where(l => l.Step == Step.Waiting && l.Request != null && l.Model == _model() && !(l.Alone && full && !l.Failed))
             .MaxBy(l => (!l.Alone, l.Order));
     }
@@ -481,6 +578,10 @@ public sealed class ContextRefiner
                 // Outro (ou nenhum) quando se desistiu deste pedido: a fala ja esta noutra.
                 if (line.Cancel == cancel)
                     (line.Cancel, line.Step, line.Answer) = (null, result.Accepted ? Step.Answered : Step.Done, result.Accepted ? result.Text : null);
+                // O mesmo pedido noutro lugar da tela: a mesma resposta, na mesma hora.
+                if (result.Accepted)
+                    foreach (var same in _lines.Values.Where(l => l.Step == Step.Waiting && l.Request != null && l.Key == key))
+                        (same.Step, same.Answer) = (Step.Answered, result.Text);
             }
             if (restart && !_restart())
             {
