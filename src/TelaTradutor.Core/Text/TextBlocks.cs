@@ -38,8 +38,8 @@ public sealed class TextBlock
     public bool IsLabel { get; set; }
     /// <summary>A traducao pode ter mudado (termo novo, correcao): a legenda atual fica ate a nova chegar.</summary>
     public bool Recheck { get; set; }
-    /// <summary>Legenda rapida: a legenda e da IA e a do tradutor ainda e esperada; quando ela chegar, CaptionChoice diz qual fica.</summary>
-    public bool Draft { get; set; }
+    /// <summary>Legenda rapida: a legenda e da IA e o tradutor ainda nao respondeu. Ele diz a lingua, e a resposta fica guardada.</summary>
+    public bool AwaitsTranslator { get; set; }
     /// <summary>Legenda rapida: e alguem falando, ainda que sem ponto final. Ver SpokenLine.</summary>
     public bool Spoken { get; set; }
     public bool Uncertain { get; set; }

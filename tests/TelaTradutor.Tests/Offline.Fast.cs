@@ -75,7 +75,7 @@ public static partial class Offline
         var off = Barks(new ScriptedAi { DelayMs = QuickAi }, fast: false);
         Told("desligada", off, "pt:");
         var quick = Barks(new ScriptedAi { DelayMs = QuickAi });
-        Told("ligada", quick, "IA: > pt:");
+        Told("ligada", quick, "IA:");
         Assert(quick.Median < alone.Median - (SlowTranslator - QuickAi) / 2, $"a primeira legenda nao adiantou: {alone.Median:F0} e {quick.Median:F0} ms");
         Told("tradutor fora do ar", Barks(new ScriptedAi { DelayMs = QuickAi }, offline: true), "IA:");
         foreach (var (name, ai) in new (string, ScriptedAi)[]
@@ -95,7 +95,7 @@ public static partial class Offline
 
     /// <summary>
     /// Cinco falas de uma vez, um texto por pedido e tres pedidos por vez: os dois que esperam na fila do tradutor nao saem
-    /// dela porque o rascunho ja apareceu. Depois a caixa some e volta, e nenhuma legenda muda mais.
+    /// dela porque a da IA ja apareceu. Depois a caixa some e volta, e cada fala volta com a legenda que tinha.
     /// </summary>
     private static void Together()
     {
@@ -109,12 +109,13 @@ public static partial class Offline
         run.Wait(s => s.State is EngineState.Running, 60000, "motor");
         Thread.Sleep(400);
         run.Frame = page;
-        run.Wait(s => s.Captions.Count(c => c.Text.StartsWith("pt:")) == 5, 8000, "as cinco do tradutor");
+        run.Wait(s => s.Displayed == 5 && s.Pending == 0 && provider.Sent == 5, 8000, "as cinco legendas e as cinco respostas");
+        Thread.Sleep(1100);
         List<Snapshot> seen;
         lock (run.History) seen = run.History.ToList();
         var journeys = texts.Select(t => Journey(seen, t).Replace(t, "")).ToList();
         Console.WriteLine($"   cinco de uma vez: {string.Join(" | ", journeys)}; {provider.Sent} pedidos ao tradutor, {ai.Asked} a IA");
-        Assert(journeys.All(j => j is "IA: > pt:" or "pt:") && journeys.Count(j => j.StartsWith("IA:")) >= 3, "caminho das legendas");
+        Assert(journeys.All(j => j is "IA:" or "pt:") && journeys.Count(j => j.StartsWith("IA:")) >= 3, "caminho das legendas");
         Equal(5, provider.Sent, "pedidos ao tradutor");
         int asked = ai.Asked;
         run.Frame = Spread();
@@ -124,11 +125,11 @@ public static partial class Offline
         run.Wait(s => s.Displayed == 5, 5000, "as cinco de volta");
         Thread.Sleep(600);
         lock (run.History) seen = run.History.ToList();
-        Equal("pt:|pt:|pt:|pt:|pt:", string.Join('|', texts.Select(t => Journey(seen, t).Replace(t, ""))), "a caixa que voltou");
+        Equal(string.Join('|', journeys), string.Join('|', texts.Select(t => Journey(seen, t).Replace(t, ""))), "a caixa que voltou");
         Equal(asked, ai.Asked, "pedidos da caixa que voltou");
     }
 
-    /// <summary>Fala digitada letra a letra: so a completa vai a IA, e a segunda frase da cena, com contexto, fica com a dela.</summary>
+    /// <summary>Fala digitada letra a letra: so a completa vai a IA, e a conversa guarda a legenda que ficou.</summary>
     private static void TypedFast()
     {
         var game = new GameContext();
@@ -141,7 +142,7 @@ public static partial class Offline
         Thread.Sleep(600);
         var speeches = new[] { "昨日の夜、あの森で不思議な光を見たんだ", "もちろん行くけど、先生には内緒だよ。" };
         var delays = new List<long>();
-        foreach (var (speech, expected) in speeches.Zip(new[] { "IA: > pt:", "IA:" }))
+        foreach (var speech in speeches)
         {
             lock (run.History) run.History.Clear();
             for (int n = 1; n <= speech.Length; n++) { run.Frame = DialogueFrame("ミカ", speech[..n]); Thread.Sleep(45); }
@@ -149,17 +150,17 @@ public static partial class Offline
             run.Wait(s => s.Captions.Any(c => c.Text.Contains(speech[..^1])), 8000, speech);
             delays.Add(watch.ElapsedMilliseconds);
             Thread.Sleep(SlowTranslator + 500);
-            lock (run.History) Equal(expected, Journey(run.History, speech).Replace(speech, ""), speech);
+            lock (run.History) Equal("IA:", Journey(run.History, speech).Replace(speech, ""), speech);
         }
         Console.WriteLine($"   digitada: da ultima letra ate a legenda, {string.Join(" e ", delays)} ms; pedidos a IA: {ai.Texts}");
         Equal(string.Join('|', speeches), ai.Texts, "so a fala completa vai a IA");
         Equal("IA:" + speeches[1], game.Dialogue.Recent[^1].Shown, "conversa");
-        Equal("pt:" + speeches[0], game.Dialogue.Recent[^2].Shown, "conversa");
+        Equal("IA:" + speeches[0], game.Dialogue.Recent[^2].Shown, "conversa");
     }
 
     /// <summary>
-    /// Com o cenario andando sem parar, o rascunho sai antes da leitura seguinte, como a traducao que chega: nada pisca, e a
-    /// troca continua sendo uma so.
+    /// Com o cenario andando sem parar, a legenda da IA sai antes da leitura seguinte, como a traducao que chega: nada pisca
+    /// e nada troca.
     /// </summary>
     private static void MovingFast()
     {
@@ -189,7 +190,7 @@ public static partial class Offline
         string journey;
         lock (run.History) journey = Journey(run.History, speech).Replace(speech, "");
         Console.WriteLine($"   cenario andando: primeira legenda em {first} ms; {journey}");
-        Equal("IA: > pt:|1", $"{journey}|{ai.Asked}", "cenario andando");
+        Equal("IA:|1", $"{journey}|{ai.Asked}", "cenario andando");
     }
 
     /// <summary>Tela de menu nas quatro linguas: nada dela vai a IA.</summary>

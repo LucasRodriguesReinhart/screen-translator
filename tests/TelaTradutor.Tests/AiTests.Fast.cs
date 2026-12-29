@@ -6,7 +6,7 @@ using static TelaTradutor.Tests.Program;
 
 namespace TelaTradutor.Tests;
 
-/// <summary>Legenda rapida: a IA mostra um rascunho, e a legenda do tradutor pode troca-lo uma vez.</summary>
+/// <summary>Legenda rapida: a IA e perguntada por toda fala, e a legenda que nasce dela fica quando a do tradutor chega.</summary>
 public static partial class AiTests
 {
     /// <summary>Espera um pedido da IA sair (ou da o tempo de ele nao sair).</summary>
@@ -19,14 +19,56 @@ public static partial class AiTests
 
     private static void FastCaption()
     {
-        Test("legenda rapida: a regra da troca", () =>
+        Test("legenda rapida: a regra: quem mostra primeiro fica; depois do tradutor, a IA so entra com contexto", () =>
         {
-            Assert(CaptionChoice.TranslatorReplaces("A lanterna apagou.", "O farol apagou.", "灯台が消えた。", false, 900), "sem contexto, a do tradutor");
-            Assert(!CaptionChoice.TranslatorReplaces("Ela já foi.", "Ele já foi.", "もう行ったよ。", true, 900), "com contexto, a da IA");
-            Assert(!CaptionChoice.TranslatorReplaces("O farol apagou", "o Farol, apagou!", "灯台が消えた。", false, 900), "so pontuacao e caixa");
-            Assert(CaptionChoice.TranslatorReplaces("a", "b", "c", false, CaptionChoice.LimitMs), "no fim do prazo");
-            Assert(!CaptionChoice.TranslatorReplaces("a", "b", "c", false, CaptionChoice.LimitMs + 1), "depois do prazo");
+            Equal("True True False True", string.Join(' ', new[] { (false, false), (false, true), (true, false), (true, true) }.Select(c => CaptionChoice.AiEnters(c.Item1, c.Item2))));
             Assert(!CaptionChoice.SameLetters("É 1", "E 1") && CaptionChoice.SameLetters("ＨＰ 1", "hp1"), "letras");
+        });
+
+        Test("legenda rapida: pares da prova, certos e errados: o que fica na tela em cada ordem de chegada", () =>
+        {
+            // Falas inventadas, com o que cada um respondeu na prova de 28/12 e se a legenda servia (nenhum dos dois juizes disse
+            // "errado"). As quatro em que so a do tradutor servia sao o preco da regra: ela fica com a da IA tambem ali.
+            var pairs = new (string Language, string Text, string? Before, string Ai, bool AiServes, string Translator, bool TranslatorServes)[]
+            {
+                ("ko", "잃어버린 양 네 마리를 찾아 목장으로 데려가세요.", null, "Encontre as quatro ovelhas perdidas e leve-as para o rebanho.", false, "Encontre as quatro ovelhas perdidas e leve-as para o pasto.", true),
+                ("zh", "周叔，这把旧伞能修吗？伞骨断了一根。", null, "Tio Zhou, é possível consertar essa guarda-chuva velha? Uma das estruturas da guarda está quebrada.", true, "Tio Zhou, esse guarda-chuva velho pode ser consertado? Uma de suas costelas está quebrada.", false),
+                ("ja", "誰か、ヴォルムを呼んできてくれ。", null, "Alguém, traga o Wolm.", true, "Alguém, por favor, ligue para Wolm.", false),
+                ("ja", "忙しくて、猫の手も借りたいくらいだよ。", null, "Estou muito ocupado, quase preciso pedir ajuda de gato.", false, "Estou tão ocupado que gostaria de pedir ajuda ao gato.", true),
+                ("ja", "もう寝たよ。", "子どもたちは？", "Já dormiram.", true, "Já estou dormindo.", false),
+                ("ja", "あめは すきかい？", "おかしを あげよう。", "Você gosta de chuva?", false, "Você gosta de doces?", true),
+                ("zh", "好呀！那我去隔壁买点花生来", "坐下喝杯茶吧。", "Que bom! Então eu vou comprar alguns amendoins no outro cômodo.", false, "OK! Então irei até a casa ao lado comprar alguns amendoins.", true),
+                ("ko", "시장에 가셨어요.", "어머니는 어디 계시니?", "Ela foi ao mercado.", true, "Você foi ao mercado.", false),
+                ("en", "Give me the red one.", "Which potion do you want?", "Me dê a vermelha.", true, "Dê-me o vermelho.", false),
+            };
+            string Stays(int i, bool translatorFirst)
+            {
+                var p = pairs[i];
+                var scene = new Scene(source: p.Language, fast: true);
+                if (p.Before != null) scene.Past(p.Before, "Fala anterior.");
+                scene.Ai.Reply = _ => p.Ai;
+                scene.Ai.DelayMs = translatorFirst ? 150 : 0;
+                var block = scene.Show(p.Text);
+                Asked(scene, 1, p.Text);
+                if (translatorFirst) scene.Translate(block, p.Translator);
+                Thread.Sleep(translatorFirst ? 250 : 0);
+                if (!translatorFirst) scene.WaitAnswer();
+                scene.Look();
+                if (!translatorFirst) scene.Translate(block, p.Translator);
+                scene.Look();
+                return block.Translation!;
+            }
+            int first = 0, second = 0;
+            for (int i = 0; i < pairs.Length; i++)
+            {
+                var p = pairs[i];
+                Equal(p.Ai, Stays(i, false), "a da IA primeiro: " + p.Text);
+                first += p.AiServes ? 1 : 0;
+                bool ai = p.Before != null;
+                Equal(ai ? p.Ai : p.Translator, Stays(i, true), "a do tradutor primeiro: " + p.Text);
+                second += (ai ? p.AiServes : p.TranslatorServes) ? 1 : 0;
+            }
+            Equal("5 5 4", $"{first} {second} {pairs.Count(p => p.TranslatorServes)}", "quantas servem: IA primeiro, tradutor primeiro, so o tradutor");
         });
 
         Test("legenda rapida: fala sem ponto final nas quatro linguas, e menu nunca", () =>
@@ -105,71 +147,54 @@ public static partial class AiTests
             }
         });
 
-        Test("legenda rapida: o rascunho e trocado uma vez pelo tradutor, no lugar, e a conversa guarda o que ficou", () =>
+        Test("legenda rapida: a da IA fica quando a do tradutor chega, com ou sem contexto, e quando a fala volta", () =>
         {
-            var scene = new Scene(fast: true);
-            scene.Ai.Reply = _ => "A lanterna apagou.";
-            var block = scene.Show("灯台の明かりが消えた。");
-            Equal(null, block.Translation);
-            scene.WaitAnswer();
-            Equal(1, scene.Look());
-            Equal("A lanterna apagou.|True", $"{block.Translation}|{block.Draft}");
-            scene.Translate(block, "O farol apagou.");
-            Equal("O farol apagou.|False", $"{block.Translation}|{block.Draft}");
-            Equal("O farol apagou.", scene.Game.Dialogue.Recent.Single().Shown);
-            for (int i = 0; i < 4; i++) Equal(0, scene.Look(), "trocou de novo");
-            Equal("1 1 1 0", $"{scene.Ai.Asked} {scene[AiCount.Draft]} {scene[AiCount.Corrected]} {scene[AiCount.Swapped]}");
-            Equal("IA: 1 pedido, 1 troca, 1 correção", scene.Diagnostics.Ai.Summary);
-            Assert(scene.Diagnostics.Ai.Report()!.Contains("Legenda rápida: 1 rascunho, 1 corrigido pelo tradutor"), scene.Diagnostics.Ai.Report()!);
-            // A fala sai e volta com a do tradutor pronta: e ela, sem passar pela da IA.
-            Equal("O farol apagou.", scene.Show("灯台の明かりが消えた。", null, "O farol apagou.").Translation);
-            Asked(scene, 1, "pedidos na volta");
-        });
-
-        Test("legenda rapida: com contexto, igual ou depois do prazo fica a da IA, e continua ela quando a fala volta", () =>
-        {
-            void Stays(string why, string translator, bool past = false, int wait = 0)
+            void Stays(string why, bool past = false, int wait = 0)
             {
                 var scene = new Scene(fast: true);
                 if (past) scene.Past("ネイナはどこだ。", "Cadê a Neina?");
                 scene.Ai.Reply = _ => "Ela já foi embora.";
                 var block = scene.Show("もう帰ったよ。");
+                Equal(null, block.Translation);
                 scene.WaitAnswer();
-                scene.Look();
+                Equal(1, scene.Look(), why);
+                Equal("Ela já foi embora.|True", $"{block.Translation}|{block.AwaitsTranslator}", why);
                 Thread.Sleep(wait);
-                scene.Translate(block, translator);
-                Equal("Ela já foi embora.|False", $"{block.Translation}|{block.Draft}", why);
-                Equal(0, scene[AiCount.Corrected], why);
+                scene.Translate(block, "Ele já foi embora.", "ja");
+                Equal("Ela já foi embora.|False|ja", $"{block.Translation}|{block.AwaitsTranslator}|{block.SourceLanguage}", why);
+                Equal("Ela já foi embora.", scene.Game.Dialogue.Recent[^1].Shown, why);
+                for (int i = 0; i < 4; i++) Equal(0, scene.Look(), why + ": trocou de novo");
+                Equal("IA: 1 pedido, 1 troca", scene.Diagnostics.Ai.Summary);
                 scene.Screen.Clear();
                 scene.Look();
                 // Na mesma passada: o ciclo ainda nao mostrou a do tradutor.
-                Assert(CaptionChoice.SameLetters("Ela já foi embora.", scene.Show("もう帰ったよ。", null, translator).Translation!), why + ": mudou na volta");
+                Equal("Ela já foi embora.", scene.Show("もう帰ったよ。", null, "Ele já foi embora.").Translation, why + ": mudou na volta");
                 Asked(scene, 1, why);
             }
-            Stays("com contexto", "Ele já foi embora.", past: true);
-            Stays("mesmas letras", "Ela já foi embora!");
-            Stays("fora do prazo", "Ele já foi embora.", wait: CaptionChoice.LimitMs + 100);
+            Stays("sem contexto");
+            Stays("com contexto", past: true);
+            Stays("tradutor muito atrasado", wait: 1700);
         });
 
-        Test("legenda rapida: a fala que saiu antes da resposta do tradutor volta ja com a dele", () =>
+        Test("legenda rapida: a fala que saiu antes da resposta do tradutor volta com a mesma legenda", () =>
         {
             var scene = new Scene(fast: true);
             scene.Show("灯台の明かりが消えた。");
             scene.WaitAnswer();
             Equal(1, scene.Look());
-            Equal("IA:灯台の明かりが消えた。|True", scene.Show("灯台の明かりが消えた。") is var again ? $"{again.Translation}|{again.Draft}" : "");
-            Equal("O farol apagou.", scene.Show("灯台の明かりが消えた。", null, "O farol apagou.").Translation);
+            foreach (var translator in new[] { null, "O farol apagou." })
+                Equal("IA:灯台の明かりが消えた。", scene.Show("灯台の明かりが消えた。", null, translator).Translation, "tradutor: " + translator);
             Asked(scene, 1, "pedidos");
         });
 
-        Test("legenda rapida: o tradutor chega primeiro e o rascunho e cancelado; com contexto a IA ainda melhora", () =>
+        Test("legenda rapida: o tradutor chega primeiro e o pedido sem contexto e cancelado; com contexto a IA ainda melhora", () =>
         {
             var scene = new Scene(fast: true);
             scene.Ai.DelayMs = 400;
             var block = scene.Show("灯台の明かりが消えた。");
-            Asked(scene, 1, "rascunho");
+            Asked(scene, 1, "sem contexto");
             scene.Translate(block, "O farol apagou.");
-            Assert(SpinWait.SpinUntil(() => scene.Ai.Canceled == 1, 3000), "o rascunho nao foi cancelado");
+            Assert(SpinWait.SpinUntil(() => scene.Ai.Canceled == 1, 3000), "o pedido nao foi cancelado");
             for (int i = 0; i < 6; i++) { Equal(0, scene.Look()); Thread.Sleep(80); }
             Equal("O farol apagou.", block.Translation);
             Equal("O farol apagou.", scene.Show("灯台の明かりが消えた。", null, "O farol apagou.").Translation, "na volta");
@@ -183,10 +208,19 @@ public static partial class AiTests
             talk.Translate(block, "Ele já foi.");
             talk.WaitAnswer();
             Equal(1, talk.Look());
-            Equal("IA:もう帰ったよ。|False", $"{block.Translation}|{block.Draft}");
+            Equal("IA:もう帰ったよ。|False", $"{block.Translation}|{block.AwaitsTranslator}");
+
+            // A resposta que terminou no instante do cancelamento tambem nao aparece depois.
+            var late = new Scene(fast: true);
+            late.Ai.Reply = _ => { Thread.Sleep(200); return "A lanterna apagou."; };
+            block = late.Show("灯台の明かりが消えた。");
+            Asked(late, 1, "pedido");
+            late.Translate(block, "O farol apagou.");
+            late.WaitAnswer();
+            Equal("O farol apagou.", late.Show("灯台の明かりが消えた。", null, "O farol apagou.").Translation, "resposta atrasada, na volta");
         });
 
-        Test("legenda rapida: resposta do tradutor que nao serve deixa o rascunho, tambem quando a fala volta", () =>
+        Test("legenda rapida: resposta do tradutor que nao serve deixa a da IA, tambem quando a fala volta", () =>
         {
             var scene = new Scene(fast: true);
             var block = scene.Show("灯台の明かりが消えた。");
@@ -204,14 +238,14 @@ public static partial class AiTests
             scene.Translate(again, null);
             Equal(BlockState.Translated, again.State, "conferida de novo");
             Asked(scene, 1, "pedidos");
-            // Sem rascunho nenhum, a resposta que nao serve continua sendo so uma recusa.
+            // Sem legenda da IA, a resposta que nao serve continua sendo so uma recusa.
             var other = scene.Show("静かな夜だった。", y: 100);
             scene.Refiner.Leave();
             scene.Translate(other, null);
             Equal(BlockState.Rejected, other.State);
         });
 
-        Test("legenda rapida: a correcao da pessoa e o nome mudado valem mais que o rascunho", () =>
+        Test("legenda rapida: a correcao da pessoa e o nome mudado valem mais que a da IA", () =>
         {
             var scene = new Scene(fast: true);
             scene.Game.SaveTerm(new Term("ティファ", "Tifa"));
@@ -221,17 +255,17 @@ public static partial class AiTests
             scene.Look();
             Equal("Tifa chegou.", block.Translation);
             scene.Game.SaveTerm(new Term("ティファ", "Tina"));
-            Equal(null, scene.Refiner.Kept(block, "Tina veio."), "o rascunho tem o nome antigo");
+            Equal(null, scene.Refiner.Kept(block), "a legenda tem o nome antigo");
             scene.Look();
             scene.WaitAnswer(2);
             Equal(1, scene.Look());
-            Equal("Tina chegou.|True", $"{block.Translation}|{block.Draft}");
+            Equal("Tina chegou.|True", $"{block.Translation}|{block.AwaitsTranslator}");
             scene.Refiner.Drop("ティファが来たよ。");
-            Equal(null, scene.Refiner.Kept(block, "Tina veio."), "traduzir de novo");
             Equal(null, scene.Refiner.Kept(block), "traduzir de novo");
+            Equal(null, scene.Refiner.Kept(block, useless: true), "traduzir de novo");
         });
 
-        Test("legenda rapida: muitas falas de uma vez: a mais nova primeiro, tres rascunhos em aberto, e sem tradutor todas", () =>
+        Test("legenda rapida: muitas falas de uma vez: a mais nova primeiro, tres em aberto, e sem tradutor todas", () =>
         {
             Scene Page(BlockState state)
             {
@@ -247,22 +281,22 @@ public static partial class AiTests
                 return scene;
             }
             var page = Page(BlockState.Translating);
-            Equal(3, page.Ai.Asked, "rascunhos em aberto");
+            Equal(3, page.Ai.Asked, "em aberto");
             Assert(page.Ai.Texts.StartsWith(page.Screen[^1].Text), "a mais nova primeiro: " + page.Ai.Texts);
             foreach (var block in page.Screen.ToList()) page.Translate(block, "pt:" + block.Text);
             Asked(page, 3, "depois da resposta do tradutor");
-            Equal(3, page[AiCount.Corrected]);
+            Equal("pt pt pt IA IA IA", string.Join(' ', page.Screen.Select(b => b.Translation![..2])), "quem respondeu primeiro fica");
             Equal(6, Page(BlockState.Failed).Ai.Asked, "tradutor fora do ar");
         });
 
-        Test("legenda rapida: o rascunho da a vez a fala com contexto, e volta depois", () =>
+        Test("legenda rapida: a fala sem contexto da a vez a que tem, e volta depois", () =>
         {
             var scene = new Scene(fast: true);
             scene.Past("ネイナはどこだ。", "Cadê a Neina?");
             scene.Ai.DelayMs = 1500;
             scene.Screen.Add(Scene.Speech("灯台の明かりが消えた。", y: 40));
             scene.Look();
-            Asked(scene, 1, "rascunho");
+            Asked(scene, 1, "sem contexto");
             scene.Ai.DelayMs = 30;
             var talk = Scene.Speech("もう帰ったよ。");
             scene.Screen.Add(talk);

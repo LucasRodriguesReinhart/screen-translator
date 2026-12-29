@@ -3,21 +3,17 @@ using System.Text;
 namespace TelaTradutor.Core.Context.Ai;
 
 /// <summary>
-/// Legenda rapida: a da IA ja esta na tela e a do tradutor acabou de chegar. Uma pergunta so, uma vez por fala: ela troca?
-/// Funcao pura, para a regra ser medida e testada fora do programa.
+/// A legenda da IA e a do tradutor para a mesma fala: qual fica. Decidido por medida (192 falas inventadas, dois juizes
+/// de IA por fala): a do tradutor nunca troca a da IA que ja apareceu. Nas falas comuns trocar deixava o mesmo numero de
+/// legendas boas e mexia na tela; nas que dependem da conversa, estragava a maioria.
 /// </summary>
 public static class CaptionChoice
 {
-    /// <summary>Contado da primeira legenda: depois disso a pessoa ja leu, e trocar atrapalha mais do que ajuda.</summary>
-    public const int LimitMs = 2500;
-
     /// <summary>
-    /// True = entra a legenda do tradutor. Regra provisoria, a espera da medida: sem contexto a do tradutor ganha; com
-    /// contexto (fala anterior, ou o genero de quem fala) fica a da IA, que e quem sabe se e ele ou ela.
-    /// original ainda nao pesa na escolha: a medida e que vai dizer se pesa.
+    /// A legenda da IA vai para a tela? translatorShown: a do tradutor chegou primeiro. Ai so vale troca-la numa fala com
+    /// contexto (fala anterior, ou o genero de quem fala), que e onde a IA sabe o que ele nao sabe.
     /// </summary>
-    public static bool TranslatorReplaces(string ai, string translator, string original, bool hadContext, long elapsedMs) =>
-        elapsedMs <= LimitMs && !hadContext && !SameLetters(ai, translator);
+    public static bool AiEnters(bool translatorShown, bool hadContext) => !translatorShown || hadContext;
 
     /// <summary>Iguais fora pontuacao, espaco e caixa: trocar "salvar" por "Salvar." nao vale o piscar.</summary>
     public static bool SameLetters(string a, string b) => Letters(a) == Letters(b);

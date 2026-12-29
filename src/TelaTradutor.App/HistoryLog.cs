@@ -45,7 +45,9 @@ public sealed class HistoryLog
                 for (int i = 0; i < Math.Min(Entries.Count, 40); i++)
                     if (Entries[i].Original == r.Original)
                     {
-                        if (Entries[i].Translation != translation) Entries[i] = Entries[i] with { Translation = translation, Language = r.Language ?? Entries[i].Language };
+                        // Com a legenda rapida a lingua chega depois da legenda, com a resposta do tradutor.
+                        var updated = Entries[i] with { Translation = translation, Language = r.Language ?? Entries[i].Language };
+                        if (updated != Entries[i]) Entries[i] = updated;
                         break;
                     }
                 continue;

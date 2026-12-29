@@ -89,14 +89,14 @@ public static partial class AiTests
         /// <summary>O que o ciclo faz quando chega a resposta do tradutor (null = uma que nao serve de legenda).</summary>
         public void Translate(TextBlock block, string? caption, string? language = null)
         {
-            var kept = block.State == BlockState.Translated || caption == null ? Refiner.Kept(block, caption) : null;
+            var kept = block.State == BlockState.Translated || caption == null ? Refiner.Kept(block, useless: caption == null) : null;
             if ((kept ?? caption) is not { } shown) block.State = BlockState.Rejected;
             else
             {
                 (block.State, block.Translation, block.Plain, block.SourceLanguage) = (BlockState.Translated, shown, shown, language);
                 Game.Dialogue.Add(block, shown, "jogo", Environment.TickCount64);
             }
-            block.Draft = false;
+            block.AwaitsTranslator = false;
             Look();
         }
 

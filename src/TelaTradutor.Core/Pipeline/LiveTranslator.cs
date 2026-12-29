@@ -677,7 +677,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         block.State = BlockState.Rejected;
         block.Reason = reason;
         // O que e recusado (janela sensivel, por exemplo) nao continua esperando o tradutor.
-        block.Draft = false;
+        block.AwaitsTranslator = false;
     }
 
     private static bool IsOwn(int x, int y) => DesktopInfo.WindowAt(x, y).ProcessId == Environment.ProcessId;
@@ -922,7 +922,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         long now = Environment.TickCount64;
         foreach (var block in _blocks)
         {
-            if (block.State is BlockState.Rejected or BlockState.Translated && !block.Draft && !NeedsRecheck(block)) continue;
+            if (block.State is BlockState.Rejected or BlockState.Translated && !block.AwaitsTranslator && !NeedsRecheck(block)) continue;
             if (beforeReading && !StillThere(block)) continue;
             if (TypingGate.Remaining(block, now) is > 0 and var left && !IsKnownCounter(block))
             {
@@ -950,11 +950,10 @@ public sealed class LiveTranslator : IAsyncDisposable
                 block.Recheck = false;
                 var useless = Useless(text, result);
                 if (!result.Pinned && (block.State == BlockState.Translated || useless != null) &&
-                    _refiner?.Kept(block, useless == null ? Plain(block, result) : null) is { } kept)
+                    _refiner?.Kept(block, useless != null) is { } kept)
                 {
-                    // A legenda ja e a da IA: nem a resposta do tradutor nem a falta dela a derrubam. So a de um rascunho pode
-                    // ser trocada, e quem escolheu foi o Kept.
-                    if (block.Draft) block.SourceLanguage = result.DetectedLanguage;
+                    // A legenda ja e a da IA: nem a resposta do tradutor nem a falta dela a derrubam. Dele fica a lingua.
+                    if (block.AwaitsTranslator) block.SourceLanguage = result.DetectedLanguage;
                     Show(block, kept, pinned: false, now);
                 }
                 else if (useless != null)
@@ -967,7 +966,7 @@ public sealed class LiveTranslator : IAsyncDisposable
                     block.SourceLanguage = result.DetectedLanguage;
                     Show(block, Plain(block, result), result.Pinned, now);
                 }
-                block.Draft = false;
+                block.AwaitsTranslator = false;
                 _dirty = true;
                 continue;
             }
