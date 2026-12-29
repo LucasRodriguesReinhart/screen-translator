@@ -2,7 +2,7 @@
 
 ## Legenda rápida, depois da 8.0.1 — 28/12/2026
 
-Mesmo PC da 8.0. **Nada foi visto em um jogo de verdade.** A lógica passou em 367 de 367 e o ciclo simulado em 27 de 27 cenários, duas vezes, com os três suites ao mesmo tempo. As janelas passaram em 113 de 113 em cinco de sete rodadas; nas outras duas, um teste que depende do foco do teclado falhou, um diferente em cada. O código de antes desta revisão falha do mesmo jeito (duas de cinco), então o defeito é dos testes, com o computador em uso.
+Mesmo PC da 8.0. **Nada foi visto em um jogo de verdade.** A lógica passou em 367 de 367 e o ciclo simulado em 27 de 27 cenários, duas vezes, com os três suites ao mesmo tempo. As janelas passaram em 113 de 113 em cinco de sete rodadas; nas outras duas, um teste que depende do foco do teclado falhou, um diferente em cada. O código de antes desta revisão também falhou assim em duas de cinco. A causa provável é o computador em uso durante o teste; não foi confirmada.
 
 **Tempo.** 16 falas inventadas (10 em japonês, 6 em inglês), sem contexto, uma vez cada, com o ciclo inteiro, a IA local e o Google de verdade; só a tela era desenhada na memória. Uma rodada, sem medir quanto a placa de vídeo estava ocupada. Contado da mudança na tela.
 
