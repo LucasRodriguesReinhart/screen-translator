@@ -207,6 +207,11 @@
                         <TextBlock x:Name="AboutCost" Style="{StaticResource Support}" Margin="0,4,0,0"/>
                     </StackPanel>
                     <app:AiBlock x:Name="Ai" Margin="0,2,0,0"/>
+                    <StackPanel x:Name="FastBlock" Margin="0,8,0,0" Visibility="Collapsed">
+                        <CheckBox x:Name="Fast" Style="{StaticResource Switch}" HorizontalAlignment="Left" Content="Legenda rápida" Click="OnFast" AutomationProperties.HelpText="{Binding Text, ElementName=FastText}"/>
+                        <TextBlock x:Name="FastText" Style="{StaticResource Support}" Margin="56,-10,0,0" MaxWidth="560" HorizontalAlignment="Left"
+                                   Text="A IA mostra a legenda primeiro e o tradutor pode corrigir em seguida. Precisa da placa de vídeo livre."/>
+                    </StackPanel>
 
                     <Grid x:Name="GameBlock" Margin="0,24,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition Width="132"/></Grid.ColumnDefinitions>

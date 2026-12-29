@@ -98,6 +98,12 @@ public partial class ContextPage : UserControl, IShellPage
         ShowContext();
     }
 
+    private void OnFast(object sender, RoutedEventArgs e)
+    {
+        Current.FastCaption = Fast.IsChecked == true;
+        _settings.Save();
+    }
+
     private void ShowContext()
     {
         bool on = Current.ContextAi != ContextAiMode.Off;
@@ -110,6 +116,8 @@ public partial class ContextPage : UserControl, IShellPage
         UseContext.ToolTip = explain ? null : What + "\n\n" + AboutCost.Text;
         System.Windows.Automation.AutomationProperties.SetHelpText(UseContext, What + " " + AboutCost.Text);
         Ai.Show(_ai, Current);
+        FastBlock.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        Fast.IsChecked = Current.FastCaption;
     }
 
     // ---- o jogo ----

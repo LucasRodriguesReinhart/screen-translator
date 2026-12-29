@@ -335,6 +335,20 @@ internal static class ContextScenarios
             Assert(!Seen(s.Block) && !s.Page.Lit, "desligada a placa some");
         }, set: a => a.UseContextAi(true)));
 
+        Test("contexto: a legenda rapida aparece so com a IA ligada, vem ligada e grava na hora", () => With(bench, s =>
+        {
+            var (key, fast, block) = (s.Get<CheckBox>("UseContext"), s.Get<CheckBox>("Fast"), s.Get<UIElement>("FastBlock"));
+            Assert(!Seen(block), "com a IA desligada");
+            key.IsChecked = true;
+            Click(key);
+            Assert(Seen(block) && fast.IsChecked == true, "com a IA ligada");
+            fast.IsChecked = false;
+            Click(fast);
+            Assert(!s.Settings.Current.FastCaption && !new SettingsService(Path.Combine(s.Settings.Folder, "settings.json")).Current.FastCaption, "gravada");
+            s.Ai.View = new AiView(AiPhase.Ready);
+            Assert(fast.IsChecked == false, "continua desligada");
+        }));
+
         Test("contexto: a placa da IA pede uma coisa por vez: instalar, trazer, cancelar, testar, remover", () => With(bench, s =>
         {
             string Asked() { var all = string.Join("|", s.Ai.Asked); s.Ai.Asked.Clear(); return all; }
@@ -663,7 +677,7 @@ internal static class ContextScenarios
                 now.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
             }
             var order = stops.Select(c => c.Name.Length > 0 ? c.Name : c is RadioButton ? "quem" : c.DataContext is ContextRow row ? $"{(row is TermRow t ? t.Source : ((SuggestionRow)row).Source)}:{(c as Button)?.Content as string ?? c.ToolTip as string ?? "texto"}" : c.GetType().Name).ToList();
-            Equal("UseContext Link Act Note quem NewSource NewTarget quem レン:texto quem レン:Remover 王都:texto quem 王都:Remover ユウタ:Clique para corrigir antes de guardar. ユウタ:Guardar ユウタ:Dispensar",
+            Equal("UseContext Link Act Fast Note quem NewSource NewTarget quem レン:texto quem レン:Remover 王都:texto quem 王都:Remover ユウタ:Clique para corrigir antes de guardar. ユウタ:Guardar ユウタ:Dispensar",
                 string.Join(" ", order).Replace("Já vale nesta sessão. Clique para corrigir.", "Clique para corrigir antes de guardar.").Replace("ユウタ:TextBlock", "ユウタ:Clique para corrigir antes de guardar."));
         }, view: new AiView(AiPhase.Ready), set: a => a.UseContextAi(true), prepare: g => { Names(g, ("王都", "Capital Real"), ("レン", "Ren")); Suggest(g, "ユウタ", "Yuta", 5); }));
 
