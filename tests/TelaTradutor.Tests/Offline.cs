@@ -48,6 +48,7 @@ public static partial class Offline
             ("varios", "Seis nomes novos de uma vez", ManyNames),
             ("ia", "A IA rapida, lenta, caida ou quebrada", Refined),
             ("ia-muda", "O que muda com a fala da IA na tela: correcao, nome aprendido, caixa que some", RefinedChanges),
+            ("rapida", "Legenda rapida: a IA mostra, o tradutor corrige uma vez", FastCaption),
             ("parado", "Tela parada: custo de ficar ligado", Idle),
             ("animado", "Fundo animado com textos fixos", Animated),
             ("quieta", "Tela parada, e uma fala nova aparece", QuietThenSpeech),
