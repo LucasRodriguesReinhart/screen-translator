@@ -1,6 +1,6 @@
 # Relatório de testes
 
-## Legenda rápida, depois da 8.0.1 — 28/12/2026
+## Versão 8.1.0, Legenda rápida — 29/12/2026
 
 Mesmo PC da 8.0. **Nada foi visto em um jogo de verdade.** A lógica passou em 367 de 367 e o ciclo simulado em 27 de 27 cenários, duas vezes, com os três suites ao mesmo tempo. As janelas passaram em 113 de 113 em cinco de sete rodadas; nas outras duas, um teste que depende do foco do teclado falhou, um diferente em cada. O código de antes desta revisão também falhou assim em duas de cinco. A causa provável é o computador em uso durante o teste; não foi confirmada.
 
@@ -12,7 +12,19 @@ Mesmo PC da 8.0. **Nada foi visto em um jogo de verdade.** A lógica passou em 3
 | Japonês | **0,41 / 0,67 s** | 1,56 / 3,2 s |
 | Inglês | **0,38 / 0,43 s** | 0,59 / 0,66 s |
 
-As 16 legendas nasceram da IA e nenhuma mudou depois. Na simulação (tradutor de 1.500 ms, IA de 300 ms), IA fora do ar, com defeito ou muda não atrasou a legenda; sem tradutor, a da IA fica.
+As 16 legendas nasceram da IA e nenhuma mudou depois.
+
+**De novo, no código final,** com outras 16 falas inventadas (10 em japonês, 6 em inglês) e 1,6 GB livres na placa depois de carregar a IA:
+
+| | Primeira legenda: mediana / maior | Resposta do Google: mediana / maior |
+|---|---|---|
+| Todas | **0,42 / 0,70 s** | 1,31 / 2,1 s |
+| Japonês | **0,48 / 0,70 s** | 1,76 / 2,1 s |
+| Inglês | **0,42 / 0,45 s** | 0,57 / 0,85 s |
+
+As 16 também nasceram da IA e nenhuma mudou. **Em 3 das 10 em japonês a IA errou uma palavra que o Google acertou:** 井戸 (poço) virou "fonte", 灯台 (farol) virou "lanterna" e 屋根裏 (sótão) virou "porão". Nas seis em inglês, nenhuma. Lidas por um agente só, sem ser às cegas.
+
+Na simulação (tradutor de 1.500 ms, IA de 300 ms), IA fora do ar, com defeito ou muda não atrasou a legenda; sem tradutor, a da IA fica.
 
 **A mesma comparação na simulação**, com o tradutor em 1.700 ms e a IA em 440 ms (perto das medianas em japonês): 12 falas novas por linha, da mudança na tela até a legenda. Medianas; a maior entre parênteses. Em três rodadas as medianas variaram menos de 10 ms. A primeira legenda foi sempre a que ficou.
 
@@ -52,7 +64,7 @@ Fica um defeito conhecido: se o registro rola exatamente a distância entre duas
 | Troca quando muda um substantivo | 64 | 99 | 16 e 8 |
 
 - As 192 falas passaram também pelo código do programa, com as travas de verdade: 61 e 101. A diferença na antiga é "Deseja mesmo sair?", que agora fica com o tradutor.
-- A última regra pode ser melhor nas falas comuns (83 contra 80 em 94), mas foi escrita depois de ler a prova nova e perdeu na antiga. Precisa de outra prova às cegas, de umas 200 falas comuns.
+- A última regra pode ser melhor nas falas comuns (83 contra 80 em 94), mas foi escrita depois de ler a prova nova e perdeu na antiga. As três palavras erradas da medida final são do tipo que ela corrigiria. Precisa de outra prova às cegas, de umas 200 falas comuns.
 - **Os juízes são agentes de IA, não pessoas**, e as falas são inventadas. Quantas falas de um jogo dependem da conversa não foi medido. Chinês e coreano têm só 10 falas cada na prova nova.
 
 **O que é fala.** Nas mesmas provas, sem dizer quem fala: 160 de 172 falas foram reconhecidas, e 1 de 20 textos de menu foi tomado por fala. Tirando a pontuação do fim, 108 de 172 e nenhum de 20. O resto espera o tradutor. Essa amostra de menu é quase toda de botões e rótulos. Em outra, de 120 textos de interface nas quatro línguas, 43 passaram por fala: 1 dos 40 botões e rótulos e 42 dos 80 avisos, dicas e perguntas que terminam em pontuação (medido antes do último ajuste nas perguntas em inglês e coreano). Se a IA traduz bem esses textos não foi medido. As listas de finais de frase não foram conferidas por falantes nativos.

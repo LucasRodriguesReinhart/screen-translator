@@ -12,7 +12,7 @@ As imagens deste documento são desenhos do próprio programa com um jogo e text
 
 ## Usar
 
-1. Feche a versão anterior. A 7.0 e a 8.0 não funcionam ao mesmo tempo. Suas preferências continuam valendo.
+1. Feche a versão anterior. A 7.0 e as versões 8 não funcionam ao mesmo tempo. Suas preferências continuam valendo.
 2. Abra `TelaTradutor.exe`. Não precisa instalar. O arquivo não fica neste repositório, porque passa do limite de tamanho do GitHub: veja [Compilar](#compilar). Na primeira vez ele grava os modelos de leitura (cerca de 190 MB) em `%LOCALAPPDATA%\TelaTradutor`.
 3. Em **Traduzir**, escolha o que ler: a **Tela** inteira, uma **Janela** ou uma **Região** marcada com o mouse.
 4. Escolha os idiomas. O destino padrão é português do Brasil.
@@ -33,6 +33,10 @@ A barra compacta fica por cima do jogo e não tira o foco dele.
 ![Barra compacta](docs/evidencias/interface-compacta.png)
 
 Use o jogo em **janela sem bordas**. Tela cheia exclusiva e vídeos protegidos podem aparecer pretos para o programa.
+
+## O que há de novo na 8.1
+
+**Legenda rápida**, para quem usa a [IA local](#ia-local-experimental): na maioria das falas, a legenda aparece sem esperar a internet. Sem a IA, o tempo é o da 8.0.
 
 ## O que há de novo na 8.0
 
@@ -73,9 +77,9 @@ O programa tenta manter os nomes iguais, mas o tradutor às vezes perde um deles
 
 **Legenda rápida.** Com ela ligada, a IA traduz também as falas que não dependem da conversa, e quem responder primeiro mostra a legenda. A da IA fica: a do serviço não a troca depois. Menus, botões, perguntas como "Deseja sair?" e parte dos avisos continuam só com o serviço quando ninguém os diz. Vem ligada junto com a IA local e precisa da placa de vídeo livre. Com servidor próprio, começa desligada. A chave fica em **Nomes e contexto**.
 
-- **Tempo:** em 16 falas inventadas, com a IA e o Google de verdade e a tela simulada, a primeira legenda levou 0,4 segundo; a resposta do Google, 1 segundo (1,6 em japonês, 0,6 em inglês). São medianas, de uma rodada só. Com um jogo ocupando a placa de vídeo, a IA demora mais; quanto, não foi medido.
+- **Tempo:** em 32 falas inventadas, com a IA e o Google de verdade e a tela simulada, a primeira legenda levou de 0,4 a 0,5 segundo. A resposta do Google levou cerca de 1,7 segundo em japonês e 0,6 em inglês. São medianas de duas rodadas, com falas diferentes. Com um jogo ocupando a placa de vídeo, a IA demora mais; quanto, não foi medido.
 - **Por que a do serviço não corrige:** em 94 falas comuns, trocar sempre deixava o mesmo número de legendas boas (80) e mudava 81 delas na tela. Nas que dependem da conversa, as boas caíam de 64 para 22 em 78.
-- **O preço:** palavra errada da IA continua na tela mesmo quando o serviço acertaria. Foi assim em 8 das 72 falas da prova mais nova: uma chave inglesa virou "chave de fenda". No **Histórico**, **Traduzir de novo** mostra primeiro a do serviço, que a da IA escondeu; você também pode corrigir a legenda ali.
+- **O preço:** palavra errada da IA continua na tela mesmo quando o serviço acertaria. Foi assim em 8 das 72 falas da prova mais nova: uma chave inglesa virou "chave de fenda". Nas 16 falas da última medida, foram 3, todas em japonês: um poço virou "fonte", um farol virou "lanterna" e um sótão virou "porão". Se a palavra certa importa mais que a pressa, desligue a chave. No **Histórico**, **Traduzir de novo** mostra primeiro a do serviço, que a da IA escondeu; você também pode corrigir a legenda ali.
 - **Falas que ainda esperam o serviço:** as sem ponto final e sem o nome de quem fala, quando parecem menu; muitas com números; as muito curtas ("Corra!"); e a primeira da sessão em letras latinas, se não for inglês certo.
 - **Aviso, dica ou descrição de item escritos como frase** ("Novo golpe aprendido!") passam por fala em cerca de metade das vezes. Aí a legenda é a da IA, que não foi feita para isso.
 
