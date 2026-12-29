@@ -5,6 +5,7 @@ using TelaTradutor.Core.Context;
 using TelaTradutor.Core.Context.Ai;
 using TelaTradutor.Core.Pipeline;
 using TelaTradutor.Core.Text;
+using TelaTradutor.Core.Translation;
 using static TelaTradutor.Tests.Program;
 
 namespace TelaTradutor.Tests;
@@ -191,6 +192,187 @@ public static partial class Offline
         lock (run.History) journey = Journey(run.History, speech).Replace(speech, "");
         Console.WriteLine($"   cenario andando: primeira legenda em {first} ms; {journey}");
         Equal("IA:|1", $"{journey}|{ai.Asked}", "cenario andando");
+    }
+
+    private static (Session Run, GameContext Game) Quickly(ScriptedProvider provider, ScriptedAi ai, PixelBuffer first, bool fast = true)
+    {
+        var game = new GameContext();
+        game.Open("jogo");
+        var run = new Session(first, provider, interval: 100, likeDxgi: true, game: game, refiner: Quick(game, ai, fast));
+        run.Wait(s => s.State is EngineState.Running, 60000, "motor");
+        Thread.Sleep(400);
+        return (run, game);
+    }
+
+    /// <summary>As legendas da tela inteira, na ordem em que cada conjunto apareceu; "(nada)" = nenhuma depois da primeira.</summary>
+    private static List<string> Screens(Session run)
+    {
+        var list = new List<string>();
+        lock (run.History)
+            foreach (var s in run.History)
+            {
+                var now = s.Captions.Count == 0 ? "(nada)" : string.Join(" / ", s.Captions.OrderBy(c => c.Source.Y).Select(c => c.Text));
+                if (list.Count == 0 ? s.Captions.Count > 0 : list[^1] != now) list.Add(now);
+            }
+        return list;
+    }
+
+    private static void FastScenes()
+    {
+        const string a = "灯台の明かりが消えた。", b = "船はもう出てしまった。";
+        ScriptedProvider Slow() => new() { AppliesTerms = true, DelayMs = SlowTranslator };
+
+        // Registro que rola, com a linha nova em cima ou em baixo. A tela inteira pode ficar um instante sem legendas quando
+        // muda (a rolagem ja fazia isso); o que se confere e a legenda de cada fala depois de lida no lugar novo.
+        foreach (bool above in new[] { true, false })
+        {
+            var ai = new ScriptedAi { DelayMs = 200 };
+            var (run, _) = Quickly(Slow(), ai, Spread());
+            using (run)
+            {
+                run.Frame = Spread((a, 70, 300));
+                run.Wait(s => s.Displayed == 1, 8000, "a primeira");
+                lock (run.History) run.History.Clear();
+                run.Frame = above ? Spread((b, 70, 300), (a, 70, 390)) : Spread((a, 70, 210), (b, 70, 300));
+                run.Wait(s => s.Displayed == 2, 8000, "as duas");
+                Thread.Sleep(SlowTranslator + 500);
+                string journey;
+                lock (run.History) journey = Journey(run.History.Where(s => s.Blocks == 2), a);
+                Console.WriteLine($"   registro, a nova {(above ? "em cima" : "em baixo")}: {journey}; pedidos a IA: {ai.Texts}");
+                Equal($"IA:{a}|{a}|{b}", $"{journey}|{ai.Texts}", "a fala que mudou de lugar");
+                Assert(run.History.Where(s => s.Blocks == 2).All(s => s.Captions.Any(c => c.Text.Contains(a[..^1]))), "sumiu por uma passada");
+            }
+        }
+
+        // A fala para no meio e continua: a legenda do comeco fica ate sair a da fala inteira.
+        foreach (int pause in new[] { 700, 1000, 1400 })
+        {
+            const string start = "昨日の夜、あの森で不思議な", end = "光を見たんだ。";
+            var ai = new ScriptedAi { DelayMs = QuickAi };
+            var (run, game) = Quickly(Slow(), ai, DialogueFrame("ミカ", ""));
+            using (run)
+            {
+                game.SaveTerm(new Term("ミカ", "Mika"));
+                for (int n = 1; n <= start.Length; n++) { run.Frame = DialogueFrame("ミカ", start[..n]); Thread.Sleep(40); }
+                Thread.Sleep(pause);
+                for (int n = 1; n <= end.Length; n++) { run.Frame = DialogueFrame("ミカ", start + end[..n]); Thread.Sleep(40); }
+                Thread.Sleep(SlowTranslator + 700);
+                var seen = Screens(run).Select(t => t.Split(" / ").FirstOrDefault(c => c.Contains("昨日")) ?? "(nada)").SkipWhile(t => t == "(nada)").ToList();
+                seen = seen.Where((t, i) => i == 0 || seen[i - 1] != t).ToList();
+                Console.WriteLine($"   pausa de {pause} ms no meio: {string.Join(" > ", seen)}");
+                Equal($"IA:{start}{end}", seen[^1], "a que fica");
+                Assert(!seen.Contains("(nada)") && seen.Count <= 2, "piscou: " + string.Join(" > ", seen));
+                Equal(start + end, game.Dialogue.Recent[^1].Original, "conversa");
+            }
+        }
+
+        // Um grito no alto; a resposta atrasada do tradutor para ele nao apaga a conversa que comecou em baixo.
+        {
+            const string shout = "だれか助けてくれ。", first = "ネイナは昨日ここにいたよ。", second = "もう帰ったと思うけどね。";
+            var ai = new ScriptedAi { DelayMs = 250 };
+            var (run, _) = Quickly(Slow(), ai, Spread());
+            using (run)
+            {
+                run.Frame = Spread((shout, 70, 40));
+                Thread.Sleep(800);
+                run.Frame = Spread((shout, 70, 40), (first, 70, 600));
+                Thread.Sleep(1300);
+                run.Frame = Spread((shout, 70, 40), (second, 70, 600));
+                Thread.Sleep(1200);
+                AiRequest asked;
+                lock (ai.Requests) asked = ai.Requests.Last(r => r.Text == second);
+                Console.WriteLine($"   grito e conversa: a segunda fala foi a IA depois de [{string.Join('|', asked.Previous.Select(p => p.Source))}]");
+                Equal(first, string.Join('|', asked.Previous.Select(p => p.Source)), "contexto");
+            }
+        }
+
+        // "Traduzir de novo": primeiro a do tradutor, que a da IA escondia; depois a do outro servico.
+        foreach (int wait in new[] { 0, SlowTranslator + 300 })
+        {
+            var google = new ScriptedProvider { Name = "Google", DelayMs = SlowTranslator, Reply = _ => "A do Google." };
+            var other = new ScriptedProvider { Name = "MyMemory", DelayMs = 50, Reply = _ => "A da MyMemory." };
+            var game = new GameContext();
+            game.Open("jogo");
+            using var run = new Session(Spread(), new FallbackProvider(google, other), interval: 100, likeDxgi: true, game: game, refiner: Quick(game, new ScriptedAi { DelayMs = QuickAi, Reply = _ => "A da IA." }));
+            run.Wait(s => s.State is EngineState.Running, 60000, "motor");
+            Thread.Sleep(400);
+            run.Frame = Spread((a, 70, 560));
+            run.Wait(s => s.Captions.Any(c => c.Text == "A da IA."), 8000, "a da IA");
+            Thread.Sleep(wait);
+            Equal("A do Google.|1|0", $"{run.Again(a)}|{google.Sent}|{other.Sent}", "primeira vez");
+            run.Wait(s => s.Captions.Any(c => c.Text == "A do Google."), 3000, "a do Google na tela");
+            Equal("A da MyMemory.|1|1", $"{run.Again(a)}|{google.Sent}|{other.Sent}", "segunda vez");
+            run.Wait(s => s.Captions.Any(c => c.Text == "A da MyMemory."), 3000, "a da MyMemory na tela");
+        }
+        Console.WriteLine("   Traduzir de novo: a do tradutor sem pedido novo, depois a do outro servico");
+
+        // O bate-papo ja em portugues, num jogo em ingles: a legenda da IA nao fica em cima dele.
+        {
+            const string english = "Where did you put the lantern?", local = "Aperte start para jogar comigo.";
+            var provider = new ScriptedProvider { AppliesTerms = true, DelayMs = 300, Language = t => t == local ? "pt" : "en" };
+            var ai = new ScriptedAi { DelayMs = 50 };
+            var (run, _) = Quickly(provider, ai, Spread());
+            using (run)
+            {
+                run.Frame = Spread((english, 70, 560));
+                Thread.Sleep(900);
+                run.Frame = Spread((english, 70, 560), (local, 70, 60));
+                Thread.Sleep(1200);
+                Equal("IA:" + english, string.Join('|', run.Latest.Captions.Select(c => c.Text)), "texto ja em portugues");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Doze falas novas, uma por vez, com o tradutor em 1700 ms e a IA em 440 (as medianas medidas com o Google e o modelo
+    /// de verdade em japones). Da mudanca na tela ate a primeira legenda, e ate a que fica.
+    /// </summary>
+    private static void FastTimes()
+    {
+        string[] lines =
+        [
+            "灯台の明かりが消えた。", "橋がまた落ちたんだって。", "だれも鍵を持っていないよ。", "今夜は星がきれいだね。", "船はもう出てしまった。", "昨日の雨で道が崩れた。",
+            "ここには誰も来ないよ。", "火を消さないでくれ。", "先生には内緒にしてね。", "あの山の向こうに村がある。", "もう帰る時間だよ。", "窓の外で音がしたんだ。",
+        ];
+        var medians = new Dictionary<bool, (double First, double Final)>();
+        foreach (bool talk in new[] { false, true })
+            foreach (bool fast in new[] { false, true })
+            {
+                var ai = new ScriptedAi { DelayMs = 440 };
+                var watch = new Stopwatch();
+                var (run, _) = Quickly(new() { AppliesTerms = true, DelayMs = 1700 }, ai, Spread(), fast);
+                List<double> first = [], final = [];
+                using (run)
+                {
+                    var marks = new List<(double At, string Text)>();
+                    run.Published = s =>
+                    {
+                        var text = string.Join('|', s.Captions.Select(c => c.Text));
+                        lock (marks) if (text.Length > 0 && (marks.Count == 0 || marks[^1].Text != text)) marks.Add((watch.Elapsed.TotalMilliseconds, text));
+                    };
+                    for (int i = 0; i < lines.Length; i++)
+                    {
+                        run.Frame = Spread();
+                        run.Wait(s => s.Blocks == 0, 5000, "tela vazia");
+                        Thread.Sleep(100);
+                        lock (marks) marks.Clear();
+                        watch.Restart();
+                        // Conversa: a mesma caixa, e cada fala tem a de antes como contexto. Soltas: cada uma num canto.
+                        run.Frame = Spread((lines[i], 70, talk ? 560 : i % 2 == 0 ? 60 : 560));
+                        Thread.Sleep(2700);
+                        lock (marks)
+                        {
+                            Assert(marks.Count > 0 && marks[^1].Text.EndsWith(lines[i]), "sem legenda: " + lines[i]);
+                            first.Add(marks[0].At);
+                            final.Add(marks[^1].At);
+                        }
+                    }
+                }
+                double Median(List<double> of) { var s = of.Order().ToList(); return (s[(s.Count - 1) / 2] + s[s.Count / 2]) / 2; }
+                Console.WriteLine($"   {(talk ? "em conversa" : "soltas"),-11} {(fast ? "ligada" : "desligada"),-9}: primeira {Median(first):F0} ms (maior {first.Max():F0}), a que fica {Median(final):F0} ms (maior {final.Max():F0}); {lines.Length} falas, {ai.Asked} pedidos a IA");
+                if (!talk) medians[fast] = (Median(first), Median(final));
+            }
+        Assert(medians[true].First < medians[false].First - 800 && medians[true].Final < medians[false].Final - 800, "a legenda rapida nao adiantou");
     }
 
     /// <summary>Tela de menu nas quatro linguas: nada dela vai a IA.</summary>

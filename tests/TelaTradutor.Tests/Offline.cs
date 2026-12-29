@@ -49,6 +49,8 @@ public static partial class Offline
             ("ia", "A IA rapida, lenta, caida ou quebrada", Refined),
             ("ia-muda", "O que muda com a fala da IA na tela: correcao, nome aprendido, caixa que some", RefinedChanges),
             ("rapida", "Legenda rapida: a IA mostra, e a legenda dela fica quando a do tradutor chega", FastCaption),
+            ("rapida-cenas", "Legenda rapida: registro que rola, pausa no meio da fala, grito e conversa, Traduzir de novo", FastScenes),
+            ("rapida-tempo", "Legenda rapida: tempo ate a primeira legenda e ate a que fica, ligada e desligada", FastTimes),
             ("parado", "Tela parada: custo de ficar ligado", Idle),
             ("animado", "Fundo animado com textos fixos", Animated),
             ("quieta", "Tela parada, e uma fala nova aparece", QuietThenSpeech),
@@ -62,7 +64,8 @@ public static partial class Offline
             ("sessoes", "Sessoes proprias e medicoes novas do ciclo", OfflineSpeed.Run),
         })
         {
-            if (only != null && !only.Contains(id)) continue;
+            // A medida leva tres minutos e nao confere nada que "rapida" ja nao confira: so quando pedida pelo nome.
+            if (only == null ? id == "rapida-tempo" : !only.Contains(id)) continue;
             Console.WriteLine($"\n=== {name}");
             try { body(); Console.WriteLine("RESULTADO: aprovado"); }
             catch (Exception ex) { failures++; Console.WriteLine("RESULTADO: REPROVADO - " + ex.Message); }
@@ -122,6 +125,9 @@ public static partial class Offline
             var last = Latest;
             throw new Exception($"tempo esgotado esperando {what}; trechos={last.Blocks} exibidos={last.Displayed}");
         }
+
+        /// <summary>"Traduzir de novo", como o Historico pede.</summary>
+        public string? Again(string original) => _live.RetranslateAsync(original).GetAwaiter().GetResult();
 
         public void Dispose() => _live.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }

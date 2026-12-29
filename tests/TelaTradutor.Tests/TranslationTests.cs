@@ -20,6 +20,8 @@ public sealed class ScriptedProvider : ITranslationProvider
     public Func<string, string> Reply = t => "pt:" + t;
     /// <summary>Resposta que depende do idioma pedido (null = automatico); sem ela vale Reply.</summary>
     public Func<string, string?, string>? ReplyBySource;
+    /// <summary>O idioma que ele diz ter detectado; sem isto, "xx".</summary>
+    public Func<string, string>? Language;
     public int DelayMs;
     public volatile bool Fail;
     public string Name { get; init; } = "Roteiro";
@@ -37,7 +39,7 @@ public sealed class ScriptedProvider : ITranslationProvider
         lock (_batches) _batches.Add((source, texts.ToArray()));
         if (DelayMs > 0) await Task.Delay(DelayMs, ct);
         if (Fail) throw new TranslationException("falha simulada");
-        return texts.Select(t => new TranslationResult(ReplyBySource?.Invoke(t, source) ?? Reply(t), source == null ? "xx" : null)).ToList();
+        return texts.Select(t => new TranslationResult(ReplyBySource?.Invoke(t, source) ?? Reply(t), source == null ? Language?.Invoke(t) ?? "xx" : null)).ToList();
     }
 }
 
