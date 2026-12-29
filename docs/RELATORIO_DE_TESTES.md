@@ -4,7 +4,7 @@
 
 Mesmo PC da 8.0. **Nada foi visto em um jogo de verdade.** A lógica passou em 350 de 350, as janelas em 113 de 113 e o ciclo simulado em 26 de 26 cenários.
 
-**Tempo.** 16 falas inventadas (10 em japonês, 6 em inglês), sem contexto, uma vez cada, com o ciclo inteiro, a IA local e o Google de verdade; só a tela era desenhada na memória. Uma rodada, sem jogo na mesma placa. Contado da mudança na tela.
+**Tempo.** 16 falas inventadas (10 em japonês, 6 em inglês), sem contexto, uma vez cada, com o ciclo inteiro, a IA local e o Google de verdade; só a tela era desenhada na memória. Uma rodada, sem medir quanto a placa de vídeo estava ocupada. Contado da mudança na tela.
 
 | | Primeira legenda: mediana / maior | Resposta do Google: mediana / maior |
 |---|---|---|

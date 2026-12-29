@@ -69,11 +69,11 @@ O programa tenta manter os nomes iguais, mas o tradutor às vezes perde um deles
 
 ## IA local, experimental
 
-**O que faz.** A IA lê a fala junto com as duas anteriores para acertar quem fala, ele ou ela, você ou vocês, palavras de dois sentidos. Se responde antes do serviço de tradução, a legenda já aparece com o texto dela. Se responde até 1,5 segundo depois, entra no lugar da que estava, uma vez só. Se demorar mais, falhar ou faltar memória, fica a do serviço.
+**O que faz.** A IA lê a fala junto com as duas anteriores para acertar quem fala, ele ou ela, você ou vocês, palavras de dois sentidos. Se responde antes do serviço de tradução, a legenda já aparece com o texto dela. Se responde até 1,5 segundo depois e há uma fala anterior ou "ele" ou "ela" marcado, entra no lugar da que estava, uma vez só. Se demorar mais, falhar ou faltar memória, fica a do serviço.
 
 **Legenda rápida.** Com ela ligada, a IA traduz também as falas que não dependem da conversa, e quem responder primeiro mostra a legenda. A da IA fica: a do serviço não a troca depois. Menus e botões continuam só com o serviço. Vem ligada junto com a IA e precisa da placa de vídeo livre. Desligue em **Nomes e contexto**.
 
-- **Tempo:** em 16 falas inventadas, com a IA e o Google de verdade e a tela simulada, a primeira legenda levou 0,4 segundo; a resposta do Google, 1 segundo (1,6 em japonês, 0,6 em inglês). São medianas, de uma rodada só, sem jogo aberto na mesma placa.
+- **Tempo:** em 16 falas inventadas, com a IA e o Google de verdade e a tela simulada, a primeira legenda levou 0,4 segundo; a resposta do Google, 1 segundo (1,6 em japonês, 0,6 em inglês). São medianas, de uma rodada só. Com um jogo ocupando a placa de vídeo, a IA demora mais; quanto, não foi medido.
 - **Por que a do serviço não corrige:** em 94 falas comuns, trocar sempre deixava o mesmo número de legendas boas (80) e mudava 81 delas na tela. Nas que dependem da conversa, as boas caíam de 64 para 22 em 78.
 - **O preço:** palavra errada da IA continua na tela mesmo quando o serviço acertaria. Foi assim em 8 das 72 falas da prova mais nova: uma chave inglesa virou "chave de fenda". Para trocar, use **Traduzir de novo** ou corrija no **Histórico**.
 - **Fala sem ponto final e sem o nome de quem fala** pode ser tomada por menu. Aí ela espera o serviço, como antes.
@@ -93,7 +93,7 @@ O programa tenta manter os nomes iguais, mas o tradutor às vezes perde um deles
 **O que esperar**
 
 - Funciona só de japonês, inglês, chinês e coreano para português do Brasil.
-- Ela ajuda quando a frase depende da conversa. Em falas comuns, erra tanto quanto o Google, em falas diferentes: em 72, cada um acertou 61. Com a **Legenda rápida** desligada, a IA quase não mexe nelas.
+- Ela ajuda quando a frase depende da conversa. Em falas comuns, erra tanto quanto o Google, em falas diferentes: em 72, cada um acertou 61.
 - Ela também erra. Em um teste com 120 falas inventadas, a maioria escrita de propósito para depender do contexto, 59 legendas serviam antes da IA e 99 depois. De 3 a 4 ficaram piores: "Você gosta de doces?" virou "Você gosta de chuva?", e um nome da lista foi trocado por outro. Sem saber quem fala, foram de 59 para cerca de 90.
 - Quem julgou esses testes foram **agentes de IA, não pessoas**, e nenhum falante nativo conferiu. O ganho em um jogo de verdade deve ser menor e ainda não foi medido.
 
