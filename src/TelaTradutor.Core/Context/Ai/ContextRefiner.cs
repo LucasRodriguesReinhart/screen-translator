@@ -142,6 +142,12 @@ public sealed class ContextRefiner
     {
         lock (_gate)
         {
+            if (target != _target)
+            {
+                // Estas duas so tem o texto original por chave: a legenda guardada esta na lingua antiga.
+                _onlyOurs.Clear();
+                _ours.Clear();
+            }
             (_target, _sourceOf, _writesNames, _detected) = (target, sourceOf, writesNames, null);
             _left.Clear();
             Volatile.Write(ref _lastSpeechAt, Environment.TickCount64);
@@ -178,8 +184,10 @@ public sealed class ContextRefiner
             {
                 if (block.IsLabel || block.State == BlockState.Rejected || _lines.ContainsKey(block.Id)) continue;
                 here ??= screen.Select(b => b.Id).ToHashSet();
-                var line = _lines.Values.Where(l => !here.Contains(l.Id) && (l.Shown != null || l.Step is Step.Asking or Step.Answered)).Concat(_left)
-                    .FirstOrDefault(l => l.Text == block.Text && (l.Speaker == null || block.Speaker == null || l.Speaker == block.Speaker));
+                // Os trechos vem de cima para baixo: de duas falas de texto igual, a de cima e a mais antiga.
+                Line? Same(IEnumerable<Line> lines) => lines
+                    .Where(l => l.Text == block.Text && (l.Speaker == null || block.Speaker == null || l.Speaker == block.Speaker)).MinBy(l => l.Order);
+                var line = Same(_lines.Values.Where(l => !here.Contains(l.Id) && (l.Shown != null || l.Step is Step.Asking or Step.Answered))) ?? Same(_left);
                 if (line == null) continue;
                 if (!_left.Remove(line)) _lines.Remove(line.Id);
                 _game.Dialogue.Moved(line.Id, block);
@@ -228,17 +236,13 @@ public sealed class ContextRefiner
                 else if (line.Step is Step.Asking or Step.Answered && !CaptionChoice.AiEnters(HasTranslator(block), !line.Alone))
                 {
                     // O tradutor chegou primeiro: a resposta nao serve mais, nem quando a fala voltar.
-                    if (!_answers.TryGet(line.Key, out _)) _answers.Add(line.Key, TranslatorFirst);
+                    _answers.Add(line.Key, TranslatorFirst);
                     Withdraw(line);
                     line.Step = Step.Done;
                 }
                 if (block.State == BlockState.Translated)
                 {
-                    if (line.CaptionAt == 0)
-                    {
-                        line.CaptionAt = now;
-                        if (HasTranslator(block)) _ours.Remove(TextFilters.ForTranslation(block.Text));
-                    }
+                    if (line.CaptionAt == 0) line.CaptionAt = now;
                     if (TextFilters.GuessLanguage(block.Text) == null) _detected = block.SourceLanguage ?? _detected;
                 }
                 if ((line.Moved || line.Step is Step.Waiting or Step.Answered) && ready?.Invoke(block) == false) continue;
@@ -341,6 +345,12 @@ public sealed class ContextRefiner
         lock (_gate)
             foreach (var line in _lines.Values.Where(l => l.Step is Step.Asking or Step.Answered && l.Model != _model())) Withdraw(line);
     }
+
+    /// <summary>
+    /// A legenda do tradutor foi para a tela neste texto (ja limpo para ele): "Traduzir de novo" nao tem mais o que revelar.
+    /// Vale tambem para o que Look nao acompanha, com a opcao ou a IA desligadas no meio da sessao.
+    /// </summary>
+    public void TranslatorShown(string text) => _ours.Remove(text);
 
     /// <summary>
     /// A pessoa pediu outra traducao deste texto: a IA nao mexe mais nele. Devolve a legenda da IA que ela esta vendo, ou

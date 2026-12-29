@@ -347,6 +347,10 @@ internal static class ContextScenarios
             Assert(s.Settings.Current.FastCaption == false && new SettingsService(Path.Combine(s.Settings.Folder, "settings.json")).Current.FastCaption == false, "gravada");
             s.Ai.View = new AiView(AiPhase.Ready);
             Assert(fast.IsChecked == false, "continua desligada");
+            // Religada, volta a ser a de quem nao mexeu: um servidor proprio indicado depois nao recebe falas a mais.
+            fast.IsChecked = true;
+            Click(fast);
+            Assert(s.Settings.Current.FastCaption == null && fast.IsChecked == true, "religada");
             var hint = s.Get<TextBlock>("FastText");
             Assert(hint.Text.Contains("placa de vídeo"), "IA local: " + hint.Text);
             s.Settings.Current.ContextAiBaseUrl = "https://exemplo.test/v1";

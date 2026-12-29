@@ -859,6 +859,20 @@ public static class UnitTests
             Assert(TypingGate.IsGrowth(Block("I will never", new RectI(20, 20, 200, 30)), Block("I will never give up", new RectI(20, 20, 320, 60), lineHeight: 30)), "segunda linha");
         });
 
+        Test("digitacao: a legenda do comeco so fica se o texto novo comeca mesmo pelo antigo", () =>
+        {
+            bool Continues(string old, string now)
+            {
+                var (a, b) = (Block(old, new RectI(70, 560, 240, 40)), Block(now, new RectI(70, 560, 340, 40)));
+                Assert(TypingGate.IsGrowth(a, b), $"{old} e {now}: espera do mesmo jeito");
+                return TypingGate.Continues(a, b);
+            }
+            var typed = new[] { ("え", "えっと、昨日"), ("昨日の", "昨日の夜、あの森"), ("昨日の夜、あσ", "昨日の夜、あの森で不"), ("I will never", "I will never give up"), ("うん。", "うん。行こう。") };
+            var other = new[] { ("ミカ", "ユウタ"), ("え？", "灯台の明かりが消えた。"), ("はい。", "はやく橋を渡ってくれ。"), ("What?", "What are you doing?"), ("On", "Off"), ("武器", "アクセサリー") };
+            Equal("", string.Join(" | ", typed.Where(p => !Continues(p.Item1, p.Item2))), "a mesma fala");
+            Equal("", string.Join(" | ", other.Where(p => Continues(p.Item1, p.Item2))), "outro texto no lugar");
+        });
+
         Test("digitacao: libera depois de parar, antes se terminou a frase", () =>
         {
             var b = Block("昨日の夜、あの森で", new RectI(70, 560, 340, 40));

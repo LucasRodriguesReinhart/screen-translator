@@ -14,6 +14,11 @@ public static class TypingGate
     public const int SettleAfterPeriodMs = 140;
     /// <summary>Texto que nunca para de crescer (creditos, registro): traduz mesmo assim.</summary>
     public const int MaxHoldMs = 6000;
+    /// <summary>
+    /// Quanto a legenda do comeco (TextBlock.Held) espera a da fala inteira, contado da ultima letra. O tradutor ja teria
+    /// respondido (o pior tempo medido foi 3,2 s): depois disso, meia legenda engana mais do que ajuda.
+    /// </summary>
+    public const int MaxHeldMs = 5000;
 
     /// <summary>O texto novo e o antigo com mais letras no fim, no mesmo lugar?</summary>
     public static bool IsGrowth(TextBlock old, TextBlock now)
@@ -30,6 +35,17 @@ public static class TypingGate
         int same = 0;
         while (same < a.Length && a[same] == b[same]) same++;
         return same >= a.Length - tail && (same > 0 || a.Length <= 2);
+    }
+
+    /// <summary>
+    /// De um texto que IsGrowth aceitou: o novo comeca mesmo pelo antigo inteiro? IsGrowth so faz o texto esperar um pouco, e
+    /// pode errar: com 2 letras, "ミカ" que da lugar a "ユウタ" passa por crescimento. Numa fala que ja tem corpo, a ultima letra
+    /// pode ter sido lida pela metade.
+    /// </summary>
+    public static bool Continues(TextBlock old, TextBlock now)
+    {
+        var a = Normalize(old.Text);
+        return Normalize(now.Text).StartsWith(a.Length > 6 ? a[..^1] : a, StringComparison.Ordinal);
     }
 
     /// <summary>

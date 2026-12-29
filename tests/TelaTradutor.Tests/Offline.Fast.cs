@@ -266,6 +266,55 @@ public static partial class Offline
             }
         }
 
+        // O tradutor cai durante a pausa: a legenda do comeco nao pisca a cada nova tentativa dele. Se a IA tambem recusa a fala
+        // inteira, ela sai uma vez so, depois de mais tempo do que uma resposta normal levaria.
+        foreach (bool refuses in new[] { false, true })
+        {
+            const string start = "昨日の夜、あの森で不思議な", end = "光を見たんだ。";
+            var provider = Slow();
+            var ai = new ScriptedAi { DelayMs = QuickAi };
+            var (run, _) = Quickly(provider, ai, DialogueFrame("", ""));
+            using (run)
+            {
+                for (int n = 1; n <= start.Length; n++) { run.Frame = DialogueFrame("", start[..n]); Thread.Sleep(40); }
+                Thread.Sleep(1000);
+                (provider.Fail, provider.DelayMs) = (true, 100);
+                if (refuses) ai.Refuse = _ => AiRejection.Misread;
+                for (int n = 1; n <= end.Length; n++) { run.Frame = DialogueFrame("", start + end[..n]); Thread.Sleep(40); }
+                Thread.Sleep(3500);
+                if (refuses)
+                {
+                    Assert(run.Latest.Captions.Any(c => c.Text == "IA:" + start), "saiu cedo demais: " + string.Join(" > ", Screens(run)));
+                    Thread.Sleep(3500);
+                }
+                var seen = Screens(run);
+                Console.WriteLine($"   tradutor fora do ar na pausa, IA {(refuses ? "recusa" : "responde")}: {string.Join(" > ", seen)}");
+                Equal($"IA:{start} > {(refuses ? "(nada)" : $"IA:{start}{end}")}", string.Join(" > ", seen), "legenda do comeco");
+            }
+        }
+
+        // Um texto curto da lugar a outro de uma vez, no mesmo canto. O novo nao e o antigo com mais letras: fica sem legenda
+        // ate a dele chegar, e o que e de menu continua so com o tradutor.
+        {
+            var ai = new ScriptedAi { DelayMs = QuickAi };
+            var (run, _) = Quickly(Slow(), ai, Spread());
+            using (run)
+                foreach (var (old, next) in new[] { ("え？", "灯台の明かりが消えた。"), ("What?", "What are you doing in my house?"), ("On", "Off"), ("ミカ", "ユウタ"), ("武器", "アクセサリー") })
+                {
+                    run.Frame = Spread((old, 70, 560));
+                    run.Wait(s => s.Captions.Any(c => c.Text.Contains(old.TrimEnd('？', '?'))), 8000, old);
+                    lock (run.History) run.History.Clear();
+                    run.Frame = Spread((next, 70, 560));
+                    run.Wait(s => s.Captions.Any(c => c.Text.Contains(next[..^1])), 8000, next);
+                    var seen = Screens(run);
+                    Console.WriteLine($"   {old} da lugar a {next}: {string.Join(" > ", seen)}");
+                    lock (run.History)
+                        Equal("", string.Join(" | ", run.History.SelectMany(s => s.Captions.Where(c => s.Regions.First(r => r.Id == c.BlockId).Original.Length > old.Length).Select(c => c.Text))
+                            .Where(t => !t.Contains(next[..^1])).Distinct()), "legenda do texto antigo em cima do novo");
+                }
+            Assert(!ai.Texts.Contains("アクセサリ"), "menu foi a IA: " + ai.Texts);
+        }
+
         // Um grito no alto; a resposta atrasada do tradutor para ele nao apaga a conversa que comecou em baixo.
         {
             const string shout = "だれか助けてくれ。", first = "ネイナは昨日ここにいたよ。", second = "もう帰ったと思うけどね。";
@@ -305,6 +354,29 @@ public static partial class Offline
             run.Wait(s => s.Captions.Any(c => c.Text == "A da MyMemory."), 3000, "a da MyMemory na tela");
         }
         Console.WriteLine("   Traduzir de novo: a do tradutor sem pedido novo, depois a do outro servico");
+
+        // Com a opcao desligada no meio da sessao, a fala volta ja com a do tradutor: "Traduzir de novo" vai direto ao outro servico.
+        {
+            const string bare = "橋がまた落ちたんだって";
+            var google = new ScriptedProvider { Name = "Google", DelayMs = 600, Reply = _ => "A do Google." };
+            var other = new ScriptedProvider { Name = "MyMemory", DelayMs = 50, Reply = _ => "A da MyMemory." };
+            var game = new GameContext();
+            game.Open("jogo");
+            bool on = true;
+            var refiner = new ContextRefiner(game, new ScriptedAi { DelayMs = 100, Reply = _ => "A da IA." }, () => "m", _diagnostics, fast: () => Volatile.Read(ref on));
+            using var run = new Session(Spread(), new FallbackProvider(google, other), interval: 100, likeDxgi: true, game: game, refiner: refiner);
+            run.Wait(s => s.State is EngineState.Running, 60000, "motor");
+            Thread.Sleep(400);
+            run.Frame = Spread((bare, 70, 560));
+            run.Wait(s => s.Captions.Any(c => c.Text == "A da IA.") && s.Pending == 0, 8000, "a da IA");
+            Thread.Sleep(900);
+            run.Frame = Spread();
+            run.Wait(s => s.Blocks == 0, 5000, "tela vazia");
+            Volatile.Write(ref on, false);
+            run.Frame = Spread((bare, 70, 560));
+            run.Wait(s => s.Captions.Any(c => c.Text == "A do Google."), 5000, "a do Google");
+            Equal("A da MyMemory.|1", $"{run.Again(bare)}|{other.Sent}", "opcao desligada no meio da sessao");
+        }
 
         // O bate-papo ja em portugues, num jogo em ingles: a legenda da IA nao fica em cima dele.
         {

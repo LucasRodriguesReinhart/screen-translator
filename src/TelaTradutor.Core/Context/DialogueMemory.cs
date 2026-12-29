@@ -18,7 +18,9 @@ public sealed class DialogueMemory
 
     private readonly object _gate = new();
     private readonly List<(DialogueLine Line, long BlockId, int Y)> _lines = new();
+    /// <summary>Onde comecou a ultima fala, e para onde ela foi depois (Moved). A seguinte pode aparecer perto de um ou do outro.</summary>
     private RectI _place;
+    private RectI? _moved;
     private int _lineHeight;
     private string? _language, _game;
     private long _lastAt;
@@ -52,7 +54,7 @@ public sealed class DialogueMemory
             }
             if (!SameScene(block, game, nowMs)) _lines.Clear();
             int known = IndexOf(block);
-            (_lastAt, _language, _game, _place, _lineHeight) = (nowMs, TextFilters.GuessLanguage(block.Text), game, block.Bounds, block.LineHeight);
+            (_lastAt, _language, _game, _place, _moved, _lineHeight) = (nowMs, TextFilters.GuessLanguage(block.Text), game, block.Bounds, null, block.LineHeight);
 
             var line = new DialogueLine(block.Text, shown, block.Speaker);
             if (known >= 0) _lines[known] = (line, block.Id, block.Bounds.Y);
@@ -67,7 +69,9 @@ public sealed class DialogueMemory
         lock (_gate)
         {
             int known = _lines.FindIndex(l => l.BlockId == from);
-            if (known >= 0) _lines[known] = (_lines[known].Line, block.Id, block.Bounds.Y);
+            if (known < 0) return;
+            _lines[known] = (_lines[known].Line, block.Id, block.Bounds.Y);
+            if (known == _lines.Count - 1) _moved = block.Bounds;
         }
     }
 
@@ -87,7 +91,7 @@ public sealed class DialogueMemory
         var language = TextFilters.GuessLanguage(block.Text);
         // Kanji puro e "zh" para o palpite local: dentro de uma cena japonesa continua sendo ela.
         bool otherLanguage = language != _language && !(language is "zh" or "ja" && _language is "zh" or "ja");
-        return nowMs - _lastAt <= PauseMs && !otherLanguage && game == _game && SamePlace(block);
+        return nowMs - _lastAt <= PauseMs && !otherLanguage && game == _game && (SamePlace(block, _place) || _moved is { } moved && SamePlace(block, moved));
     }
 
     private int IndexOf(TextBlock block)
@@ -123,10 +127,10 @@ public sealed class DialogueMemory
     private static bool IsSameSpeaker(DialogueLine line, TextBlock block) => line.Speaker == null || block.Speaker == null || line.Speaker == block.Speaker;
 
     /// <summary>A mesma caixa de dialogo: as falas comecam perto umas das outras. A segunda frase de uma caixa fica algumas linhas abaixo.</summary>
-    private bool SamePlace(TextBlock block)
+    private bool SamePlace(TextBlock block, RectI place)
     {
         int h = Math.Max(_lineHeight, block.LineHeight);
-        return Math.Abs(block.Bounds.Y - _place.Y) <= h * 5 &&
-               (Math.Abs(block.Bounds.X - _place.X) <= h * 6 || Math.Abs(block.Bounds.CenterX - _place.CenterX) <= h * 6);
+        return Math.Abs(block.Bounds.Y - place.Y) <= h * 5 &&
+               (Math.Abs(block.Bounds.X - place.X) <= h * 6 || Math.Abs(block.Bounds.CenterX - place.CenterX) <= h * 6);
     }
 }

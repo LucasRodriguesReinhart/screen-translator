@@ -95,6 +95,7 @@ public static partial class AiTests
             {
                 (block.State, block.Translation, block.Plain, block.SourceLanguage) = (BlockState.Translated, shown, shown, language);
                 Game.Dialogue.Add(block, shown, "jogo", Environment.TickCount64);
+                if (kept == null) Refiner.TranslatorShown(TextFilters.ForTranslation(block.Text));
             }
             block.AwaitsTranslator = false;
             Look();

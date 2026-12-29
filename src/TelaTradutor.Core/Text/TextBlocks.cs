@@ -40,10 +40,12 @@ public sealed class TextBlock
     public bool Recheck { get; set; }
     /// <summary>Legenda rapida: a legenda e da IA e o tradutor ainda nao respondeu. Ele diz a lingua, e a resposta fica guardada.</summary>
     public bool AwaitsTranslator { get; set; }
+    /// <summary>Legenda rapida: o comeco deste texto ja estava na tela, e as letras do fim chegaram depois. Ver TypingGate.Continues.</summary>
+    public bool Typed { get; set; }
     /// <summary>Legenda rapida: a legenda do comeco desta fala, que o jogo parou no meio. Fica ate sair a da fala inteira, em vez de sumir.</summary>
     public string? Held { get; set; }
     /// <summary>O que o layout escreve para este trecho, ou null.</summary>
-    public string? Caption => State == BlockState.Translated ? Translation : State is BlockState.Recognized or BlockState.Translating ? Held : null;
+    public string? Caption => State == BlockState.Translated ? Translation : State == BlockState.Rejected ? null : Held;
     /// <summary>Legenda rapida: e alguem falando, ainda que sem ponto final. Ver SpokenLine.</summary>
     public bool Spoken { get; set; }
     public bool Uncertain { get; set; }

@@ -68,9 +68,14 @@ public sealed class AppSettings
     /// <summary>Legenda rapida: a IA e perguntada por toda fala, com ou sem contexto, e quem responder primeiro mostra. null = a
     /// pessoa nao mexeu: ligada com a IA deste computador, desligada com um servidor proprio, que passaria a receber mais falas.</summary>
     public bool? FastCaption { get; set; }
-    /// <summary>A legenda rapida vale agora. So com a IA ligada.</summary>
+    /// <summary>A legenda rapida vale agora. So com a IA ligada. A escolha igual a que ja viria e como nao mexer: religada com a
+    /// IA deste computador, ela nao vai junto quando a pessoa indica um servidor proprio.</summary>
     [JsonIgnore]
-    public bool UsesFastCaption => ContextAi != ContextAiMode.Off && (FastCaption ?? ContextAi == ContextAiMode.Local);
+    public bool UsesFastCaption
+    {
+        get => ContextAi != ContextAiMode.Off && (FastCaption ?? ContextAi == ContextAiMode.Local);
+        set => FastCaption = value == (ContextAi == ContextAiMode.Local) ? null : value;
+    }
     /// <summary>Chave do servidor proprio, guardada em ProtectedKeys como as dos tradutores.</summary>
     [JsonIgnore]
     public string? ContextAiKey { get => Unprotect(nameof(ContextAi)); set => Protect(nameof(ContextAi), value); }

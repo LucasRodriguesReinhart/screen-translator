@@ -21,7 +21,7 @@ public static class SpokenLine
         if (letters < 2) return false;
         if (block.Speaker != null) return true;
         if (IsProgress(text)) return false;
-        if (block.GrowingSince != 0) return true;
+        if (block.Typed) return true;
         var language = TextFilters.GuessLanguage(text);
         if (GameNotice.Is(text, language)) return false;
         bool latin = language == null, stops = HasSpeechStop(text);
