@@ -50,7 +50,7 @@ Em conversa com ponto final a opção quase não muda o tempo: ali a IA já era 
 - a conversa perdia o contexto quando o registro rolava uma página;
 - a legenda na língua antiga voltava depois de trocar a língua de destino.
 
-Fica um defeito conhecido: se o registro rola exatamente a distância entre duas falas de texto igual, as duas legendas se trocam. Com a opção desligada, uma das duas já ficava errada.
+Fica um defeito conhecido: se o registro rola exatamente a distância entre duas falas de texto igual, as duas legendas se trocam. Com a opção desligada, uma das duas já ficava errada. E, em registro com a linha nova em cima, uma fala nova igual a outra que já estava na tela fica com a legenda da antiga (visto em teste da peça, não no ciclo inteiro).
 
 **Mudou também para quem não usa a opção:** "Traduzir de novo" sobre uma legenda da IA mostra primeiro a do serviço; o idioma da linha do Histórico se atualiza enquanto o texto está na tela; uma legenda posta de novo sem mudar não recomeça a conversa; e o resumo da IA no Diagnóstico separa as legendas que nasceram dela das trocas.
 
