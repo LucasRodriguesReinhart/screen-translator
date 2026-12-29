@@ -71,12 +71,13 @@ O programa tenta manter os nomes iguais, mas o tradutor às vezes perde um deles
 
 **O que faz.** A IA lê a fala junto com as duas anteriores para acertar quem fala, ele ou ela, você ou vocês, palavras de dois sentidos. Se responde antes do serviço de tradução, a legenda já aparece com o texto dela. Se responde até 1,5 segundo depois e há uma fala anterior ou "ele" ou "ela" marcado, entra no lugar da que estava, uma vez só. Se demorar mais, falhar ou faltar memória, fica a do serviço.
 
-**Legenda rápida.** Com ela ligada, a IA traduz também as falas que não dependem da conversa, e quem responder primeiro mostra a legenda. A da IA fica: a do serviço não a troca depois. Menus e botões continuam só com o serviço. Vem ligada junto com a IA e precisa da placa de vídeo livre. Desligue em **Nomes e contexto**.
+**Legenda rápida.** Com ela ligada, a IA traduz também as falas que não dependem da conversa, e quem responder primeiro mostra a legenda. A da IA fica: a do serviço não a troca depois. Menus, botões, perguntas como "Deseja sair?" e avisos como "Configurações salvas" continuam só com o serviço quando ninguém os diz. Vem ligada junto com a IA local e precisa da placa de vídeo livre. Com servidor próprio, começa desligada. A chave fica em **Nomes e contexto**.
 
 - **Tempo:** em 16 falas inventadas, com a IA e o Google de verdade e a tela simulada, a primeira legenda levou 0,4 segundo; a resposta do Google, 1 segundo (1,6 em japonês, 0,6 em inglês). São medianas, de uma rodada só. Com um jogo ocupando a placa de vídeo, a IA demora mais; quanto, não foi medido.
 - **Por que a do serviço não corrige:** em 94 falas comuns, trocar sempre deixava o mesmo número de legendas boas (80) e mudava 81 delas na tela. Nas que dependem da conversa, as boas caíam de 64 para 22 em 78.
-- **O preço:** palavra errada da IA continua na tela mesmo quando o serviço acertaria. Foi assim em 8 das 72 falas da prova mais nova: uma chave inglesa virou "chave de fenda". Para trocar, use **Traduzir de novo** ou corrija no **Histórico**.
-- **Fala sem ponto final e sem o nome de quem fala** pode ser tomada por menu. Aí ela espera o serviço, como antes.
+- **O preço:** palavra errada da IA continua na tela mesmo quando o serviço acertaria. Foi assim em 8 das 72 falas da prova mais nova: uma chave inglesa virou "chave de fenda". No **Histórico**, **Traduzir de novo** mostra primeiro a do serviço, que a da IA escondeu; você também pode corrigir a legenda ali.
+- **Falas que ainda esperam o serviço:** as sem ponto final e sem o nome de quem fala, quando parecem menu; muitas com números; as muito curtas ("Corra!"); e a primeira da sessão em letras latinas, se não for inglês certo.
+- **Descrição de item escrita como frase** pode ser tomada por fala. Aí a legenda é a da IA, que não foi feita para isso.
 
 **Como ligar.** Em **Nomes e contexto**, ligue **Usar o contexto da conversa** e clique em **Baixar e instalar**. Para apagar tudo, clique em **Remover**.
 
@@ -88,7 +89,8 @@ O programa tenta manter os nomes iguais, mas o tradutor às vezes perde um deles
 - Um download de 1,4 GB.
 - Cerca de 1,6 GB da memória da placa de vídeo enquanto está em uso. Ela só carrega com 2,4 GB livres, sai se a placa encher e descansa depois de 10 minutos sem falas.
 - Pode reduzir os quadros por segundo do jogo. Isso não foi medido.
-- Precisa de placa de vídeo com Vulkan. Só foi testada na RX 6600, onde cada fala levou de 0,2 a 0,3 segundo na maioria das vezes; com a placa ocupada, demora mais.
+- Com a **Legenda rápida**, ela trabalha em quase toda fala. Em um jogo sem ponto final e sem nome de quem fala, vai de nenhum pedido a quase um por fala.
+- Precisa de placa de vídeo com Vulkan. Só foi testada na RX 6600, onde cada fala levou de 0,2 a 0,5 segundo na maioria das vezes; com a placa ocupada, demora mais.
 
 **O que esperar**
 
@@ -117,7 +119,7 @@ As imagens da tela são lidas no seu computador. Elas não são salvas nem envia
 |---|---|---|
 | Google gratuito | O texto lido. Os nomes que você fixou, e os aprendidos na sessão, vão dentro da frase em que aparecem | É o serviço padrão, ou a reserva do DeepL |
 | MyMemory ou DeepL | Só o texto lido | Quando está em uso |
-| Servidor próprio de IA | A fala, as duas anteriores com as legendas, quem fala, os nomes da sua lista que aparecem na conversa e o que você escreveu em **Sobre o jogo** | Só se você indicar um. Com a **Legenda rápida** ligada, vão todas as falas; desligada, só as que têm fala anterior ou quem fala com "ele" ou "ela" marcado |
+| Servidor próprio de IA | A fala, as duas anteriores com as legendas, quem fala, os nomes da sua lista que aparecem na conversa e o que você escreveu em **Sobre o jogo** | Só se você indicar um. Com a **Legenda rápida**, que ali começa desligada, vão quase todas as falas; sem ela, só as que têm fala anterior ou quem fala com "ele" ou "ela" marcado |
 | GitHub e Hugging Face | Só o pedido de download | Só ao instalar a IA local |
 
 A IA local não envia nada: ela roda no seu computador e só o próprio programa fala com ela. O texto continua indo também ao serviço de tradução, mesmo quando a legenda que aparece é a da IA.

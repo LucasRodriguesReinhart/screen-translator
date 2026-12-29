@@ -2,7 +2,7 @@
 
 ## Legenda rápida, depois da 8.0.1 — 28/12/2026
 
-Mesmo PC da 8.0. **Nada foi visto em um jogo de verdade.** A lógica passou em 350 de 350, as janelas em 113 de 113 e o ciclo simulado em 26 de 26 cenários.
+Mesmo PC da 8.0. **Nada foi visto em um jogo de verdade.** A lógica passou em 362 de 362, as janelas em 113 de 113 e o ciclo simulado em 27 de 27 cenários, duas vezes, com os três ao mesmo tempo.
 
 **Tempo.** 16 falas inventadas (10 em japonês, 6 em inglês), sem contexto, uma vez cada, com o ciclo inteiro, a IA local e o Google de verdade; só a tela era desenhada na memória. Uma rodada, sem medir quanto a placa de vídeo estava ocupada. Contado da mudança na tela.
 
@@ -14,6 +14,21 @@ Mesmo PC da 8.0. **Nada foi visto em um jogo de verdade.** A lógica passou em 3
 
 As 16 legendas nasceram da IA e nenhuma mudou depois. Na simulação (tradutor de 1.500 ms, IA de 300 ms), IA fora do ar, com defeito ou muda não atrasou a legenda; sem tradutor, a da IA fica.
 
+**A mesma comparação na simulação**, com o tradutor em 1.700 ms e a IA em 440 ms (perto das medianas em japonês): 12 falas novas por linha, da mudança na tela até a legenda. Medianas; a maior entre parênteses. Em três rodadas as medianas variaram menos de 10 ms. A primeira legenda foi sempre a que ficou.
+
+| | Primeira legenda | Legenda que fica |
+|---|---|---|
+| Falas soltas, desligada | 1.845 (2.098) ms | 1.845 (2.098) ms |
+| Falas soltas, **ligada** | 564 (625) ms | 564 (625) ms |
+| Em conversa, desligada | 574 (1.821) ms | 574 (1.821) ms |
+| Em conversa, **ligada** | 566 (592) ms | 566 (592) ms |
+
+Em conversa com ponto final a opção quase não muda o tempo: ali a IA já era perguntada junto com o tradutor. O ganho está na primeira fala da cena, na fala sem contexto e na fala sem ponto final.
+
+**Quanto a IA trabalha.** Pedidos em 20 falas seguidas na mesma caixa: com ponto final, 19 com a opção desligada e 20 com ela ligada; sem ponto final nem nome, 0 e 20. Em 8 textos de menu escritos como frase, 0 e 3. O efeito nos quadros por segundo não foi medido.
+
+**Depois da revisão.** Dois revisores acharam casos em que a legenda piscava ou mudava com a opção ligada. Cada um virou teste: registro que rola com a linha nova em cima ou embaixo, fala que para no meio, o mesmo texto em dois lugares, nome de quem fala lido com outra letra, tradutor preso, resposta atrasada que apagava a conversa.
+
 **Qual legenda fica.** Duas provas de falas inventadas, a de 120 da 8.0 e uma nova, às cegas, com 72 falas comuns. "Serve" quer dizer que nenhum dos dois juízes a considerou errada.
 
 | Regra | Nova, 72 | Antiga, 120 | Legendas que mudam na tela |
@@ -23,11 +38,11 @@ As 16 legendas nasceram da IA e nenhuma mudou depois. Na simulação (tradutor d
 | O tradutor troca só sem contexto | 60 | 99 | 12 e 12 |
 | Troca quando muda um substantivo | 64 | 99 | 16 e 8 |
 
-- As 192 falas passaram também pelo código do programa, com as travas de verdade: 61 e 102, os mesmos números.
+- As 192 falas passaram também pelo código do programa, com as travas de verdade: 61 e 101. A diferença na antiga é "Deseja mesmo sair?", que agora fica com o tradutor.
 - A última regra pode ser melhor nas falas comuns (83 contra 80 em 94), mas foi escrita depois de ler a prova nova e perdeu na antiga. Precisa de outra prova às cegas, de umas 200 falas comuns.
 - **Os juízes são agentes de IA, não pessoas**, e as falas são inventadas. Quantas falas de um jogo dependem da conversa não foi medido. Chinês e coreano têm só 10 falas cada na prova nova.
 
-**O que é fala.** Nas mesmas provas, sem dizer quem fala: 158 de 172 falas foram reconhecidas, e 2 de 20 textos de menu foram tomados por fala. Tirando a pontuação do fim, 108 de 172 e 1 de 20. O resto espera o tradutor. As listas de finais de frase não foram conferidas por falantes nativos.
+**O que é fala.** Nas mesmas provas, sem dizer quem fala: 160 de 172 falas foram reconhecidas, e 1 de 20 textos de menu foi tomado por fala. Tirando a pontuação do fim, 108 de 172 e nenhum de 20. O resto espera o tradutor. As listas de finais de frase não foram conferidas por falantes nativos.
 
 **Não testado:** jogo de verdade, placa ocupada pelo jogo, servidor próprio de verdade.
 
