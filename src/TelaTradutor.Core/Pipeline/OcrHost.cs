@@ -25,12 +25,17 @@ public sealed class OcrHost : IDisposable
     /// <summary>A placa ja serviu e caiu: hora de tentar de novo. Null = nada a recuperar.</summary>
     private long? _retryAt;
 
-    /// <summary>De quanto em quanto tempo se olha se a traducao esta desligada, e quanto tempo desligada basta para devolver memoria.</summary>
-    public const int WatchMs = 5000, RestAfterMs = 5 * 60_000;
+    /// <summary>
+    /// De quanto em quanto tempo se olha se a traducao esta desligada, quanto tempo desligada basta para devolver a
+    /// memoria do que so serve para ler depressa, e quanto basta para fechar os modelos. Abri-los de novo leva poucos
+    /// segundos, e comeca assim que a janela volta para a frente.
+    /// </summary>
+    public const int WatchMs = 5000, RestAfterMs = 60_000, CloseAfterMs = 10 * 60_000;
     private readonly Timer _watch;
     private readonly Func<long>? _freeMb;
     /// <summary>A ultima vez em que o motor estava em uso (ou foi pedido).</summary>
     private long _usedAt;
+    private bool _rested;
 
     /// <summary>Apenas uma sessao usa o motor por vez.</summary>
     public SemaphoreSlim Gate { get; } = new(1, 1);
@@ -57,6 +62,9 @@ public sealed class OcrHost : IDisposable
     /// <summary>A leitura esta no processador, mais lenta, porque a placa de video falhou; ela e tentada de novo sozinha.</summary>
     public bool Degraded => Fell || _retryAt != null;
 
+    /// <summary>Os modelos estao na memoria: ligar comeca a ler na hora.</summary>
+    public bool Loaded => Volatile.Read(ref _engine) != null;
+
     private OcrEngine Get(PerformanceProfile profile, ComputeDevice device)
     {
         // Ligar de novo tenta a placa que tinha falhado, sem esperar a hora.
@@ -65,7 +73,12 @@ public sealed class OcrHost : IDisposable
         _engine = null;
         _warm = default;
 
-        var wanted = profile == PerformanceProfile.Performance ? OcrProfile.Fast : OcrProfile.Accurate;
+        var wanted = profile switch
+        {
+            PerformanceProfile.Performance => OcrProfile.Fast,
+            PerformanceProfile.Precision => OcrProfile.Accurate,
+            _ => OcrProfile.Balanced,
+        };
         var engine = new OcrEngine(_modelsDir.Value, wanted, device, sessions: _sessions, freeMb: _freeMb);
         if (!engine.UsingGpu)
         {
@@ -142,8 +155,7 @@ public sealed class OcrHost : IDisposable
 
     /// <summary>
     /// Com a traducao desligada nao ha ciclo para cuidar disso: a memoria que falta aos outros e devolvida
-    /// ja, e depois de um tempo tambem o que so serve para ler depressa. Os modelos continuam carregados.
-    /// Chamado pelo relogio.
+    /// ja, depois de um tempo tambem o que so serve para ler depressa, e por fim os modelos. Chamado pelo relogio.
     /// </summary>
     public void Watch()
     {
@@ -155,10 +167,32 @@ public sealed class OcrHost : IDisposable
         }
         try
         {
-            if (_clock() - Volatile.Read(ref _usedAt) >= RestAfterMs) _engine?.Rest();
-            else _engine?.Shrink();
+            long idle = _clock() - Volatile.Read(ref _usedAt);
+            if (idle >= CloseAfterMs) Close();
+            else if (idle >= RestAfterMs)
+            {
+                _engine?.Rest();
+                if (!_rested) ProcessMemory.GiveBack();
+                _rested = true;
+            }
+            else
+            {
+                _rested = false;
+                _engine?.Shrink();
+            }
         }
         finally { Gate.Release(); }
+    }
+
+    private void Close()
+    {
+        _watch.Change(Timeout.Infinite, Timeout.Infinite);
+        if (_engine == null) return;
+        _engine.Dispose();
+        _engine = null;
+        (_key, _warm) = (default, default);
+        ProcessMemory.GiveBack();
+        _diagnostics.Log("Tradução desligada há um tempo: o reconhecimento saiu da memória.");
     }
 
     private void NoteFall()

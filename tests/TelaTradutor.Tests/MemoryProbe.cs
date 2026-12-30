@@ -12,7 +12,7 @@ public static class MemoryProbe
     {
         var root = AppContext.BaseDirectory;
         while (!Directory.Exists(Path.Combine(root, "models"))) root = Path.GetDirectoryName(root.TrimEnd('\\'))!;
-        var profile = args.Contains("fast") ? OcrProfile.Fast : OcrProfile.Accurate;
+        var profile = args.Contains("fast") ? OcrProfile.Fast : args.Contains("balanced") ? OcrProfile.Balanced : OcrProfile.Accurate;
         var device = args.Contains("cpu") ? ComputeDevice.Cpu : ComputeDevice.Auto;
         int side = int.Parse(args.SkipWhile(a => a != "side").Skip(1).FirstOrDefault() ?? "2560");
 
@@ -48,14 +48,31 @@ public static class MemoryProbe
         watch.Restart();
         var lines = engine.Recognize(screen, boxes, options);
         Console.WriteLine($"reconhecimento       {Mem()}  {watch.ElapsedMilliseconds} ms");
-        for (int i = 0; i < 20; i++)
+        // O que ela le nas paginas de teste, com as outras escritas.
+        int right = 0, all = 0;
+        double spent = 0;
+        foreach (var test in TestPages.All())
+        {
+            engine.ClearCache();
+            watch.Restart();
+            var read = engine.Read(test.Image, options);
+            spent += watch.Elapsed.TotalMilliseconds;
+            foreach (var truth in test.Truth)
+            {
+                static string Bare(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c)));
+                all++;
+                if (read.Any(l => l.Bounds.Intersect(truth.Box).Area > truth.Box.Area * 0.3 && Bare(l.Text) == Bare(truth.Text))) right++;
+            }
+        }
+        Console.WriteLine($"paginas de teste     {Mem()}  {spent:F0} ms, {right} de {all} linhas iguais");
+        for (int i = 0; i < 6; i++)
         {
             engine.ClearCache();
             engine.Detect(screen, new RectI(0, 0, 1920, i % 2 == 0 ? 256 : 512), options);
             engine.Detect(screen, screen.Bounds, options);
             engine.Recognize(screen, boxes, options);
         }
-        Console.WriteLine($"apos 20 ciclos       {Mem()}  texto 1: {lines.FirstOrDefault()?.Text}");
+        Console.WriteLine($"apos 6 ciclos        {Mem()}  texto 1: {lines.FirstOrDefault()?.Text}");
         return 0;
     }
 }

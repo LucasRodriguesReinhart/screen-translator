@@ -97,11 +97,12 @@ public sealed class SessionController : IAsyncDisposable
 
     /// <summary>
     /// Carrega os modelos e aquece a placa de video em segundo plano ao abrir a janela
-    /// (tudo local, nada vai para a internet). Ao ligar, a leitura comeca na hora.
+    /// (tudo local, nada vai para a internet). Ao ligar, a leitura comeca na hora. Vale tambem quando a janela volta para
+    /// a frente depois de um tempo desligada, com os modelos ja fora da memoria.
     /// </summary>
     public void Preload()
     {
-        if (_live != null || !_preload.IsCompleted) return;
+        if (_live != null || !_preload.IsCompleted || _ocr is { Loaded: true }) return;
         var settings = _settings.Current.Clone();
         _ocr ??= new OcrHost(ModelStore.Resolve, Diagnostics);
         var ocr = _ocr;
@@ -112,7 +113,7 @@ public sealed class SessionController : IAsyncDisposable
             try
             {
                 ocr.Preload(settings, LiveTranslator.PickMonitor(settings, DesktopInfo.Monitors()), ct);
-                Diagnostics.Log($"Reconhecimento carregado ao abrir o programa em {watch.ElapsedMilliseconds} ms.");
+                Diagnostics.Log($"Reconhecimento carregado antes de ligar em {watch.ElapsedMilliseconds} ms.");
                 if (settings.Provider == ProviderKind.Local)
                     Local.WarmUpAsync(settings.SourceLanguage == "auto" ? null : settings.SourceLanguage, settings.TargetLanguage, ct).Wait(ct);
             }

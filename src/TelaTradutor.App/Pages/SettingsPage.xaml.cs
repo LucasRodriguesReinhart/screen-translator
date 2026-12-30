@@ -198,8 +198,8 @@ public partial class SettingsPage : UserControl, IShellPage
     private void Fill(AppSettings s)
     {
         _ready = false;
-        Choose(Profile, s.Profile, (PerformanceProfile.Automatic, "Automático (preciso com placa de vídeo, rápido sem)"),
-            (PerformanceProfile.Precision, "Precisão"), (PerformanceProfile.Performance, "Desempenho"));
+        Choose(Profile, s.Profile, (PerformanceProfile.Automatic, "Automático"),
+            (PerformanceProfile.Precision, "Precisão (para imagens borradas; usa mais memória)"), (PerformanceProfile.Performance, "Desempenho (para computadores simples)"));
         Choose(Device, s.Device, (ComputeDevice.Auto, "Automático (placa de vídeo quando possível)"), (ComputeDevice.Cpu, "Somente o processador"),
             (ComputeDevice.Gpu, "Placa de vídeo"));
         Choose(Provider, s.Provider, (ProviderKind.Local, "Neste computador, sem internet (na hora)"), (ProviderKind.GoogleWeb, "Google gratuito, com reserva MyMemory (sem chave)"),

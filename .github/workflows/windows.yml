@@ -45,3 +45,29 @@ jobs:
         with:
           name: telas-windows
           path: telas
+
+  # Os modelos de leitura de verdade (sem placa de video): o ciclo inteiro com telas simuladas, e a memoria de cada perfil.
+  leitura:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/cache@v4
+        with:
+          path: models
+          key: modelos-${{ hashFiles('tools/baixar-modelos.ps1') }}
+      - name: Baixar os modelos
+        run: .\tools\baixar-modelos.ps1
+      - name: Compilar
+        run: dotnet build tests/TelaTradutor.Tests -c Release
+      - name: Memoria e acerto de cada perfil
+        run: |
+          $exe = '.\tests\TelaTradutor.Tests\bin\Release\net10.0-windows\TelaTradutor.Tests.exe'
+          & $exe --memory cpu fast
+          & $exe --memory cpu balanced
+          & $exe --memory cpu
+      - name: Ciclo ao vivo com telas simuladas
+        run: .\tests\TelaTradutor.Tests\bin\Release\net10.0-windows\TelaTradutor.Tests.exe --offline legenda,paginas,precarga,parado,quieta,cursor

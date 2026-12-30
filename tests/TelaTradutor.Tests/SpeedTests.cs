@@ -32,6 +32,8 @@ public static class SpeedTests
         /// <summary>Chamados na thread que cria ou descarta, antes de a sessao existir ou deixar de existir: param quem o teste quiser parar.</summary>
         public Action<string> Creating = _ => { }, Closing = _ => { };
         public int Alive;
+        /// <summary>Quao certa e a leitura da primeira letra; 0 = nao le nada.</summary>
+        public float Sure;
         private int _created;
 
         /// <summary>A primeira sessao da placa de video e a geral; as outras, proprias de um formato.</summary>
@@ -54,7 +56,9 @@ public static class SpeedTests
                 if (name == "propria") Equal(Name(_only ??= shape), Name(shape), "a sessao propria so roda um formato");
                 lock (owner.Ran) owner.Ran.Add(name);
                 // Saida em branco do tamanho que o leitor (24 passos, o vazio e 3 letras) ou o detector dariam.
-                return shape[2] == LineImage.Height ? read(new float[shape[0] * 24 * 5], new long[] { shape[0], 24, 5 })
+                var letters = new float[shape[0] * 24 * 5];
+                for (int line = 0; line < shape[0]; line++) letters[line * 24 * 5 + 1] = owner.Sure;
+                return shape[2] == LineImage.Height ? read(letters, new long[] { shape[0], 24, 5 })
                     : read(new float[shape[2] * shape[3]], new long[] { 1, 1, shape[2], shape[3] });
             }
 
@@ -98,7 +102,7 @@ public static class SpeedTests
     private static void IdleHost()
     {
         var folder = Path.Combine(Path.GetTempPath(), "tt-teste-motor-" + Environment.ProcessId);
-        foreach (var name in new[] { "PP-OCRv6_medium_det", "PP-OCRv6_medium_rec" })
+        foreach (var name in new[] { "PP-OCRv6_small_det", "PP-OCRv6_medium_rec" })
         {
             Directory.CreateDirectory(Path.Combine(folder, name));
             File.WriteAllText(Path.Combine(folder, name, "inference.onnx"), "");
@@ -170,12 +174,69 @@ public static class SpeedTests
                 Assert(SpinWait.SpinUntil(() => Own() == 0, 10_000), "pausado, o ciclo tambem devolve a memoria");
             }
             finally { live.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
+            // Desligada por muito tempo: nem os modelos ficam. Ligar de novo os abre.
+            host.Watch();
+            Assert(host.Loaded, "ainda agora estava em uso");
+            now += OcrHost.CloseAfterMs;
+            host.Watch();
+            Assert(!host.Loaded, "fechados");
+            Equal((0, 0), (fakes[0].Alive, fakes[1].Alive), "nada ficou na placa de video");
+            host.Watch();
+            host.Preload(settings, monitor, CancellationToken.None);
+            Assert(host.Loaded && fakes[2].Alive == 1 && fakes[3].Alive == 1, "e de volta");
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    /// <summary>Os modelos das outras escritas so entram na memoria quando uma linha pede, sem segurar a leitura dela.</summary>
+    private static void LateScripts()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "tt-teste-escritas-" + Environment.ProcessId);
+        foreach (var name in new[] { "PP-OCRv6_small_det", "PP-OCRv6_medium_rec", "korean_PP-OCRv5_mobile_rec", "eslav_PP-OCRv5_mobile_rec", "arabic_PP-OCRv5_mobile_rec" })
+        {
+            Directory.CreateDirectory(Path.Combine(folder, name));
+            File.WriteAllText(Path.Combine(folder, name, "inference.onnx"), "");
+            File.WriteAllText(Path.Combine(folder, name, "inference.yml"), "character_dict:\n- " + (name.StartsWith("korean") ? "가" : "a") + "\n- b\n- c\n");
+        }
+        try
+        {
+            var fakes = new List<FakeSessions>();
+            using var gate = new ManualResetEventSlim();
+            SessionFactory Fake(SessionFactory _)
+            {
+                // Os dois primeiros sao os de sempre: o detector e o leitor. O leitor nao tem certeza; o coreano tem.
+                var fake = new FakeSessions { Sure = fakes.Count == 1 ? 0.5f : fakes.Count == 2 ? 0.95f : 0, Creating = fakes.Count < 2 ? _ => { } : _ => gate.Wait(10_000) };
+                lock (fakes) fakes.Add(fake);
+                return fake.Create;
+            }
+            using var engine = new OcrEngine(folder, OcrProfile.Balanced, ComputeDevice.Cpu, sessions: Fake);
+            var options = LiveTranslator.BuildOptions(new AppSettings(), null);
+            engine.Warmup(640, 480, options);
+            Equal(2, fakes.Count, "ao abrir, so os de sempre");
+            var image = new PixelBuffer(640, 480);
+            var boxes = new[] { new DetectedBox(new RotatedBox(200, 100, 140, 48, 0), 1) };
+            var first = engine.Recognize(image, boxes, options).Single();
+            Equal(("a", true), (first.Text, engine.ExtrasDeferred), "a leitura segue com o que tem");
+            gate.Set();
+            OcrLine line = first;
+            Assert(SpinWait.SpinUntil(() => (line = engine.Recognize(image, boxes, options).Single()).Text == "가", 5000), "depois, o coreano responde: " + line.Text);
+            Assert(!engine.ExtrasDeferred && line.Script == OcrScript.Korean && fakes.Count == 5, "e nada fica devendo");
+            engine.Rest().Wait();
+            Equal(0, fakes.Skip(2).Sum(f => f.Alive), "desligado ha um tempo, eles saem");
+
+            // Arquivo de modelo faltando: a leitura segue sem ele, sem insistir.
+            Directory.Delete(Path.Combine(folder, "arabic_PP-OCRv5_mobile_rec"), true);
+            engine.ClearCache();
+            Assert(SpinWait.SpinUntil(() => engine.Recognize(image, boxes, options).Count == 1 && !engine.ExtrasDeferred, 5000), "nao fica devendo para sempre");
+            Equal("가", engine.Recognize(image, boxes, options).Single().Text, "e os outros continuam valendo");
         }
         finally { Directory.Delete(folder, true); }
     }
 
     public static void Run()
     {
+        Test("motor: os modelos das outras escritas so abrem quando uma linha pede", LateScripts);
+
         Test("sessoes: largura pedida varias vezes ganha sessao propria; uma vez so, nao", () =>
         {
             var plan = new ShapePlan(3);

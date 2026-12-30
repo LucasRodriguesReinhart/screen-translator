@@ -1,9 +1,11 @@
 using System.Diagnostics;
+using Microsoft.ML.OnnxRuntime;
 using TelaTradutor.Core.Text;
 
 namespace TelaTradutor.Core.Ocr;
 
-public enum OcrProfile { Fast, Accurate }
+/// <summary>Pequeno para achar e para ler; pequeno para achar e medio para ler (o de sempre, com placa de video); medio nos dois.</summary>
+public enum OcrProfile { Fast, Balanced, Accurate }
 
 /// <summary>
 /// Deteccao + reconhecimento, com reaproveitamento por conteudo: um recorte de
@@ -12,7 +14,7 @@ public enum OcrProfile { Fast, Accurate }
 public sealed class OcrEngine : IDisposable
 {
     private readonly string _modelsDir;
-    private readonly ComputeDevice _device;
+    private readonly Func<SessionFactory, SessionFactory>? _sessions;
     private readonly TextDetector _detector;
     private readonly TextRecognizer _universal;
     private readonly Dictionary<OcrScript, TextRecognizer> _extra = new();
@@ -29,23 +31,17 @@ public sealed class OcrEngine : IDisposable
         Func<SessionFactory, SessionFactory>? sessions = null, Func<long>? freeMb = null)
     {
         _modelsDir = modelsDir;
-        _device = device;
+        _sessions = sessions;
         Profile = profile;
         var (det, rec) = ModelNames(profile);
         det = detModel ?? det;
         rec = recModel ?? rec;
         _detector = new TextDetector(Path.Combine(modelsDir, det), device, sessions, freeMb);
-        _universal = new TextRecognizer(Path.Combine(modelsDir, rec), device, OwnSlots, sessions, freeMb);
+        // O ultimo numero diz quantas larguras de linha podem ter sessao propria na placa de video. Medido (RX 6600):
+        // cada uma segura de 90 a 150 MB. Duas cobrem as larguras de quase toda leitura; quem escolhe Precisao aceita
+        // pagar por tres. O detector nao tem nenhuma: uma so custaria de 330 MB (faixa) a 1,1 GB (tela cheia).
+        _universal = new TextRecognizer(Path.Combine(modelsDir, rec), device, profile == OcrProfile.Accurate ? 3 : 2, sessions, freeMb);
     }
-
-    /// <summary>
-    /// Quantas larguras de linha podem ter sessao propria na placa de video. Medido (RX 6600):
-    /// cada uma segura de 90 a 150 MB, e tres cabem no que a sessao geral deixou de reservar
-    /// por nao aquecer mais os lotes grandes; com quatro no modelo medio, ou cinco no pequeno,
-    /// a memoria do programa passava de 10% a mais. O detector nao tem nenhuma: uma so
-    /// custaria de 330 MB (faixa) a 1,1 GB (tela cheia).
-    /// </summary>
-    private const int OwnSlots = 3;
 
     /// <summary>Trabalho acumulado dos modelos (preparar, rodar, ler a saida), para o diagnostico.</summary>
     public ModelWork DetectionWork => _detector.Work;
@@ -74,21 +70,72 @@ public sealed class OcrEngine : IDisposable
     public Task Rest()
     {
         if (!_tending.IsCompleted) return _tending;
+        DropExtras();
         _tending = _detector.Rest();
         if (_tending.IsCompleted) _tending = _universal.Rest();
         return _tending;
     }
 
-    // Em imagens limpas small e medium empatam; borradas ou comprimidas, o detector
-    // medium acha bem mais linhas (73% -> 80% de acerto nas paginas degradadas).
-    public static (string Det, string Rec) ModelNames(OcrProfile profile) => profile == OcrProfile.Accurate
-        ? ("PP-OCRv6_medium_det", "PP-OCRv6_medium_rec")
-        : ("PP-OCRv6_small_det", "PP-OCRv6_small_rec");
+    // Em imagens limpas os dois detectores empatam (57 de 57 linhas), e o pequeno segura 1,1 GB a menos: ele e o de
+    // sempre. Em imagens borradas ou comprimidas o medio acha mais (73% -> 80% de acerto): fica para quem escolhe Precisao.
+    public static (string Det, string Rec) ModelNames(OcrProfile profile) =>
+        (profile == OcrProfile.Accurate ? "PP-OCRv6_medium_det" : "PP-OCRv6_small_det",
+         profile == OcrProfile.Fast ? "PP-OCRv6_small_rec" : "PP-OCRv6_medium_rec");
 
     private TextRecognizer Recognizer(OcrScript script)
     {
         if (script == OcrScript.Universal) return _universal;
-        if (_extra.TryGetValue(script, out var r)) return r;
+        return _extra.TryGetValue(script, out var r) ? r : _extra[script] = Open(script);
+    }
+
+    private Task<Dictionary<OcrScript, TextRecognizer?>>? _opening;
+    /// <summary>Modelos que nao abriram (arquivo faltando): a leitura segue sem eles, sem insistir.</summary>
+    private readonly HashSet<OcrScript> _unable = new();
+
+    /// <summary>
+    /// Os modelos das outras escritas (uns 40 MB cada um) so sao abertos quando uma linha pede, e fora da leitura: ela
+    /// segue com o que leu, e a linha e consultada de novo assim que eles chegam. False = ainda nao.
+    /// </summary>
+    private bool ExtrasReady(IReadOnlyList<OcrScript> scripts)
+    {
+        if (_opening is { IsCompleted: true } opened)
+        {
+            _opening = null;
+            foreach (var (script, model) in opened.Result)
+                if (model == null) _unable.Add(script);
+                else if (!_extra.TryAdd(script, model)) model.Dispose();
+        }
+        var missing = scripts.Where(s => s != OcrScript.Universal && !_unable.Contains(s) && !_extra.ContainsKey(s)).ToList();
+        if (missing.Count == 0) return true;
+        _opening ??= Task.Run(() =>
+        {
+            var models = new Dictionary<OcrScript, TextRecognizer?>();
+            foreach (var script in missing)
+            {
+                models[script] = null;
+                try
+                {
+                    var model = models[script] = Open(script);
+                    // A primeira leitura de um modelo e a mais lenta: fica feita aqui.
+                    model.Recognize(new[] { new LineImage(160) });
+                }
+                catch (Exception ex) when (ex is IOException or OnnxRuntimeException or InvalidDataException or FormatException) { }
+            }
+            return models;
+        });
+        return false;
+    }
+
+    private void DropExtras()
+    {
+        _opening?.ContinueWith(t => { foreach (var model in t.Result.Values) model?.Dispose(); }, TaskContinuationOptions.OnlyOnRanToCompletion);
+        _opening = null;
+        foreach (var r in _extra.Values) r.Dispose();
+        _extra.Clear();
+    }
+
+    private TextRecognizer Open(OcrScript script)
+    {
         var name = script switch
         {
             OcrScript.Korean => "korean_PP-OCRv5_mobile_rec",
@@ -96,7 +143,7 @@ public sealed class OcrEngine : IDisposable
             _ => "arabic_PP-OCRv5_mobile_rec",
         };
         // Os extras leem poucas linhas: na CPU nao reservam memoria de video.
-        return _extra[script] = new TextRecognizer(Path.Combine(_modelsDir, name), ComputeDevice.Cpu);
+        return new TextRecognizer(Path.Combine(_modelsDir, name), ComputeDevice.Cpu, sessions: _sessions);
     }
 
     /// <summary>
@@ -114,14 +161,6 @@ public sealed class OcrEngine : IDisposable
         }
         ct.ThrowIfCancellationRequested();
         Recognizer(options.ForcedScript ?? OcrScript.Universal).Warmup();
-        // Modelos das outras escritas (CPU): carregar e rodar uma vez aqui, e nao na
-        // primeira linha duvidosa da tela.
-        if (options.ForcedScript == null)
-            foreach (var script in options.ExtraScripts)
-            {
-                ct.ThrowIfCancellationRequested();
-                Recognizer(script).Recognize(new[] { new LineImage(160) }, ct);
-            }
     }
 
     public const double NoiseThreshold = 3.0;
@@ -270,13 +309,18 @@ public sealed class OcrEngine : IDisposable
             ExtrasDeferred = true;
             return doubtful.ToHashSet();
         }
+        if (options.ThrottleExtras && !ExtrasReady(scripts))
+        {
+            ExtrasDeferred = true;
+            return doubtful.ToHashSet();
+        }
         ExtrasDeferred = false;
         _extraRanAt = now;
         bool helped = false;
         var images = doubtful.Select(i => LineImage.FromBox(image, boxes[i].Box)).ToList();
         foreach (var script in scripts)
         {
-            if (script == OcrScript.Universal) continue;
+            if (script == OcrScript.Universal || _unable.Contains(script)) continue;
             var texts = Recognizer(script).Recognize(images, ct);
             for (int k = 0; k < doubtful.Count; k++)
             {
@@ -328,7 +372,6 @@ public sealed class OcrEngine : IDisposable
     {
         _detector.Dispose();
         _universal.Dispose();
-        foreach (var r in _extra.Values) r.Dispose();
-        _extra.Clear();
+        DropExtras();
     }
 }

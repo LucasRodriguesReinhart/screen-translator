@@ -141,7 +141,10 @@ public partial class MainWindow : Window
         if (!quiet) ContentRendered += async (_, _) =>
         {
             await Settled();
-            if (!_closing) _session.Preload();
+            if (_closing) return;
+            _session.Preload();
+            // Desligada por muito tempo, a traducao fecha os modelos: a pessoa voltou, e eles voltam antes de ela ligar.
+            Activated += (_, _) => _session.Preload();
         };
     }
 

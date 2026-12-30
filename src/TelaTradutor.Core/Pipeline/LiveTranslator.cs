@@ -1098,7 +1098,7 @@ public sealed class LiveTranslator : IAsyncDisposable
             TranslatorName = _translation.ProviderName,
             TranslatorError = _translation.LastError,
             Downloading = _translation.Downloading,
-            Device = _engine == null ? "" : $"{(_engine.UsingGpu ? "GPU (DirectML)" : "CPU")}, modelo {(_engine.Profile == OcrProfile.Accurate ? "preciso" : "rápido")}",
+            Device = _engine == null ? "" : $"{(_engine.UsingGpu ? "GPU (DirectML)" : "CPU")}, modelo {(_engine.Profile switch { OcrProfile.Fast => "rápido", OcrProfile.Balanced => "equilibrado", _ => "preciso" })}",
         };
     }
 
