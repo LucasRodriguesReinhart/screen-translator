@@ -204,8 +204,8 @@ public static class SpeedTests
             using var gate = new ManualResetEventSlim();
             SessionFactory Fake(SessionFactory _)
             {
-                // Os dois primeiros sao os de sempre: o detector e o leitor. O leitor nao tem certeza; o coreano tem.
-                var fake = new FakeSessions { Sure = fakes.Count == 1 ? 0.5f : fakes.Count == 2 ? 0.95f : 0, Creating = fakes.Count < 2 ? _ => { } : _ => gate.Wait(10_000) };
+                // Os dois primeiros sao os de sempre: o detector e o leitor. O leitor nao tem certeza; o coreano, o primeiro das outras escritas nas duas vezes que elas abrem, tem.
+                var fake = new FakeSessions { Sure = fakes.Count == 1 ? 0.5f : fakes.Count is 2 or 5 ? 0.95f : 0, Creating = fakes.Count < 2 ? _ => { } : _ => gate.Wait(10_000) };
                 lock (fakes) fakes.Add(fake);
                 return fake.Create;
             }
