@@ -111,7 +111,7 @@ class ScreenService : Service(), Hands {
         ExactService.changed = ::cover
         ExactService.moved = { if (app.prefs.automatic && !paused) eyes.post { follower.moved() } }
         undo += { ExactService.changed = null; ExactService.moved = null }
-        whisper = Whisper(look)
+        whisper = Whisper(look).apply { gone = ::tellEyes }
         bubble = Bubble(look, app.prefs.bubbleRight, app.prefs.bubbleHeight, ::tapped, ::openMenu) { right, level -> app.prefs.bubbleRight = right; app.prefs.bubbleHeight = level; tellEyes() }
         choose()
         try { measure() } catch (_: RuntimeException) { return end() }
@@ -165,7 +165,7 @@ class ScreenService : Service(), Hands {
         menu?.remove()
         menu = null
         whisper?.remove()
-        whisper = Whisper(look)
+        whisper = Whisper(look).apply { gone = ::tellEyes }
     }
 
     /** A copia da tela so anda quando ha para que: sozinho, com a tela acesa e em outro aplicativo; ou no toque. */
@@ -221,6 +221,7 @@ class ScreenService : Service(), Hands {
     private fun scaled(box: Box) = Box.edges(floor(box.x / factor).toInt(), floor(box.y / factor).toInt(), ceil(box.right / factor).toInt(), ceil(box.bottom / factor).toInt())
 
     private fun tellEyes() {
+        if (ended) return
         val edges = bars() + (whisper?.box?.takeIf { !it.isEmpty }?.let { listOf(scaled(it)) } ?: emptyList())
         val button = scaled(bubble?.box ?: return)
         eyes.post { follower.ignore(edges, button) }

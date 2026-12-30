@@ -114,6 +114,19 @@ internal static class LookTests
             }
         });
 
+        Test("aparencia: o tamanho da letra sai da tinta, com qualquer folga na caixa", () =>
+        {
+            foreach (double size in new[] { 12.0, 14, 16, 20, 28, 40 }) foreach (int weight in new[] { 400, 700 })
+            {
+                var (frame, bounds, line) = Page(Brushes.White, Brushes.Black, size, weight);
+                foreach (int slack in new[] { 0, (int)(size * 0.15) })
+                {
+                    float letter = TextLook.Of(frame, bounds.Inflate(slack, slack), [], line + 2 * slack, texts: [Phrase]).Letter;
+                    Assert(Math.Abs(letter / size - 1) < (size < 16 ? 0.13 : 0.06), $"letra {size} peso {weight} folga {slack}: {letter}");
+                }
+            }
+        });
+
         Test("aparencia: o espaco livre vai ate a borda do balao, e nao passa dela", () =>
         {
             var balloon = new Rect(60, 70, 640, 120);
@@ -145,13 +158,14 @@ internal static class LookTests
 
     public static void Calibrate()
     {
-        foreach (var family in new[] { "Inter", "Segoe UI", "Arial", "Times New Roman", "Georgia", "Verdana" })
+        foreach (var family in new[] { "Inter", "Segoe UI", "Arial", "Times New Roman", "Georgia", "Verdana", "Calibri", "Cambria", "Consolas", "Comic Sans MS" })
             foreach (int weight in new[] { 400, 600, 700 })
                 Console.WriteLine($"{family,-16} {weight}: " + string.Join("  ", new[] { 12.0, 14, 16, 20, 28, 40 }.Select(size =>
                 {
                     var (frame, bounds, line) = Page(Brushes.White, Brushes.Black, size, weight, family);
                     var (night, _, _) = Page(Paint(0x101418), Paint(0xE8E8E8), size, weight, family);
-                    return $"{TextLook.Stem(frame, bounds, line):F3}/{TextLook.Stem(night, bounds, line):F3}";
+                    var (day, dark) = (TextLook.Of(frame, bounds, [], line, texts: [Phrase]), TextLook.Of(night, bounds, [], line, texts: [Phrase]));
+                    return $"{day.Stem:F3}/{dark.Stem:F3} {day.Letter / size:F2}/{dark.Letter / size:F2}";
                 })));
     }
 }

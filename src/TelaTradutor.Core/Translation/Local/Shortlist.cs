@@ -9,6 +9,13 @@ namespace TelaTradutor.Core.Translation.Local;
 /// </summary>
 internal sealed class Shortlist
 {
+    /// <summary>
+    /// As palavras mais usadas, que podem sair sempre. O arquivo diz 50, e com tao poucas a palavra certa as vezes fica de
+    /// fora e o tradutor monta uma que nao existe com os pedacos que sobraram ("a lampada aaatou"). Com 8 mil, quase toda
+    /// frase sai igual a que sairia do vocabulario inteiro, em dois tercos do tempo dele.
+    /// </summary>
+    private const int Usual = 8000;
+
     private const ulong Magic = 0xF11A48D5013417F5;
 
     private readonly byte[] _file;
@@ -21,7 +28,7 @@ internal sealed class Shortlist
         _file = file;
         _shared = shared;
         if (file.Length < 48 || Long(0) != Magic) throw new InvalidDataException("Lista de palavras da tradução em formato desconhecido.");
-        _always = checked((int)Long(16));
+        _always = Math.Max(Usual, checked((int)Long(16)));
         _words = checked((int)Long(32));
         _listCount = checked((int)Long(40));
         _starts = 48;

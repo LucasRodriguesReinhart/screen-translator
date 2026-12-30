@@ -68,6 +68,9 @@ class Stage(val activity: Activity) : FrameLayout(activity) {
         setOnApplyWindowInsetsListener { _, insets -> read(insets); insets }
     }
 
+    /** A barra de baixo, antes do Android 11. */
+    private var bar = 0
+
     @Suppress("DEPRECATION")
     private fun read(insets: WindowInsets) {
         if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -75,8 +78,10 @@ class Stage(val activity: Activity) : FrameLayout(activity) {
             edges.set(bars.left, bars.top, bars.right, bars.bottom)
             keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom
         } else {
-            val typing = insets.systemWindowInsetBottom - insets.stableInsetBottom > dp(80)
-            edges.set(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.stableInsetBottom)
+            // O Android 8 as vezes diz zero em stableInsetBottom, mesmo com a barra na tela: a medida dela e a de quando nao ha teclado.
+            val typing = insets.systemWindowInsetBottom > dp(120)
+            if (!typing) bar = insets.systemWindowInsetBottom
+            edges.set(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, bar)
             keyboard = if (typing) insets.systemWindowInsetBottom else 0
         }
         pages.forEach { it.insets(edges, keyboard) }

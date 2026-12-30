@@ -76,6 +76,7 @@ public static class LayoutEngine
     public static LayoutResult Arrange(RectI screen, IReadOnlyList<TextBlock> blocks, ITextMeasurer measurer, LayoutOptions options)
     {
         var even = new Dictionary<long, float>();
+        Agree(blocks);
         var result = Place(screen, blocks, measurer, options, new HashSet<long>(), even);
         // Em telas densas, repete dando prioridade a quem ficou sem lugar.
         var first = new HashSet<long>();
@@ -88,7 +89,7 @@ public static class LayoutEngine
         }
         // Paragrafos e itens que tinham letras do mesmo tamanho continuam assim: um texto que muda de letra a cada
         // paragrafo cansa mais do que um com a letra um pouco menor.
-        if (Even(blocks, result, even))
+        if (Even(blocks, result, even, options))
         {
             var level = Place(screen, blocks, measurer, options, first, even);
             if (level.NotShown.Count <= result.NotShown.Count) result = level;
@@ -100,9 +101,9 @@ public static class LayoutEngine
     /// A maior letra de cada trecho, para os de letra parecida no original sairem iguais: a do que ficou menor, sem
     /// encolher os outros mais que um decimo por causa de um vizinho apertado.
     /// </summary>
-    private static bool Even(IReadOnlyList<TextBlock> blocks, LayoutResult result, Dictionary<long, float> limits)
+    private static bool Even(IReadOnlyList<TextBlock> blocks, LayoutResult result, Dictionary<long, float> limits, LayoutOptions options)
     {
-        var heights = blocks.ToDictionary(b => b.Id, b => b.ReadingOnly ? 0 : b.LineHeight);
+        var heights = blocks.ToDictionary(b => b.Id, b => b.ReadingOnly ? 0 : LetterOf(b, options));
         // Titulo em negrito e texto corrido sao letras diferentes, ainda que do mesmo tamanho.
         var captions = result.Captions.Where(c => c.Replaces && heights.GetValueOrDefault(c.BlockId) > 0).OrderBy(c => c.Weight > 400).ThenBy(c => heights[c.BlockId]).ToList();
         for (int from = 0, to; from < captions.Count; from = to)
@@ -116,6 +117,25 @@ public static class LayoutEngine
                 if (captions[i].FontPx > limit * 1.005f) limits[captions[i].BlockId] = limit;
         }
         return limits.Count > 0;
+    }
+
+    /// <summary>
+    /// O peso das letras de um trecho curto se mede mal, e numa pagina quase tudo tem a mesma letra: quem se parece com o texto
+    /// corrido em volta fica com o peso dele, em vez de um paragrafo sair em negrito e o seguinte nao.
+    /// </summary>
+    private static void Agree(IReadOnlyList<TextBlock> blocks)
+    {
+        var prose = blocks.Where(b => b.Stem > 0 && b.Letter > 0 && b.Bounds.W * Math.Max(1, b.Lines.Count) > b.LineHeight * TextLook.Prose).ToList();
+        if (prose.Count == 0) return;
+        foreach (var block in blocks)
+        {
+            if (block.Stem <= 0 || block.Letter <= 0) continue;
+            var stems = prose.Where(p => Math.Max(p.Letter, block.Letter) < Math.Min(p.Letter, block.Letter) * 1.2f && Math.Abs(p.Stem - block.Stem) < 0.026f && Near(p.Foreground, block.Foreground))
+                .Select(p => p.Stem).Order().ToList();
+            if (stems.Count > 0) block.Weight = TextLook.Heft(stems[stems.Count / 2], prose: true);
+        }
+
+        static bool Near(int a, int b) => Math.Abs((a >> 16 & 255) - (b >> 16 & 255)) + Math.Abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.Abs((a & 255) - (b & 255)) < 120;
     }
 
     private static LayoutResult Place(RectI screen, IReadOnlyList<TextBlock> blocks, ITextMeasurer measurer, LayoutOptions options,
@@ -235,9 +255,12 @@ public static class LayoutEngine
     private static bool IsNoise(TextBlock b) =>
         b.State == BlockState.Rejected && b.Reason?.StartsWith(LowConfidencePrefix, StringComparison.Ordinal) == true;
 
+    /// <summary>O tamanho da letra do original.</summary>
+    private static float LetterOf(TextBlock block, LayoutOptions o) => o.MatchLook && block.Letter > 0 ? block.Letter : block.LineHeight * 0.68f;
+
     private static float BaseFont(TextBlock block, LayoutOptions o)
     {
-        float size = o.FixedFontPx > 0 ? o.FixedFontPx * (float)o.DpiScale : block.LineHeight * 0.68f;
+        float size = o.FixedFontPx > 0 ? o.FixedFontPx * (float)o.DpiScale : LetterOf(block, o);
         float min = o.MinFontPx * (float)o.DpiScale, max = o.MaxFontPx * (float)o.DpiScale;
         return Math.Clamp(size * o.FontScale, min, Math.Max(min, max));
     }
@@ -271,6 +294,8 @@ public static class LayoutEngine
             }
             double left = Spread(r => r.X), middle = Spread(r => r.X + r.W / 2.0), right = Spread(r => r.Right);
             if (middle + 0.1 * h < left && middle <= right) return TextAlign.Center;
+            // Linhas da mesma largura nao dizem nada: vale o balao em volta delas, se nao e um paragrafo na margem dos outros.
+            if (left < 0.5 * h && middle < 0.5 * h && block.Bounds.W < 14 * h && Framed() && !all.Any(o => o != block && Math.Abs(o.Bounds.X - block.Bounds.X) < 0.35 * h)) return TextAlign.Center;
             return right + 0.25 * h < left ? TextAlign.End : TextAlign.Start;
         }
         var own = block.Bounds;
@@ -288,10 +313,15 @@ public static class LayoutEngine
         if (centers > 0) return TextAlign.Center;
         if (ends > 1) return TextAlign.End;
         if (own.W < screen.W * 0.8 && Math.Abs(own.CenterX - screen.CenterX) < 0.5 * h) return TextAlign.Center;
+        return Framed() ? TextAlign.Center : TextAlign.Start;
+
         // O mesmo tanto de fundo liso dos dois lados, e com fim: o meio de um botao ou de um balao.
-        int before = own.X - block.Room.X, after = block.Room.Right - own.Right, most = Math.Max(block.LineHeight * 3, own.W / 2) - 1;
-        bool framed = before > 2 && after > 2 && before < most && after < most;
-        return framed && Math.Abs(before - after) <= Math.Max(3, 0.3 * h) ? TextAlign.Center : TextAlign.Start;
+        bool Framed()
+        {
+            var text = block.Bounds;
+            int before = text.X - block.Room.X, after = block.Room.Right - text.Right, most = Math.Max(block.LineHeight * 3, text.W / 2) - 1;
+            return before > 2 && after > 2 && before < most && after < most && Math.Abs(before - after) <= Math.Max(3, 0.3 * h);
+        }
     }
 
     private static bool Free(RectI box, List<RectI> placed) => !placed.Any(p => p.Intersects(box));
@@ -344,6 +374,15 @@ public static class LayoutEngine
         float min = o.MinFontPx * (float)o.DpiScale;
         int weight = o.MatchLook ? block.Weight : 600;
         var rows = Rows(block);
+        // De uma linha do original ate a seguinte.
+        float pitch = rows.Count > 1 && !block.Vertical ? (rows[^1].CenterY - rows[0].CenterY) / (rows.Count - 1f) : 0;
+        // Ha fundo liso, com fim, dos quatro lados: um botao, um balao, uma placa.
+        bool framed = block.Room.X < src.X && block.Room.Y < src.Y && block.Room.Right > src.Right && block.Room.Bottom > src.Bottom;
+
+        // As letras tem um respiro proprio dos lados; o original comeca na tinta, que o leitor de texto deixa um pouco para dentro.
+        bool seen = block.Inset > 0 || o.MatchLook && block.Letter > 0;
+        int StartAt(float size) => (int)Math.Round(block.Bounds.X + block.Inset - (seen ? 0.06f * size : 0));
+        int Side(float size) => align == TextAlign.Start && seen ? Math.Clamp(StartAt(size) - src.X, PadX, Math.Max(PadX, Math.Min(block.LineHeight / 2, src.W / 8))) : PadX;
 
         // 1) Dentro da area do original e 2) crescendo o minimo necessario para o espaco livre ao redor, sempre com
         //    a maior letra que couber. Quem pediu letra maior (ou de tamanho fixo) quer a letra: a caixa cresce
@@ -359,25 +398,71 @@ public static class LayoutEngine
             // Num paragrafo, a letra um pouco menor incomoda menos que uma linha mais comprida que as dos vizinhos. Antes de
             // a letra encolher demais, a caixa cobre tambem o desenho em volta, se nao houver outro texto nele.
             float little = Math.Max(min, usual * 0.85f);
-            var plain = Largest(usual, Math.Max(min, usual * (level ? 0.995f : rows.Count > 2 ? 0.88f : 0.96f)), Inside)
+            float near = Math.Max(min, usual * (level ? 0.995f : 0.94f));
+            Caption? plain = null;
+            if (pitch > 0)
+            {
+                // Num paragrafo, a letra e o passo das linhas continuam os mesmos: uma linha a mais usa o espaco que ha ate o
+                // seguinte. So sem esse espaco as linhas se juntam um pouco.
+                plain = Largest(usual, near, size => Inside(size) is { } c && Math.Max(c.Leading, LineOf(size)) >= pitch * 0.97f ? c : null) ?? Largest(usual, near, size => Taller(size, same: true));
+            }
+            else if (framed && !block.Vertical && block.Bounds.H < block.LineHeight * 1.8)
+            {
+                // Num botao ou numa placa, uma linha so com a letra um pouco menor fica melhor que duas apertadas.
+                plain = Largest(usual, Math.Max(min, usual * 0.72f), size => Within(size, one: true));
+                if (plain != null && Largest(usual, little, size => Inside(size) ?? Within(size)) is { } more && plain.FontPx < more.FontPx * 0.82f) plain = more;
+            }
+            plain ??= Largest(usual, near, Inside)
+                ?? (pitch > 0 ? Largest(usual, Math.Max(min, usual * 0.92f), size => Taller(size, same: false)) : null)
+                ?? (rows.Count > 2 && !level ? Largest(usual, Math.Max(min, usual * 0.88f), Inside) : null)
                 ?? Largest(usual, little, size => Inside(size) ?? Within(size))
+                // Um botao, um balao, uma placa: passar da borda chama mais atencao que uma letra menor.
+                ?? (framed ? Largest(little, Math.Max(min, usual * 0.68f), size => Within(size)) : null)
                 ?? Largest(usual, min, size => Inside(size) ?? Within(size) ?? (extra ? null : Around(size, apart: true)))
                 ?? Largest(little, min, size => Around(size, apart: false));
             if (caption == null || plain?.FontPx > caption.FontPx) caption = plain;
         }
         if (caption != null || extra) return caption;
 
-        Caption? Within(float size)
+        // O fundo liso em volta, com uma margem ate a borda dele se ele tem uma.
+        RectI? RoomFor(float size)
         {
-            var room = block.Room.Intersect(screen).Union(src);
-            if (extra || block.Room.IsEmpty || room == src) return null;
+            if (extra || block.Room.IsEmpty) return null;
+            int edge = framed ? (int)(size * 0.2f) : 0;
+            var room = block.Room.Intersect(screen).Inflate(-edge, -edge).Union(src);
+            return room == src ? null : room;
+        }
+
+        // Na largura do original, mais alta: com o passo das linhas dele (same) ou com o maior que couber.
+        Caption? Taller(float size, bool same)
+        {
+            if (RoomFor(size) is not { } room) return null;
+            var (w, h) = measurer.Measure(text, size, Math.Max(8, src.W - 2 * Side(size)), weight: weight);
+            if (w + 2 * Side(size) > src.W + 2) return null;
+            int count = (int)Math.Round(h / (double)LineOf(size));
+            int least = Math.Max(src.H, h + 2 * PadY), most = Math.Max(least, src.H + (int)Math.Round((count - rows.Count) * pitch));
+            foreach (int high in same ? new[] { most } : new[] { (least + most) / 2, least })
+            {
+                if (high > room.H || align != TextAlign.Center && src.Y + high > room.Bottom) continue;
+                var box = Clamp(new RectI(src.X, align == TextAlign.Center ? src.CenterY - high / 2 : src.Y, src.W, high), room);
+                // Entre um paragrafo e outro sobra espaco para se ver que sao dois.
+                int gap = (int)(size * (high == least ? 0.35f : 0.75f));
+                if (box.Contains(src) && Free(box, placed) && !sources.Any(s => s.Id != block.Id && s.Bounds.Inflate(2, gap).Intersects(box))) return Make(box, size);
+            }
+            return null;
+        }
+
+        // one: numa linha so.
+        Caption? Within(float size, bool one = false)
+        {
+            if (RoomFor(size) is not { } room) return null;
             // O que era uma linha so continua numa linha so, se couber; o resto alarga o minimo.
             foreach (var (width, single) in new[] { (room.W, true), (src.W, false), (src.W * 6 / 5, false), (src.W * 3 / 2, false), (room.W, false) })
             {
-                if (width > room.W || single && rows.Count > 1) continue;
-                var (w, h) = measurer.Measure(text, size, Math.Max(8, width - 2 * PadX), weight: weight);
+                if (width > room.W || single && rows.Count > 1 || one && !single) continue;
+                var (w, h) = measurer.Measure(text, size, Math.Max(8, width - 2 * Side(size)), weight: weight);
                 if (single && h > LineOf(size)) continue;
-                int bw = Math.Max(src.W, w + 2 * PadX), bh = Math.Max(src.H, h + 2 * PadY);
+                int bw = Math.Max(src.W, w + 2 * Side(size)), bh = Math.Max(src.H, h + 2 * PadY);
                 if (bw > room.W || bh > room.H) continue;
                 int x = align switch { TextAlign.Center => src.CenterX - bw / 2, TextAlign.End => src.Right - bw, _ => src.X };
                 int y = align == TextAlign.Start && rows.Count > 1 ? src.Y : src.CenterY - bh / 2;
@@ -390,8 +475,8 @@ public static class LayoutEngine
         Caption? Inside(float size)
         {
             if (size > inside) return null;
-            var (w, h) = measurer.Measure(text, size, Math.Max(8, src.W - 2 * PadX), weight: weight);
-            if (w + 2 * PadX > src.W + 2 || h > src.H + 2) return null;
+            var (w, h) = measurer.Measure(text, size, Math.Max(8, src.W - 2 * Side(size)), weight: weight);
+            if (w + 2 * Side(size) > src.W + 2 || h > src.H + 2) return null;
             // Ate 2 px mais alto que o original ainda vale, mas a caixa acompanha: sem isso cortaria a ponta das letras.
             int over = Math.Max(0, h - src.H);
             var box = Clamp(new RectI(src.X, src.Y - over / 2, src.W, src.H + over), screen);
@@ -402,8 +487,8 @@ public static class LayoutEngine
         {
             foreach (var width in new[] { src.W, (int)(src.W * 1.35), Math.Max(src.W, (int)(220 * o.DpiScale)), Math.Max(src.W, (int)(340 * o.DpiScale)) })
             {
-                var (w, h) = measurer.Measure(text, size, Math.Max(8, Math.Min(width, screen.W) - 2 * PadX), weight: weight);
-                int bw = Math.Max(src.W, w + 2 * PadX), bh = Math.Max(src.H, h + 2 * PadY);
+                var (w, h) = measurer.Measure(text, size, Math.Max(8, Math.Min(width, screen.W) - 2 * Side(size)), weight: weight);
+                int bw = Math.Max(src.W, w + 2 * Side(size)), bh = Math.Max(src.H, h + 2 * PadY);
                 if (bw > screen.W || bh > screen.H) continue; // sairia cortada
                 if (extra)
                 {
@@ -476,11 +561,11 @@ public static class LayoutEngine
         Caption Make(RectI box, float size)
         {
             // As linhas da traducao na altura das linhas do original, enquanto couberem.
-            int line = LineOf(size), leading = line, shift = 0, pad = PadX;
+            int line = LineOf(size), leading = line, shift = 0, pad = Side(size);
             int? top = null;
-            var (wide, tall) = measurer.Measure(text, size, Math.Max(8, box.W - 2 * PadX), weight: weight);
+            var (wide, tall) = measurer.Measure(text, size, Math.Max(8, box.W - 2 * pad), weight: weight);
             // Centralizado, as linhas saem parecidas entre si, em vez de uma palavra sozinha na ultima.
-            if (align == TextAlign.Center && tall > line * 3 / 2 && wide <= box.W - 2 * PadX)
+            if (align == TextAlign.Center && tall > line * 3 / 2 && wide <= box.W - 2 * pad)
             {
                 int narrow = wide / 2, enough = wide;
                 while (enough - narrow > 2)
@@ -491,13 +576,10 @@ public static class LayoutEngine
                 }
                 pad = (box.W - enough) / 2;
             }
-            // As letras tem um respiro proprio dos lados; o original comeca na tinta.
-            if (align == TextAlign.Start && (block.Inset > 0 || !o.MatchLook))
-                shift = Math.Clamp((int)Math.Round(block.Bounds.X + block.Inset - (block.Inset > 0 ? 0.06f * size : 0)) - box.X - PadX, 1 - PadX, Math.Max(0, box.W - 2 * PadX - wide));
+            if (align == TextAlign.Start && (seen || !o.MatchLook)) shift = Math.Clamp(StartAt(size) - box.X - pad, 1 - pad, Math.Max(0, box.W - 2 * pad - wide));
             if (rows.Count > 1 && !block.Vertical)
             {
                 int count = (int)Math.Round(tall / (double)line);
-                double pitch = (rows[^1].CenterY - rows[0].CenterY) / (rows.Count - 1.0);
                 if (count > 1) leading = Math.Clamp(Math.Min((int)Math.Round(pitch), (box.H - line) / (count - 1)), line, line * 2);
                 // O espaco de sobra em cima da primeira linha e embaixo da ultima pode ficar fora da caixa.
                 int spare = (leading - line) / 2, last = box.H - count * leading + spare;

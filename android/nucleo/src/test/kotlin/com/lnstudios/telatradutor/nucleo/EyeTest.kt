@@ -123,6 +123,62 @@ class EyeTest {
         }
     }
 
+    /** Um texto e a caixa dele justa na tinta, como o leitor de texto a daria se nao errasse. */
+    private fun written(text: String, font: java.awt.Font, baseline: Float = 160f, extra: (Graphics2D) -> Unit = {}): Pair<Pixels, Box> {
+        val image = BufferedImage(1200, 300, BufferedImage.TYPE_INT_RGB)
+        val g = image.createGraphics()
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+        g.color = Color(0xFBF8F1)
+        g.fillRect(0, 0, 1200, 300)
+        g.color = Color(0x222222)
+        val shape = font.createGlyphVector(g.fontRenderContext, text).getOutline(100f, baseline)
+        g.fill(shape)
+        extra(g)
+        val ink = shape.bounds2D
+        return pixels(image) to Box.edges(ink.minX.toInt(), ink.minY.toInt(), ceil(ink.maxX).toInt(), ceil(ink.maxY).toInt())
+    }
+
+    private fun fit(image: Pixels, box: Box, text: String) = Ink.fit(image, listOf(Line(box, text, tight = true))).single()
+
+    @Test fun `a caixa do leitor de texto e conferida na tinta`() {
+        for (size in listOf(24f, 40f, 64f)) {
+            val text = "I was trying to keep my page"
+            val (image, box) = written(text, Inter.of(400, size))
+            val right = fit(image, box, text)
+            assertTrue("$size: ${right.letter}", abs(right.letter / size - 1) < .05f)
+            // Sem o "I" do comeco, sem as pernas do "p" e do "y", ou com papel de sobra em volta.
+            val word = Inter.of(400, size).createGlyphVector(java.awt.font.FontRenderContext(null, true, true), "I ").logicalBounds.width.toInt()
+            for ((what, wrong) in listOf("sem o I" to Box.edges(box.x + word, box.y, box.right, box.bottom), "sem as pernas" to Box.edges(box.x, box.y, box.right, box.bottom - (size * .2f).toInt()), "com folga" to box.inflate(4, (size * .1f).toInt()))) {
+                val found = fit(image, wrong, text)
+                assertTrue("$size $what: ${found.box} em vez de ${right.box}", abs(found.box.x - right.box.x) <= 1 && abs(found.box.right - right.box.right) <= 1 && abs(found.box.y - right.box.y) <= 1 && abs(found.box.bottom - right.box.bottom) <= 1)
+                assertTrue("$size $what: ${found.letter}", abs(found.letter / size - 1) < .05f)
+            }
+        }
+    }
+
+    @Test fun `o que nao e da linha fica de fora da caixa`() {
+        val text = "Save the page"
+        val font = Inter.of(400, 40f)
+        val (plain, box) = written(text, font)
+        val right = fit(plain, box, text).box
+        for ((what, draw) in listOf<Pair<String, (Graphics2D) -> Unit>>(
+            "uma borda" to { g -> g.fillRect(box.x - 12, 60, 3, 160) }, "um icone" to { g -> g.fillOval(box.x - 44, box.y, 32, 32) }, "um marcador" to { g -> g.fillOval(box.x - 22, box.centerY - 5, 10, 10) },
+            "um sublinhado" to { g -> g.fillRect(box.x, box.bottom + 3, box.w, 3) }, "a linha de baixo" to { g -> g.fill(font.createGlyphVector(g.fontRenderContext, "Hold the line").getOutline(100f, 206f)) })) {
+            val found = fit(written(text, font, extra = draw).first, box, text).box
+            assertTrue("$what: $found em vez de $right", abs(found.x - right.x) <= 1 && abs(found.right - right.right) <= 1 && abs(found.y - right.y) <= 1 && abs(found.bottom - right.bottom) <= 1)
+        }
+    }
+
+    @Test fun `noutra letra, o tamanho e o que deixa as minusculas da mesma altura`() {
+        val serif = java.awt.Font("Liberation Serif", java.awt.Font.PLAIN, 1)
+        if (serif.family != "Liberation Serif") return
+        for (size in listOf(28f, 44f, 60f)) for (text in listOf("The keeper climbed the stairs", "a young man sang songs", "the old boat is lost at sea")) {
+            val (image, box) = written(text, serif.deriveFont(size))
+            val letter = fit(image, box, text).letter / size
+            assertTrue("$text $size: $letter", letter in .78f.. .92f)
+        }
+    }
+
     @Test fun `o resumo da tela muda so onde a tela mudou`() {
         val a = page(Color.WHITE, Color.BLACK, 24f, 400)
         val b = page(Color.WHITE, Color.BLACK, 24f, 400) { it.color = Color(0x3070D0); it.fillRect(900, 200, 40, 40) }

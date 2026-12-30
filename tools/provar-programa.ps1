@@ -20,23 +20,38 @@ function Foto([string]$nome) {
     $imagem.Save((Join-Path $Fotos "$nome.png"))
     $imagem.Dispose()
 }
-# O que esta escrito na janela do programa, como um leitor de tela o le.
+# A janela do programa: a camada das legendas tambem e uma janela dele, mas nao tem nada dentro.
+function Janela($processo) {
+    $dele = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ProcessIdProperty), $processo.Id
+    $maior = $null; $mais = 0
+    foreach ($uma in [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $dele)) {
+        $tem = $uma.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition).Count
+        if ($tem -gt $mais) { $maior = $uma; $mais = $tem }
+    }
+    return $maior
+}
+# O que esta escrito nela, como um leitor de tela o le.
 function Textos($processo) {
-    $processo.Refresh()
-    if ($processo.MainWindowHandle -eq 0) { return @() }
-    $janela = [System.Windows.Automation.AutomationElement]::FromHandle($processo.MainWindowHandle)
+    $janela = Janela $processo
+    if (-not $janela) { return @() }
     $janela.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }
 }
+# Aperta o que tem este nome; se o nome e so o texto dentro do botao, o botao em volta dele.
 function Aperta($processo, [string]$nome) {
-    $janela = [System.Windows.Automation.AutomationElement]::FromHandle($processo.MainWindowHandle)
+    $janela = Janela $processo
+    if (-not $janela) { return $false }
     $condicao = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), $nome
-    foreach ($peca in $janela.FindAll('Descendants', $condicao)) {
-        foreach ($jeito in [System.Windows.Automation.SelectionItemPattern]::Pattern, [System.Windows.Automation.InvokePattern]::Pattern, [System.Windows.Automation.TogglePattern]::Pattern) {
-            $forma = $null
-            if ($peca.TryGetCurrentPattern($jeito, [ref]$forma)) {
-                if ($forma -is [System.Windows.Automation.SelectionItemPattern]) { $forma.Select() } elseif ($forma -is [System.Windows.Automation.InvokePattern]) { $forma.Invoke() } else { $forma.Toggle() }
-                return $true
+    foreach ($achada in $janela.FindAll('Descendants', $condicao)) {
+        $peca = $achada
+        for ($n = 0; $n -lt 5 -and $peca -and $peca -ne $janela; $n++) {
+            foreach ($jeito in [System.Windows.Automation.SelectionItemPattern]::Pattern, [System.Windows.Automation.InvokePattern]::Pattern, [System.Windows.Automation.TogglePattern]::Pattern) {
+                $forma = $null
+                if ($peca.TryGetCurrentPattern($jeito, [ref]$forma)) {
+                    if ($forma -is [System.Windows.Automation.SelectionItemPattern]) { $forma.Select() } elseif ($forma -is [System.Windows.Automation.InvokePattern]) { $forma.Invoke() } else { $forma.Toggle() }
+                    return $true
+                }
             }
+            $peca = [System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($peca)
         }
     }
     return $false
@@ -55,7 +70,10 @@ $pagina = Join-Path $env:TEMP 'pagina.html'
 '@ | Set-Content -Encoding utf8 $pagina
 $perfil = Join-Path $env:TEMP 'navegador-de-prova'
 $edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
-Start-Process $edge "--no-first-run --no-default-browser-check --user-data-dir=`"$perfil`" --window-position=960,0 --window-size=940,1000 --app=file:///$($pagina -replace '\\', '/')"
+# So a pagina e o programa na tela: o terminal que roda isto tambem seria lido.
+(New-Object -ComObject Shell.Application).MinimizeAll()
+Start-Sleep 1
+Start-Process $edge "--no-first-run --no-default-browser-check --user-data-dir=`"$perfil`" --window-position=1080,0 --window-size=830,1030 --app=file:///$($pagina -replace '\\', '/')"
 Start-Sleep 6
 
 $relogio = [Diagnostics.Stopwatch]::StartNew()
@@ -69,17 +87,25 @@ Foto 'programa-inicio'
 $escrito = Textos $programa
 Confere ($escrito -contains 'Leitor') 'a janela principal aparece depois da abertura'
 
+# Ao lado da pagina, e nao em cima dela.
+$lugarDela = $null
+if ((Janela $programa).TryGetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern, [ref]$lugarDela)) { $lugarDela.Move(40, 120) }
+Start-Sleep 1
+
 [System.Windows.Forms.SendKeys]::SendWait('^%t')
-$fim = (Get-Date).AddSeconds(90)
-$traduzido = $false
+Start-Sleep 6
+Foto 'programa-traduzindo'
+Confere (Aperta $programa 'Histórico') 'abre Histórico'
+$fim = (Get-Date).AddSeconds(60)
+$traduzido = @()
 while (-not $traduzido -and (Get-Date) -lt $fim) {
     Start-Sleep 2
-    $traduzido = [bool](Textos $programa | Where-Object { $_ -match 'farol|escada|aldeia|vila' })
+    $traduzido = @(Textos $programa | Where-Object { $_ -match 'farol|escada|aldeia|vila' })
 }
-Confere $traduzido 'o atalho liga, e a pagina do navegador e traduzida'
-Start-Sleep 3
-Foto 'programa-traduzindo'
-foreach ($lugar in 'Leitor', 'Histórico', 'Nomes e contexto', 'Ajustes', 'Diagnóstico') {
+Confere ([bool]$traduzido) 'o atalho liga, e a pagina do navegador e traduzida'
+$traduzido | Select-Object -First 4 | ForEach-Object { Write-Host "   $_" }
+Foto 'programa-historico'
+foreach ($lugar in 'Leitor', 'Nomes e contexto', 'Ajustes', 'Diagnóstico') {
     Confere (Aperta $programa $lugar) "abre $lugar"
     Start-Sleep 2
     Foto ('programa-' + ($lugar -replace ' .*', '').ToLowerInvariant().Normalize('FormD') -replace '\p{M}', '')
@@ -90,8 +116,10 @@ Confere (-not $programa.HasExited) 'o programa continua aberto'
 $erros = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2; StartTime = (Get-Date).AddMinutes(-10) } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'TelaTradutor' }
 Confere (-not $erros) 'nenhum erro registrado no Windows'
 $erros | Select-Object -First 2 | ForEach-Object { Write-Host $_.Message }
-$programa.CloseMainWindow() | Out-Null
+$relogio.Restart()
+(Janela $programa).GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
 Confere ($programa.WaitForExit(15000)) 'fechar a janela encerra o programa'
+Write-Host "fechou em $($relogio.ElapsedMilliseconds) ms"
 
 Write-Host "`nfalhas: $(if ($falhas) { $falhas -join '; ' } else { 'nenhuma' })"
 exit $falhas.Count

@@ -163,8 +163,20 @@ internal sealed partial class Brazilian : Accent
     [GeneratedRegex(@"(?<=^|[.!?…]\s+|[""“‘(¿-]\s*|\b(?:e|mas|então),?\s+)(P|p)orque\b(?=[^.!?…]*\?)|(?<=^|[.!?…]\s+|[""“‘(-]\s*)PORQUE\b(?=[^.!?…]*\?)", RegexOptions.CultureInvariant)]
     private static partial Regex Why();
 
-    public override string Fix(string text)
+    /// <summary>"letter" que nao fala de escrita e a do correio, e o tradutor as vezes escolhe a do alfabeto ("Onde esta a letra?").</summary>
+    [GeneratedRegex(@"\bletters?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Mail();
+
+    /// <summary>Com uma destas na frase, vale a escolha do tradutor.</summary>
+    [GeneratedRegex(@"\b(?:alphabet|capitals?|uppercase|lowercase|small|block|big|huge|tall|first|last|initials?|spell\w*|words?|lyrics?|fonts?|print\w*|typ(?:e|ed|es|ing)|characters?|vowels?|consonants?|handwriting|numbers?|digits?|passwords?|codes?|names?|symbols?|carved|engraved|gold|golden|neon|signs?)\b|(?-i:etters? [""“'‘]?[A-HJ-Z]\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Writing();
+
+    [GeneratedRegex(@"\bletra(s?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Letra();
+
+    public override string Fix(string text, string english = "")
     {
+        if (Mail().IsMatch(english) && !Writing().IsMatch(english)) text = Letra().Replace(text, m => Cased(m.Value, "carta" + m.Groups[1].Value.ToLowerInvariant()));
         text = Why().Replace(text, m => m.Value == "PORQUE" ? "POR QUE" : m.Value[0] + "or que");
         text = Known.Replace(text, m => Cased(m.Value, Words[m.Value]));
         text = Open().Replace(text, m => m.Value switch { "ó" => "ô", "é" => "ê", "Ó" => "Ô", _ => "Ê" });

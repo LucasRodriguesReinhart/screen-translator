@@ -116,7 +116,7 @@ object Palco {
                 canvas.drawText(line, x, y, pen)
                 // Justa na tinta, como a do leitor de texto de verdade.
                 val ink = android.graphics.Rect().also { pen.getTextBounds(line, 0, line.length, it) }
-                lines += Line(Ink.fit(Box((x + ink.left).roundToInt(), (y + ink.top).roundToInt(), ink.width(), ink.height()), line), line, .95f, false, group)
+                lines += Line(Box((x + ink.left).roundToInt(), (y + ink.top).roundToInt(), ink.width(), ink.height()), line, .95f, false, group, tight = true)
                 y += t.size * 1.45f
             }
         }

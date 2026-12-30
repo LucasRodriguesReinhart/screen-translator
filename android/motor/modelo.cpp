@@ -307,7 +307,9 @@ Model::Model(const std::string& model, const std::string& from, const std::strin
     uint64_t head[6];
     if (list.size < 48) throw broken("sem a lista de palavras");
     memcpy(head, list.data, 48);
-    always = (int)head[2];
+    // O arquivo diz 50 palavras que podem sair sempre. Com tao poucas a certa as vezes fica de fora, e o tradutor monta uma que
+    // nao existe com os pedacos que sobraram ("a lampada aaatou"). Com 8 mil, quase toda frase sai igual a do vocabulario inteiro.
+    always = std::max(8000, (int)std::min<uint64_t>(head[2], 1u << 24));
     words = head[4];
     listed = head[5];
     if (head[0] != 0xF11A48D5013417F5ull || words < 2 || words > 1u << 24 || listed > 1u << 28 || list.size < 48 + words * 8 + listed * 4) throw broken("com a lista de palavras incompleta");
@@ -315,7 +317,7 @@ Model::Model(const std::string& model, const std::string& from, const std::strin
 
 Model::~Model() = default;
 
-// Que palavras do destino podem sair desta frase: algumas centenas, e nao o vocabulario inteiro.
+// Que palavras do destino podem sair desta frase: as mais usadas e as que costumam sair das dela, e nao o vocabulario inteiro.
 std::vector<int32_t> Model::candidates(const std::vector<int32_t>& ids) const {
     const int count = to().count();
     std::vector<uint64_t> chosen((size_t)count / 64 + 1);
@@ -336,7 +338,7 @@ std::vector<int32_t> Model::candidates(const std::vector<int32_t>& ids) const {
         }
     }
     std::vector<int32_t> result;
-    result.reserve(1024);
+    result.reserve(9000);
     for (size_t block = 0; block < chosen.size(); block++)
         for (uint64_t left = chosen[block]; left; left &= left - 1) result.push_back((int32_t)(block * 64 + __builtin_ctzll(left)));
     return result;

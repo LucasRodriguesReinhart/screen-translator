@@ -45,6 +45,11 @@ class LanguageTest {
             "Onde esteve? Procurei-te a noite toda!" to "Onde esteve? Te procurei a noite toda!", "Senta-te." to "Sente-se.", "Vou-te mostrar o mapa." to "Vou te mostrar o mapa.", "Ela quer-me ver." to "Ela quer me ver.",
             "O FACTO É ESSE" to "O FATO É ESSE", "Começou a chover." to "Começou a chover.",
         )) assertEquals(to, Brazilian.fix(from))
+        for ((english, from, to) in listOf(
+            Triple("Where is the letter?", "Onde está a letra?", "Onde está a carta?"), Triple("The letters were lost.", "As letras foram perdidas.", "As cartas foram perdidas."), Triple("THE LETTER", "A LETRA", "A CARTA"),
+            Triple("The letter I wrote was short.", "A letra que escrevi era curta.", "A carta que escrevi era curta."), Triple("The letter B is missing.", "Falta a letra B.", "Falta a letra B."),
+            Triple("Write it in capital letters.", "Escreva em letras maiúsculas.", "Escreva em letras maiúsculas."), Triple("Her handwriting is bad.", "A letra dela é ruim.", "A letra dela é ruim."),
+        )) assertEquals(to, Brazilian.fix(from, english))
         assertEquals(Fault.Person, Brazilian.judge("comeste", "não"))
         assertEquals(Fault.None, Brazilian.judge("teste", "o"))
         assertEquals("Salvar jogo?", Brazilian.phrase("Save game?"))

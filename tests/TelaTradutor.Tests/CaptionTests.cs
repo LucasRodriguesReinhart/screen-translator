@@ -143,6 +143,44 @@ internal static class CaptionTests
             Assert(outlined.Contains(0) && outlined.Contains(White) && outlined[0] == 0x808080, "letra branca de contorno preto");
         });
 
+        Test("legenda: um paragrafo com uma linha a mais cresce para baixo com a letra e o passo dos outros; no balao, fica no meio", () =>
+        {
+            var measurer = new WpfTextMeasurer("pt-BR");
+            TextBlock Paragraph(string translation, RectI room, params RectI[] lines)
+            {
+                var block = Block("one of the lines", lines.Aggregate((a, b) => a.Union(b)), translation);
+                block.Lines = lines.Select(l => new OcrLine { Bounds = l, Box = RotatedBox.FromRect(l), Text = "one of the lines", Confidence = 1, DetectionScore = 1 }).ToList();
+                (block.Room, block.LineHeight) = (room, lines[0].H);
+                return block;
+            }
+            TextBlock Body(int y, string translation) => Paragraph(translation, new RectI(0, y - 20, 600, 140), new RectI(40, y, 420, 26), new RectI(40, y + 30, 420, 26), new RectI(40, y + 60, 260, 26));
+            const string Short = "Depois do jantar o velho saiu para ver o mar, como fazia todas as noites.";
+            const string Long = "O faroleiro ficou acordado até o amanhecer, contando os navios que passavam ao longe, e nenhum deles respondeu ao sinal que ele tinha mandado do alto da torre.";
+            var pages = LayoutEngine.Arrange(new RectI(0, 0, 1280, 720), new[] { Body(100, Short), Body(250, Long), Body(400, Short) }, measurer, new LayoutOptions()).Captions.OrderBy(c => c.Box.Y).ToList();
+            Equal(3, pages.Count);
+            Assert(pages.Max(c => c.FontPx) - pages.Min(c => c.FontPx) < 0.5 && pages[1].FontPx >= 26 * 0.68f * 0.91f, "a mesma letra: " + string.Join(" ", pages.Select(c => c.FontPx)));
+            Assert(pages[1].Box.H > 90 && pages[1].Box.Bottom + 6 < 400 && pages[1].Box.Y >= 245, $"mais alta, sem encostar no seguinte: {pages[1].Box}");
+
+            var balloon = Paragraph("Então temos de partir esta noite.", new RectI(260, 260, 240, 110), new RectI(300, 290, 160, 26), new RectI(299, 320, 162, 26));
+            Equal(TextAlign.Center, LayoutEngine.Arrange(new RectI(0, 0, 1280, 720), new[] { balloon }, measurer, new LayoutOptions()).Captions.Single().Align);
+        });
+
+        Test("legenda: o peso de um texto curto segue o do texto corrido parecido", () =>
+        {
+            TextBlock Text(int y, int width, float stem, int color = 0x202020)
+            {
+                var block = Block("words", new RectI(40, y, width, 26), "palavras");
+                (block.Letter, block.Stem, block.Foreground, block.Background, block.Weight) = (17, stem, color, 0xFFFFFF, TextLook.Heft(stem, width > 26 * TextLook.Prose));
+                return block;
+            }
+            var (small, title, other) = (Text(300, 120, 0.116f), Text(400, 120, 0.155f), Text(500, 120, 0.116f, 0xC03020));
+            Equal(600, small.Weight);
+            LayoutEngine.Arrange(new RectI(0, 0, 1280, 720), new[] { Text(100, 600, 0.096f), Text(200, 600, 0.105f), small, title, other }, new WpfTextMeasurer("pt-BR"), new LayoutOptions());
+            Equal(400, small.Weight);
+            Equal(700, title.Weight, "negrito de verdade fica");
+            Equal(600, other.Weight, "de outra cor, fica o que se mediu");
+        });
+
         Test("legenda: a traducao mais comprida usa o fundo liso em volta antes de encolher, e os itens ficam do mesmo tamanho", () =>
         {
             var measurer = new WpfTextMeasurer("pt-BR");
@@ -151,6 +189,11 @@ internal static class CaptionTests
             word.Room = new RectI(290, 290, 200, 44);
             var roomy = Place();
             Assert(Math.Abs(roomy.FontPx - 24 * 0.68f) < 0.6 && word.Room.Contains(roomy.Box), $"no balao, a letra de sempre: {roomy}");
+
+            word = Block("KEEP OUT", new RectI(300, 298, 110, 26), "ENTRADA PROIBIDA");
+            word.Room = new RectI(280, 288, 150, 46);
+            var inside = Place();
+            Assert(word.Room.Contains(inside.Box) && inside.FontPx >= 26 * 0.68f * 0.67f, $"numa placa, a letra encolhe em vez de passar da borda: {inside}");
 
             string[] items = { "Mapa", "Itens", "Equipamentos e acessórios", "Sair", "Configurações gerais" };
             var menu = items.Select((text, i) => Block("Menu", new RectI(100, 100 + i * 32, 150, 24), text)).ToList();

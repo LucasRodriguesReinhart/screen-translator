@@ -128,11 +128,11 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
     }
 
     private fun even(captions: List<Caption>): Boolean {
-        val sorted = captions.sortedWith(compareBy({ it.weight > 400 }, { it.block.lineHeight }))
+        val sorted = captions.sortedWith(compareBy({ it.weight > 400 }, { it.block.letter }))
         var from = 0
         while (from < sorted.size) {
             var to = from + 1
-            while (to < sorted.size && sorted[to].weight > 400 == sorted[from].weight > 400 && sorted[to].block.lineHeight <= sorted[from].block.lineHeight * 1.15 + 1) to++
+            while (to < sorted.size && sorted[to].weight > 400 == sorted[from].weight > 400 && sorted[to].block.letter <= sorted[from].block.letter * 1.15 + 1) to++
             if (to - from >= 2) {
                 val same = sorted.subList(from, to)
                 val largest = same.maxOf { it.fontPx }
@@ -162,11 +162,18 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
         private val src: Box
         private val usual: Float
 
+        /** De uma linha do original ate a seguinte. */
+        private val pitch = if (rows.size > 1) (rows.last().centerY - rows.first().centerY) / (rows.size - 1f) else 0f
+
+        /** Ha fundo liso, com fim, dos quatro lados: um botao, um balao, uma placa. */
+        private val framed: Boolean
+
         init {
             // Letra grande tem borda suave maior: a caixa passa um pouco mais do original, se nao encostar em ninguem.
             var around = block.box.inflate(max(3, block.lineHeight * 2 / 25), max(2, block.lineHeight / 20))
             if (blocks.any { it !== block && it.box.intersects(around) } || !free(around)) around = block.box.inflate(2, 1)
             src = around.intersect(screen)
+            framed = look?.room?.let { it.x < src.x && it.y < src.y && it.right > src.right && it.bottom > src.bottom } == true
             usual = min((block.letter * options.scale).coerceIn(options.smallest, options.largest), limits[block] ?: Float.MAX_VALUE)
         }
 
@@ -181,8 +188,23 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
             val level = limits.containsKey(block)
             val little = max(min, usual * .85f)
             if (asked) largest(usual, little) { inside(it) ?: within(it) ?: around(it, true) }?.let { return it }
-            return largest(usual, max(min, usual * if (level) .995f else if (rows.size > 2) .88f else .96f), ::inside)
+            val near = max(min, usual * if (level) .995f else .94f)
+            if (rows.size > 1 && !block.vertical) {
+                // Num paragrafo, a letra e o passo das linhas continuam os mesmos: uma linha a mais usa o espaco que ha ate o seguinte.
+                // So sem esse espaco as linhas se juntam um pouco.
+                (largest(usual, near) { size -> inside(size)?.takeIf { it.leading >= pitch * .97f } } ?: largest(usual, near) { taller(it, true) })?.let { return it }
+            } else if (framed) {
+                // Num botao ou numa placa, uma linha so com a letra um pouco menor fica melhor que duas apertadas.
+                val one = largest(usual, max(min, usual * .72f)) { within(it, single = true) }
+                val more = largest(usual, little) { inside(it) ?: within(it) }
+                if (one != null && (more == null || one.fontPx >= more.fontPx * .82f)) return one
+            }
+            return largest(usual, near, ::inside)
+                ?: (if (rows.size > 1) largest(usual, max(min, usual * .92f)) { taller(it, false) } else null)
+                ?: (if (rows.size > 2 && !level) largest(usual, max(min, usual * .88f), ::inside) else null)
                 ?: largest(usual, little) { inside(it) ?: within(it) }
+                // Um botao, um balao, uma placa: passar da borda chama mais atencao que uma letra menor.
+                ?: (if (framed) largest(little, max(min, usual * .68f)) { within(it) } else null)
                 ?: largest(usual, min) { inside(it) ?: within(it) ?: around(it, true) }
                 ?: largest(little, min) { around(it, false) }
                 ?: largest(min, min * .7f) { inside(it) ?: around(it, false) ?: anywhere(it) }
@@ -203,17 +225,39 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
             return if (box.h >= high && free(box) && (over == 0 || !coversOther(box))) make(box, size) else null
         }
 
+        /** O fundo liso em volta, com uma margem ate a borda dele se ele tem uma. */
+        private fun room(size: Float): Box? {
+            val room = (look?.room ?: return null).intersect(screen)
+            val edge = if (framed) (size * .2f).toInt() else 0
+            return room.inflate(-edge, -edge).union(src).takeIf { it != src }
+        }
+
+        /** Na largura do original, mais alta: com o passo das linhas dele ([same]) ou com o maior que couber. */
+        private fun taller(size: Float, same: Boolean): Caption? {
+            val room = room(size) ?: return null
+            val wrapped = wrap(size, src.w - 2 * PAD)
+            if (wrapped.width + 2 * PAD > src.w + 2) return null
+            val least = max(src.h, height(wrapped, size) + 2)
+            val most = max(least, src.h + ((wrapped.lines.size - rows.size) * pitch).roundToInt())
+            for (h in if (same) intArrayOf(most) else intArrayOf((least + most) / 2, least)) {
+                if (h > room.h || align != Align.Center && src.y + h > room.bottom) continue
+                val box = Box(src.x, if (align == Align.Center) src.centerY - h / 2 else src.y, src.w, h).inside(room)
+                // Entre um paragrafo e outro sobra espaco para se ver que sao dois.
+                val gap = (size * if (h == least) .35f else .75f).toInt()
+                if (box.contains(src) && free(box) && blocks.none { it !== block && it.box.inflate(2, gap).intersects(box) }) return make(box, size)
+            }
+            return null
+        }
+
         /** Crescendo o minimo dentro do fundo liso em volta: o resto do balao, do botao, da pagina. */
-        private fun within(size: Float): Caption? {
-            val room = (look?.room ?: return null).intersect(screen).union(src)
-            if (room == src) return null
+        private fun within(size: Float, single: Boolean = false): Caption? {
+            val room = room(size) ?: return null
             // O que era uma linha so continua numa linha so, se couber; o resto alarga o minimo.
-            for (step in 0..4) {
-                val single = step == 0
+            for (step in 0..(if (single) 0 else 4)) {
                 val width = when (step) { 0, 4 -> room.w; 1 -> src.w; 2 -> src.w * 6 / 5; else -> src.w * 3 / 2 }
-                if (width > room.w || single && rows.size > 1) continue
+                if (width > room.w || step == 0 && rows.size > 1) continue
                 val wrapped = wrap(size, width - 2 * PAD)
-                if (single && wrapped.lines.size > 1) continue
+                if (step == 0 && wrapped.lines.size > 1) continue
                 val w = max(src.w, ceil(wrapped.width).toInt() + 2 * PAD)
                 val h = max(src.h, height(wrapped, size) + 2)
                 if (w > room.w || h > room.h) continue
@@ -283,14 +327,13 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
                 pad = (box.w - enough) / 2
                 wrapped = wrap(size, width)
             }
-            // O original comeca na tinta, e nao na borda da linha lida.
-            if (align == Align.Start) pad = (block.box.x + (look?.inset ?: 0) - box.x).coerceIn(0, max(0, box.w - ceil(wrapped.width).toInt()))
+            // O original comeca na tinta, e nao na borda da linha lida; a letra desenhada, um pouco depois de onde e posta.
+            if (align == Align.Start) pad = (block.box.x + (look?.let { it.inset - .06f * size } ?: 0f) - box.x).roundToInt().coerceIn(0, max(0, box.w - ceil(wrapped.width).toInt()))
             val count = wrapped.lines.size
             var leading = line
             var top = (box.h - count * line) / 2
             if (rows.size > 1 && !block.vertical) {
                 // As linhas da traducao na altura das linhas do original, enquanto couberem.
-                val pitch = (rows.last().centerY - rows.first().centerY) / (rows.size - 1f)
                 if (count > 1) leading = min(pitch.roundToInt(), (box.h - line) / (count - 1)).coerceIn(line, line * 2)
                 val spare = (leading - line) / 2
                 val last = box.h - count * leading + spare
@@ -327,6 +370,8 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
             val middle = spread { it.x + it.w / 2.0 }
             val right = spread { it.right.toDouble() }
             if (middle + 0.1 * h < left && middle <= right) return Align.Center
+            // Linhas da mesma largura nao dizem nada: vale o balao em volta delas, se nao e um paragrafo na margem dos outros.
+            if (left < 0.5 * h && middle < 0.5 * h && block.box.w < 14 * h && framed(block, h) && blocks.none { it !== block && abs(it.box.x - block.box.x) < 0.35 * h }) return Align.Center
             return if (right + 0.25 * h < left) Align.End else Align.Start
         }
         val own = block.box
@@ -345,13 +390,16 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
         if (centers > 0) return Align.Center
         if (ends > 1) return Align.End
         if (own.w < screen.w * 0.8 && abs(own.centerX - screen.centerX) < 0.5 * h) return Align.Center
-        // O mesmo tanto de fundo liso dos dois lados, e com fim: o meio de um botao ou de um balao.
-        val room = block.look?.room ?: return Align.Start
-        val before = own.x - room.x
-        val after = room.right - own.right
-        val most = max(block.lineHeight * 3, own.w / 2) - 1
-        val framed = before > 2 && after > 2 && before < most && after < most
-        return if (framed && abs(before - after) <= max(3.0, 0.3 * h)) Align.Center else Align.Start
+        return if (framed(block, h)) Align.Center else Align.Start
+    }
+
+    /** O mesmo tanto de fundo liso dos dois lados, e com fim: o meio de um botao ou de um balao. */
+    private fun framed(block: Block, h: Double): Boolean {
+        val room = block.look?.room ?: return false
+        val before = block.box.x - room.x
+        val after = room.right - block.box.right
+        val most = max(block.lineHeight * 3, block.box.w / 2) - 1
+        return before > 2 && after > 2 && before < most && after < most && abs(before - after) <= max(3.0, 0.3 * h)
     }
 
     /** A legenda com a maior letra, de [from] ate [to], em que ha lugar. */

@@ -64,6 +64,9 @@ public sealed class TextBlock
     /// <summary>Contorno das letras, peso delas e o fundo liso em volta. Ver TextLook.</summary>
     public int Outline { get; set; } = -1;
     public int Weight { get; set; } = 600;
+    /// <summary>O tamanho da letra e a largura das hastes, medidos na tinta; 0 = nao se sabe.</summary>
+    public float Letter { get; set; }
+    public float Stem { get; set; }
     public RectI Room { get; set; }
     public int Inset { get; set; }
     /// <summary>O fundo sem as letras, para a ultima caixa em que a traducao foi escrita.</summary>
@@ -393,15 +396,17 @@ public static class TextFilters
             sb.Append(t[i]);
         }
         t = sb.ToString();
-        // Abre sem fechar no inicio, ou fecha sem abrir no fim.
+        // Abre sem fechar no inicio, ou fecha sem abrir no fim. As aspas dos livros ficam: a fala que segue no outro paragrafo
+        // abre de novo sem ter fechado, e o OCR le uma de um jeito e a outra de outro (“...").
+        bool Loose(char c) => c is not ('“' or '”' or '‘' or '’') || t.Any(TextGrouper.IsCjk);
         bool changed = true;
         while (changed && t.Length > 1)
         {
             changed = false;
             int open = Openers.IndexOf(t[0]);
-            if (open >= 0 && t.IndexOf(Closers[open]) < 0) { t = t[1..].TrimStart(); changed = true; continue; }
+            if (open >= 0 && t.IndexOf(Closers[open]) < 0 && Loose(t[0])) { t = t[1..].TrimStart(); changed = true; continue; }
             int close = Closers.IndexOf(t[^1]);
-            if (close >= 0 && t.IndexOf(Openers[close]) < 0) { t = t[..^1].TrimEnd(); changed = true; }
+            if (close >= 0 && t.IndexOf(Openers[close]) < 0 && Loose(t[^1])) { t = t[..^1].TrimEnd(); changed = true; }
         }
         return t.Length == 0 ? text : t;
     }

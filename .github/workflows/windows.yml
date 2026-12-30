@@ -37,6 +37,10 @@ jobs:
       - name: Testes das janelas
         if: ${{ !cancelled() }}
         run: .\tests\TelaTradutor.Tests\bin\Release\net10.0-windows\TelaTradutor.Tests.exe --janelas
+      # As fontes de verdade do Windows, para conferir as medidas de TextLook e LetterSize.
+      - name: Tamanho e peso medidos em cada fonte
+        if: ${{ !cancelled() }}
+        run: .\tests\TelaTradutor.Tests\bin\Release\net10.0-windows\TelaTradutor.Tests.exe --letras
       - name: Desenhar as telas
         if: ${{ !cancelled() }}
         run: .\tests\TelaTradutor.Tests\bin\Release\net10.0-windows\TelaTradutor.Tests.exe --render telas

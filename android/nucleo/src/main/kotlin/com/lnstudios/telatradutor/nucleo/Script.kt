@@ -62,12 +62,15 @@ object Script {
             kept.append(plain[i])
         }
         var t = kept.toString()
+        // As aspas dos livros ficam: a fala que segue no outro paragrafo abre de novo sem ter fechado.
+        val asian = t.any(::isCjk)
+        fun loose(c: Char) = asian || c !in "“”‘’"
         while (t.length > 1) {
             val open = OPENERS.indexOf(t.first())
             val close = CLOSERS.indexOf(t.last())
             t = when {
-                open >= 0 && CLOSERS[open] !in t -> t.drop(1).trimStart()
-                close >= 0 && OPENERS[close] !in t -> t.dropLast(1).trimEnd()
+                open >= 0 && CLOSERS[open] !in t && loose(t.first()) -> t.drop(1).trimStart()
+                close >= 0 && OPENERS[close] !in t && loose(t.last()) -> t.dropLast(1).trimEnd()
                 else -> break
             }
         }

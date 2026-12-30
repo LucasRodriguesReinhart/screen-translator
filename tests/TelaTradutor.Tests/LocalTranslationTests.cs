@@ -97,6 +97,12 @@ public static class LocalTranslationTests
                 ("O telemóvel caiu no autocarro.", "O celular caiu no ônibus."), ("É um fenómeno económico.", "É um fenômeno econômico."), ("Porque você veio?", "Por que você veio?"), ("Vim porque quis.", "Vim porque quis."),
                 ("O FACTO É ESSE", "O FATO É ESSE"), ("Começou a chover.", "Começou a chover."),
             }) Equal(to, Brazilian.Instance.Fix(from));
+            foreach (var (english, from, to) in new[]
+            {
+                ("Where is the letter?", "Onde está a letra?", "Onde está a carta?"), ("The letters were lost.", "As letras foram perdidas.", "As cartas foram perdidas."), ("THE LETTER", "A LETRA", "A CARTA"),
+                ("The letter I wrote was short.", "A letra que escrevi era curta.", "A carta que escrevi era curta."), ("The letter B is missing.", "Falta a letra B.", "Falta a letra B."),
+                ("Write it in capital letters.", "Escreva em letras maiúsculas.", "Escreva em letras maiúsculas."), ("Her handwriting is bad.", "A letra dela é ruim.", "A letra dela é ruim."),
+            }) Equal(to, Brazilian.Instance.Fix(from, english));
             Equal(Fault.Person, Brazilian.Instance.Judge("comeste", "não"));
             Equal(Fault.None, Brazilian.Instance.Judge("teste", "o"));
             Equal("Salvar jogo?", Brazilian.Instance.Phrase("Save game?"));

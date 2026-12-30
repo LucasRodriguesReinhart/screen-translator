@@ -16,6 +16,7 @@ import com.lnstudios.telatradutor.Painter
 import com.lnstudios.telatradutor.Photos
 import com.lnstudios.telatradutor.Placed
 import com.lnstudios.telatradutor.Placer
+import com.lnstudios.telatradutor.read
 import com.lnstudios.telatradutor.Reader
 import com.lnstudios.telatradutor.app
 import com.lnstudios.telatradutor.nucleo.Box
@@ -92,7 +93,8 @@ class PhotoPage(stage: Stage, private val file: Uri, private val reading: Boolea
             val picture = this.picture ?: try { Photos.load(context, file) } catch (_: IOException) { return failed("Esta imagem não pôde ser aberta.") } catch (_: SecurityException) { return failed("Esta imagem não está mais disponível.") } catch (_: OutOfMemoryError) { return failed("Esta imagem é grande demais para este aparelho.") }
             this.picture = picture
             post { viewer.picture = picture; viewer.enter(0f, 260); say("Lendo o texto…", true) }
-            if (lines.isEmpty()) lines = reader.use { it.read(picture, prefs.sourceOrNull) }
+            val pixels = pixelsOf(picture)
+            if (lines.isEmpty()) lines = reader.use { it.read(picture, pixels, prefs.sourceOrNull) }
             stop.check()
             if (reading && !gone) {
                 gone = true
@@ -103,7 +105,7 @@ class PhotoPage(stage: Stage, private val file: Uri, private val reading: Boolea
             if (blocks.isEmpty()) return failed("Não encontrei texto nesta foto. Aproxime a câmera e evite reflexos.")
             post { say("Traduzindo…", true) }
             val ratio = maxOf(picture.width, picture.height) / 900f
-            val made = placer.place(pixelsOf(picture), Box(0, 0, picture.width, picture.height), blocks, prefs.sourceOrNull, prefs.target,
+            val made = placer.place(pixels, Box(0, 0, picture.width, picture.height), blocks, prefs.sourceOrNull, prefs.target,
                 LayoutOptions(prefs.scale, smallest = 8f * ratio, comfortable = (picture.width * .6f).toInt()), stop)
             post {
                 placed = made

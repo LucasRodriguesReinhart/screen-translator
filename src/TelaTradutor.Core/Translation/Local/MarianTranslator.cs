@@ -119,7 +119,7 @@ public sealed unsafe class MarianTranslator : IDisposable
             for (int round = 0; ; round++)
             {
                 var output = Run(ids, corrections, work, ct);
-                if (round == Rounds || Correct(output, _accent) is not { } correction) return _accent.Fix(_to.Decode(output));
+                if (round == Rounds || Correct(output, _accent) is not { } correction) return _accent.Fix(_to.Decode(output), sentence);
                 (corrections ??= new()).Add(correction);
             }
         }

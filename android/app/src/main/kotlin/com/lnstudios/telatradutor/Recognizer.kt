@@ -15,6 +15,7 @@ import com.lnstudios.telatradutor.nucleo.Box
 import com.lnstudios.telatradutor.nucleo.Ink
 import com.lnstudios.telatradutor.nucleo.LanguagePack
 import com.lnstudios.telatradutor.nucleo.Line
+import com.lnstudios.telatradutor.nucleo.Pixels
 import com.lnstudios.telatradutor.nucleo.Script
 import java.io.Closeable
 import java.util.concurrent.ExecutionException
@@ -26,6 +27,9 @@ interface Reader : Closeable {
     /** [language]: a lingua escolhida, ou null para descobrir. Espera a resposta: fora da thread das telas. */
     fun read(picture: Bitmap, language: String?): List<Line>
 }
+
+/** Le, e acerta as caixas nos pontos da mesma imagem. */
+fun Reader.read(picture: Bitmap, pixels: Pixels, language: String?): List<Line> = Ink.fit(pixels, read(picture, language))
 
 /**
  * O leitor de texto do ML Kit, dentro do aparelho. Ha um por escrita: o de letras latinas e o mais rapido; os de japones, chines e
@@ -102,7 +106,9 @@ class MlKitReader : Reader {
             val tall = if (corners != null && corners.size == 4 && !vertical) length(corners[0], corners[3]).coerceAtMost(box.height().toFloat()) else box.height().toFloat()
             val trim = ((box.height() - tall) / 2).toInt().coerceAtLeast(0)
             val tight = Box(box.left, box.top + trim, box.width(), box.height() - 2 * trim)
-            lines += Line(if (vertical) tight else Ink.fit(tight, line.text), line.text, line.confidence, vertical, group)
+            // Inclinada, a tinta de uma ponta fica fora da faixa da outra: vale a caixa dele.
+            val leaning = angle > 1.5f
+            lines += Line(if (leaning && !vertical) Ink.fit(tight, line.text) else tight, line.text, line.confidence, vertical, group, tight = !vertical && !leaning)
         }
         return lines
     }

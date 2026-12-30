@@ -309,6 +309,9 @@ public static class UnitTests
             Equal("「こんにちは」", TextFilters.CleanForTranslation("「こんにちは」"));
             Equal("こんにちは", TextFilters.CleanForTranslation("こんにちは」"));
             Equal("(tsu)", TextFilters.CleanForTranslation("(tsu)"));
+            Equal("“I would have waited.\"", TextFilters.CleanForTranslation("“I would have waited.\""), "a aspa que abriu a fala fica");
+            Equal("“And then he left.", TextFilters.CleanForTranslation("“And then he left."));
+            Equal("こんにちは", TextFilters.CleanForTranslation("“こんにちは"));
             Equal("Settings were saved.", TextFilters.ForTranslation("Settings were saved."));
         });
 

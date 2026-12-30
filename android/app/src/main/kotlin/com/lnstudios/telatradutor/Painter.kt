@@ -19,6 +19,7 @@ import com.lnstudios.telatradutor.nucleo.LanguagePack
 import com.lnstudios.telatradutor.nucleo.Layout
 import com.lnstudios.telatradutor.nucleo.LayoutOptions
 import com.lnstudios.telatradutor.nucleo.Line
+import com.lnstudios.telatradutor.nucleo.Look
 import com.lnstudios.telatradutor.nucleo.Mesh
 import com.lnstudios.telatradutor.nucleo.Pixels
 import com.lnstudios.telatradutor.nucleo.Script
@@ -64,6 +65,7 @@ class Placer(private val context: Context, private val engine: Engine) {
             languages[block] = answer.language
         }
         for (block in blocks) if (block.translation != null) block.look = Eye.look(image, block)
+        Look.agree(blocks)
         stop.check()
         val captions = Layout(Wrapper(measurer), area, blocks, options).arrange()
         stop.check()

@@ -71,8 +71,18 @@ internal object Brazilian {
     // "Porque nao me ligou?" -> "Por que": aqui a pergunta se escreve separado.
     private val why = Regex("(^|[.!?…]\\s+|[\"“‘(¿-]\\s*|(?<![\\p{L}])(?:e|mas|então),?\\s+)(porque|Porque|PORQUE)(?![\\p{L}\\d_])(?=[^.!?…]*\\?)")
 
-    fun fix(answer: String): String {
-        var text = why.replace(answer) { it.groupValues[1] + when (it.groupValues[2]) { "PORQUE" -> "POR QUE"; "Porque" -> "Por que"; else -> "por que" } }
+    // "letter" que nao fala de escrita e a do correio, e o tradutor as vezes escolhe a do alfabeto ("Onde esta a letra?").
+    private val mail = Regex("\\bletters?\\b", RegexOption.IGNORE_CASE)
+
+    // Com uma destas na frase, vale a escolha do tradutor.
+    private val writing = Regex(
+        "\\b(?:alphabet|capitals?|uppercase|lowercase|small|block|big|huge|tall|first|last|initials?|spell\\w*|words?|lyrics?|fonts?|print\\w*|typ(?:e|ed|es|ing)|characters?|vowels?|consonants?|handwriting|numbers?|digits?|passwords?|codes?|names?|symbols?|carved|engraved|gold|golden|neon|signs?)\\b|(?-i:etters? [\"“'‘]?[A-HJ-Z]\\b)",
+        RegexOption.IGNORE_CASE)
+    private val letra = Regex("(?<![\\p{L}\\d_])letra(s?)(?![\\p{L}\\d_])", RegexOption.IGNORE_CASE)
+
+    fun fix(answer: String, english: String = ""): String {
+        val meant = if (mail.containsMatchIn(english) && !writing.containsMatchIn(english)) letra.replace(answer) { cased(it.value, "carta" + it.groupValues[1].lowercase()) } else answer
+        var text = why.replace(meant) { it.groupValues[1] + when (it.groupValues[2]) { "PORQUE" -> "POR QUE"; "Porque" -> "Por que"; else -> "por que" } }
         text = known.replace(text) { cased(it.value, BrazilianWords.words.getValue(it.value.lowercase())) }
         text = open.replace(text) { when (it.value) { "ó" -> "ô"; "é" -> "ê"; "Ó" -> "Ô"; else -> "Ê" } }
         text = doing.replace(text) {

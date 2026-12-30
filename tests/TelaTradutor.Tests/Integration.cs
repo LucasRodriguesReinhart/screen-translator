@@ -386,7 +386,7 @@ public static class Integration
 
     private static void ReadingScenario()
     {
-        foreach (var (name, texts, scene) in new[] { ("livro", 6, ReadingScene.Book(night: false)), ("livro-noite", 6, ReadingScene.Book(night: true)), ("quadrinho", 5, ReadingScene.Comic()) })
+        foreach (var (name, texts, scene) in new[] { ("livro", 7, ReadingScene.Book(night: false)), ("livro-noite", 7, ReadingScene.Book(night: true)), ("quadrinho", 5, ReadingScene.Comic()) })
         {
             var path = Path.Combine(_pages, "leitura-" + name + ".png");
             _app.Dispatcher.Invoke(() => Save(ReadingScene.Frame(GameScene.Bitmap(ReadingScene.Width, ReadingScene.Height, scene.Draw)), path));
@@ -612,7 +612,7 @@ public static class Integration
         Log($"   handles do processo: inicio {handles[4]}, meio {handles[14]}, fim {handles[^1]}");
         Assert(memory[^1] - memory[9] < 150, "memoria crescendo");
         Assert(handles[^1] - handles[9] < 100, "handles crescendo");
-        var errors = _diagnostics.Recent().Where(l => l.Contains("Exception")).ToList();
+        var errors = _diagnostics.Recent().Where(l => l.Contains("Exception") && !l.Contains("GPU indisponível para OCR")).ToList(); // sem placa de video, o registro diz isso uma vez
         foreach (var e in errors.Take(3)) Log("   log: " + e);
         Equal(0, errors.Count, "excecoes no registro");
     }

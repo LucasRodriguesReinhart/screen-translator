@@ -54,9 +54,9 @@ internal class PairTranslator(folder: File, pack: LanguagePack) : Closeable {
         repeat(ROUNDS) {
             val output = Marian.run(handle, ids, corrections)
             val words = words(output)
-            corrections += correct(output, words) ?: return Brazilian.fix(text(words))
+            corrections += correct(output, words) ?: return Brazilian.fix(text(words), sentence)
         }
-        return Brazilian.fix(text(words(Marian.run(handle, ids, corrections))))
+        return Brazilian.fix(text(words(Marian.run(handle, ids, corrections))), sentence)
     }
 
     private class Word(val start: Int, val text: String)

@@ -212,6 +212,9 @@ class Whisper(context: Context) : FrameLayout(context) {
     var box = Box(0, 0, 0, 0)
         private set
 
+    /** Saiu da tela: o que estava embaixo dela ja pode ser lido. */
+    var gone: () -> Unit = {}
+
     init {
         addView(words, frame(WRAP, WRAP) { setMargins(dp(4), dp(4), dp(4), dp(4)) })
         words.background = rounded(0xF01C1C1E.toInt(), dpf(20f))
@@ -257,9 +260,11 @@ class Whisper(context: Context) : FrameLayout(context) {
     fun remove() {
         removeCallbacks(away)
         words.animate().cancel()
-        if (added) try { layer.windows.removeViewImmediate(this) } catch (_: IllegalArgumentException) { }
+        if (!added) return
+        try { layer.windows.removeViewImmediate(this) } catch (_: IllegalArgumentException) { }
         added = false
         box = Box(0, 0, 0, 0)
+        gone()
     }
 }
 

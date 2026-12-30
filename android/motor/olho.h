@@ -27,10 +27,19 @@ struct Rect {
     }
 };
 
-struct Look { int background, foreground, outline, weight; Rect room; int inset; };
+// "stem": a largura das hastes das letras, em partes do tamanho delas; 0 = nao deu para medir.
+struct Look { int background, foreground, outline; float stem; Rect room; int inset; };
 
-// "letter": o tamanho da letra, em pixels, tirado da altura da linha.
+// "letter": o tamanho da letra, em pixels.
 Look look(const Image& image, const std::vector<Rect>& lines, int lineHeight, float letter);
+// O que se sabe de uma linha pelo que esta escrito nela: quanto as letras sobem e descem da linha de base, em partes do tamanho
+// delas, se ha minusculas bastantes para medir, e se comeca ou acaba com um traco fino ("I", "!"), que o leitor de texto as vezes
+// deixa fora da caixa.
+struct Said { float up, down; bool small, thinStart, thinEnd; };
+struct Ink { Rect box; float small; };
+// A caixa justa na tinta de verdade, e a altura das minusculas em pixels (0 = nao se sabe). A do leitor de texto e quase isso: corta
+// a perna de um "p" ou esquece o "I" do comeco.
+Ink ink(const Image& image, Rect line, const Said& said);
 // Colunas, linhas e as cores da malha, 0xRRGGBB.
 std::vector<int32_t> behind(const Image& image, Rect box, int lineHeight, int ink, int edge);
 void sign(const Image& image, int cell, uint8_t* into);

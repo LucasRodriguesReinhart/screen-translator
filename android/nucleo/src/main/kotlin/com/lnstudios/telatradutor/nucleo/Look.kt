@@ -4,9 +4,47 @@ import java.nio.ByteBuffer
 
 /**
  * A aparencia do texto original, para a traducao sair igual. As cores sao 0xRRGGBB.
- * [room]: ate onde o fundo continua igual em volta do texto, como dentro de um balao. [inset]: da borda da linha ate a tinta.
+ * [stem]: a largura das hastes em partes do tamanho da letra (0 = nao se sabe). [room]: ate onde o fundo continua igual em volta do
+ * texto, como dentro de um balao. [inset]: da borda da linha ate a tinta.
  */
-class Look(val background: Int, val foreground: Int, val outline: Int, val weight: Int, val room: Box, val inset: Int)
+class Look(val background: Int, val foreground: Int, val outline: Int, val stem: Float, val room: Box, val inset: Int, prose: Boolean = false) {
+    var weight = if (outline >= 0) 700 else heft(stem, prose)
+        private set
+
+    companion object {
+        // Na Inter: 0,088 na letra comum, 0,126 na 600 e 0,146 na 700. As outras fontes comuns ficam perto disso.
+        private const val MEDIUM = .107f
+        private const val BOLD = .1365f
+
+        /**
+         * O peso das letras. Texto corrido em negrito e raro, e um paragrafo comum desenhado em negrito cansa: ali so com certeza.
+         */
+        fun heft(stem: Float, prose: Boolean) = when {
+            stem <= 0 -> if (prose) 400 else 600
+            stem < (if (prose) BOLD else MEDIUM) -> 400
+            stem < BOLD -> 600
+            else -> 700
+        }
+
+        /**
+         * O peso de um trecho curto se mede mal, e numa pagina quase tudo tem a mesma letra: quem se parece com o texto corrido em
+         * volta fica com o peso dele, em vez de um paragrafo sair em negrito e o seguinte nao.
+         */
+        fun agree(blocks: List<Block>) {
+            val prose = blocks.filter { it.prose && (it.look?.stem ?: 0f) > 0 }
+            if (prose.isEmpty()) return
+            for (block in blocks) {
+                val look = block.look ?: continue
+                if (look.stem <= 0) continue
+                val stems = prose.filter { maxOf(it.letter, block.letter) < minOf(it.letter, block.letter) * 1.2f && Math.abs(it.look!!.stem - look.stem) < .026f && near(it.look!!.foreground, look.foreground) }
+                    .map { it.look!!.stem }.sorted()
+                if (stems.isNotEmpty()) look.weight = heft(stems[stems.size / 2], true)
+            }
+        }
+
+        private fun near(a: Int, b: Int) = Math.abs((a shr 16 and 255) - (b shr 16 and 255)) + Math.abs((a shr 8 and 255) - (b shr 8 and 255)) + Math.abs((a and 255) - (b and 255)) < 120
+    }
+}
 
 /** O fundo de um pedaco da tela sem as letras que estao nele: uma malha pequena de cores, que o desenho liga por igual. */
 class Mesh(val columns: Int, val rows: Int, val colors: IntArray)
@@ -52,9 +90,12 @@ object Eye {
             lines[i * 4 + 3] = line.box.h
         }
         val out = IntArray(9)
-        look(image.data, image.width, image.height, image.stride, lines, block.lineHeight, block.letter, out)
-        return Look(out[0], out[1], out[2], out[3], Box(out[4], out[5], out[6], out[7]), out[8])
+        look(image.data, image.width, image.height, image.stride, lines, block.lineHeight, block.em, out)
+        return Look(out[0], out[1], out[2], out[3] / 10000f, Box(out[4], out[5], out[6], out[7]), out[8], block.prose)
     }
+
+    /** Ver Ink.fit: sete numeros por linha, que voltam acertados. */
+    internal fun ink(image: Pixels, lines: IntArray) = ink(image.data, image.width, image.height, image.stride, lines)
 
     fun behind(image: Pixels, box: Box, block: Block): Mesh {
         val out = behind(image.data, image.width, image.height, image.stride, box.x, box.y, box.w, box.h, block.lineHeight, block.look?.foreground ?: -1, block.look?.outline ?: -1)
@@ -77,6 +118,7 @@ object Eye {
 
     @JvmStatic private external fun veil(data: ByteBuffer, width: Int, height: Int, stride: Int, x: Int, y: Int, w: Int, h: Int, paint: ByteBuffer, wide: Int, tall: Int, opacity: Float, wasTimes: Float, wasPlus: Float, isTimes: Float, isPlus: Float)
     @JvmStatic private external fun look(data: ByteBuffer, width: Int, height: Int, stride: Int, lines: IntArray, lineHeight: Int, letter: Float, out: IntArray)
+    @JvmStatic private external fun ink(data: ByteBuffer, width: Int, height: Int, stride: Int, lines: IntArray)
     @JvmStatic private external fun behind(data: ByteBuffer, width: Int, height: Int, stride: Int, x: Int, y: Int, w: Int, h: Int, lineHeight: Int, ink: Int, edge: Int): IntArray
     @JvmStatic private external fun sign(data: ByteBuffer, width: Int, height: Int, stride: Int, cell: Int, into: ByteArray)
 }

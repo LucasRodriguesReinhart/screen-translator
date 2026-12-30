@@ -8,6 +8,7 @@ import android.os.SystemClock
 import com.lnstudios.telatradutor.Painter
 import com.lnstudios.telatradutor.Placed
 import com.lnstudios.telatradutor.Placer
+import com.lnstudios.telatradutor.read
 import com.lnstudios.telatradutor.Reader
 import com.lnstudios.telatradutor.blueFirst
 import com.lnstudios.telatradutor.nucleo.Block
@@ -253,7 +254,7 @@ class Follower(private val context: Context, private val reader: Reader, private
         }
 
         private fun read() {
-            val lines = reader.read(page.picture, choice.source).filter(::counts)
+            val lines = reader.read(page.picture, page.pixels, choice.source).filter(::counts)
             val read = now()
             stop.check()
             if (what == Wish.Text) {

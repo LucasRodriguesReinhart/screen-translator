@@ -4,7 +4,7 @@
 namespace olho {
 
 // Diferenca, na soma dos tres canais, a partir da qual um ponto e tinta.
-static constexpr int Ink = 90;
+static constexpr int Inked = 90;
 static constexpr int RowsPerLine = 9, MaxLines = 4, MaxWidth = 700;
 
 static int luma(int r, int g, int b) { return (r * 77 + g * 150 + b * 29) >> 8; }
@@ -58,8 +58,8 @@ template <class F> static void scan(const Rect& line, F row) {
     for (int i = 0; i < rows; i++) row(line.y + (int)((float)line.h * (0.22f + 0.56f * (float)i / RowsPerLine)));
 }
 
-// O peso das letras, pela largura das hastes comparada com a altura da linha.
-static int heft(const Image& image, const std::vector<Sampled>& lines, int color, int lineHeight, float letter) {
+// A largura das hastes, comparada com o tamanho da letra: diz o peso dela (ver Look.kt).
+static float stems(const Image& image, const std::vector<Sampled>& lines, int color, int lineHeight, float letter) {
     std::vector<float> strokes;
     for (auto& [box, paper] : lines) {
         int pr = paper >> 16 & 255, pg = paper >> 8 & 255, pb = paper & 255;
@@ -81,12 +81,10 @@ static int heft(const Image& image, const std::vector<Sampled>& lines, int color
             }
         });
     }
-    if (strokes.size() < 6) return 600;
+    if (strokes.size() < 6 || letter <= 0) return 0;
     auto middle = strokes.begin() + (long)(strokes.size() * 2 / 5);
     std::nth_element(strokes.begin(), middle, strokes.end());
-    float stem = *middle / letter;
-    // Na Inter: 0,088 na letra comum, 0,126 na 600 e 0,146 na 700. As outras fontes comuns ficam perto disso.
-    return stem < 0.107f ? 400 : stem < 0.1365f ? 600 : 700;
+    return *middle / letter;
 }
 
 // Quanto o fundo liso continua para cada lado. Num balao, e o lugar que a traducao mais comprida pode usar.
@@ -97,10 +95,12 @@ static Rect freeRoom(const Image& image, Rect area, int back, int lineHeight) {
     auto level = [&](int y) { for (int x = left; x < right; x += 3) if (far(image, x, y, back) > 48) return false; return true; };
     bool l = true, r = true, t = true, b = true;
     for (int step = 1; step <= std::max(side, rise) && (l || r || t || b); step++) {
-        if (l && (l = step <= side && left > 0 && upright(left - 1))) left--;
-        if (r && (r = step <= side && right < image.width && upright(right))) right++;
-        if (t && (t = step <= rise && top > 0 && level(top - 1))) top--;
-        if (b && (b = step <= rise && bottom < image.height && level(bottom))) bottom++;
+        // Encostada na caixa ainda pode haver a borda suave das letras: dois pontos nao contam.
+        const bool soft = step <= 2;
+        if (l) { int x = area.x - step; if (step <= side && x >= 0 && upright(x)) left = x; else l = soft; }
+        if (r) { int x = area.right() + step - 1; if (step <= side && x < image.width && upright(x)) right = x + 1; else r = soft; }
+        if (t) { int y = area.y - step; if (step <= rise && y >= 0 && level(y)) top = y; else t = soft; }
+        if (b) { int y = area.bottom() + step - 1; if (step <= rise && y < image.height && level(y)) bottom = y + 1; else b = soft; }
     }
     return {left, top, right - left, bottom - top};
 }
@@ -113,7 +113,7 @@ Look look(const Image& image, const std::vector<Rect>& all, int lineHeight, floa
         bounds.w = right - bounds.x; bounds.h = bottom - bounds.y;
     }
     Rect area = bounds.cut(image);
-    if (area.empty()) return {0x101214, 0xFFFFFF, -1, 600, bounds, 0};
+    if (area.empty()) return {0x101214, 0xFFFFFF, -1, 0, bounds, 0};
     int back = around(image, area.grown(2).cut(image));
     // De um texto comprido bastam algumas linhas, do comeco ao fim.
     std::vector<Sampled> picked;
@@ -133,14 +133,14 @@ Look look(const Image& image, const std::vector<Rect>& all, int lineHeight, floa
             for (int x = line.x; x < line.right(); x++) {
                 bool lighter;
                 int f = far(image, x, y, own, &lighter);
-                if (f >= Ink) (lighter ? light : dark).count(f);
+                if (f >= Inked) (lighter ? light : dark).count(f);
             }
         });
     }
     light.close();
     dark.close();
     Rect room = freeRoom(image, area, back, lineHeight);
-    if (light.total + dark.total == 0) return {back, plainOn(back), -1, 600, room, 0};
+    if (light.total + dark.total == 0) return {back, plainOn(back), -1, 0, room, 0};
     int first = bounds.right();
     for (auto& [box, paper] : picked) {
         const Rect& line = box;
@@ -150,7 +150,7 @@ Look look(const Image& image, const std::vector<Rect>& all, int lineHeight, floa
                 bool lighter;
                 int f = far(image, x, y, own, &lighter);
                 Side& side = lighter ? light : dark;
-                if (f < Ink || (float)f < (float)side.top * 0.7f) continue;
+                if (f < Inked || (float)f < (float)side.top * 0.7f) continue;
                 first = std::min(first, x);
                 side.strong++;
                 if ((float)f >= (float)side.top * 0.9f) {
@@ -159,7 +159,7 @@ Look look(const Image& image, const std::vector<Rect>& all, int lineHeight, floa
                     side.solid++;
                 }
                 // Vizinho do papel, e nao da outra tinta.
-                auto near = [&](int at) { return at >= line.x && at < line.right() && far(image, at, y, own) < Ink / 2 && far(image, at + (at > x ? 1 : -1), y, own) < Ink / 2; };
+                auto near = [&](int at) { return at >= line.x && at < line.right() && far(image, at, y, own) < Inked / 2 && far(image, at + (at > x ? 1 : -1), y, own) < Inked / 2; };
                 if (near(x - 1) || near(x + 1) || near(x - 2) || near(x + 2)) side.touching++;
             }
         });
@@ -167,7 +167,7 @@ Look look(const Image& image, const std::vector<Rect>& all, int lineHeight, floa
     Side* main = light.strong >= dark.strong ? &light : &dark;
     Side* other = main == &light ? &dark : &light;
     int outline = -1;
-    if (other->solid > 0 && main->solid > 0 && other->strong * 4 > main->strong && (float)std::min(light.top, dark.top) > Ink * 1.6f) {
+    if (other->solid > 0 && main->solid > 0 && other->strong * 4 > main->strong && (float)std::min(light.top, dark.top) > Inked * 1.6f) {
         // Quem encosta no papel e o contorno; a letra esta dentro dele.
         if ((float)main->touching / (float)main->strong > (float)other->touching / (float)other->strong) std::swap(main, other);
         outline = other->color();
@@ -175,8 +175,103 @@ Look look(const Image& image, const std::vector<Rect>& all, int lineHeight, floa
     int color = main->solid > 0 ? main->color() : plainOn(back);
     // Letra apagada demais no fundo lido: a traducao precisa ser lida sem esforco.
     if (outline < 0 && abs(lumaOf(color) - lumaOf(back)) < 48) color = plainOn(back);
-    int weight = outline >= 0 ? 700 : heft(image, picked, color, lineHeight, letter);
-    return {back, color, outline, weight, room, std::max(0, first - bounds.x)};
+    float stem = outline >= 0 ? 0 : stems(image, picked, color, lineHeight, letter);
+    return {back, color, outline, stem, room, std::max(0, first - bounds.x)};
+}
+
+// ---- a caixa justa na tinta ----
+
+Ink ink(const Image& image, Rect line, const Said& said) {
+    const Ink same{line, 0};
+    Rect box = line.cut(image);
+    if (box.w < 4 || box.h < 7 || said.up <= 0) return same;
+    float size = (float)box.h / (said.up + said.down);
+    const int paper = around(image, box.grown(2).cut(image));
+    // A partir de quanto um ponto e tinta, nesta linha: letra cinza em papel branco tem menos diferenca que preta.
+    int levels[766] = {}, seen = 0;
+    for (int y = box.y; y < box.bottom(); y += 2) for (int x = box.x; x < box.right(); x += 2) { levels[far(image, x, y, paper)]++; seen++; }
+    int top = 765;
+    for (int above = 0; top > 0; top--) if ((above += levels[top]) >= std::max(3, seen / 50)) break;
+    if (top < 60) return same;
+    const int least = std::max(36, top * 2 / 5);
+    int full = 0;
+    for (int f = least; f < 766; f++) full += levels[f];
+    // Mais tinta que papel: o fundo e um desenho, e nao da para saber onde a letra acaba.
+    if (full * 2 > seen) return same;
+    auto inked = [&](int x, int y) { return far(image, x, y, paper) >= least; };
+    auto part = [&](float f) { return (int)lroundf(size * f); };
+
+    // Para os lados: um pedaco encostado que ficou de fora, ou a letra fina que o texto diz que esta ali.
+    const int roof = std::max(0, box.y - part(.35f)), floor = std::min(image.height, box.bottom() + part(.35f));
+    auto reach = [&](int from, int step, bool thin) {
+        int edge = from, gap = 0;
+        for (int x = from + step; x >= 0 && x < image.width && abs(x - from) <= part(1); x += step) {
+            int high = floor, low = roof - 1, wide = 0;
+            for (; x >= 0 && x < image.width && wide <= part(1); x += step, wide++) {
+                int count = 0;
+                for (int y = roof; y < floor; y++) if (inked(x, y)) { high = std::min(high, y); low = std::max(low, y); count++; }
+                if (count == 0) break;
+            }
+            if (wide == 0) { if (++gap > part(.42f)) break; continue; }
+            int tall = low - high + 1;
+            // Mais alto que a linha: uma borda, um desenho, a letra grande que abre um capitulo.
+            if (high == roof || low == floor - 1 || tall > part(1.1f) || wide > part(1)) break;
+            bool stroke = thin && tall >= part(.45f) && wide <= part(.45f);
+            if (!stroke && gap > part(.16f)) break;
+            edge = x - step;
+            if (gap > part(.16f)) thin = false;
+            gap = 1;
+        }
+        return edge;
+    };
+    int left = reach(box.x, -1, said.thinStart), right = reach(box.right() - 1, 1, said.thinEnd) + 1;
+
+    // Para cima e para baixo, enquanto a tinta continua; se ela nao acaba logo, e outra coisa e a caixa fica como estava.
+    auto row = [&](int y) { int count = 0; for (int x = left; x < right; x++) count += inked(x, y); return count; };
+    auto stretch = [&](int from, int step, int limit) {
+        for (int n = 0, y = from + step; ; n++, y += step) {
+            if (y < 0 || y >= image.height) return y - step;
+            int count = row(y);
+            // Um sublinhado fica: a traducao tambem pode ter o seu.
+            if (count == 0 || count * 5 > (right - left) * 3) return y - step;
+            if (n >= limit) return from;
+        }
+    };
+    int high = stretch(box.y, -1, part(.25f)), low = stretch(box.bottom() - 1, 1, part(.3f));
+    // E o que sobrou de papel dentro da caixa sai dela.
+    const int most = part(.3f);
+    for (int n = 0; n < most && high < low && row(high) == 0; n++) high++;
+    for (int n = 0; n < most && low > high && row(low) == 0; n++) low--;
+    auto column = [&](int x) { for (int y = high; y <= low; y++) if (inked(x, y)) return true; return false; };
+    for (int n = 0; n < most && left < right - 1 && !column(left); n++) left++;
+    for (int n = 0; n < most && right > left + 1 && !column(right - 1); n++) right--;
+    Rect tight{left, high, right - left, low - high + 1};
+    if ((float)tight.h < (float)box.h * .7f || (float)tight.h > (float)box.h * 1.4f) return same;
+
+    // A altura das minusculas: dali para baixo a tinta e muita, dali para cima so as hastes altas.
+    size = (float)tight.h / (said.up + said.down);
+    float small = 0;
+    if (said.small && size >= 10) {
+        std::vector<float> ink((size_t)tight.h);
+        for (int y = 0; y < tight.h; y++) {
+            int total = 0;
+            for (int x = left; x < right; x++) { int f = far(image, x, high + y, paper); if (f * 8 > top) total += std::min(f, top); }
+            ink[(size_t)y] = (float)total / (float)top;
+        }
+        float baseline = (float)tight.h - said.down * size;
+        int from = (int)(baseline - size * .36f), to = std::min(tight.h, (int)(baseline - size * .1f));
+        if (from > 0 && to > from) {
+            float usual = 0;
+            for (int y = from; y < to; y++) usual += ink[(size_t)y];
+            usual /= (float)(to - from);
+            int edge = from;
+            while (edge > 0 && ink[(size_t)edge - 1] > usual * .62f) edge--;
+            // A parte da linha de pontos da borda que a letra cobre.
+            float cover = edge > 0 ? std::min(1.f, std::max(0.f, (ink[(size_t)edge - 1] / usual - .3f) / .5f)) : 0;
+            small = baseline - (float)edge + cover;
+        }
+    }
+    return {tight, small};
 }
 
 // ---- o fundo sem as letras ----
@@ -214,8 +309,9 @@ std::vector<int32_t> behind(const Image& image, Rect box, int lineHeight, int in
     Color sum;
     for (int r = 0; r < rows; r++)
         for (int c = 0; c < columns; c++) {
-            int left = std::max(0, (int)((float)box.x + ((float)c - 0.5f) * stepX)), right = std::min(image.width, (int)((float)box.x + ((float)c + 0.5f) * stepX) + 1);
-            int top = std::max(0, (int)((float)box.y + ((float)r - 0.5f) * stepY)), bottom = std::min(image.height, (int)((float)box.y + ((float)r + 0.5f) * stepY) + 1);
+            // So dentro da caixa: logo fora dela pode acabar o botao, ou o balao.
+            int left = std::max(box.x, (int)((float)box.x + ((float)c - 0.5f) * stepX)), right = std::min(box.right(), (int)((float)box.x + ((float)c + 0.5f) * stepX) + 1);
+            int top = std::max(box.y, (int)((float)box.y + ((float)r - 0.5f) * stepY)), bottom = std::min(box.bottom(), (int)((float)box.y + ((float)r + 0.5f) * stepY) + 1);
             int red = 0, green = 0, blue = 0, hits = 0, all = 0;
             for (int y = top; y < bottom; y += skip)
                 for (int x = left; x < right; x += skip) {

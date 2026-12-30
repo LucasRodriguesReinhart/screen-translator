@@ -91,8 +91,23 @@ OLHO(void, look)(JNIEnv* env, jclass, jobject data, jint width, jint height, jin
     for (size_t i = 0; i < rects.size(); i++) rects[i] = {numbers[i * 4], numbers[i * 4 + 1], numbers[i * 4 + 2], numbers[i * 4 + 3]};
     if (!image.data || rects.empty()) return;
     auto l = olho::look(image, rects, lineHeight, letter);
-    const jint found[9] = {l.background, l.foreground, l.outline, l.weight, l.room.x, l.room.y, l.room.w, l.room.h, l.inset};
+    const jint found[9] = {l.background, l.foreground, l.outline, (jint)lroundf(l.stem * 10000), l.room.x, l.room.y, l.room.w, l.room.h, l.inset};
     env->SetIntArrayRegion(out, 0, 9, found);
+}
+
+// Cada linha: x, y, largura, altura, quanto sobe e desce (em milesimos) e os sinais (1 minusculas, 2 comeco fino, 4 fim fino). Volta com a
+// caixa certa nos quatro primeiros e a altura das minusculas, em centesimos de ponto, no quinto.
+OLHO(void, ink)(JNIEnv* env, jclass, jobject data, jint width, jint height, jint stride, jintArray lines) {
+    auto image = imageOf(env, data, width, height, stride);
+    auto numbers = intsOf(env, lines);
+    if (!image.data) return;
+    for (size_t i = 0; i + 7 <= numbers.size(); i += 7) {
+        int32_t* n = &numbers[i];
+        auto found = olho::ink(image, {n[0], n[1], n[2], n[3]}, {(float)n[4] / 1000, (float)n[5] / 1000, (n[6] & 1) != 0, (n[6] & 2) != 0, (n[6] & 4) != 0});
+        n[0] = found.box.x; n[1] = found.box.y; n[2] = found.box.w; n[3] = found.box.h;
+        n[4] = (int32_t)lroundf(found.small * 100);
+    }
+    env->SetIntArrayRegion(lines, 0, (jsize)numbers.size(), (const jint*)numbers.data());
 }
 
 OLHO(jintArray, behind)(JNIEnv* env, jclass, jobject data, jint width, jint height, jint stride, jint x, jint y, jint w, jint h, jint lineHeight, jint ink, jint edge) {

@@ -1074,8 +1074,9 @@ public sealed class LiveTranslator : IAsyncDisposable
     /// <summary>Le na tela a aparencia de um texto, para a traducao dele sair igual.</summary>
     public static void ReadLook(PixelBuffer frame, TextBlock block)
     {
-        var look = TextLook.Of(frame, block.Bounds, block.Lines.Select(l => l.Bounds).ToList(), block.LineHeight, block.Vertical);
+        var look = TextLook.Of(frame, block.Bounds, block.Lines.Select(l => l.Bounds).ToList(), block.LineHeight, block.Vertical, block.Lines.Select(l => l.Text).ToList());
         (block.Background, block.Foreground, block.Outline, block.Weight, block.Room, block.Inset, block.Behind) = (look.Background, look.Foreground, look.Outline, look.Weight, look.Room, look.Inset, null);
+        (block.Letter, block.Stem) = (look.Letter, look.Stem);
     }
 
     /// <summary>Da a cada legenda o fundo que ha atras dela, sem as letras do original.</summary>

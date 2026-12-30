@@ -10,7 +10,7 @@ import kotlin.math.roundToInt
 /** A janela que o Android nao deixa ser opaca: o tom da tela, a legenda acertada para ele, e o vigia que sabe que o tom mudou. */
 class ShadeTest {
     private val limit = .8f
-    private fun look(back: Int, ink: Int) = Look(back, ink, -1, 400, Box(0, 0, 10, 10), 0) to 1000L
+    private fun look(back: Int, ink: Int) = Look(back, ink, -1, .088f, Box(0, 0, 10, 10), 0) to 1000L
     private fun gray(value: Int) = value * 0x010101
 
     @Test fun `pagina clara escurece ate o cinza que a janela alcanca, e pagina escura clareia um nada`() {

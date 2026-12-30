@@ -28,8 +28,11 @@ data class Box(val x: Int, val y: Int, val w: Int, val h: Int) {
     companion object { fun edges(left: Int, top: Int, right: Int, bottom: Int) = Box(left, top, max(0, right - left), max(0, bottom - top)) }
 }
 
-/** Uma linha lida na imagem. [group]: o paragrafo em que o leitor de texto a pos (-1 = nao disse). */
-data class Line(val box: Box, val text: String, val confidence: Float = 1f, val vertical: Boolean = false, val group: Int = -1)
+/**
+ * Uma linha lida na imagem. [group]: o paragrafo em que o leitor de texto a pos (-1 = nao disse). [tight]: a caixa ainda e a do leitor,
+ * justa na tinta, e falta passar por [Ink.fit]. [letter]: o tamanho da nossa letra que parece igual a dela (0 = nao se mediu).
+ */
+data class Line(val box: Box, val text: String, val confidence: Float = 1f, val vertical: Boolean = false, val group: Int = -1, val tight: Boolean = false, val letter: Float = 0f)
 
 /** Frase ou paragrafo na tela. */
 class Block(val lines: List<Line>, val vertical: Boolean) {
@@ -37,8 +40,16 @@ class Block(val lines: List<Line>, val vertical: Boolean) {
     val text = Script.mend(lines.map { it.text }.reduce(Script::join))
     val lineHeight = lines.sumOf { if (vertical) it.box.w else it.box.h } / lines.size
 
-    /** O tamanho da letra. O leitor de texto recorta as linhas com uma folga; em pe, a coluna e quase da largura da letra. */
-    val letter get() = lineHeight * if (vertical) .87f else LETTERS_IN_LINE
+    /** O tamanho da letra do original. O leitor de texto recorta as linhas com uma folga; em pe, a coluna e quase da largura da letra. */
+    val em get() = lineHeight * if (vertical) .87f else LETTERS_IN_LINE
+
+    /** O tamanho da nossa letra que parece igual. Quanto mais comprida a linha, mais certa a medida. */
+    val letter = lines.filter { it.letter > 0 && !vertical }.let { known ->
+        if (known.isEmpty()) em else (known.sumOf { it.letter.toDouble() * min(it.text.length, 30) } / known.sumOf { min(it.text.length, 30) }).toFloat()
+    }
+
+    /** Texto corrido: umas 45 letras ou mais. */
+    val prose get() = !vertical && box.w * lines.size > lineHeight * 16
     val confidence = (lines.sumOf { it.confidence.toDouble() * it.text.length } / lines.sumOf { it.text.length }).toFloat()
 
     var translation: String? = null
@@ -92,7 +103,7 @@ object Grouper {
                 gap < h * 0.45 && gap > -h && abs(a.centerY - b.centerY) < h * 0.35 && max(a.h, b.h) < h * 1.35
             }
             if (index < 0) merged += line
-            else merged[index] = merged[index].let { Line(it.box.union(b), Script.join(it.text, line.text), min(it.confidence, line.confidence), false, it.group) }
+            else merged[index] = merged[index].let { Line(it.box.union(b), Script.join(it.text, line.text), min(it.confidence, line.confidence), false, it.group, letter = if (it.text.length >= line.text.length) it.letter else line.letter) }
         }
         return merged
     }

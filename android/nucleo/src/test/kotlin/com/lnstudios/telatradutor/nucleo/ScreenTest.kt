@@ -86,7 +86,7 @@ class ScreenTest {
     private fun block(text: String, translation: String, vararg boxes: Box, look: Look? = null) =
         Block(boxes.map { Line(it, text) }, false).also { it.translation = translation; it.look = look }
     private fun arrange(vararg blocks: Block, screen: Box = this.screen, options: LayoutOptions = LayoutOptions()) = Layout(Wrapper(Inter.measurer), screen, blocks.toList(), options).arrange()
-    private fun look(room: Box, inset: Int = 0) = Look(0xFFFFFF, 0, -1, 400, room, inset)
+    private fun look(room: Box, inset: Int = 0) = Look(0xFFFFFF, 0, -1, .088f, room, inset)
 
     @Test fun `a traducao copia o lado e o passo das linhas do original`() {
         fun lines(vararg rows: Pair<Int, Int>) = block("original words", "Uma tradução com tamanho parecido com o do original, em mais de uma linha.", *rows.mapIndexed { i, (x, w) -> Box(x, 200 + i * 60, w, 40) }.toTypedArray())
@@ -105,10 +105,42 @@ class ScreenTest {
         val room = Box(290, 290, 420, 80)
         val roomy = arrange(block("Save", "Configurações", Box(300, 300, 100, 48), look = look(room))).single()
         assertTrue("no balao, a letra de sempre: $roomy", abs(roomy.fontPx - 48 * .8f) < 1 && room.contains(roomy.box))
+        val sign = Box(260, 280, 300, 88)
+        val inside = arrange(block("KEEP OUT", "ENTRADA PROIBIDA", Box(300, 298, 220, 52), look = look(sign))).single()
+        assertTrue("numa placa, a letra encolhe em vez de passar da borda: $inside", sign.contains(inside.box) && inside.fontPx in 52 * .8f * .67f..52 * .8f)
         val items = listOf("Mapa", "Itens", "Equipamentos e acessórios", "Sair", "Configurações gerais")
         val sizes = arrange(*items.mapIndexed { i, text -> block("Menu", text, Box(40, 100 + i * 64, 300, 44)) }.toTypedArray(), screen = Box(0, 0, 420, 900)).map { it.fontPx }
         assertEquals(items.size, sizes.size)
         assertTrue("letras parecidas: $sizes", sizes.max() / sizes.min() < 1.3)
+    }
+
+    @Test fun `um paragrafo que precisa de mais uma linha cresce para o espaco de baixo, com a letra dos outros`() {
+        fun paragraph(y: Int, translation: String) = block("one of the lines that the original has", translation, Box(60, y, 700, 44), Box(60, y + 58, 700, 44), Box(60, y + 116, 420, 44), look = look(Box(0, y - 40, 900, 240)))
+        val short = "Depois do jantar o velho saiu para ver o mar, como fazia todas as noites."
+        val long = "O faroleiro ficou acordado até o amanhecer, contando os navios que passavam ao longe, e nenhum deles respondeu ao sinal que ele tinha mandado."
+        val (a, b, c) = arrange(paragraph(100, short), paragraph(340, long), paragraph(580, short)).sortedBy { it.box.y }
+        assertTrue("a mesma letra: ${a.fontPx} ${b.fontPx} ${c.fontPx}", abs(a.fontPx - b.fontPx) < .6f && abs(b.fontPx - c.fontPx) < .6f && b.fontPx >= 44 * .8f * .92f)
+        assertTrue("mais alta que o original, sem encostar no seguinte: ${b.box}", b.lines.size == 4 && b.box.bottom + 8 < 580 && b.box.y >= 334)
+    }
+
+    @Test fun `num balao, linhas da mesma largura continuam no meio`() {
+        val balloon = Box(200, 250, 420, 200)
+        assertEquals(Align.Center, arrange(block("Then we have to leave tonight", "Então temos de partir esta noite.", Box(260, 300, 300, 40), Box(258, 350, 304, 40), look = look(balloon))).single().align)
+        assertEquals("numa pagina, na margem", Align.Start, arrange(block("Then we have to leave tonight", "Então temos de partir esta noite.", Box(60, 300, 300, 40), Box(60, 350, 304, 40), look = look(Box(0, 250, 500, 200)))).single().align)
+    }
+
+    @Test fun `o peso do texto curto segue o do texto corrido parecido`() {
+        fun text(stem: Float, w: Int, color: Int = 0x202020) = block("words", "palavras", Box(60, 100, w, 40)).also { it.look = Look(0xFFFFFF, color, -1, stem, it.box, 0, it.prose) }
+        val body = listOf(text(.095f, 900), text(.104f, 880), text(.1f, 900))
+        val short = text(.115f, 300)
+        val title = text(.15f, 300)
+        val other = text(.115f, 300, 0xC03020)
+        assertEquals(600, short.look!!.weight)
+        Look.agree(body + short + title + other)
+        assertEquals(400, short.look!!.weight)
+        assertEquals("negrito de verdade fica", 700, title.look!!.weight)
+        assertEquals("de outra cor, fica o que se mediu", 600, other.look!!.weight)
+        assertTrue(body.all { it.look!!.weight == 400 })
     }
 
     @Test fun `pedir letra maior nunca da letra menor, e nenhuma legenda encobre outra`() {

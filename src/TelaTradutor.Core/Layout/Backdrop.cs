@@ -55,8 +55,9 @@ public sealed class Backdrop : IEquatable<Backdrop>
         for (int r = 0; r < rows; r++)
             for (int c = 0; c < columns; c++)
             {
-                int left = Math.Max(0, (int)(box.X + (c - 0.5f) * stepX)), right = Math.Min(frame.Width, (int)(box.X + (c + 0.5f) * stepX) + 1);
-                int top = Math.Max(0, (int)(box.Y + (r - 0.5f) * stepY)), bottom = Math.Min(frame.Height, (int)(box.Y + (r + 0.5f) * stepY) + 1);
+                // So dentro da caixa: logo fora dela pode acabar o botao, ou o balao.
+                int left = Math.Max(box.X, (int)(box.X + (c - 0.5f) * stepX)), right = Math.Min(box.Right, (int)(box.X + (c + 0.5f) * stepX) + 1);
+                int top = Math.Max(box.Y, (int)(box.Y + (r - 0.5f) * stepY)), bottom = Math.Min(box.Bottom, (int)(box.Y + (r + 0.5f) * stepY) + 1);
                 int red = 0, green = 0, blue = 0, hits = 0, all = 0;
                 for (int y = top; y < bottom; y += skip)
                 {

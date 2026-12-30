@@ -8,13 +8,50 @@ import kotlin.math.roundToInt
  * letra sai certo ([LETTERS_IN_LINE] da altura).
  */
 object Ink {
-    fun fit(box: Box, text: String): Box {
-        var up = .0f
-        var down = .0f
+    /** As linhas como o leitor as deu, com a caixa conferida nos pontos da imagem: ele corta a perna de um "p" ou esquece o "I" do comeco. */
+    fun fit(image: Pixels, lines: List<Line>): List<Line> {
+        val raw = lines.filter { it.tight }
+        if (raw.isEmpty()) return lines
+        val numbers = IntArray(raw.size * EACH)
+        for ((i, line) in raw.withIndex()) {
+            val (up, down) = reach(line.text)
+            val letters = line.text.count(Char::isLetter)
+            val small = line.text.count(Char::isLowerCase)
+            val at = i * EACH
+            numbers[at] = line.box.x
+            numbers[at + 1] = line.box.y
+            numbers[at + 2] = line.box.w
+            numbers[at + 3] = line.box.h
+            numbers[at + 4] = (up * 1000).roundToInt()
+            numbers[at + 5] = (down * 1000).roundToInt()
+            numbers[at + 6] = (if (small >= 4 && small * 2 >= letters) 1 else 0) + (if (line.text.first() in THIN) 2 else 0) + (if (line.text.last() in THIN) 4 else 0)
+        }
+        Eye.ink(image, numbers)
+        var i = 0
+        return lines.map { line ->
+            if (!line.tight) return@map line
+            val at = i++ * EACH
+            val (up, down) = reach(line.text)
+            val box = Box(numbers[at], numbers[at + 1], numbers[at + 2], numbers[at + 3])
+            val size = if (up > 0) box.h / (up + down) else 0f
+            // A nossa letra parece igual a do original quando as minusculas tem a mesma altura.
+            val like = if (numbers[at + 4] > 0) (numbers[at + 4] / 100f / SMALL).coerceIn(size * .78f, size * 1.08f) else size
+            line.copy(box = fit(box, line.text), tight = false, letter = like)
+        }
+    }
+
+    private fun reach(text: String): Pair<Float, Float> {
+        var up = 0f
+        var down = 0f
         for (c in text) {
             up = maxOf(up, above(c))
             down = maxOf(down, below(c))
         }
+        return up to down
+    }
+
+    fun fit(box: Box, text: String): Box {
+        val (up, down) = reach(text)
         if (up == 0f) return box
         val size = box.h / (up + down)
         val tall = size / LETTERS_IN_LINE
@@ -40,6 +77,12 @@ object Ink {
     }
 
     private fun Char.isPlainLatin() = this in 'A'..'Z'
+
+    private const val EACH = 7
+    private const val THIN = "Il1i|!“”\"'‘’(["
+
+    /** A altura das minusculas da nossa letra, em partes do tamanho dela. */
+    private const val SMALL = .546f
 
     /** O meio da caixa, contado da linha de base. */
     private const val MIDDLE = .36f
