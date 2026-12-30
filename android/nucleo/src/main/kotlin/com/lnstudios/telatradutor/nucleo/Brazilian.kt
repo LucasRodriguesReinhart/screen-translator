@@ -192,6 +192,25 @@ internal object Brazilian {
         Meant("\\bcall me (?-i:[A-Z]\\p{L})", null, "(?:me cham[ae]|cham[ae]-me|chama)(?: de)?(?= \\p{L})", "me chame de"),
         Meant("\\bcall me (?:the |(?-i:[A-Z]\\p{L}))", null, "(?:me chamam|chamam-me)(?: de)?(?= \\p{L})", "me chamam de"),
         Meant("\\bsunset|\\bdusk\\b", null, "pôr-do-sol", "pôr do sol"),
+        // "Porquê patins?" e de Portugal: aqui se separa.
+        Meant("\\bwhy\\b", null, "por ?que é que", "por que"),
+        Meant("\\bwhy\\b", null, "(?<!(?<!\\p{L})(?:o|um|do|no|ao|meu|seu|pelo) )porquê(?= \\p{L})", "por que"),
+        Meant("\\bwhy\\b", null, "(?<!(?<!\\p{L})(?:o|um|do|no|ao|meu|seu|pelo) )porquê", "por quê"),
+        // No Brasil, quem se fere se machuca; magoar e com palavras.
+        Meant("\\b(?:hurts?|injured)\\b", "\\b(?:feelings?|hearts?|words?|love[ds]?|sorry|upset|betray\\w*)\\b", "mago(ou|ar|am|aram|ei|ado|ada|ados|adas|a)", "machuc$1"),
+        Meant("\\b(?:hurts?|injured)\\b", "\\b(?:feelings?|hearts?|words?|love[ds]?|sorry|upset|betray\\w*)\\b", "mago(em?)", "machuqu$1"),
+        Meant("\\bshrug", null, "encolheu (?:as mãos|os ombros)", "deu de ombros"),
+        Meant("\\bshrug", null, "encolhi (?:as mãos|os ombros)", "dei de ombros"),
+        Meant("\\bgrit", null, "(?:arrastou|apertou|rangeu) os dentes", "cerrou os dentes"),
+        Meant("\\bheart sank\\b", null, "coração afundou", "coração apertou"),
+        Meant("^\\W*edited (?:about )?\\w+ \\w+ ago", null, "edição de (\\d+ \\p{L}+) atrás", "editado há $1"),
+        Meant("\\bupvotes?\\b", null, "voto ascendente", "voto positivo"),
+        Meant("\\bupvotes?\\b", null, "votos ascendentes", "votos positivos"),
+        Meant("\\b(?:all over|everywhere|anywhere)\\b", null, "(?:por|em) todo o lado", "em toda parte"),
+        Meant("\\bcameras?\\b", null, "câmara(s?)", "câmera$1"),
+        Meant("\\bcosts (?:an?|too|so|over|about|more|less|[\$€£\\d])", null, "custou|custo(?= muito| um)", "custa"),
+        Meant("\\bkidnap", null, "rapt(ad[oa]s?|ar|aram|aria|ou|o|ando|em|e)", "sequestr$1"),
+        Meant("\\b(?:an?|that|this) (?:\\p{L}+ )?slime\\b|\\bslimes\\b", null, "lodo(s?)", "slime$1"),
         // O "nao" que se perdeu no caminho: "I don't think declining is an option" saia "Acho que diminuir e uma opcao".
         Meant("\\bi (?:don['’]?t|do not) (?:think|believe|suppose)\\b", null, "(?<!não )acho que(?![^.!?]*(?<!\\p{L})(?:não|nunca|jamais|nada|ninguém|nem|nenhum|nenhuma)(?!\\p{L}))", "não acho que"),
         Meant("\\bi (?:don['’]?t|do not) think \\p{L}+ing is\\b", null, "acho que não (\\p{L}+[aei]r) é", "acho que $1 não é"),
@@ -300,6 +319,7 @@ internal object Brazilian {
             if (end[0].isUpperCase()) "$of $verb${open.uppercase()}-L${who.uppercase()}" else "$of $verb$open-l${who.lowercase()}"
         }
         if ("[ " in text && "[ " !in english) text = text.replace("[ ", "[")
+        if ("  " in text && "  " !in english) text = text.replace("  ", " ")
         text = ordinal.replace(text) { it.groupValues[1] + if (it.groupValues[2].equals("a", ignoreCase = true)) "ª" else "º" }
         return after.replace(text) {
             val previous = it.groupValues[1]

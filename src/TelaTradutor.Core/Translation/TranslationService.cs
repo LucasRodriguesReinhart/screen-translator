@@ -507,8 +507,9 @@ public sealed class TranslationService : IAsyncDisposable
         catch (TranslationException ex)
         {
             _failures++;
-            LastError = ex.Message;
+            // O estado antes do motivo: quem ve o motivo, de outra thread, ja encontra o estado certo.
             Health = ex.BadCredentials ? ServiceHealth.BadCredentials : ex.RateLimited ? ServiceHealth.RateLimited : ServiceHealth.Offline;
+            LastError = ex.Message;
             if (ex.JustThese)
             {
                 lock (_gate)
@@ -527,8 +528,8 @@ public sealed class TranslationService : IAsyncDisposable
         catch (Exception ex)
         {
             _failures++;
-            LastError = _provider.Name + ": " + ex.Message;
             Health = ServiceHealth.Offline;
+            LastError = _provider.Name + ": " + ex.Message;
             Volatile.Write(ref _blockedUntil, Environment.TickCount64 + 5000);
         }
         finally

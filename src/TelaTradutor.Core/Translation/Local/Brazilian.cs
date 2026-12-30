@@ -328,6 +328,25 @@ internal sealed partial class Brazilian : Accent
         (Rx(@"\bcall me (?-i:[A-Z]\p{L})"), null, Rx(@"(?<![\p{L}\d_])(?:(?:me cham[ae]|cham[ae]-me|chama)(?: de)?(?= \p{L}))(?![\p{L}\d_])"), "me chame de"),
         (Rx(@"\bcall me (?:the |(?-i:[A-Z]\p{L}))"), null, Rx(@"(?<![\p{L}\d_])(?:(?:me chamam|chamam-me)(?: de)?(?= \p{L}))(?![\p{L}\d_])"), "me chamam de"),
         (Rx(@"\bsunset|\bdusk\b"), null, Rx(@"(?<![\p{L}\d_])(?:pôr-do-sol)(?![\p{L}\d_])"), "pôr do sol"),
+        // "Porquê patins?" e de Portugal: aqui se separa.
+        (Rx(@"\bwhy\b"), null, Rx(@"(?<![\p{L}\d_])(?:por ?que é que)(?![\p{L}\d_])"), "por que"),
+        (Rx(@"\bwhy\b"), null, Rx(@"(?<![\p{L}\d_])(?:(?<!(?<!\p{L})(?:o|um|do|no|ao|meu|seu|pelo) )porquê(?= \p{L}))(?![\p{L}\d_])"), "por que"),
+        (Rx(@"\bwhy\b"), null, Rx(@"(?<![\p{L}\d_])(?:(?<!(?<!\p{L})(?:o|um|do|no|ao|meu|seu|pelo) )porquê)(?![\p{L}\d_])"), "por quê"),
+        // No Brasil, quem se fere se machuca; magoar e com palavras.
+        (Rx(@"\b(?:hurts?|injured)\b"), Rx(@"\b(?:feelings?|hearts?|words?|love[ds]?|sorry|upset|betray\w*)\b"), Rx(@"(?<![\p{L}\d_])(?:mago(ou|ar|am|aram|ei|ado|ada|ados|adas|a))(?![\p{L}\d_])"), "machuc$1"),
+        (Rx(@"\b(?:hurts?|injured)\b"), Rx(@"\b(?:feelings?|hearts?|words?|love[ds]?|sorry|upset|betray\w*)\b"), Rx(@"(?<![\p{L}\d_])(?:mago(em?))(?![\p{L}\d_])"), "machuqu$1"),
+        (Rx(@"\bshrug"), null, Rx(@"(?<![\p{L}\d_])(?:encolheu (?:as mãos|os ombros))(?![\p{L}\d_])"), "deu de ombros"),
+        (Rx(@"\bshrug"), null, Rx(@"(?<![\p{L}\d_])(?:encolhi (?:as mãos|os ombros))(?![\p{L}\d_])"), "dei de ombros"),
+        (Rx(@"\bgrit"), null, Rx(@"(?<![\p{L}\d_])(?:(?:arrastou|apertou|rangeu) os dentes)(?![\p{L}\d_])"), "cerrou os dentes"),
+        (Rx(@"\bheart sank\b"), null, Rx(@"(?<![\p{L}\d_])(?:coração afundou)(?![\p{L}\d_])"), "coração apertou"),
+        (Rx(@"^\W*edited (?:about )?\w+ \w+ ago"), null, Rx(@"(?<![\p{L}\d_])(?:edição de (\d+ \p{L}+) atrás)(?![\p{L}\d_])"), "editado há $1"),
+        (Rx(@"\bupvotes?\b"), null, Rx(@"(?<![\p{L}\d_])(?:voto ascendente)(?![\p{L}\d_])"), "voto positivo"),
+        (Rx(@"\bupvotes?\b"), null, Rx(@"(?<![\p{L}\d_])(?:votos ascendentes)(?![\p{L}\d_])"), "votos positivos"),
+        (Rx(@"\b(?:all over|everywhere|anywhere)\b"), null, Rx(@"(?<![\p{L}\d_])(?:(?:por|em) todo o lado)(?![\p{L}\d_])"), "em toda parte"),
+        (Rx(@"\bcameras?\b"), null, Rx(@"(?<![\p{L}\d_])(?:câmara(s?))(?![\p{L}\d_])"), "câmera$1"),
+        (Rx(@"\bcosts (?:an?|too|so|over|about|more|less|[$€£\d])"), null, Rx(@"(?<![\p{L}\d_])(?:custou|custo(?= muito| um))(?![\p{L}\d_])"), "custa"),
+        (Rx(@"\bkidnap"), null, Rx(@"(?<![\p{L}\d_])(?:rapt(ad[oa]s?|ar|aram|aria|ou|o|ando|em|e))(?![\p{L}\d_])"), "sequestr$1"),
+        (Rx(@"\b(?:an?|that|this) (?:\p{L}+ )?slime\b|\bslimes\b"), null, Rx(@"(?<![\p{L}\d_])(?:lodo(s?))(?![\p{L}\d_])"), "slime$1"),
         // O "nao" que se perdeu no caminho: "I don't think declining is an option" saia "Acho que diminuir e uma opcao".
         (Rx(@"\bi (?:don['’]?t|do not) (?:think|believe|suppose)\b"), null, Rx(@"(?<![\p{L}\d_])(?<!não )acho que(?![\p{L}\d_])(?![^.!?]*(?<!\p{L})(?:não|nunca|jamais|nada|ninguém|nem|nenhum|nenhuma)(?!\p{L}))"), "não acho que"),
         (Rx(@"\bi (?:don['’]?t|do not) think \p{L}+ing is\b"), null, Rx(@"(?<![\p{L}\d_])acho que não (\p{L}+[aei]r) é(?![\p{L}\d_])"), "acho que $1 não é"),
@@ -467,6 +486,7 @@ internal sealed partial class Brazilian : Accent
         });
         text = text.Replace("US $ ", "US$ ");
         if (!english.Contains("[ ")) text = text.Replace("[ ", "[");
+        if (!english.Contains("  ")) text = text.Replace("  ", " ");
         text = Ordinal().Replace(text, m => m.Groups[1].Value + (m.Groups[2].Value is "a" or "A" ? "ª" : "º"));
         return After().Replace(text, m =>
         {
