@@ -128,6 +128,27 @@ public sealed class OcrHost : IDisposable
     }
 
     /// <summary>
+    /// Le uma imagem aberta pela pessoa. Com a traducao da tela ligada o motor esta ocupado por ela: ai a imagem vai para um
+    /// motor pequeno, so no processador, que fecha em seguida.
+    /// </summary>
+    public List<OcrLine> ReadImage(PixelBuffer image, AppSettings settings, MonitorInfo monitor, bool busy, CancellationToken ct)
+    {
+        var options = LiveTranslator.BuildOptions(settings, monitor) with { ThrottleExtras = false };
+        if (busy)
+        {
+            using var own = OnCpu();
+            return own.Read(image, options with { DenoiseDetect = false }, ct: ct);
+        }
+        Gate.Wait(ct);
+        try
+        {
+            var (engine, ready) = Ready(settings, monitor, ct);
+            return engine.Read(image, options with { DenoiseDetect = ready.DenoiseDetect }, ct: ct);
+        }
+        finally { Gate.Release(); }
+    }
+
+    /// <summary>
     /// Chamado pelo ciclo a cada passo, com o Gate: depois de uma falha da placa de video devolve o motor que vale dali
     /// em diante; null = continua o mesmo. Primeiro tenta a placa na hora; se ela cair de novo, le no processador
     /// (com o modelo rapido, no perfil automatico) e tenta outra vez de tempos em tempos,

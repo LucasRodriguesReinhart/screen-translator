@@ -118,6 +118,7 @@ public static class HiddenWindows
         IntroScenarios.Run(bench);
         SettingsScenarios.Run(bench);
         HistoryScenarios.Run(bench);
+        ReaderScenarios.Run(bench);
         ContextScenarios.Run(bench);
         DiagnosticsScenarios.Run(bench);
         CompactScenarios.Run(bench);

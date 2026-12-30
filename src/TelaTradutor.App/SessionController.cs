@@ -5,6 +5,7 @@ using TelaTradutor.Core;
 using TelaTradutor.Core.Capture;
 using TelaTradutor.Core.Context;
 using TelaTradutor.Core.Context.Ai;
+using TelaTradutor.Core.Ocr;
 using TelaTradutor.Core.Pipeline;
 using TelaTradutor.Core.Translation;
 using TelaTradutor.Core.Translation.Local;
@@ -120,6 +121,16 @@ public sealed class SessionController : IAsyncDisposable
             catch (OperationCanceledException) { }
             catch (Exception ex) { Diagnostics.Log("Falha ao pré-carregar o reconhecimento", ex); }
         });
+    }
+
+    /// <summary>O texto de uma imagem aberta no Leitor, em qualquer lingua que o programa le.</summary>
+    internal Task<List<OcrLine>> ReadImageAsync(PixelBuffer image, CancellationToken ct)
+    {
+        var settings = _settings.Current.Clone();
+        (settings.SourceLanguage, settings.ExtraScripts, settings.VerticalText) = ("auto", true, true);
+        var ocr = _ocr ??= new OcrHost(ModelStore.Resolve, Diagnostics);
+        bool busy = _live != null;
+        return Task.Run(() => ocr.ReadImage(image, settings, LiveTranslator.PickMonitor(settings, DesktopInfo.Monitors()), busy, ct), ct);
     }
 
     public void TurnOn()

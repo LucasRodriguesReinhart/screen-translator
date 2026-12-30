@@ -108,6 +108,17 @@ public sealed class AppSettings
     /// <summary>Canto da barra compacta (pontos logicos da area de trabalho).</summary>
     public double[]? CompactPosition { get; set; }
 
+    // Leitor
+    /// <summary>Tamanho da letra do Leitor (pontos logicos).</summary>
+    public double ReaderSize { get; set; } = 18;
+    public const double SmallestReading = 14, LargestReading = 36;
+    /// <summary>Letra de livro, com serifa, no lugar da letra do programa.</summary>
+    public bool ReaderSerif { get; set; }
+    /// <summary>Espaco entre as linhas: 0 justo, 1 normal, 2 largo.</summary>
+    public int ReaderSpacing { get; set; } = 1;
+    /// <summary>O original embaixo de cada paragrafo.</summary>
+    public bool ReaderBoth { get; set; }
+
     // Privacidade
     public List<string> ExcludedProcesses { get; set; } = new() { "KeePass", "KeePassXC", "1Password", "Bitwarden" };
     public List<string> SensitiveTitles { get; set; } = new() { "senha", "password", "banco", "bank", "cofre" };
@@ -252,6 +263,8 @@ public sealed class SettingsService
         s.MinConfidence = Math.Clamp(s.MinConfidence, 0.3f, 0.9f);
         s.Sensitivity = Math.Clamp(s.Sensitivity, 0.25f, 0.7f);
         s.MinFontSize = Math.Clamp(s.MinFontSize, 7f, 16f);
+        s.ReaderSize = Math.Clamp(s.ReaderSize, AppSettings.SmallestReading, AppSettings.LargestReading);
+        s.ReaderSpacing = Math.Clamp(s.ReaderSpacing, 0, 2);
         s.ProtectedKeys ??= new();
         // Versoes anteriores aceitavam servicos pagos.
         if (s.Provider is ProviderKind.Azure or ProviderKind.GoogleCloud || !Enum.IsDefined(s.Provider)) s.Provider = ProviderKind.Local;

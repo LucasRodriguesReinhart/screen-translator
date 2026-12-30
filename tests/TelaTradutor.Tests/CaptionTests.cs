@@ -166,7 +166,9 @@ internal static class CaptionTests
             Equal("やっと会えたね。", caption.Text[caption.OriginalAt..], "onde comeca o original");
             var style = new CaptionStyle(1, MatchColors: false, Dark: true);
             var pixels = OverlayWindow.Rasterize(caption, style);
-            int half = caption.Box.W * (caption.Box.H / 2);
+            // As duas linhas nao tem a mesma altura em toda fonte: a de baixo comeca depois da ultima fileira sem tinta.
+            var rows = Enumerable.Range(0, caption.Box.H).Select(y => pixels.Skip(y * caption.Box.W).Take(caption.Box.W).Max(p => p >> 8 & 0xFF) > 0x60).ToList();
+            int half = caption.Box.W * (rows.LastIndexOf(false, rows.LastIndexOf(true)) + 1);
             // O ponto mais claro de cada metade: os tracos finos da letra japonesa nem sempre enchem um pixel inteiro com a cor deles.
             static int Brightest(IEnumerable<int> part) => part.Max(p => p >> 8 & 0xFF);
             int below = Brightest(pixels.Skip(half));

@@ -159,7 +159,7 @@ internal static class ShellScenarios
             {
                 ("ligar", () => Click(Named<Button>(window, "Power"))),
                 ("legendas", () => Click(Named<Button>(window, "Captions"))),
-                ("menu", () => ((RadioButton)Named<Panel>(window, "Menu").Children[1]).IsChecked = true),
+                ("menu", () => ((RadioButton)Named<Panel>(window, "Menu").Children[(int)ShellPage.History]).IsChecked = true),
             })
             {
                 window.Cover(IntroLayer.Again).Play();
@@ -199,7 +199,7 @@ internal static class ShellScenarios
         Test("janela principal: o menu, a saude e o atalho do historico trocam a pagina e as paginas ficam guardadas", () =>
         {
             var menu = Named<Panel>(window, "Menu");
-            var types = new[] { typeof(TranslatePage), typeof(HistoryPage), typeof(ContextPage), typeof(SettingsPage), typeof(DiagnosticsPage) };
+            var types = new[] { typeof(TranslatePage), typeof(ReaderPage), typeof(HistoryPage), typeof(ContextPage), typeof(SettingsPage), typeof(DiagnosticsPage) };
             var seen = new List<object>();
             for (int i = types.Length - 1; i >= 0; i--)
             {
@@ -689,7 +689,7 @@ internal static class ShellScenarios
             }
             string Area(Control c) => stem.IsAncestorOf(c) ? "haste" : foot.IsAncestorOf(c) ? "pe" : Host().IsAncestorOf(c) ? "pagina" : "janela";
             string Said(Control c) => c is ContentControl { Content: string text } ? text : c.Name;
-            foreach (var target in new[] { ShellPage.Translate, ShellPage.History, ShellPage.Context, ShellPage.Settings, ShellPage.Diagnostics })
+            foreach (var target in new[] { ShellPage.Translate, ShellPage.Reader, ShellPage.History, ShellPage.Context, ShellPage.Settings, ShellPage.Diagnostics })
             {
                 window.Navigate(target);
                 // Com textos, os botoes de limpar e copiar do historico ligam.
@@ -700,7 +700,7 @@ internal static class ShellScenarios
                 Equal("haste pagina pe janela", string.Join(" ", stops.Select(Area).Aggregate(new List<string>(), (areas, area) => { if (areas.LastOrDefault() != area) areas.Add(area); return areas; })), "areas em " + target);
                 Equal("Legendas|Desligar", string.Join("|", stops.Where(c => Area(c) == "pe").Select(Said)), "pe");
                 var last = string.Join("|", stops.Where(c => Area(c) == "pagina").Select(Said));
-                string expected = target switch { ShellPage.History => "Search|Limpar|Copiar tudo||", ShellPage.Settings => "Descartar|Salvar", ShellPage.Context => "Ir para Traduzir", ShellPage.Diagnostics => "Congelar a lista|Abrir pasta de registros|Copiar relatório", _ => "Ver tudo" };
+                string expected = target switch { ShellPage.History => "Search|Limpar|Copiar tudo||", ShellPage.Settings => "Descartar|Salvar", ShellPage.Context => "Ir para Traduzir", ShellPage.Reader => "Abrir arquivo|Colar", ShellPage.Diagnostics => "Congelar a lista|Abrir pasta de registros|Copiar relatório", _ => "Ver tudo" };
                 Assert(last.EndsWith(expected), $"fim da pagina {target}: {last}");
                 if (target == ShellPage.Settings) Click(Named<Button>((SettingsPage)Host().Content, "Discard"));
             }

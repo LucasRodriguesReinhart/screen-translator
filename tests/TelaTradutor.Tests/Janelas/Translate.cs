@@ -38,13 +38,13 @@ internal static class TranslateScenarios
         {
             var service = new SettingsService(Path.Combine(bench.Temp, "medidas.json"));
             var (page, window) = Open(bench, service);
-            // Sem a borda de redimensionar, a pagina tem o tamanho pedido.
-            window.ResizeMode = ResizeMode.NoResize;
+            // O tamanho e da pagina, e nao da janela: o Windows nao deixa uma janela passar do monitor.
+            (page.HorizontalAlignment, page.VerticalAlignment) = (HorizontalAlignment.Left, VerticalAlignment.Top);
             window.Show();
             // Largura e altura da janela inteira; escolha do modo, onde comeca a previa, tamanho dela e titulo.
             foreach (var (width, height, expected) in new[] { (980.0, 660.0, "343|383|347x184|33"), (800, 540, "310|350|200x106|28"), (1280, 800, "400|440|590x313|33") })
             {
-                (window.Width, window.Height) = (width - MainWindow.Side, height - 92);
+                (page.Width, page.Height) = (width - MainWindow.Side, height - 92);
                 Pump(60);
                 var preview = Named<FrameworkElement>(page, "Frame");
                 Equal(expected, FormattableString.Invariant($"{Named<FrameworkElement>(page, "ModeBox").ActualWidth}|{preview.TranslatePoint(new Point(0, 0), page).X}|{preview.ActualWidth}x{preview.ActualHeight}|{Named<TextBlock>(page, "TitleText").FontSize}"), "janela de " + width);

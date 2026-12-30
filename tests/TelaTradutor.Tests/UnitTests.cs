@@ -1033,6 +1033,7 @@ public static class UnitTests
 
         CaptionTests.Run();
         LookTests.Run();
+        ReadingTests.Run();
 
         Test("legenda: a nova se abre, a que so mudou troca direto", () =>
         {

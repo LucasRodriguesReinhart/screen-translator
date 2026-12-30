@@ -70,6 +70,7 @@
                     </Border>
                     <StackPanel x:Name="Menu">
                         <RadioButton Style="{StaticResource MenuEntry}" GroupName="menu" app:Icon.Glyph="conversa" Content="Traduzir" Checked="OnMenu"/>
+                        <RadioButton Style="{StaticResource MenuEntry}" GroupName="menu" app:Icon.Glyph="livro" Content="Leitor" Checked="OnMenu"/>
                         <RadioButton Style="{StaticResource MenuEntry}" GroupName="menu" app:Icon.Glyph="tempo" Content="Histórico" Checked="OnMenu"/>
                         <RadioButton Style="{StaticResource MenuEntry}" GroupName="menu" app:Icon.Glyph="amigos" Content="Nomes e contexto" Checked="OnMenu"/>
                         <RadioButton Style="{StaticResource MenuEntry}" GroupName="menu" app:Icon.Glyph="ajustes" Content="Ajustes" Checked="OnMenu"/>

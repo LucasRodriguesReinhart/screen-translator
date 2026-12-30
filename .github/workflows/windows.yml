@@ -70,4 +70,4 @@ jobs:
           & $exe --memory cpu balanced
           & $exe --memory cpu
       - name: Ciclo ao vivo com telas simuladas
-        run: .\tests\TelaTradutor.Tests\bin\Release\net10.0-windows\TelaTradutor.Tests.exe --offline legenda,paginas,precarga,parado,quieta,cursor
+        run: .\tests\TelaTradutor.Tests\bin\Release\net10.0-windows\TelaTradutor.Tests.exe --offline legenda,paginas,precarga,pagina,parado,quieta,cursor

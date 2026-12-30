@@ -159,6 +159,8 @@ public partial class MainWindow : Window
 
     private AppSettings Current => _settings.Current;
     internal SessionController Session => _session;
+    /// <summary>Tradutor, leitor de imagens e voz de mentira para o Leitor, nos testes.</summary>
+    internal ReaderTools? ReaderParts { get; set; }
 
     /// <summary>
     /// Poe a abertura por cima da janela. O movimento so comeca depois do primeiro desenho, com a janela
@@ -227,6 +229,9 @@ public partial class MainWindow : Window
                 translate.NavigateRequested += Navigate;
                 translate.Changed += () => Show(_session.Current);
                 created = translate;
+                break;
+            case ShellPage.Reader:
+                created = new ReaderPage(_settings, ReaderParts ?? ReaderTools.Of(_session));
                 break;
             case ShellPage.History:
                 created = new HistoryPage(_history, _session.Game, _session.RetranslateAsync) { Reserve = () => ReserveName(Current) };
