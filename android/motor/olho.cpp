@@ -309,4 +309,61 @@ void sign(const Image& image, int cell, uint8_t* into) {
     }
 }
 
+// ---- a legenda que nao pode ser opaca ----
+
+// Quanto do original se aceita ver atraves da legenda, em troca de um fundo mais perto do dele (de 0 a 255).
+static constexpr float Ghost = 14;
+
+void veil(const Image& image, Rect box, uint8_t* paint, int width, int height, float opacity) {
+    Rect area = box.cut(image);
+    if (area.empty() || width <= 0 || height <= 0 || opacity >= 1) return;
+    float through = 1 - opacity;
+    // O claro e o escuro do original em cada cor, sem contar um ponto perdido.
+    int counts[3][256] = {};
+    for (int y = area.y; y < area.bottom(); y++) {
+        const uint8_t* p = image.at(area.x, y);
+        for (int x = 0; x < area.w; x++, p += 4) for (int c = 0; c < 3; c++) counts[c][p[c]]++;
+    }
+    int few = area.w * area.h / 200;
+    float low[3], high[3];
+    for (int c = 0; c < 3; c++) {
+        int darkest = 0, lightest = 255;
+        for (int n = counts[c][0]; n <= few && darkest < 255; n += counts[c][darkest]) darkest++;
+        for (int n = counts[c][255]; n <= few && lightest > 0; n += counts[c][lightest]) lightest--;
+        // O mais claro que da para mostrar por igual em cima do ponto mais escuro, e o mais escuro em cima do mais claro.
+        high[c] = std::min(255.f, 255 * opacity + through * (float)darkest + Ghost);
+        low[c] = std::max(0.f, through * (float)lightest - Ghost);
+        if (low[c] > high[c]) low[c] = high[c] = (low[c] + high[c]) / 2;
+    }
+    bool same = width == box.w && height == box.h;
+    float sx = (float)box.w / (float)width, sy = (float)box.h / (float)height;
+    for (int y = 0; y < height; y++) {
+        uint8_t* out = paint + (size_t)y * (size_t)width * 4;
+        float v = std::clamp(((float)y + .5f) * sy - .5f + (float)box.y, 0.f, (float)image.height - 1);
+        int y0 = (int)v, y1 = std::min(y0 + 1, image.height - 1);
+        float fy = v - (float)y0;
+        for (int x = 0; x < width; x++, out += 4) {
+            int a = out[3];
+            if (a == 0) continue;
+            float under[3];
+            if (same) {
+                const uint8_t* p = image.at(std::clamp(box.x + x, 0, image.width - 1), y0);
+                for (int c = 0; c < 3; c++) under[c] = p[c];
+            } else {
+                float u = std::clamp(((float)x + .5f) * sx - .5f + (float)box.x, 0.f, (float)image.width - 1);
+                int x0 = (int)u, x1 = std::min(x0 + 1, image.width - 1);
+                float fx = u - (float)x0;
+                const uint8_t *p = image.at(x0, y0), *q = image.at(x1, y0), *r = image.at(x0, y1), *s = image.at(x1, y1);
+                for (int c = 0; c < 3; c++) under[c] = ((float)p[c] * (1 - fx) + (float)q[c] * fx) * (1 - fy) + ((float)r[c] * (1 - fx) + (float)s[c] * fx) * fy;
+            }
+            for (int c = 0; c < 3; c++) {
+                // As cores vem multiplicadas pela transparencia, como o Android as guarda.
+                float wanted = std::clamp((float)out[c] * 255 / (float)a, low[c], high[c]);
+                float shown = std::clamp((wanted - through * under[c]) / opacity, 0.f, 255.f);
+                out[c] = (uint8_t)(shown * (float)a / 255 + .5f);
+            }
+        }
+    }
+}
+
 } // namespace olho

@@ -93,6 +93,8 @@ class Translating(private val context: Context, private val stage: Stage?, inShe
         show(null)
     }
 
+    internal val ready get() = latest?.translation ?: ""
+
     private val upperText get() = (view.getChildAt(0) as Stack)
 
     /** O texto fixo, quando ele veio de outro aplicativo. */
@@ -205,6 +207,9 @@ class TextPage(stage: Stage) : Page(stage) {
             (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(input, 0)
         }, 380)
     }
+    internal fun write(text: String) = pieces.set(text)
+    internal val answer get() = pieces.ready
+
     override fun closed() = pieces.keep()
     override fun insets(edges: Rect, keyboard: Int) = screen.insets(edges, keyboard)
 }

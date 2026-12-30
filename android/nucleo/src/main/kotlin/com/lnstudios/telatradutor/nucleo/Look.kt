@@ -42,6 +42,16 @@ object Eye {
     fun sign(image: Pixels, cell: Int, into: ByteArray) = sign(image.data, image.width, image.height, image.stride, cell, into)
     fun signatureSize(width: Int, height: Int, cell: Int) = ((width + cell - 1) / cell) * ((height + cell - 1) / cell) * 2
 
+    /**
+     * Acerta uma legenda ja desenhada para uma janela com [opacity] menor que 1, que deixa passar o que ha embaixo: o resultado na tela
+     * fica o mais perto possivel do desenho. [paint] tem [width] x [height] pontos RGBA; [box] e o lugar dela em [image].
+     */
+    fun veil(image: Pixels, box: Box, paint: ByteBuffer, width: Int, height: Int, opacity: Float) {
+        require(paint.isDirect && paint.capacity() >= width.toLong() * height * 4)
+        veil(image.data, image.width, image.height, image.stride, box.x, box.y, box.w, box.h, paint, width, height, opacity)
+    }
+
+    @JvmStatic private external fun veil(data: ByteBuffer, width: Int, height: Int, stride: Int, x: Int, y: Int, w: Int, h: Int, paint: ByteBuffer, wide: Int, tall: Int, opacity: Float)
     @JvmStatic private external fun look(data: ByteBuffer, width: Int, height: Int, stride: Int, lines: IntArray, lineHeight: Int, letter: Float, out: IntArray)
     @JvmStatic private external fun behind(data: ByteBuffer, width: Int, height: Int, stride: Int, x: Int, y: Int, w: Int, h: Int, lineHeight: Int, ink: Int, edge: Int): IntArray
     @JvmStatic private external fun sign(data: ByteBuffer, width: Int, height: Int, stride: Int, cell: Int, into: ByteArray)

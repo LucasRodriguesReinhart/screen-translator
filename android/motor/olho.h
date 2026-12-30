@@ -34,5 +34,8 @@ Look look(const Image& image, const std::vector<Rect>& lines, int lineHeight, fl
 // Colunas, linhas e as cores da malha, 0xRRGGBB.
 std::vector<int32_t> behind(const Image& image, Rect box, int lineHeight, int ink, int edge);
 void sign(const Image& image, int cell, uint8_t* into);
+// Acerta uma legenda para uma janela que deixa passar parte do que ha embaixo (o Android limita a opacidade de quem fica por cima dos
+// outros): "paint" sai de um jeito que, somado ao original, da a cor pedida. "box" e o lugar dela na imagem.
+void veil(const Image& image, Rect box, uint8_t* paint, int width, int height, float opacity);
 
 } // namespace olho

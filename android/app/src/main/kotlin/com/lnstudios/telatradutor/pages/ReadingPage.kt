@@ -123,6 +123,8 @@ class ReadingPage(stage: Stage, private val book: Book, private var reading: Rea
         }
     }
 
+    internal fun translated(count: Int) = (0 until minOf(count, book.pieces.size)).all { book.pieces[it].kind == PieceKind.Break || feed[it] != null }
+
     private fun tap(i: Int) {
         if (book.pieces[i].kind == PieceKind.Break) return
         if (spoken >= 0) return speakFrom(i)
@@ -188,7 +190,7 @@ class ReadingPage(stage: Stage, private val book: Book, private var reading: Rea
 
     // ---- capitulos, letra e folha ----
 
-    private fun contents() {
+    internal fun contents() {
         feed.ask(chapters.take(200))
         val here = chapters.lastOrNull { it <= list.firstVisiblePosition } ?: -1
         stage.sheet("Capítulos") {
@@ -209,13 +211,13 @@ class ReadingPage(stage: Stage, private val book: Book, private var reading: Rea
                     rows += i to this
                 }
             }
-            inside.setOnItemClickListener { _, _, p, _ -> close(); stopVoice(); list.setSelection(chapters[p]); list.post(::look) }
+            inside.setOnItemClickListener { _, _, p, _ -> close(); stopVoice(); this@ReadingPage.list.setSelection(chapters[p]); this@ReadingPage.list.post(::look) }
             list = inside
             inside.setSelection(maxOf(0, chapters.indexOf(here) - 2))
         }
     }
 
-    private fun looks() {
+    internal fun looks() {
         stage.sheet("Letra e folha") {
             add(context.row(10) {
                 setPadding(context.dp(6), 0, context.dp(6), 0)
@@ -352,7 +354,7 @@ class ReadingPage(stage: Stage, private val book: Book, private var reading: Rea
             main.typeface = if (prefs.readerSerif) Typeface.create(Typeface.SERIF, if (title) Typeface.BOLD else Typeface.NORMAL) else Fonts.of(context, if (title) 700 else 400)
             main.setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
             main.setLineSpacing(0f, if (title) 1.12f else 1.32f)
-            main.textDirection = if (right) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_FIRST_STRONG
+            main.textDirection = if (this@ReadingPage.right) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_FIRST_STRONG
             val gap = context.sp(prefs.readerSize)
             main.setPadding(0, (if (title) gap * 1.5f else gap * .34f).roundToInt(), 0, (gap * if (title) .5f else .34f).roundToInt())
             if (piece.kind == PieceKind.Break) {

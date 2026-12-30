@@ -25,6 +25,8 @@ class SettingsPage(stage: Stage) : TabPage(stage) {
         get() = screen.scroll.scrollY
         set(value) { screen.scroll.post { screen.scroll.scrollTo(0, value) } }
 
+    private val unwatch = ArrayList<() -> Unit>()
+
     init {
         section("Aparência", null,
             block("Tema", Segmented(context, listOf("Automático", "Claro", "Escuro"), prefs.theme) { chosen -> root.postDelayed({ prefs.theme = chosen }, 220) }),
@@ -59,7 +61,6 @@ class SettingsPage(stage: Stage) : TabPage(stage) {
         addView(control)
         if (value != null) prefs.watch { end.text = value() }.let(unwatch::add)
     }
-    private val unwatch = ArrayList<() -> Unit>()
 
     private fun licences() = stage.sheet("Licenças") {
         fun text(title: String, body: String) = add(context.column(4) { setPadding(context.dp(6), 0, context.dp(6), 0); addView(context.label(title, 17f, 600)); addView(context.label(body, 15f, color = palette.dim)) })

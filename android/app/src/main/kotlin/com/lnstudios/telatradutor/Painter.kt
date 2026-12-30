@@ -49,12 +49,14 @@ class Placer(private val context: Context, private val engine: Engine) {
     fun blocks(lines: List<Line>, least: Float = .4f): List<Block> =
         Grouper.group(lines).filter { Script.hasWords(it.text) && it.confidence >= least }
 
-    fun place(image: Pixels, area: Box, blocks: List<Block>, source: String?, target: String, options: LayoutOptions, stop: Stop): List<Placed> {
-        if (blocks.isEmpty()) return emptyList()
-        val texts = blocks.map { Script.clean(it.text) }
+    /** [obstacles]: os que estao entre [blocks] so para ninguem passar por cima. */
+    fun place(image: Pixels, area: Box, blocks: List<Block>, source: String?, target: String, options: LayoutOptions, stop: Stop, obstacles: Set<Block> = emptySet()): List<Placed> {
+        val readable = blocks.filter { it !in obstacles }
+        if (readable.isEmpty()) return emptyList()
+        val texts = readable.map { Script.clean(it.text) }
         val answers = engine.translate(texts, source, target, stop)
         val languages = HashMap<Block, String>()
-        for ((i, block) in blocks.withIndex()) {
+        for ((i, block) in readable.withIndex()) {
             val answer = answers[i]
             // O que ja esta na lingua da pessoa, ou nao muda (um nome, uma marca), fica como esta na tela.
             if (LanguagePack.code(answer.language) == LanguagePack.code(target) || answer.text.equals(texts[i], ignoreCase = true)) continue

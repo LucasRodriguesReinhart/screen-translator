@@ -23,6 +23,11 @@ class App : Application() {
     val history by lazy { History(File(filesDir, "historico")) }
     val voice by lazy { Voice(this) }
 
+    override fun onCreate() {
+        super.onCreate()
+        com.lnstudios.telatradutor.screen.Live.follow(this)
+    }
+
     /** A pessoa mandou baixar mesmo pela internet do chip. Vale ate o aplicativo fechar. */
     @Volatile var allowedNow = false
 

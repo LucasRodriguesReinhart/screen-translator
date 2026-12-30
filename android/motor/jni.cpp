@@ -109,3 +109,9 @@ OLHO(void, sign)(JNIEnv* env, jclass, jobject data, jint width, jint height, jin
     olho::sign(image, cell, cells.data());
     env->SetByteArrayRegion(into, 0, (jsize)need, (const jbyte*)cells.data());
 }
+
+OLHO(void, veil)(JNIEnv* env, jclass, jobject data, jint width, jint height, jint stride, jint x, jint y, jint w, jint h, jobject paint, jint wide, jint tall, jfloat opacity) {
+    auto* points = (uint8_t*)env->GetDirectBufferAddress(paint);
+    if (!points || !env->GetDirectBufferAddress(data)) return;
+    olho::veil(imageOf(env, data, width, height, stride), {x, y, w, h}, points, wide, tall, opacity);
+}

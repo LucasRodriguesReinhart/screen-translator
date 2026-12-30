@@ -3,12 +3,15 @@ package com.lnstudios.telatradutor
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
+import android.database.Cursor
+import android.database.MatrixCursor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import java.io.File
 import java.io.IOException
 import kotlin.math.max
@@ -42,17 +45,24 @@ object Photos {
 
     fun camera(context: Context) = File(File(context.cacheDir, "fotos").apply { mkdirs() }, "camera.jpg")
     val cameraUri: Uri = Uri.parse("content://com.lnstudios.telatradutor.fotos/camera.jpg")
+
+    /** A foto com a traducao, pronta para mandar a alguem. */
+    fun translated(context: Context) = File(File(context.cacheDir, "fotos").apply { mkdirs() }, "traduzida.jpg")
+    val translatedUri: Uri = Uri.parse("content://com.lnstudios.telatradutor.fotos/traduzida.jpg")
 }
 
-/** Entrega a camera do aparelho um lugar para guardar a foto, e so esse. */
+/** Entrega a camera do aparelho um lugar para guardar a foto e, a quem recebe, a foto traduzida. So essas duas. */
 class PhotoProvider : ContentProvider() {
     override fun onCreate() = true
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        if (uri.lastPathSegment != "camera.jpg") throw java.io.FileNotFoundException()
-        return ParcelFileDescriptor.open(Photos.camera(context!!), ParcelFileDescriptor.parseMode(mode))
+        val file = when (uri.path) { "/camera.jpg" -> Photos.camera(context!!); "/traduzida.jpg" -> Photos.translated(context!!).takeIf { mode == "r" }; else -> null }
+        return ParcelFileDescriptor.open(file ?: throw java.io.FileNotFoundException(), ParcelFileDescriptor.parseMode(mode))
     }
     override fun getType(uri: Uri) = "image/jpeg"
-    override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?) = null
+    override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?): Cursor {
+        val size = if (uri.path == "/traduzida.jpg") Photos.translated(context!!).length() else 0L
+        return MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { addRow(arrayOf<Any>(uri.lastPathSegment ?: "", size)) }
+    }
     override fun insert(uri: Uri, values: ContentValues?) = null
     override fun delete(uri: Uri, selection: String?, args: Array<String>?) = 0
     override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<String>?) = 0

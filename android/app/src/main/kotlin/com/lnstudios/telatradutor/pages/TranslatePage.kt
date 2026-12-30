@@ -56,7 +56,7 @@ class TranslatePage(stage: Stage) : TabPage(stage) {
         show()
     }
 
-    private fun half(action: () -> Unit) = context.label("", 16f, 600, palette.blueText, 2) {
+    private fun half(action: () -> Unit) = context.label("", 16f, 600, context.palette.blueText, 2) {
         gravity = Gravity.CENTER
         setPadding(context.dp(10), 0, context.dp(10), 0)
         pressable(.95f, action)

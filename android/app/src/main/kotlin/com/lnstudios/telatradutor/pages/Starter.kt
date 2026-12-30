@@ -8,7 +8,7 @@ import com.lnstudios.telatradutor.ui.*
 /** Liga a traducao da tela: uma permissao de cada vez, dizendo antes para que serve. */
 object Starter {
     fun start(window: MainActivity) {
-        if (!Live.mayDraw(window)) return explain(window)
+        if (!Live.mayDraw(window)) { explain(window); return }
         val ask = { window.ask(Live.captureRequest(window)) { result, data -> if (Live.begin(window, result, data)) begun(window) else window.stage.notice("Sem ler a tela não há o que traduzir. Toque em Ligar para tentar de novo.") } }
         // Sem os avisos ela funciona igual: so nao ha o botao de desligar na barra do Android.
         val name = Live.notifications
