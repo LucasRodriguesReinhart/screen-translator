@@ -182,6 +182,21 @@ class LegendasTest {
         }
     }
 
+    @Test fun `num aparelho lento a traducao de um quadrinho tambem nao pisca`() {
+        for (opacity in listOf(.8f, .92f)) for (gap in listOf(40L, 130L)) {
+            val screen = Screen(Palco.comic(), opacity)
+            screen.slow = true
+            screen.frame()
+            Palco.await("as legendas") { screen.captions.isNotEmpty() }
+            // O primeiro quadro delas pode chegar bem depois do desenho.
+            Palco.pass(400)
+            listOf(.1f, .3f, .45f, .65f, .8f, .9f, .96f, .99f, 1f).forEach { screen.share = it; screen.frame(); Palco.pass(gap) }
+            repeat(5) { Palco.pass(400); screen.frame() }
+            assertEquals("$opacity, um quadro a cada $gap ms", 0, screen.hidden)
+            assertEquals(1, screen.reads)
+        }
+    }
+
     @Test fun `um trecho numa lingua que falta fica como esta, e e lido quando ela chega`() {
         val french = "Une nuit d'hiver, une lettre est arrivée, et personne dans l'île ne savait la lire."
         val page = Palco.article().let { p -> Palco.Paper(p.picture, p.lines.dropLast(2) + p.lines.last().copy(text = french)) }

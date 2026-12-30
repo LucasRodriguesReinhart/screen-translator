@@ -64,7 +64,10 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
     private var doubted: ByteArray? = null
     private var mistakes = 0
     private var readAt = 0L
+
+    /** Mudou alguma coisa longe das legendas, e desde quando. */
     private var around = false
+    private var aroundAt = 0L
     private var pause = AROUND
 
     /** O maior intervalo que se viu entre dois quadros de um mesmo movimento, esquecido aos poucos; e quanto durou a ultima leitura. */
@@ -154,8 +157,9 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
                 }
                 if (under > max(2, coveredCount / 12) || apart > most) return hide(now, "$under de $coveredCount embaixo das legendas, $apart fora")
                 if (apart > QUIET) {
+                    if (!around) aroundAt = now
+                    if (!around || before == null || changed(before, signature) > QUIET) movedAt = now
                     around = true
-                    if (before == null || changed(before, signature) > QUIET) movedAt = now
                 } else around = false
                 return tick(now)
             }
@@ -183,7 +187,7 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
                     settle(last!!)?.let { return hide(now, it) }
                 }
                 if (!around) return Order.Nothing
-                val at = max(readAt + pause, minOf(movedAt + still, readAt + pause + PATIENCE))
+                val at = max(readAt + pause, minOf(movedAt + still, max(readAt + pause, aroundAt) + PATIENCE))
                 if (now < at) { wakeAt = at; return Order.Nothing }
                 around = false
                 readAt = now

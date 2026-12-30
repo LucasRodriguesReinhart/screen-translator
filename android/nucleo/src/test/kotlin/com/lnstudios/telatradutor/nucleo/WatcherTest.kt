@@ -249,6 +249,25 @@ class WatcherTest {
         assertTrue("$fast", fast.all { it.second <= 100 })
     }
 
+    @Test fun `o que mudou em volta enquanto as legendas apareciam espera parar antes de ser lido`() {
+        watcher.reset(now)
+        frame(screen(1))
+        assertEquals(listOf(Order.Read), pass(200))
+        // Uma leitura demorada: o descanso entre duas ja passou quando ela acaba.
+        pass(1500)
+        watcher.shown(listOf(caption), true, now)
+        frame(covered(1))
+        pass(130)
+        watcher.drawn(now)
+        // Uma pagina comeca a virar: os primeiros quadros mudam pouco.
+        fun sliding(step: Int) = screen(1) { x, y -> if (y in 60..69) 100 else if (y in 5..7 && x < 10 + step) 3 + step * 9 else null }
+        for (step in 0..9) {
+            assertEquals("quadro $step", Order.Nothing, frame(sliding(step)))
+            assertTrue("quadro $step", pass(33).isEmpty())
+        }
+        assertEquals("parou", listOf(Order.Around), pass(200))
+    }
+
     @Test fun `ler em volta nao esquece o que as legendas de antes encobriam`() {
         readAndShow(screen(1), covered(1))
         fun message(value: Int, under: Int = 100) = screen(1) { x, y -> if (y in 60..69) under else if (y in 5..7 && x < 20) value else null }

@@ -5,7 +5,7 @@ uso: aparelho.py PASTA_DOS_APKS PASTA_DAS_FOTOS
 1. A versao de testes, com AparelhoTest: leitor de texto, captura da tela, legendas e tempos.
 2. A versao de publicar, encolhida, usada como a pessoa a usa: abrir, ligar pelo atalho da barra, ler outro aplicativo.
 """
-import base64, io, pathlib, re, subprocess, sys, threading, time
+import base64, io, pathlib, re, struct, subprocess, sys, threading, time
 
 APP = "com.lnstudios.telatradutor"
 apks, photos = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
@@ -34,6 +34,27 @@ def check(ok, what):
 
 def photo(name):
     (photos / f"{name}-{api}.png").write_bytes(adb("exec-out", "screencap -p", binary=True))
+
+
+def film(name, command, frames=18):
+    """O que a tela mostra enquanto o comando corre: a claridade de cada quadro no registro, e os quadros lado a lado numa foto."""
+    from PIL import Image, ImageStat
+    folder = "/data/local/tmp/filme"
+    clock = "$(cut -d' ' -f1 /proc/uptime)"
+    said = shell(f"mkdir -p {folder}; echo {clock}; ({command}) >/dev/null & for i in $(seq 1 {frames}); do echo {clock}; screencap {folder}/$i; done; wait")
+    times = [float(line) for line in said.split() if re.fullmatch(r"\d+\.\d+", line)]
+    strip, seen = None, []
+    for i, at in enumerate(times[1:]):
+        raw = adb("exec-out", f"cat {folder}/{i + 1}", binary=True)
+        wide, tall = struct.unpack("<II", raw[:8])
+        picture = Image.frombuffer("RGBA", (wide, tall), raw[len(raw) - wide * tall * 4:], "raw", "RGBA", 0, 1).convert("RGB")
+        seen.append((at - times[0], ImageStat.Stat(picture.convert("L")).mean[0]))
+        picture = picture.resize((150, 150 * tall // wide))
+        strip = strip or Image.new("RGB", (154 * len(times[1:]), picture.height), (255, 0, 255))
+        strip.paste(picture, (154 * i, 0))
+    strip.save(photos / f"filme-{name}-{api}.png")
+    print(f"{name}, segundos e claridade de cada quadro:", "  ".join(f"{at:.2f} {light:.0f}" for at, light in seen), flush=True)
+    return seen
 
 
 def screen():
@@ -96,10 +117,17 @@ for operation in ("SYSTEM_ALERT_WINDOW", "PROJECT_MEDIA"):
 if api >= 33:
     shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
 shell("logcat -b crash -c")
+# A abertura da empresa, do toque no icone ate a tela inicial. A segunda vez e mais curta.
+for name in ("abertura", "abertura-de-novo"):
+    shell(f"am force-stop {APP}; input keyevent KEYCODE_HOME; logcat -b events -c")
+    time.sleep(3)
+    film(name, f"am start -n {APP}/.MainActivity")
+    print(shell(f"logcat -b events -d -v uptime | grep -i 'wm_\\|splash\\|viewroot' | grep {APP} | cut -c1-200 | head -30"))
+    print(shell("logcat -d -v uptime -t 2500 | grep -i 'Displayed\\|Skipped\\|Davey\\|StartingWindow\\|splash' | cut -c1-200 | tail -30"))
+shell(f"am force-stop {APP}; input keyevent KEYCODE_HOME")
+time.sleep(2)
 opened = shell(f"am start -W -n {APP}/.MainActivity")
-print("abrir pela primeira vez:", re.findall(r"TotalTime: (\d+)", opened), "ms")
-time.sleep(1.2)
-photo("abertura")
+print("abrir do zero:", re.findall(r"TotalTime: (\d+)", opened), "ms")
 time.sleep(6)
 photo("inicio")
 check("Leitor" in screen(), "a tela inicial aparece")
@@ -164,7 +192,7 @@ try:
     from PIL import Image
     for path in sorted(photos.glob("*.png")):
         image = Image.open(path).convert("RGB")
-        image.thumbnail((540, 1200))
+        image.thumbnail((2800, 400) if path.stem.startswith("filme") else (540, 1200))
         data = io.BytesIO()
         image.save(data, "JPEG", quality=62)
         print(f"FOTO {path.stem}")
