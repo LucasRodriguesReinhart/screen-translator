@@ -64,6 +64,8 @@ internal static class LetterSize
         float high = last - first + 1, size = high / (up + down);
         if (size > box.H * 1.1f || size < box.H * 0.45f) return null;
         if (small < 4 || small * 2 < text.Count(char.IsLetter)) return (size, size);
+        // "We" e "we" sao desenhos iguais: se a tinta so tem a altura das minusculas, a letra nao era maiuscula.
+        bool doubtful = up > 0.6f && text.All(c => Above(c) < 0.6f || "CKOSUVWXZ".Contains(c));
 
         // A altura das minusculas: dali para baixo a tinta e muita, dali para cima so as hastes altas.
         float baseline = last + 1 - down * size;
@@ -72,16 +74,19 @@ internal static class LetterSize
         float full = 0;
         for (int y = from; y < to; y++) full += ink[y];
         full /= to - from;
-        int edge = from;
+        int edge = from, foot = to;
         while (edge > first && ink[edge - 1] > full * 0.62f) edge--;
-        // A parte da linha de pontos da borda que a letra cobre.
-        float part = edge > 0 ? Math.Clamp((ink[edge - 1] / full - 0.3f) / 0.5f, 0, 1) : 0;
-        float like = (baseline - edge + part) / Small;
+        while (foot <= last && ink[foot] > full * 0.62f) foot++;
+        float like = (foot - edge + Part(edge - 1) + Part(foot)) / Small;
+        if (doubtful && foot - edge > (last - first + 1 - down * size) * 0.88f) size = high / (Above('e') + down);
         return (Math.Clamp(like, size * 0.78f, size * 1.08f), size);
+
+        // A parte da linha de pontos da borda que a letra cobre.
+        float Part(int y) => y >= 0 && y < ink.Length ? Math.Clamp((ink[y] / full - 0.3f) / 0.5f, 0, 1) : 0;
     }
 
-    /// <summary>A altura das minusculas da Inter, em partes do tamanho dela.</summary>
-    private const float Small = 0.546f;
+    /// <summary>A altura das minusculas da Inter, em partes do tamanho dela (0,546), mais o que a borda suave soma nesta medida.</summary>
+    private const float Small = 0.556f;
 
     /// <summary>Quanto a letra sobe da linha de base, em partes do tamanho dela.</summary>
     private static float Above(char c) =>

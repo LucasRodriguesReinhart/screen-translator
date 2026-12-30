@@ -57,8 +57,10 @@ internal static class CaptionPainter
                 int w = captions[i].Box.W, h = captions[i].Box.H;
                 result[i] = GC.AllocateUninitializedArray<int>(w * h);
                 _sheet.CopyPixels(new Int32Rect(0, y, w, h), result[i], w * 4, 0);
+                var open = Open(result[i], captions[i]);
                 Compose(result[i], Ground(captions[i], style));
                 AvoidKey(result[i]);
+                foreach (int at in open) result[i][at] = LayeredWindow.KeyColor;
             }
             first = end;
         }
@@ -79,6 +81,15 @@ internal static class CaptionPainter
         return pixels;
 
         static int Rgb(Color color) => color.R << 16 | color.G << 8 | color.B;
+    }
+
+    /// <summary>Os pontos sem letra que ja estao assim na tela: ficam transparentes, e uma cena que se mexe continua viva entre as letras.</summary>
+    private static List<int> Open(int[] drawn, Caption c)
+    {
+        var open = new List<int>();
+        if (c.Behind is { IsDrawing: true } behind && behind.Columns == c.Box.W && behind.Rows == c.Box.H)
+            for (int i = 0; i < drawn.Length; i++) if ((uint)drawn[i] >> 24 == 0 && behind.Shows(i)) open.Add(i);
+        return open;
     }
 
     /// <summary>Poe o desenho (com transparencia) sobre o fundo.</summary>

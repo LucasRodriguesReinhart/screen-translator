@@ -94,7 +94,7 @@ O Windows 10 traz um `DirectML.dll` antigo. Se ele for carregado, a GPU falha co
 
 `Translation/Local/` executa os modelos que a Mozilla treina para o Firefox (transformer pequeno, com SSRU no decodificador, em inteiros de 8 bits). O código que os executa é deste projeto: o do Firefox é C++ com dependências grandes, e aqui só se usa um tipo de modelo.
 
-- **Conta.** `Int8Matrix` usa VNNI ou AVX2 quando o processador tem, e uma versão portátil nos demais; as três dão o mesmo número. `Shortlist` limita as palavras candidatas às que o arquivo do modelo indica para cada frase.
+- **Conta.** `Int8Matrix` usa VNNI ou AVX2 quando o processador tem, e uma versão portátil nos demais; as três dão o mesmo número. `Shortlist` limita as palavras candidatas às que o arquivo do modelo indica para cada frase, mais as 8 mil mais usadas. O arquivo manda deixar só as 50 mais usadas; com tão poucas, a certa às vezes ficava de fora e saía uma palavra que não existe ("a lâmpada aaatou"). Em 80 frases de livro, com as 8 mil, 79 saem iguais às do vocabulário inteiro (com as 50, 71), e cada frase leva 19,5 ms em vez de 29,9 ms (com as 50, 15,8 ms), num núcleo do computador de teste.
 - **Quanto usa.** Metade dos núcleos, no máximo 4, e nunca a placa de vídeo. Os modelos abrem quando são precisos e fecham com o descanso.
 - **Caminho.** Quase todos os modelos têm o inglês em uma das pontas: do japonês para o português são dois passos (`LanguagePack.Route`). É por isso que o japonês, o chinês e o coreano saem piores do que no Google.
 - **Idiomas.** O inglês vem junto. Os outros vêm da Mozilla na primeira vez que aparecem, com tamanho e SHA-256 conferidos (`LanguagePackStore`). Baixar não envia nenhum texto.
@@ -106,9 +106,9 @@ O Windows 10 traz um `DirectML.dll` antigo. Se ele for carregado, a GPU falha co
 
 A legenda precisa parecer o texto da página, não uma etiqueta colada nela.
 
-- **`TextLook`** mede no original a cor da letra, a do contorno, a do fundo e o peso.
-- **`Backdrop`** refaz o fundo sem as letras: uma malha pequena de cores que o desenho liga por igual. Papel, balão, degradê e foto continuam por baixo da tradução.
-- **`LayoutEngine`** copia alinhamento, altura da primeira linha e passo entre linhas. A letra tem o tamanho da original; só diminui quando a tradução não cabe nem usando o espaço vazio em volta. Textos do mesmo tamanho na página diminuem juntos, para um parágrafo não ficar diferente do outro.
+- **`TextLook`** mede no original a cor da letra, a do contorno, a do fundo e o peso. Só conta como letra o que é traço: estreito, com outra cor dos dois lados. Por isso um sol, uma sombra ou uma mancha atrás do texto não viram a cor dele. **`LetterSize`** tira o tamanho da letra da altura da tinta, e não da caixa do leitor, que tem uma folga variável: a letra da tradução sai com as minúsculas da mesma altura. Quando o leitor troca "we" por "We", a tinta mostra que não havia maiúscula, e a linha não encolhe.
+- **`Backdrop`** refaz o fundo sem as letras: uma malha pequena de cores que o desenho liga por igual. Papel, balão, degradê e foto continuam por baixo da tradução. Quando o texto está por cima de um desenho com bordas, a malha borraria tudo: aí só os pontos das letras, do contorno e da sombra delas são refeitos com as cores em volta, e o resto continua sendo a própria tela. No computador, esses pontos que continuam ficam transparentes na legenda, e uma cena em movimento segue viva entre as letras.
+- **`LayoutEngine`** copia alinhamento, altura da primeira linha e passo entre linhas. A letra tem o tamanho da original; só diminui quando a tradução não cabe nem usando o espaço vazio em volta. Um parágrafo que precisa de mais uma linha cresce para baixo, com o mesmo passo. Num botão ou numa placa, a letra diminui antes de o texto passar da borda. Textos do mesmo tamanho na página diminuem juntos, e um texto curto fica com o peso do texto corrido parecido, para um parágrafo não ficar diferente do outro.
 - **Movimento.** Uma troca de tradução é uma mistura suave de 170 ms.
 
 ### Leitor (9.0)
@@ -193,7 +193,7 @@ O núcleo fica fora do Android para os testes dele rodarem em segundos, com o mo
 2. `Eye.sign` resume o quadro em quadradinhos de 24 pontos: claridade e aspereza de cada um.
 3. `Watcher` decide pelos resumos: ler quando a tela para, tirar as legendas quando ela muda, ler só em volta delas quando aparece algo longe.
 4. O nosso botão é apagado da cópia (`Pixels.erase`), e o ML Kit lê.
-5. `Ink.fit` acerta a caixa de cada linha: a do ML Kit é justa na tinta, e "come" sairia mais baixa que "boy".
+5. `Ink.fit` confere a caixa de cada linha nos pontos da imagem, porque a do ML Kit às vezes corta a perna de um "p" ou deixa de fora o "I" do começo, e tira dela o tamanho da letra: a caixa é justa na tinta, e "come" sairia mais baixa que "boy".
 6. Daí em diante, as mesmas regras do computador: frases, tradução, aparência, encaixe.
 
 As legendas aparecem na própria captura. O `Watcher` guarda como a tela ficou com elas e compara com isso. Em um aparelho lento a janela demora a aparecer, então ele só guarda depois que ela avisou que terminou e que a captura já a mostra. Sem essa espera, o próprio aparecer das legendas parecia a página mudando, e elas piscavam sem parar. Foi assim na primeira prova em aparelho virtual.

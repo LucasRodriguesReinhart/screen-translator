@@ -68,6 +68,13 @@ public static class LocalTranslationTests
                 Equal(text, string.Concat(Sentences.Split(text).Select(p => p.Text + p.Gap)));
         });
 
+        Test("tradutor local: aspas curvas no livro, aspas curvas na traducao", () =>
+        {
+            Assert(LocalText.Quotes("\"Você veio\", disse ela. (\"Sim.\") — \"Eu\"", "“You came,” she said.") == "“Você veio”, disse ela. (“Sim.”) — “Eu”", "curvas");
+            Assert(LocalText.Quotes("“Sim\", disse ela, \"eu vim.”", "Yes") == "“Sim”, disse ela, “eu vim.”", "a resposta nao mistura as duas");
+            Assert(LocalText.Quotes("\"Você veio\"", "\"You came\"") == "\"Você veio\"", "retas continuam retas");
+        });
+
         Test("tradutor local: a lingua sai da escrita, das palavras pequenas ou do que veio antes", () =>
         {
             var guess = new LanguageGuess();

@@ -14,7 +14,7 @@ Há duas versões: para **computador** (Windows) e para **celular** (Android).
 
 As imagens deste documento são desenhos do próprio programa, com textos inventados.
 
-**O que ainda não foi testado:** a versão de celular só rodou em aparelhos virtuais (Android 8, 12 e 16), nunca em um celular de verdade. A de computador foi testada com telas simuladas; nada foi medido em um jogo de verdade. Detalhes no [relatório de testes](docs/RELATORIO_DE_TESTES.md).
+**O que ainda não foi testado:** a versão de celular só rodou em aparelhos virtuais (Android 8, 12 e 16), nunca em um celular de verdade. A de computador foi usada em um Windows de verdade, sem placa de vídeo, com um livro, um quadrinho, uma página da internet e um vídeo; nada foi medido em um jogo. Detalhes no [relatório de testes](docs/RELATORIO_DE_TESTES.md).
 
 ## O que as duas versões fazem
 
@@ -31,7 +31,7 @@ O que ler na tela depende da escrita: a versão de computador não lê híndi na
 
 ![Traduzir, Leitor, um livro aberto e o menu do botão](docs/evidencias/celular.png)
 
-1. Abra a última execução aprovada de [Android](../../actions/workflows/android.yml), já conectado à sua conta do GitHub, e baixe `TelaTradutor-celular.apk` no fim da página (16 MB). Abra o arquivo no aparelho e permita a instalação quando o Android perguntar. Precisa do Android 8 ou mais novo. Se o aparelho recusar, use `TelaTradutor-qualquer-aparelho.apk`.
+1. Abra a última execução aprovada de [Android](../../actions/workflows/android.yml), já conectado à sua conta do GitHub, e baixe `TelaTradutor-celular.apk` no fim da página (16 MB). Abra o arquivo no aparelho e permita a instalação quando o Android perguntar. Precisa do Android 8 ou mais novo. Se o aparelho recusar, use `TelaTradutor-qualquer-aparelho.apk`. Para atualizar, instale por cima. Se o Android disser que há um conflito, desinstale a versão antiga antes: isso apaga o histórico e as leituras guardadas.
 2. Em **Traduzir**, toque em **Ligar**. Na primeira vez ele explica as duas permissões que o Android pede: aparecer sobre os outros aplicativos e ler a tela.
 3. Abra o que quiser ler. Quando a tela para, a tradução entra no lugar do texto. Ao rolar, ela sai na hora e volta no lugar novo.
 
@@ -46,7 +46,7 @@ O que ler na tela depende da escrita: a versão de computador não lê híndi na
 
 ## No computador
 
-1. Abra `TelaTradutor.exe`. Não precisa instalar. O arquivo não fica neste repositório, porque passa do limite de tamanho do GitHub: veja [Compilar](#compilar). Na primeira vez ele grava os modelos em `%LOCALAPPDATA%\TelaTradutor`.
+1. Abra a última execução aprovada de [Windows](../../actions/workflows/windows.yml), já conectado à sua conta do GitHub, e baixe `TelaTradutor-computador` no fim da página. Descompacte e abra `TelaTradutor.exe`: não precisa instalar. O programa ainda não tem assinatura digital, então o Windows avisa na primeira vez: clique em **Mais informações** e em **Executar assim mesmo**. Ele grava os modelos em `%LOCALAPPDATA%\TelaTradutor`.
 2. Em **Traduzir**, escolha o que ler: a **Tela** inteira, uma **Janela** ou uma **Região** marcada com o mouse.
 3. Clique em **Ligar** ou aperte `Ctrl+Alt+T`.
 

@@ -1,3 +1,6 @@
+using System.Buffers;
+using System.Runtime.CompilerServices;
+
 namespace TelaTradutor.Core.Layout;
 
 /// <summary>A aparencia do texto original, para a traducao sair igual: a cor das letras, o contorno, o peso e o espaco livre em volta.</summary>
@@ -26,51 +29,74 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
         var picked = Enumerable.Range(0, few).Select(i => i * lines.Count / few).Select(i => (Box: lines[i].Intersect(area), Text: texts != null && i < texts.Count ? texts[i] : ""))
             .Where(l => l.Box.W > 1 && l.Box.H > 3).Select(l => (Box: l.Box with { W = Math.Min(l.Box.W, MaxWidth) }, Back: Backdrop.Around(frame, l.Box.Inflate(2, 2).Intersect(frame.Bounds)), l.Text)).ToList();
 
-        // Cada lado do fundo por si: a tinta mais clara e a mais escura que ele. Letra com contorno tem as duas.
+        // Cada lado do fundo por si: a tinta mais clara e a mais escura que ele. Letra com contorno tem as duas. So contam tracos
+        // estreitos, como os das letras: o resto e o desenho que ha atras do texto.
         var light = new Side();
         var dark = new Side();
+        var strokes = new List<Stroke>();
+        int widest = Math.Max(3, (int)(lineHeight * 0.5f));
+        // A distancia de cada ponto ate o papel, com sinal: negativa = mais escuro.
+        var rows = new List<(short[] Far, RectI Box, int Y)>();
         foreach (var (box, paper, _) in picked)
             foreach (int y in Scan(box))
-                for (int x = box.X; x < box.Right; x++)
+            {
+                var far = ArrayPool<short>.Shared.Rent(box.W);
+                for (int x = 0; x < box.W; x++)
                 {
-                    int far = Far(frame, x, y, paper, out bool lighter);
-                    if (far >= Ink) (lighter ? light : dark).Count(far);
+                    int away = Far(frame, box.X + x, y, paper, out bool lighter);
+                    far[x] = (short)(lighter ? away : -away);
                 }
+                rows.Add((far, box, y));
+                Strokes(far, box.W, Ink, Ink, strokes);
+                foreach (var (lighter, from, to) in strokes)
+                    if (to - from <= widest)
+                        for (int x = from; x < to; x++) (lighter ? light : dark).Count(Math.Abs((int)far[x]));
+            }
         light.Close();
         dark.Close();
         if (light.Total + dark.Total == 0) return new(back, Plain(back), -1, 600, Free(frame, area, bounds, back, lineHeight), 0);
-        int first = bounds.Right;
-        foreach (var (box, paper, _) in picked)
-            foreach (int y in Scan(box))
-                for (int x = box.X; x < box.Right; x++)
+        foreach (var (far, box, y) in rows)
+        {
+            Strokes(far, box.W, Math.Max(Ink, light.Top * 0.7f), Math.Max(Ink, dark.Top * 0.7f), strokes);
+            for (int n = 0; n < strokes.Count; n++)
+            {
+                var (lighter, from, to) = strokes[n];
+                if (to - from > widest) continue;
+                var side = lighter ? light : dark;
+                side.First = Math.Min(side.First, box.X + from);
+                side.Strokes++;
+                side.Strong += to - from;
+                // Colado na outra tinta, a nao ser pela borda suave entre as duas.
+                bool before = n > 0 && strokes[n - 1].Lighter != lighter && from - strokes[n - 1].To <= 3;
+                bool after = n < strokes.Count - 1 && strokes[n + 1].Lighter != lighter && strokes[n + 1].From - to <= 3;
+                if (before || after) side.Beside++;
+                if (before && after) side.Inside++;
+                for (int x = from; x < to; x++)
                 {
-                    int far = Far(frame, x, y, paper, out bool lighter);
-                    var side = lighter ? light : dark;
-                    if (far < Ink || far < side.Top * 0.7f) continue;
-                    first = Math.Min(first, x);
-                    side.Strong++;
-                    if (far >= side.Top * 0.9f)
-                    {
-                        int i = (y * frame.Width + x) * 4;
-                        side.Blue += frame.Data[i];
-                        side.Green += frame.Data[i + 1];
-                        side.Red += frame.Data[i + 2];
-                        side.Solid++;
-                    }
-                    if (Near(x - 1) || Near(x + 1) || Near(x - 2) || Near(x + 2)) side.Touching++;
-                    // Vizinho do papel, e nao da outra tinta.
-                    bool Near(int at) => at >= box.X && at < box.Right && Far(frame, at, y, paper, out _) < Ink / 2 && Far(frame, at + Math.Sign(at - x), y, paper, out _) < Ink / 2;
+                    if (Math.Abs((int)far[x]) < side.Top * 0.9f) continue;
+                    int i = (y * frame.Width + box.X + x) * 4;
+                    side.Blue += frame.Data[i];
+                    side.Green += frame.Data[i + 1];
+                    side.Red += frame.Data[i + 2];
+                    side.Solid++;
                 }
+            }
+            ArrayPool<short>.Shared.Return(far);
+        }
 
         var main = light.Strong >= dark.Strong ? light : dark;
         var other = main == light ? dark : light;
         int outline = -1;
-        if (other.Solid > 0 && main.Solid > 0 && other.Strong > main.Strong * 0.25 && Math.Min(light.Top, dark.Top) > Ink * 1.6)
+        if (other.Solid > 0 && main.Solid > 0 && Math.Min(light.Top, dark.Top) > Ink * 1.6)
         {
-            // Quem encosta no papel e o contorno; a letra esta dentro dele.
-            if (main.Touching / (float)main.Strong > other.Touching / (float)other.Strong) (main, other) = (other, main);
-            outline = other.Color;
+            // A letra esta entre dois pedacos do contorno, e nenhum pedaco dele esta longe de uma letra. Uma sombra tambem esta sempre
+            // ao lado de uma letra; o desenho que aparece entre as letras, so em parte delas.
+            var inner = light.Share(light.Inside) >= dark.Share(dark.Inside) ? light : dark;
+            var outer = inner == light ? dark : light;
+            if (inner.Share(inner.Inside) > 0.8f && outer.Share(outer.Beside) > 0.8f) (main, other) = (inner, outer);
+            if (main.Share(main.Beside) > 0.62f && other.Share(other.Beside) > 0.8f && other.Strong > main.Strong * 0.25f) outline = other.Color;
         }
+        int first = Math.Min(main.Solid > 0 ? main.First : bounds.Right, outline >= 0 ? other.First : bounds.Right);
         int color = main.Solid > 0 ? main.Color : Plain(back);
         // Letra apagada demais no fundo lido: a traducao precisa ser lida sem esforco.
         if (outline < 0 && Math.Abs(Luma(color) - Luma(back)) < 48) color = Plain(back);
@@ -91,6 +117,7 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
         for (int i = 0; i < Math.Min(RowsPerLine, line.H); i++) yield return line.Y + (int)(line.H * (0.22f + 0.56f * i / RowsPerLine));
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int Far(PixelBuffer frame, int x, int y, int back, out bool lighter)
     {
         x = Math.Clamp(x, 0, frame.Width - 1);
@@ -100,10 +127,29 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
         return Math.Abs(b) + Math.Abs(g) + Math.Abs(r);
     }
 
+    private readonly record struct Stroke(bool Lighter, int From, int To);
+
+    /// <summary>Os pedacos seguidos de tinta numa altura: os mais claros que o papel a partir de <paramref name="light"/>, os mais escuros a partir de <paramref name="dark"/>.</summary>
+    private static void Strokes(short[] far, int width, float light, float dark, List<Stroke> into)
+    {
+        into.Clear();
+        int kind = 0, from = 0;
+        for (int x = 0; x <= width; x++)
+        {
+            int now = x == width ? 0 : far[x] >= light ? 1 : -far[x] >= dark ? -1 : 0;
+            if (now == kind) continue;
+            if (kind != 0) into.Add(new(kind > 0, from, x));
+            (kind, from) = (now, x);
+        }
+    }
+
     private sealed class Side
     {
         private readonly int[] _levels = new int[766];
-        public int Total, Strong, Solid, Touching;
+        public int Total, Strong, Solid;
+        /// <summary>Quantos tracos, quantos deles tem a outra tinta colada, e quantos a tem dos dois lados.</summary>
+        public int Strokes, Beside, Inside;
+        public int First = int.MaxValue;
         public long Red, Green, Blue;
         /// <summary>A distancia da tinta cheia, sem contar meia duzia de pontos fora da curva.</summary>
         public int Top;
@@ -119,6 +165,8 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
             for (int level = _levels.Length - 1, above = 0; level >= 0 && Total > 0; level--)
                 if ((above += _levels[level]) >= Math.Max(3, Total / 50)) { Top = level; return; }
         }
+
+        public float Share(int strokes) => strokes / (float)Math.Max(1, Strokes);
 
         public int Color => (int)(Red / Solid) << 16 | (int)(Green / Solid) << 8 | (int)(Blue / Solid);
     }
@@ -171,6 +219,7 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
         int left = area.X, right = area.Right, top = area.Y, bottom = area.Bottom;
         int side = Math.Max(lineHeight * 3, area.W / 2), rise = Math.Max(4, lineHeight * 3 / 2);
         bool l = true, r = true, t = true, b = true;
+        var data = frame.Data;
         for (int step = 1; step <= Math.Max(side, rise) && (l || r || t || b); step++)
         {
             // Encostada na caixa ainda pode haver a borda suave das letras: dois pontos nao contam.
@@ -184,13 +233,14 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
 
         bool Upright(int x)
         {
-            for (int y = top; y < bottom; y += 3) if (Far(frame, x, y, back, out _) > 48) return false;
+            for (int y = top; y < bottom; y += 3) if (!Paper((y * frame.Width + x) * 4)) return false;
             return true;
         }
         bool Level(int y)
         {
-            for (int x = left; x < right; x += 3) if (Far(frame, x, y, back, out _) > 48) return false;
+            for (int x = left; x < right; x += 3) if (!Paper((y * frame.Width + x) * 4)) return false;
             return true;
         }
+        bool Paper(int i) => Math.Abs(data[i] - (back & 255)) + Math.Abs(data[i + 1] - (back >> 8 & 255)) + Math.Abs(data[i + 2] - (back >> 16 & 255)) <= 48;
     }
 }

@@ -31,12 +31,19 @@ object Ink {
         return lines.map { line ->
             if (!line.tight) return@map line
             val at = i++ * EACH
-            val (up, down) = reach(line.text)
             val box = Box(numbers[at], numbers[at + 1], numbers[at + 2], numbers[at + 3])
+            val small = numbers[at + 4] / 100f
+            // Um "we" no comeco da linha chega como "We": se a tinta so tem a altura das minusculas, a letra nao era maiuscula.
+            var text = line.text
+            if (small > 0 && text.any { it in TWINS } && text.all { above(it) < .6f || it in TWINS }) {
+                val (up, down) = reach(text)
+                if (small > box.h * .88f * up / (up + down)) text = text.map { if (it in TWINS) it.lowercaseChar() else it }.joinToString("")
+            }
+            val (up, down) = reach(text)
             val size = if (up > 0) box.h / (up + down) else 0f
             // A nossa letra parece igual a do original quando as minusculas tem a mesma altura.
-            val like = if (numbers[at + 4] > 0) (numbers[at + 4] / 100f / SMALL).coerceIn(size * .78f, size * 1.08f) else size
-            line.copy(box = fit(box, line.text), tight = false, letter = like)
+            val like = if (small > 0) (small / SMALL).coerceIn(size * .78f, size * 1.08f) else size
+            line.copy(box = fit(box, text), text = text, tight = false, letter = like)
         }
     }
 
@@ -77,6 +84,9 @@ object Ink {
     }
 
     private fun Char.isPlainLatin() = this in 'A'..'Z'
+
+    /** Letras em que a maiuscula e a minuscula so mudam de tamanho. */
+    private const val TWINS = "CKOSUVWXZ"
 
     private const val EACH = 7
     private const val THIN = "Il1i|!“”\"'‘’(["

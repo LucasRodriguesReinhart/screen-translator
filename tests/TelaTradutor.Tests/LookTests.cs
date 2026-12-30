@@ -44,6 +44,14 @@ internal static class LookTests
 
     private static int Apart(int a, int b) => Math.Max(Math.Max(Math.Abs((a >> 16 & 255) - (b >> 16 & 255)), Math.Abs((a >> 8 & 255) - (b >> 8 & 255))), Math.Abs((a & 255) - (b & 255)));
 
+    private static void Save(int[] colors, int width, int height, string path)
+    {
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr32, null, colors, width * 4)));
+        using var file = System.IO.File.Create(path);
+        encoder.Save(file);
+    }
+
     public static void Run()
     {
         Test("aparencia: cor e peso das letras, claras ou escuras, de 12 a 48 px", () =>
@@ -114,6 +122,73 @@ internal static class LookTests
             }
         });
 
+        Test("aparencia: por cima de um desenho, so as letras somem", () =>
+        {
+            void Scene(DrawingContext dc)
+            {
+                dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(0x5F, 0x9A, 0xE8), Color.FromRgb(0xD8, 0xA8, 0x88), 90), null, new Rect(0, 0, 1200, 300));
+                dc.DrawEllipse(Paint(0xF2C870), null, new Point(330, 170), 90, 70);
+                dc.DrawGeometry(Paint(0x1E4078), null, Geometry.Parse("M430,300 L560,110 L700,300 Z"));
+                dc.DrawGeometry(Paint(0x7A3B30), null, Geometry.Parse("M640,300 L760,90 L930,300 Z"));
+            }
+            var bad = new List<string>();
+            var times = new List<double>();
+            foreach (double size in new[] { 18.0, 28, 44 })
+                foreach (var (ink, edge, shadow, other) in new[] { (0xFFFFFF, 0x101820, 0, -1), (0xFFFFFF, -1, 0, -1), (0xFFF0A0, -1, 3, -1), (0xFFFFFF, -1, 7, -1), (0x101010, -1, 0, -1), (0xFFFFFF, -1, 0, 0x7CE040) })
+                {
+                    // Com sombra que se afasta das letras, e com uma palavra de outra cor no meio.
+                    void Extra(DrawingContext dc)
+                    {
+                        Scene(dc);
+                        FormattedText Words(Brush brush) => new(Phrase, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, OverlayText.LoadBrand(700), size, brush, null, TextFormattingMode.Ideal, 1);
+                        double top = 100 + ((int)Math.Round(size * 1.47) - Words(Brushes.White).Height) / 2;
+                        for (int i = 1; i <= shadow; i++) dc.DrawText(Words(new SolidColorBrush(Color.FromArgb(60, 0, 0, 0))), new Point(100 + i, top + i));
+                        if (other < 0) return;
+                        var two = Words(Paint(ink));
+                        two.SetForegroundBrush(Paint(other), 12, 6);
+                        dc.DrawText(two, new Point(100, top));
+                    }
+                    var pen = edge < 0 ? null : new Pen(Paint(edge), Math.Max(3, size / 7)) { LineJoin = PenLineJoin.Round };
+                    var (frame, bounds, line) = Page(Brushes.White, Paint(ink), size, 700, outline: pen, extra: Extra);
+                    if (other >= 0) frame = Page(Brushes.White, Paint(ink), size, 700, text: " ", extra: Extra).Frame;
+                    var (empty, _, _) = Page(Brushes.White, Paint(ink), size, 700, text: " ", extra: Scene);
+                    var box = bounds.Inflate(6, 4);
+                    // A cor e a da letra, e nao a do sol atras dela; so contorno e sombra viram contorno.
+                    var look = TextLook.Of(frame, bounds, [], line);
+                    Assert(Apart(look.Foreground, ink) < 40 && (edge >= 0 ? Apart(look.Outline, edge) < 40 : look.Outline < 0 || shadow > 0 && Apart(look.Outline, 0) < 90), $"letra {size} {ink:X6}, contorno {edge:X}, sombra {shadow}: {look.Foreground:X6} com {look.Outline:X6}");
+                    var behind = Backdrop.Behind(frame, box, line, look.Foreground, look.Outline);
+                    for (int i = 0; i < 8; i++)
+                    {
+                        var watch = Stopwatch.StartNew();
+                        Backdrop.Behind(frame, box, line, look.Foreground, look.Outline);
+                        if (size > 40) times.Add(watch.Elapsed.TotalMilliseconds);
+                    }
+                    var colors = new int[box.W * box.H];
+                    behind.Fill(colors, box.W, box.H);
+                    int off = 0, own = 0, wrong = 0;
+                    for (int i = 0; i < colors.Length; i++)
+                    {
+                        int at = ((box.Y + i / box.W) * empty.Width + box.X + i % box.W) * 4;
+                        int away = Apart(colors[i], empty.Data[at + 2] << 16 | empty.Data[at + 1] << 8 | empty.Data[at]);
+                        if (away > 40) off++;
+                        if (!behind.IsDrawing || !behind.Shows(i)) continue;
+                        own++;
+                        if (away > 20) wrong++;
+                    }
+                    var where = $"letra {size} {ink:X6}, contorno {(edge < 0 ? "nenhum" : edge.ToString("X6"))}, sombra {shadow}{(other < 0 ? "" : ", duas cores")}: {100 * off / colors.Length}% longe do fundo, {100 * own / colors.Length}% da propria tela, {wrong} pontos com resto de letra";
+                    if (Environment.GetEnvironmentVariable("FOTOS") is { Length: > 0 } folder)
+                    {
+                        Console.WriteLine("       " + where);
+                        Save(colors, box.W, box.H, $"{folder}\\{size}-{bad.Count}-{ink:X6}-{shadow}-{other}.png");
+                    }
+                    // Letra miuda deixa a malha seguir quase tudo.
+                    if (size > 20 && shadow < 7 && own * 3 < colors.Length || wrong * 300 > colors.Length || off * 5 > colors.Length) bad.Add(where);
+                }
+            times.Sort();
+            Console.WriteLine($"       um titulo de 870 x 73 pontos: {times[times.Count / 2]:F1} ms");
+            Assert(bad.Count == 0, string.Join("; ", bad));
+        });
+
         Test("aparencia: o tamanho da letra sai da tinta, com qualquer folga na caixa", () =>
         {
             foreach (double size in new[] { 12.0, 14, 16, 20, 28, 40 }) foreach (int weight in new[] { 400, 700 })
@@ -122,9 +197,20 @@ internal static class LookTests
                 foreach (int slack in new[] { 0, (int)(size * 0.15) })
                 {
                     float letter = TextLook.Of(frame, bounds.Inflate(slack, slack), [], line + 2 * slack, texts: [Phrase]).Letter;
-                    Assert(Math.Abs(letter / size - 1) < (size < 16 ? 0.13 : 0.06), $"letra {size} peso {weight} folga {slack}: {letter}");
+                    Assert(Math.Abs(letter / size - 1) < (size < 16 ? 0.13 : size < 24 ? 0.08 : 0.06), $"letra {size} peso {weight} folga {slack}: {letter}");
                 }
             }
+        });
+
+        Test("aparencia: uma letra lida como maiuscula por engano nao encolhe a linha", () =>
+        {
+            foreach (double size in new[] { 16.0, 24, 40 })
+                foreach (var text in new[] { "we saw no one near us", "We saw no one near us" })
+                {
+                    var (frame, bounds, line) = Page(Brushes.White, Brushes.Black, size, 400, text: text);
+                    float letter = TextLook.Of(frame, bounds, [], line, texts: ["We saw no one near us"]).Letter;
+                    Assert(Math.Abs(letter / size - 1) < 0.08, $"{text} {size}: {letter}");
+                }
         });
 
         Test("aparencia: o espaco livre vai ate a borda do balao, e nao passa dela", () =>

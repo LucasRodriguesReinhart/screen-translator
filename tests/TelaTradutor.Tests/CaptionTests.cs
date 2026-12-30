@@ -429,6 +429,36 @@ internal static class CaptionTests
                     }
         });
 
+        Test("legenda: sobre um desenho, entre as letras continua a propria tela", () =>
+        {
+            var (frame, bounds, line) = LookTests.Page(new LinearGradientBrush(Color.FromRgb(0x20, 0x50, 0x90), Color.FromRgb(0xC0, 0x80, 0x50), 0), Brushes.White, 40, 700,
+                extra: dc => dc.DrawEllipse(Brushes.Gold, null, new Point(420, 160), 90, 50));
+            var at = new RectI(20, 30, bounds.W + 12, bounds.H + 8);
+            var behind = Backdrop.Behind(frame, bounds.Inflate(6, 4), line, 0xFFFFFF);
+            var caption = new Caption(1, at, "Oi", 40, true, default, 0x203040, White, false) { Behind = behind };
+            var style = new CaptionStyle(1);
+            var pixels = OverlayWindow.Rasterize(caption, style);
+            int open = 0, covered = 0;
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                if (pixels[i] == LayeredWindow.KeyColor) open++;
+                if (!behind.Shows(i)) { covered++; Assert(pixels[i] != LayeredWindow.KeyColor, "onde havia letra o original nao aparece"); }
+            }
+            Assert(behind.IsDrawing && open * 3 > pixels.Length && covered * 5 > pixels.Length, $"{open} abertos e {covered} cobertos de {pixels.Length}");
+            Assert(pixels.Contains(White), "a traducao");
+
+            // Na mistura de quando a legenda chega tambem.
+            using var overlay = new OverlayWindow();
+            overlay.Cover(new RectI(-30000, -30000, 1200, 200));
+            overlay.Render(new[] { caption }, style, animate: true);
+            foreach (double progress in new[] { 0.3, 1 })
+            {
+                overlay.Open(progress);
+                for (int i = 0; i < pixels.Length; i += 7)
+                    Equal(pixels[i] == LayeredWindow.KeyColor, overlay.PixelAt(at.X + i % at.W, at.Y + i / at.W) == LayeredWindow.KeyColor, $"ponto {i} em {progress}");
+            }
+        });
+
         Test("legenda: a troca do original pela traducao e uma mistura que termina inteira", () =>
         {
             using var layer = new LayeredWindow(excludeFromCapture: false);

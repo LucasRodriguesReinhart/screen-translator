@@ -5,7 +5,8 @@ namespace TelaTradutor.Core.Layout;
 /// <summary>
 /// O fundo de um pedaco da tela sem as letras que estao nele: uma malha pequena de cores, que o desenho liga por igual.
 /// E o que deixa a traducao no lugar do original parecer escrita na pagina: papel, balao, degrade ou foto continuam por
-/// baixo dela. Duas malhas com as mesmas cores sao iguais: uma legenda que nao mudou nao e desenhada de novo.
+/// baixo dela. Um desenho que a malha nao segue fica inteiro, ponto por ponto, e so as letras sao pintadas por cima.
+/// Duas malhas com as mesmas cores sao iguais: uma legenda que nao mudou nao e desenhada de novo.
 /// </summary>
 public sealed class Backdrop : IEquatable<Backdrop>
 {
@@ -26,7 +27,14 @@ public sealed class Backdrop : IEquatable<Backdrop>
     public static Backdrop Flat(int rgb) => new(1, 1, [rgb]);
     public bool IsFlat => _colors.Length == 1;
     /// <summary>A cor de um no da malha.</summary>
-    public int this[int column, int row] => _colors[row * Columns + column];
+    public int this[int column, int row] => _colors[row * Columns + column] & 0xFFFFFF;
+
+    /// <summary>Marca, na cor, o ponto que e o da propria tela.</summary>
+    private const int Own = 1 << 24;
+    /// <summary>Um no para cada ponto da tela, em vez de uma malha.</summary>
+    public bool IsDrawing { get; private init; }
+    /// <summary>Num desenho, se o ponto ja esta assim na tela.</summary>
+    public bool Shows(int i) => (_colors[i] & Own) != 0;
 
     /// <summary>Diferenca por canal que o olho nao ve num fundo liso: vira uma cor so.</summary>
     private const int Even = 3;
@@ -117,12 +125,199 @@ public sealed class Backdrop : IEquatable<Backdrop>
             colors[i] = (int)(color.X + 0.5f) << 16 | (int)(color.Y + 0.5f) << 8 | (int)(color.Z + 0.5f);
         }
         var range = high - low;
-        if (range.X > Even || range.Y > Even || range.Z > Even) return new Backdrop(columns, rows, colors);
+        if (range.X > Even || range.Y > Even || range.Z > Even)
+        {
+            var mesh = new Backdrop(columns, rows, colors);
+            return ink < 0 ? mesh : Drawing(frame, box, lineHeight, ink, edge, mesh) ?? mesh;
+        }
         Array.Sort(colors);
         return Flat(colors[colors.Length / 2]);
 
-        bool Near(int at, int rgb) => Math.Abs(data[at + 2] - (rgb >> 16 & 255)) + Math.Abs(data[at + 1] - (rgb >> 8 & 255)) + Math.Abs(data[at] - (rgb & 255)) < Apart;
-        bool Differ(int a, int b) => Math.Abs(data[a] - data[b]) + Math.Abs(data[a + 1] - data[b + 1]) + Math.Abs(data[a + 2] - data[b + 2]) > Step;
+        bool Near(int at, int rgb) => Backdrop.Near(data, at, rgb);
+        bool Differ(int a, int b) => Backdrop.Differ(data, a, b);
+    }
+
+    private static bool Near(byte[] data, int at, int rgb) => Math.Abs(data[at + 2] - (rgb >> 16 & 255)) + Math.Abs(data[at + 1] - (rgb >> 8 & 255)) + Math.Abs(data[at] - (rgb & 255)) < Apart;
+    private static bool Differ(byte[] data, int a, int b) => Math.Abs(data[a] - data[b]) + Math.Abs(data[a + 1] - data[b + 1]) + Math.Abs(data[a + 2] - data[b + 2]) > Step;
+
+    /// <summary>
+    /// O fundo quando o texto esta por cima de um desenho com contornos (o sol atras de um titulo, a cena de um jogo): os pontos
+    /// da propria tela, e nas letras as cores que estao em volta delas. Nulo se a malha ja mostra o que ha ali, ou se nao da
+    /// para separar as letras do desenho.
+    /// </summary>
+    private static Backdrop? Drawing(PixelBuffer frame, RectI box, int lineHeight, int ink, int edge, Backdrop mesh)
+    {
+        int w = box.W, h = box.H, count = w * h;
+        if (w < 8 || h < 8 || count > 400_000) return null;
+        var data = frame.Data;
+
+        // A que distancia de uma letra esta cada ponto. Letra e o que tem a cor delas, ou do contorno, e o que e fino como elas com o
+        // mesmo fundo dos dois lados (uma palavra de outra cor no meio da frase) ou escuro entre uma letra e o fundo: a sombra dela.
+        var far = new byte[count];
+        Span<int> reaches = [Math.Max(1, (int)(lineHeight * 0.07f)), Math.Max(2, (int)(lineHeight * 0.11f)), Math.Max(3, (int)MathF.Ceiling(lineHeight * 0.16f))];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                int fx = box.X + x, fy = box.Y + y, at = (fy * frame.Width + fx) * 4;
+                bool letter = Letter(at);
+                for (int k = 0; k < reaches.Length && !letter; k++)
+                {
+                    int reach = reaches[k];
+                    letter = fx >= reach && fx + reach < frame.Width && Alone(at, reach * 4) || fy >= reach && fy + reach < frame.Height && Alone(at, reach * frame.Width * 4);
+                }
+                far[y * w + x] = letter ? (byte)0 : (byte)255;
+            }
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                int i = y * w + x, near = far[i];
+                if (near == 0) continue;
+                if (x > 0) near = Math.Min(near, far[i - 1] + 1);
+                if (y > 0) near = Math.Min(near, Math.Min(far[i - w], Math.Min(x > 0 ? far[i - w - 1] : 255, x < w - 1 ? far[i - w + 1] : 255)) + 1);
+                far[i] = (byte)near;
+            }
+        for (int y = h - 1; y >= 0; y--)
+            for (int x = w - 1; x >= 0; x--)
+            {
+                int i = y * w + x, near = far[i];
+                if (near == 0) continue;
+                if (x < w - 1) near = Math.Min(near, far[i + 1] + 1);
+                if (y < h - 1) near = Math.Min(near, Math.Min(far[i + w], Math.Min(x > 0 ? far[i + w - 1] : 255, x < w - 1 ? far[i + w + 1] : 255)) + 1);
+                far[i] = (byte)near;
+            }
+
+        // A borda suave e a sombra das letras tambem saem: o alcance cresce enquanto o tom em volta delas muda quase sempre para o mesmo lado.
+        int around = Math.Max(2, (int)(lineHeight * 0.05f)), most = Math.Max(6, (int)(lineHeight * 0.2f));
+        while (Shadow(around, around + 1) || Shadow(around, most)) if (++around > most) return null;
+
+        // Pedacos fechados pelas letras, como o meio de um "o" ou o de uma letra de duas cores.
+        var kept = new bool[count];
+        for (int i = 0; i < count; i++) kept[i] = far[i] > around;
+        var seen = new bool[count];
+        var piece = new List<int>();
+        for (int start = 0; start < count; start++)
+        {
+            if (!kept[start] || seen[start]) continue;
+            piece.Clear();
+            piece.Add(start);
+            seen[start] = true;
+            bool open = false;
+            for (int n = 0; n < piece.Count; n++)
+            {
+                int i = piece[n], x = i % w;
+                open |= x == 0 || x == w - 1 || i < w || i >= count - w;
+                if (x > 0) Visit(i - 1);
+                if (x < w - 1) Visit(i + 1);
+                if (i >= w) Visit(i - w);
+                if (i < count - w) Visit(i + w);
+            }
+            if (!open && piece.Count < lineHeight * lineHeight) foreach (int i in piece) kept[i] = false;
+        }
+
+        // So vale a pena se ha desenho que a malha nao mostra, e se sobra desenho entre as letras.
+        var colors = new int[count];
+        mesh.Fill(colors, w, h);
+        int left = 0, odd = 0;
+        var points = new Vector4[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (!kept[i]) continue;
+            int at = ((box.Y + i / w) * frame.Width + box.X + i % w) * 4;
+            left++;
+            if (Math.Abs(data[at + 2] - (colors[i] >> 16 & 255)) + Math.Abs(data[at + 1] - (colors[i] >> 8 & 255)) + Math.Abs(data[at] - (colors[i] & 255)) > Step) odd++;
+            points[i] = new Vector4(data[at + 2], data[at + 1], data[at], 1);
+        }
+        if (odd < count / 250 || left < count / 7) return null;
+        Spread(points, w, h);
+        for (int i = 0; i < count; i++)
+        {
+            var color = points[i] + new Vector4(0.5f);
+            colors[i] = (int)color.X << 16 | (int)color.Y << 8 | (int)color.Z | (kept[i] ? Own : 0);
+        }
+        return new Backdrop(w, h, colors) { IsDrawing = true };
+
+        bool Letter(int at) => Near(data, at, ink) || edge >= 0 && Near(data, at, edge);
+        bool Alone(int at, int away)
+        {
+            if (!Differ(data, at, at - away) || !Differ(data, at, at + away)) return false;
+            bool before = Letter(at - away), after = Letter(at + away);
+            if (before == after) return !before && !Differ(data, at - away, at + away);
+            // Uma sombra escurece as tres cores; o azul do ceu ao lado de um sol amarelo, nao.
+            int open = before ? at + away : at - away;
+            return data[at] <= data[open] + 4 && data[at + 1] <= data[open + 1] + 4 && data[at + 2] <= data[open + 2] + 4;
+        }
+        void Visit(int i)
+        {
+            if (!kept[i] || seen[i]) return;
+            seen[i] = true;
+            piece.Add(i);
+        }
+        bool Shadow(int reach, int away)
+        {
+            int found = 0, darker = 0, lighter = 0, from = reach + 1, to = from + away;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int i = y * w + x;
+                    if (far[i] != from) continue;
+                    if (x >= away && far[i - away] == to) Add(x - away, y);
+                    if (x + away < w && far[i + away] == to) Add(x + away, y);
+                    if (y >= away && far[i - away * w] == to) Add(x, y - away);
+                    if (y + away < h && far[i + away * w] == to) Add(x, y + away);
+
+                    void Add(int ox, int oy)
+                    {
+                        int change = frame.Luma(box.X + x, box.Y + y) - frame.Luma(box.X + ox, box.Y + oy);
+                        found++;
+                        if (change < -5) darker++;
+                        if (change > 5) lighter++;
+                    }
+                }
+            return found >= 30 && Math.Abs(darker - lighter) * 4 > found;
+        }
+    }
+
+    /// <summary>Preenche os pontos sem cor (W = 0) com as cores mais perto deles: junta de dois em dois ate todos terem uma, e volta.</summary>
+    private static void Spread(Vector4[] points, int w, int h)
+    {
+        var levels = new List<(Vector4[] Points, int W, int H)> { (points, w, h) };
+        for (bool holes = true; holes && (w > 1 || h > 1);)
+        {
+            var (from, wide, tall) = levels[^1];
+            (w, h) = ((wide + 1) / 2, (tall + 1) / 2);
+            var next = new Vector4[w * h];
+            for (int y = 0; y < tall; y++)
+                for (int x = 0; x < wide; x++) next[y / 2 * w + x / 2] += from[y * wide + x];
+            holes = false;
+            foreach (ref var point in next.AsSpan())
+            {
+                if (point.W > 1) point /= point.W;
+                holes |= point.W < 1;
+            }
+            levels.Add((next, w, h));
+        }
+        foreach (ref var point in levels[^1].Points.AsSpan()) if (point.W > 0) point /= point.W;
+        for (int k = levels.Count - 2; k >= 0; k--)
+        {
+            var (into, wide, tall) = levels[k];
+            var (from, fw, fh) = levels[k + 1];
+            for (int y = 0; y < tall; y++)
+            {
+                float v = Math.Clamp((y + 0.5f) / 2 - 0.5f, 0, fh - 1);
+                int up = (int)v, down = Math.Min(fh - 1, up + 1);
+                v -= up;
+                for (int x = 0; x < wide; x++)
+                {
+                    ref var point = ref into[y * wide + x];
+                    if (point.W >= 1) continue;
+                    float u = Math.Clamp((x + 0.5f) / 2 - 0.5f, 0, fw - 1);
+                    int near = (int)u, next = Math.Min(fw - 1, near + 1);
+                    u -= near;
+                    var filled = Vector4.Lerp(Vector4.Lerp(from[up * fw + near], from[up * fw + next], u), Vector4.Lerp(from[down * fw + near], from[down * fw + next], u), v);
+                    point += filled * (1 - point.W);
+                }
+            }
+        }
     }
 
     /// <summary>A cor do meio (pela luz) da volta de um retangulo: quase toda ela e papel.</summary>
@@ -152,7 +347,12 @@ public sealed class Backdrop : IEquatable<Backdrop>
             pixels[..(width * height)].Fill(_colors[0]);
             return;
         }
-        Span<float> line = stackalloc float[Columns * 3];
+        if (IsDrawing && width == Columns && height == Rows)
+        {
+            for (int i = 0; i < _colors.Length; i++) pixels[i] = _colors[i] & 0xFFFFFF;
+            return;
+        }
+        Span<float> line = Columns < 100 ? stackalloc float[Columns * 3] : new float[Columns * 3];
         for (int y = 0; y < height; y++)
         {
             float v = height == 1 ? 0 : (float)y / (height - 1) * (Rows - 1);

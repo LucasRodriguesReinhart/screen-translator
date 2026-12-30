@@ -104,6 +104,48 @@ class EyeTest {
         }
     }
 
+    @Test fun `por cima de um desenho, so as letras somem`() {
+        fun scene(g: Graphics2D) {
+            g.paint = GradientPaint(0f, 0f, Color(0x5F9AE8), 0f, 300f, Color(0xD8A888))
+            g.fillRect(0, 0, 1200, 300)
+            g.color = Color(0xF2C870)
+            g.fillOval(240, 100, 180, 140)
+            g.color = Color(0x1E4078)
+            g.fillPolygon(intArrayOf(430, 560, 700), intArrayOf(300, 110, 300), 3)
+            g.color = Color(0x7A3B30)
+            g.fillPolygon(intArrayOf(640, 760, 930), intArrayOf(300, 90, 300), 3)
+        }
+        val times = ArrayList<Long>()
+        for (size in listOf(28f, 44f)) for ((ink, edge, shadow) in listOf(Triple(0xFFFFFF, 0x101820, 0), Triple(0xFFFFFF, -1, 0), Triple(0xFFF0A0, -1, 3), Triple(0x101010, -1, 0))) {
+            val page = page(Color.WHITE, Color(ink), size, 700, edge = if (edge < 0) null else Color(edge)) { g ->
+                scene(g)
+                val line = (size / LETTERS_IN_LINE).roundToInt()
+                g.color = Color(0, 0, 0, 60)
+                for (i in 1..shadow) g.fill(Inter.of(700, size).createGlyphVector(g.fontRenderContext, phrase).getOutline(100f + i, 100 + line / 2f + size * .36f + i))
+            }
+            // A cor e a da letra, e nao a do sol atras dela.
+            val look = Eye.look(page.image, page.block)
+            assertTrue("letra $size %06X, contorno $edge: %06X com %06X".format(ink, look.foreground, look.outline), apart(look.foreground, ink) < 40 && (if (edge >= 0) apart(look.outline, edge) < 40 else look.outline < 0 || shadow > 0))
+            page.block.look = look
+            val empty = page(Color.WHITE, Color(ink), size, 700, " ", extra = ::scene).image
+            val box = page.block.box.inflate(6, 4)
+            var mesh = Eye.behind(page.image, box, page.block)
+            repeat(5) { val from = System.nanoTime(); mesh = Eye.behind(page.image, box, page.block); times += System.nanoTime() - from }
+            assertEquals("um no para cada ponto", box.w to box.h, mesh.columns to mesh.rows)
+            var off = 0
+            var same = 0
+            for (y in 0 until box.h) for (x in 0 until box.w) {
+                val at = (box.y + y) * empty.stride + (box.x + x) * 4
+                val away = apart(mesh.colors[y * box.w + x], (empty.data[at].toInt() and 255 shl 16) or (empty.data[at + 1].toInt() and 255 shl 8) or (empty.data[at + 2].toInt() and 255))
+                if (away > 40) off++
+                if (away == 0) same++
+            }
+            val where = "letra $size, %06X, contorno $edge, sombra $shadow: ${off * 100 / (box.w * box.h)}%% longe do fundo, ${same * 100 / (box.w * box.h)}%% igual".format(ink)
+            assertTrue(where, off * 14 < box.w * box.h && same * 5 > box.w * box.h * 2)
+        }
+        println("um titulo: ${times.sorted()[times.size / 2] / 1000} us")
+    }
+
     @Test fun `o espaco livre vai ate a borda do balao, e na beira da tela nada estoura`() {
         val page = page(Color(0x3070D0), Color.BLACK, 24f, 400) { g ->
             g.color = Color.WHITE
@@ -120,6 +162,13 @@ class EyeTest {
             val block = Block(listOf(Line(edge, "x")), false)
             block.look = Eye.look(page.image, block)
             Eye.behind(page.image, edge, block)
+            Ink.fit(page.image, listOf(Line(edge, "Ilha!", tight = true)))
+        }
+        val random = java.util.Random(5)
+        repeat(4000) {
+            val box = Box(random.nextInt(1300) - 50, random.nextInt(400) - 50, random.nextInt(300), random.nextInt(90))
+            val found = Ink.fit(page.image, listOf(Line(box, "Ilha grande!", tight = true))).single()
+            assertTrue("$box: $found", !found.tight && found.box.h >= 1 && found.letter >= 0)
         }
     }
 
@@ -153,6 +202,18 @@ class EyeTest {
                 assertTrue("$size $what: ${found.box} em vez de ${right.box}", abs(found.box.x - right.box.x) <= 1 && abs(found.box.right - right.box.right) <= 1 && abs(found.box.y - right.box.y) <= 1 && abs(found.box.bottom - right.box.bottom) <= 1)
                 assertTrue("$size $what: ${found.letter}", abs(found.letter / size - 1) < .05f)
             }
+        }
+    }
+
+    @Test fun `uma letra lida como maiuscula por engano nao encolhe a linha`() {
+        for (size in listOf(24f, 40f, 64f)) for (weight in listOf(400, 700)) {
+            val (small, box) = written("we saw no one near us", Inter.of(weight, size))
+            val found = fit(small, box, "We saw no one near us")
+            assertTrue("$size: ${found.letter} ${found.text}", abs(found.letter / size - 1) < .06f && found.text == "we saw no one near us")
+            val (capital, tall) = written("We saw no one near us", Inter.of(weight, size))
+            val right = fit(capital, tall, "We saw no one near us")
+            assertTrue("$size: ${right.letter} ${right.text}", abs(right.letter / size - 1) < .06f && right.text == "We saw no one near us")
+            assertTrue("as duas linhas do mesmo tamanho: ${found.box} ${right.box}", abs(found.box.h - right.box.h) <= 2)
         }
     }
 

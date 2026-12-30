@@ -90,11 +90,15 @@ class Painter(private val context: Context) {
             paper.shader = null
             paper.color = mesh.colors[0] or OPAQUE
         } else {
-            // A malha tem um no em cada canto: esticada, o meio de cada ponto cai no lugar do seu no.
+            // A malha tem um no em cada canto: esticada, o meio de cada ponto cai no lugar do seu no. O desenho inteiro tem um para cada
+            // ponto da caixa, e fica como esta.
             val picture = Bitmap.createBitmap(IntArray(mesh.colors.size) { mesh.colors[it] or OPAQUE }, mesh.columns, mesh.rows, Bitmap.Config.ARGB_8888)
-            val sx = box.w / max(1f, mesh.columns - 1f)
-            val sy = box.h / max(1f, mesh.rows - 1f)
-            paper.shader = BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(Matrix().apply { setScale(sx, sy); postTranslate(box.x - sx / 2, box.y - sy / 2) }) }
+            val whole = mesh.columns == box.w && mesh.rows == box.h
+            val sx = if (whole) 1f else box.w / max(1f, mesh.columns - 1f)
+            val sy = if (whole) 1f else box.h / max(1f, mesh.rows - 1f)
+            paper.shader = BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                setLocalMatrix(Matrix().apply { setScale(sx, sy); postTranslate(if (whole) box.x.toFloat() else box.x - sx / 2, if (whole) box.y.toFloat() else box.y - sy / 2) })
+            }
             paper.color = OPAQUE
         }
         canvas.drawRoundRect(rect, corner, corner, paper)

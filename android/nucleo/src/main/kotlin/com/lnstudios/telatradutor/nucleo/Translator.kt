@@ -182,7 +182,7 @@ internal object LocalText {
                 val gap = parts[i].gap
                 answer.append(if ('\n' in gap) gap else if (!spaced) "" else gap.ifEmpty { " " })
             }
-            answer.toString().trim().let { if (shouting) it.uppercase() else it }
+            answer.toString().trim().let { if (spaced) quotes(it, text) else it }.let { if (shouting) it.uppercase() else it }
         }
     }
 
@@ -215,6 +215,14 @@ internal object LocalText {
                 start = false
             } else if (c in ".!?…\n") start = true
         }
+        return String(letters)
+    }
+
+    /** As aspas do livro continuam curvas: os modelos as vezes devolvem retas. */
+    fun quotes(answer: String, original: String): String {
+        if ('"' !in answer || original.none { it in "“”" } && answer.none { it in "“”" }) return answer
+        val letters = answer.toCharArray()
+        for (i in letters.indices) if (letters[i] == '"') letters[i] = if (i == 0 || letters[i - 1].isWhitespace() || letters[i - 1] in "([—–‘") '“' else '”'
         return String(letters)
     }
 

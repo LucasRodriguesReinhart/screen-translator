@@ -36,6 +36,7 @@ internal static class LocalText
             answer.Append(gap.Contains('\n') ? gap : !spaced ? "" : gap.Length > 0 ? gap : " ");
         }
         var result = answer.ToString().Trim();
+        if (spaced) result = Quotes(result, text);
         return shouting ? result.ToUpper(CultureInfo.InvariantCulture) : result;
     }
 
@@ -74,6 +75,16 @@ internal static class LocalText
             }
             else if (c is '.' or '!' or '?' or '…' or '\n') start = true;
         }
+        return new string(letters);
+    }
+
+    /// <summary>As aspas do livro continuam curvas: os modelos as vezes devolvem retas.</summary>
+    internal static string Quotes(string answer, string original)
+    {
+        if (!answer.Contains('"') || original.AsSpan().IndexOfAny('“', '”') < 0 && answer.AsSpan().IndexOfAny('“', '”') < 0) return answer;
+        var letters = answer.ToCharArray();
+        for (int i = 0; i < letters.Length; i++)
+            if (letters[i] == '"') letters[i] = i == 0 || char.IsWhiteSpace(letters[i - 1]) || letters[i - 1] is '(' or '[' or '—' or '–' or '‘' ? '“' : '”';
         return new string(letters);
     }
 

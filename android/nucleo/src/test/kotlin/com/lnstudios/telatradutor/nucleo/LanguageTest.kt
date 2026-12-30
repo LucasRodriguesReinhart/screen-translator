@@ -20,6 +20,12 @@ class LanguageTest {
             assertEquals(text, Sentences.split(text).joinToString("") { it.text + it.gap })
     }
 
+    @Test fun `aspas curvas no livro, aspas curvas na traducao`() {
+        assertEquals("“Você veio”, disse ela. (“Sim.”) — “Eu”", LocalText.quotes("\"Você veio\", disse ela. (\"Sim.\") — \"Eu\"", "“You came,” she said."))
+        assertEquals("“Sim”, disse ela, “eu vim.”", LocalText.quotes("“Sim\", disse ela, \"eu vim.”", "Yes"))
+        assertEquals("\"Você veio\"", LocalText.quotes("\"Você veio\"", "\"You came\""))
+    }
+
     @Test fun `a lingua sai da escrita, das palavras pequenas ou do que veio antes`() {
         val guess = LanguageGuess()
         for ((language, text) in listOf(

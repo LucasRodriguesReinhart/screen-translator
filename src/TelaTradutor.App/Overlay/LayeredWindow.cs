@@ -149,7 +149,7 @@ public sealed class LayeredWindow : IDisposable
         for (int y = 0; y < area.H; y++) CopyRow(pixels, area, y, 0, area.W);
     }
 
-    /// <summary>Copia a mistura de dois desenhos do mesmo tamanho (0 = o primeiro, 1 = o segundo).</summary>
+    /// <summary>Copia a mistura de dois desenhos do mesmo tamanho (0 = o primeiro, 1 = o segundo). O que e transparente no segundo ja comeca assim.</summary>
     public void CopyMix(int[] from, int[] to, RectI area, double amount)
     {
         uint part = (uint)Math.Clamp(Math.Round(amount * 256), 0, 256), rest = 256 - part;
@@ -160,7 +160,7 @@ public sealed class LayeredWindow : IDisposable
             {
                 uint a = (uint)from[y * area.W + x], b = (uint)to[y * area.W + x];
                 uint mixed = ((a & 0xFF00FF) * rest + (b & 0xFF00FF) * part >> 8 & 0xFF00FF) | ((a & 0xFF00) * rest + (b & 0xFF00) * part >> 8 & 0xFF00);
-                row[x] = mixed == KeyColor ? 0 : (int)mixed;
+                row[x] = b == KeyColor ? KeyColor : mixed == KeyColor ? 0 : (int)mixed;
             }
             CopyRow(row, area with { Y = area.Y + y, H = 1 }, 0, 0, area.W);
         }

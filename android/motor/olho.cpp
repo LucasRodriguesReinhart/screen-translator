@@ -38,7 +38,9 @@ namespace {
 // Um lado do fundo: a tinta mais clara ou a mais escura que ele. Letra com contorno tem as duas.
 struct Side {
     int levels[766] = {};
-    int total = 0, strong = 0, solid = 0, touching = 0, top = 0;
+    int total = 0, strong = 0, solid = 0, top = 0, first = 1 << 30;
+    // Quantos tracos, quantos deles tem a outra tinta colada, e quantos a tem dos dois lados.
+    int strokes = 0, beside = 0, inside = 0;
     int64_t red = 0, green = 0, blue = 0;
     void count(int f) { levels[f]++; total++; }
     // A distancia da tinta cheia, sem contar meia duzia de pontos fora da curva.
@@ -46,8 +48,11 @@ struct Side {
         for (int level = 765, above = 0; level >= 0 && total > 0; level--)
             if ((above += levels[level]) >= std::max(3, total / 50)) { top = level; return; }
     }
+    float share(int some) const { return (float)some / (float)std::max(1, strokes); }
     int color() const { return (int)(red / solid) << 16 | (int)(green / solid) << 8 | (int)(blue / solid); }
 };
+
+struct Stroke { bool lighter; int from, to; };
 
 struct Sampled { Rect box; int back; };
 } // namespace
@@ -125,53 +130,79 @@ Look look(const Image& image, const std::vector<Rect>& all, int lineHeight, floa
         line.w = std::min(line.w, MaxWidth);
         picked.push_back({line, paper});
     }
+    // Cada lado do fundo por si: a tinta mais clara e a mais escura que ele. Letra com contorno tem as duas. So contam tracos estreitos,
+    // como os das letras: o resto e o desenho que ha atras do texto.
     Side light, dark;
-    for (auto& [box, paper] : picked) {
-        const Rect& line = box;
-        int own = paper;
+    const int widest = std::max(3, lineHeight / 2);
+    // A distancia de cada ponto ate o papel, com sinal: negativa = mais escuro.
+    struct Row { std::vector<int16_t> off; Rect box; int y; };
+    std::vector<Row> rows;
+    std::vector<Stroke> strokes;
+    auto split = [&](const std::vector<int16_t>& off, float least, float most) {
+        strokes.clear();
+        int kind = 0, from = 0;
+        for (int x = 0; x <= (int)off.size(); x++) {
+            int value = x < (int)off.size() ? off[(size_t)x] : 0, now = (float)value >= least ? 1 : (float)-value >= most ? -1 : 0;
+            if (now == kind) continue;
+            if (kind != 0) strokes.push_back({kind > 0, from, x});
+            kind = now;
+            from = x;
+        }
+    };
+    for (auto& one : picked) {
+        const Rect line = one.box;
+        const int paper = one.back;
         scan(line, [&](int y) {
-            for (int x = line.x; x < line.right(); x++) {
+            Row row{std::vector<int16_t>((size_t)line.w), line, y};
+            for (int x = 0; x < line.w; x++) {
                 bool lighter;
-                int f = far(image, x, y, own, &lighter);
-                if (f >= Inked) (lighter ? light : dark).count(f);
+                int f = far(image, line.x + x, y, paper, &lighter);
+                row.off[(size_t)x] = (int16_t)(lighter ? f : -f);
             }
+            split(row.off, Inked, Inked);
+            for (auto& stroke : strokes) if (stroke.to - stroke.from <= widest)
+                for (int x = stroke.from; x < stroke.to; x++) (stroke.lighter ? light : dark).count(abs(row.off[(size_t)x]));
+            rows.push_back(std::move(row));
         });
     }
     light.close();
     dark.close();
     Rect room = freeRoom(image, area, back, lineHeight);
     if (light.total + dark.total == 0) return {back, plainOn(back), -1, 0, room, 0};
-    int first = bounds.right();
-    for (auto& [box, paper] : picked) {
-        const Rect& line = box;
-        int own = paper;
-        scan(line, [&](int y) {
-            for (int x = line.x; x < line.right(); x++) {
-                bool lighter;
-                int f = far(image, x, y, own, &lighter);
-                Side& side = lighter ? light : dark;
-                if (f < Inked || (float)f < (float)side.top * 0.7f) continue;
-                first = std::min(first, x);
-                side.strong++;
-                if ((float)f >= (float)side.top * 0.9f) {
-                    const uint8_t* p = image.at(x, y);
-                    side.red += p[0]; side.green += p[1]; side.blue += p[2];
-                    side.solid++;
-                }
-                // Vizinho do papel, e nao da outra tinta.
-                auto near = [&](int at) { return at >= line.x && at < line.right() && far(image, at, y, own) < Inked / 2 && far(image, at + (at > x ? 1 : -1), y, own) < Inked / 2; };
-                if (near(x - 1) || near(x + 1) || near(x - 2) || near(x + 2)) side.touching++;
+    for (auto& row : rows) {
+        split(row.off, std::max((float)Inked, (float)light.top * .7f), std::max((float)Inked, (float)dark.top * .7f));
+        for (size_t n = 0; n < strokes.size(); n++) {
+            const Stroke& stroke = strokes[n];
+            if (stroke.to - stroke.from > widest) continue;
+            Side& side = stroke.lighter ? light : dark;
+            side.first = std::min(side.first, row.box.x + stroke.from);
+            side.strokes++;
+            side.strong += stroke.to - stroke.from;
+            // Colado na outra tinta, a nao ser pela borda suave entre as duas.
+            bool before = n > 0 && strokes[n - 1].lighter != stroke.lighter && stroke.from - strokes[n - 1].to <= 3;
+            bool after = n + 1 < strokes.size() && strokes[n + 1].lighter != stroke.lighter && strokes[n + 1].from - stroke.to <= 3;
+            side.beside += before || after;
+            side.inside += before && after;
+            for (int x = stroke.from; x < stroke.to; x++) {
+                if ((float)abs(row.off[(size_t)x]) < (float)side.top * .9f) continue;
+                const uint8_t* p = image.at(row.box.x + x, row.y);
+                side.red += p[0]; side.green += p[1]; side.blue += p[2];
+                side.solid++;
             }
-        });
+        }
     }
     Side* main = light.strong >= dark.strong ? &light : &dark;
     Side* other = main == &light ? &dark : &light;
     int outline = -1;
-    if (other->solid > 0 && main->solid > 0 && other->strong * 4 > main->strong && (float)std::min(light.top, dark.top) > Inked * 1.6f) {
-        // Quem encosta no papel e o contorno; a letra esta dentro dele.
-        if ((float)main->touching / (float)main->strong > (float)other->touching / (float)other->strong) std::swap(main, other);
-        outline = other->color();
+    if (other->solid > 0 && main->solid > 0 && (float)std::min(light.top, dark.top) > Inked * 1.6f) {
+        // A letra esta entre dois pedacos do contorno, e nenhum pedaco dele esta longe de uma letra. Uma sombra tambem esta sempre ao lado
+        // de uma letra; o desenho que aparece entre as letras, so em parte delas.
+        Side* inner = light.share(light.inside) >= dark.share(dark.inside) ? &light : &dark;
+        Side* outer = inner == &light ? &dark : &light;
+        if (inner->share(inner->inside) > .8f && outer->share(outer->beside) > .8f) { main = inner; other = outer; }
+        if (main->share(main->beside) > .62f && other->share(other->beside) > .8f && (float)other->strong > (float)main->strong * .25f) outline = other->color();
     }
+    const int first = std::min(main->solid > 0 ? main->first : bounds.right(), outline >= 0 ? other->first : bounds.right());
     int color = main->solid > 0 ? main->color() : plainOn(back);
     // Letra apagada demais no fundo lido: a traducao precisa ser lida sem esforco.
     if (outline < 0 && abs(lumaOf(color) - lumaOf(back)) < 48) color = plainOn(back);
@@ -264,11 +295,12 @@ Ink ink(const Image& image, Rect line, const Said& said) {
             float usual = 0;
             for (int y = from; y < to; y++) usual += ink[(size_t)y];
             usual /= (float)(to - from);
-            int edge = from;
+            int edge = from, foot = to;
             while (edge > 0 && ink[(size_t)edge - 1] > usual * .62f) edge--;
+            while (foot < tight.h && ink[(size_t)foot] > usual * .62f) foot++;
             // A parte da linha de pontos da borda que a letra cobre.
-            float cover = edge > 0 ? std::min(1.f, std::max(0.f, (ink[(size_t)edge - 1] / usual - .3f) / .5f)) : 0;
-            small = baseline - (float)edge + cover;
+            auto cover = [&](int y) { return y >= 0 && y < tight.h ? std::min(1.f, std::max(0.f, (ink[(size_t)y] / usual - .3f) / .5f)) : 0; };
+            small = (float)(foot - edge) + cover(edge - 1) + cover(foot);
         }
     }
     return {tight, small};
@@ -289,19 +321,185 @@ static int packed(const Color& c) {
     return level(c.r) << 16 | level(c.g) << 8 | level(c.b);
 }
 
+// Na soma dos tres canais: mais perto que Apart da cor das letras, o ponto e letra; mais longe que Step do vizinho, tambem.
+static constexpr int Apart = 66, Step = 40;
+static inline bool near(const uint8_t* p, int rgb) { return abs(p[0] - (rgb >> 16 & 255)) + abs(p[1] - (rgb >> 8 & 255)) + abs(p[2] - (rgb & 255)) < Apart; }
+static inline bool differ(const uint8_t* a, const uint8_t* b) { return abs(a[0] - b[0]) + abs(a[1] - b[1]) + abs(a[2] - b[2]) > Step; }
+
+// Preenche os pontos sem cor (w = 0) com as cores mais perto deles: junta de dois em dois ate todos terem uma, e volta.
+static void spread(std::vector<Color>& points, int w, int h) {
+    struct Level { std::vector<Color> points; int w, h; };
+    std::vector<Level> levels;
+    levels.push_back({std::move(points), w, h});
+    for (bool holes = true; holes && (w > 1 || h > 1);) {
+        const Level& from = levels.back();
+        w = (from.w + 1) / 2;
+        h = (from.h + 1) / 2;
+        std::vector<Color> next((size_t)w * (size_t)h);
+        for (int y = 0; y < from.h; y++) for (int x = 0; x < from.w; x++) {
+            Color& to = next[(size_t)(y / 2) * (size_t)w + (size_t)(x / 2)];
+            to = to + from.points[(size_t)y * (size_t)from.w + (size_t)x];
+        }
+        holes = false;
+        for (Color& c : next) {
+            if (c.w > 1) c = c * (1 / c.w);
+            holes |= c.w < .999f;
+        }
+        levels.push_back({std::move(next), w, h});
+    }
+    for (Color& c : levels.back().points) if (c.w > 0) c = c * (1 / c.w);
+    for (size_t k = levels.size() - 1; k-- > 0;) {
+        Level& into = levels[k];
+        const Level& from = levels[k + 1];
+        for (int y = 0; y < into.h; y++) {
+            float v = std::min(std::max(((float)y + .5f) / 2 - .5f, 0.f), (float)(from.h - 1));
+            int up = (int)v, down = std::min(from.h - 1, up + 1);
+            v -= (float)up;
+            for (int x = 0; x < into.w; x++) {
+                Color& point = into.points[(size_t)y * (size_t)into.w + (size_t)x];
+                if (point.w >= 1) continue;
+                float u = std::min(std::max(((float)x + .5f) / 2 - .5f, 0.f), (float)(from.w - 1));
+                int left = (int)u, right = std::min(from.w - 1, left + 1);
+                u -= (float)left;
+                auto at = [&](int cx, int cy) -> const Color& { return from.points[(size_t)cy * (size_t)from.w + (size_t)cx]; };
+                Color filled = at(left, up) * ((1 - u) * (1 - v)) + at(right, up) * (u * (1 - v)) + at(left, down) * ((1 - u) * v) + at(right, down) * (u * v);
+                point = point + filled * (1 - point.w);
+            }
+        }
+    }
+    points = std::move(levels.front().points);
+}
+
+// O fundo quando o texto esta por cima de um desenho com contornos (o sol atras de um titulo, a cena de um jogo): os pontos da propria
+// tela, e nas letras as cores que estao em volta delas. Vazio se a malha ja mostra o que ha ali, ou se nao da para separar as letras do
+// desenho.
+static std::vector<int32_t> drawing(const Image& image, Rect box, int lineHeight, int ink, int edge, const std::vector<int32_t>& mesh) {
+    const int w = box.w, h = box.h;
+    const size_t count = (size_t)w * (size_t)h;
+    if (w < 8 || h < 8 || count > 400000) return {};
+    auto letter = [&](const uint8_t* p) { return near(p, ink) || (edge >= 0 && near(p, edge)); };
+    auto light = [](const uint8_t* p) { return luma(p[0], p[1], p[2]); };
+    auto alone = [&](const uint8_t* p, ptrdiff_t away) {
+        const uint8_t *a = p - away, *b = p + away;
+        if (!differ(p, a) || !differ(p, b)) return false;
+        bool before = letter(a), after = letter(b);
+        if (before == after) return !before && !differ(a, b);
+        // Uma sombra escurece as tres cores; o azul do ceu ao lado de um sol amarelo, nao.
+        const uint8_t* open = before ? b : a;
+        return p[0] <= open[0] + 4 && p[1] <= open[1] + 4 && p[2] <= open[2] + 4;
+    };
+
+    // A que distancia de uma letra esta cada ponto. Letra e o que tem a cor delas, ou do contorno, e o que e fino como elas com o mesmo
+    // fundo dos dois lados (uma palavra de outra cor no meio da frase) ou escuro entre uma letra e o fundo: a sombra dela.
+    std::vector<uint8_t> off(count);
+    const int reaches[] = {std::max(1, (int)((float)lineHeight * .07f)), std::max(2, (int)((float)lineHeight * .11f)), std::max(3, (int)ceilf((float)lineHeight * .16f))};
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        int fx = box.x + x, fy = box.y + y;
+        const uint8_t* p = image.at(fx, fy);
+        bool is = letter(p);
+        for (int reach : reaches) {
+            if (is) break;
+            is = (fx >= reach && fx + reach < image.width && alone(p, (ptrdiff_t)reach * 4)) || (fy >= reach && fy + reach < image.height && alone(p, (ptrdiff_t)reach * image.stride));
+        }
+        off[(size_t)y * (size_t)w + (size_t)x] = is ? 0 : 255;
+    }
+    auto step = [&](int x, int y, int side) {
+        uint8_t& own = off[(size_t)y * (size_t)w + (size_t)x];
+        if (own == 0) return;
+        int least = own;
+        auto take = [&](int tx, int ty) { if (tx >= 0 && tx < w && ty >= 0 && ty < h) least = std::min(least, off[(size_t)ty * (size_t)w + (size_t)tx] + 1); };
+        take(x + side, y);
+        for (int dx = -1; dx <= 1; dx++) take(x + dx, y + side);
+        own = (uint8_t)least;
+    };
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) step(x, y, -1);
+    for (int y = h - 1; y >= 0; y--) for (int x = w - 1; x >= 0; x--) step(x, y, 1);
+
+    // A borda suave e a sombra das letras tambem saem: o alcance cresce enquanto o tom em volta delas muda quase sempre para o mesmo lado.
+    auto shadow = [&](int reach, int away) {
+        int found = 0, darker = 0, lighter = 0;
+        const int from = reach + 1, to = from + away;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            if (off[(size_t)y * (size_t)w + (size_t)x] != from) continue;
+            const int places[4][2] = {{x - away, y}, {x + away, y}, {x, y - away}, {x, y + away}};
+            for (auto& at : places) {
+                if (at[0] < 0 || at[0] >= w || at[1] < 0 || at[1] >= h || off[(size_t)at[1] * (size_t)w + (size_t)at[0]] != to) continue;
+                int change = light(image.at(box.x + x, box.y + y)) - light(image.at(box.x + at[0], box.y + at[1]));
+                found++;
+                darker += change < -5;
+                lighter += change > 5;
+            }
+        }
+        return found >= 30 && abs(darker - lighter) * 4 > found;
+    };
+    int reach = std::max(2, (int)((float)lineHeight * .05f));
+    const int most = std::max(6, (int)((float)lineHeight * .2f));
+    while (shadow(reach, reach + 1) || shadow(reach, most)) if (++reach > most) return {};
+
+    // Pedacos fechados pelas letras, como o meio de um "o" ou o de uma letra de duas cores. 0 = letra, 1 = desenho, 2 = desenho ja visto.
+    std::vector<uint8_t> kept(count);
+    for (size_t i = 0; i < count; i++) kept[i] = off[i] > reach;
+    std::vector<int> piece;
+    for (size_t start = 0; start < count; start++) {
+        if (kept[start] != 1) continue;
+        piece.assign(1, (int)start);
+        kept[start] = 2;
+        bool open = false;
+        for (size_t n = 0; n < piece.size(); n++) {
+            int i = piece[n], x = i % w, y = i / w;
+            open |= x == 0 || x == w - 1 || y == 0 || y == h - 1;
+            auto visit = [&](int to) { if (kept[(size_t)to] == 1) { kept[(size_t)to] = 2; piece.push_back(to); } };
+            if (x > 0) visit(i - 1);
+            if (x < w - 1) visit(i + 1);
+            if (y > 0) visit(i - w);
+            if (y < h - 1) visit(i + w);
+        }
+        if (!open && (int)piece.size() < lineHeight * lineHeight) for (int i : piece) kept[(size_t)i] = 0;
+    }
+
+    // So vale a pena se ha desenho que a malha nao mostra, e se sobra desenho entre as letras.
+    const int columns = mesh[0], rows = mesh[1];
+    size_t left = 0, odd = 0;
+    std::vector<Color> points(count);
+    for (int y = 0; y < h; y++) {
+        float v = (float)y / (float)(h - 1) * (float)(rows - 1);
+        int row = std::min((int)v, rows - 2);
+        v -= (float)row;
+        for (int x = 0; x < w; x++) {
+            size_t i = (size_t)y * (size_t)w + (size_t)x;
+            if (!kept[i]) continue;
+            float u = (float)x / (float)(w - 1) * (float)(columns - 1);
+            int column = std::min((int)u, columns - 2);
+            u -= (float)column;
+            const int32_t* node = mesh.data() + 2 + row * columns + column;
+            auto level = [&](int shift) {
+                auto one = [&](int32_t rgb) { return (float)(rgb >> shift & 255); };
+                return (one(node[0]) * (1 - u) + one(node[1]) * u) * (1 - v) + (one(node[columns]) * (1 - u) + one(node[columns + 1]) * u) * v;
+            };
+            const uint8_t* p = image.at(box.x + x, box.y + y);
+            left++;
+            odd += fabsf(p[0] - level(16)) + fabsf(p[1] - level(8)) + fabsf(p[2] - level(0)) > (float)Step;
+            points[i] = {(float)p[0], (float)p[1], (float)p[2], 1};
+        }
+    }
+    if (odd < count / 250 || left < count / 7) return {};
+    spread(points, w, h);
+    std::vector<int32_t> out(count + 2);
+    out[0] = w;
+    out[1] = h;
+    for (size_t i = 0; i < count; i++) out[i + 2] = packed(points[i]);
+    return out;
+}
+
 std::vector<int32_t> behind(const Image& image, Rect box, int lineHeight, int ink, int edge) {
     // Diferenca por canal que o olho nao ve num fundo liso: vira uma cor so.
     constexpr float Even = 3;
-    // Na soma dos tres canais: mais perto que isto da cor das letras, o ponto e letra; mais longe que Step do vizinho, tambem.
-    constexpr int Apart = 66, Step = 40;
     box = box.cut(image);
     if (box.empty()) return {1, 1, 0};
     float cell = std::min(18.f, std::max(8.f, (float)lineHeight * 0.25f));
     int columns = std::min(63, std::max(1, (int)lroundf((float)box.w / cell))) + 1, rows = std::min(63, std::max(1, (int)lroundf((float)box.h / cell))) + 1;
     float stepX = (float)box.w / (float)(columns - 1), stepY = (float)box.h / (float)(rows - 1);
     int reach = std::max(2, (int)ceilf((float)lineHeight * 0.1f)), skip = std::max(1, (int)(std::min(stepX, stepY) / 6));
-    auto near = [](const uint8_t* p, int rgb) { return abs(p[0] - (rgb >> 16 & 255)) + abs(p[1] - (rgb >> 8 & 255)) + abs(p[2] - (rgb & 255)) < Apart; };
-    auto differ = [](const uint8_t* a, const uint8_t* b) { return abs(a[0] - b[0]) + abs(a[1] - b[1]) + abs(a[2] - b[2]) > Step; };
 
     // Cor de cada no, com uma borda em volta, e quanto se confia nela (0 = so ha letra ali).
     const int wide = columns + 2;
@@ -368,7 +566,10 @@ std::vector<int32_t> behind(const Image& image, Rect box, int lineHeight, int in
             high = {std::max(high.r, n.r), std::max(high.g, n.g), std::max(high.b, n.b), 0};
             out.push_back(packed(n));
         }
-    if (high.r - low.r > Even || high.g - low.g > Even || high.b - low.b > Even) return out;
+    if (high.r - low.r > Even || high.g - low.g > Even || high.b - low.b > Even) {
+        auto exact = ink < 0 ? std::vector<int32_t>() : drawing(image, box, lineHeight, ink, edge, out);
+        return exact.empty() ? out : exact;
+    }
     std::nth_element(out.begin() + 2, out.begin() + 2 + (long)(out.size() - 2) / 2, out.end());
     return {1, 1, out[2 + (out.size() - 2) / 2]};
 }

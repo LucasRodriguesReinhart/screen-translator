@@ -40,7 +40,7 @@ struct Ink { Rect box; float small; };
 // A caixa justa na tinta de verdade, e a altura das minusculas em pixels (0 = nao se sabe). A do leitor de texto e quase isso: corta
 // a perna de um "p" ou esquece o "I" do comeco.
 Ink ink(const Image& image, Rect line, const Said& said);
-// Colunas, linhas e as cores da malha, 0xRRGGBB.
+// Colunas, linhas e as cores da malha, 0xRRGGBB. Num desenho que a malha nao segue, um no para cada ponto da caixa.
 std::vector<int32_t> behind(const Image& image, Rect box, int lineHeight, int ink, int edge);
 void sign(const Image& image, int cell, uint8_t* into);
 // Acerta uma legenda para uma janela que deixa passar parte do que ha embaixo (o Android limita a opacidade de quem fica por cima dos
