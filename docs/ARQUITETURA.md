@@ -194,7 +194,7 @@ O núcleo fica fora do Android para os testes dele rodarem em segundos, com o mo
 | Tema | Escolha | Motivo |
 |---|---|---|
 | Sistema | Android 8 ou mais novo; sem iPhone | O iOS não deixa um aplicativo desenhar sobre os outros nem ler a tela deles. |
-| Telas | As peças do próprio Android (`View`), sem Compose nem androidx | A aparência é toda própria, então a biblioteca só somaria peso. O aplicativo tem 40 MB: o tradutor do inglês e o leitor de texto. |
+| Telas | As peças do próprio Android (`View`), sem Compose nem androidx | A aparência é toda própria, então a biblioteca só somaria peso. O aplicativo tem 45 MB: o tradutor do inglês e o leitor de texto. |
 | Leitura | ML Kit, dentro do aparelho | Funciona sem internet e em qualquer aparelho com Android 8. O preço: ele não lê russo, ucraniano, árabe nem híndi, e manda ao Google estatísticas de uso, sem texto nem imagem. |
 | Tradução | Os mesmos modelos do computador, com o motor em C++ (NEON) | A conta de inteiros de 8 bits precisa das instruções próprias do processador, que o Kotlin não alcança. |
 | Tela dos outros aplicativos | `MediaProjection` | É o caminho oficial. O Android avisa e pede permissão a cada vez que se liga. |

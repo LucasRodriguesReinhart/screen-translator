@@ -137,6 +137,20 @@ struct Row { std::vector<int16_t> off; Rect box; int y, paper; };
 
 static bool alike(int a, int b) { return abs((a >> 16 & 255) - (b >> 16 & 255)) + abs((a >> 8 & 255) - (b >> 8 & 255)) + abs((a & 255) - (b & 255)) < Apart; }
 
+// Se a cor e so uma mistura das outras duas.
+static bool between(int rgb, int one, int two) {
+    float along = 0, whole = 0;
+    for (int shift = 0; shift <= 16; shift += 8) {
+        const int from = one >> shift & 255, way = (two >> shift & 255) - from;
+        along += (float)(((rgb >> shift & 255) - from) * way);
+        whole += (float)(way * way);
+    }
+    const float part = std::min(1.f, std::max(0.f, along / std::max(1.f, whole)));
+    int mixed = 0;
+    for (int shift = 0; shift <= 16; shift += 8) mixed |= (int)((float)(one >> shift & 255) + part * (float)((two >> shift & 255) - (one >> shift & 255)) + .5f) << shift;
+    return alike(rgb, mixed);
+}
+
 // Letra vermelha com contorno creme num fundo escuro: as duas tintas estao do mesmo lado do papel, e a mais forte e a do contorno. Ele tem
 // a cor da letra sempre de um lado, e nas pontas de cada altura, do lado de fora, nao. Volta a cor da letra, ou -1.
 static int inside(const Image& image, const std::vector<Row>& rows, int shell, int widest) {
@@ -159,7 +173,8 @@ static int inside(const Image& image, const std::vector<Row>& rows, int shell, i
             if (here++ == 0) outer.push_back(mean(row.box.x + x - 3, row.box.x + x - 1, row.y));
             else if (wide <= widest) {
                 gaps.push_back({mean(row.box.x + from + skip, row.box.x + x - skip, row.y), strokes});
-                plain += alike(gaps.back().rgb, row.paper);
+                // Entre dois tracos de letra miuda o papel e tao estreito que a borda suave deles o tinge.
+                plain += alike(gaps.back().rgb, row.paper) || (wide <= 4 && between(gaps.back().rgb, row.paper, shell));
             }
             strokes++;
             last = x = to;
@@ -287,14 +302,27 @@ static void measure(std::vector<uint8_t>& off, int w, int h) {
     for (int y = h - 1; y >= 0; y--) for (int x = w - 1; x >= 0; x--) step(x, y, 1);
 }
 
+// Se a caixa tem tamanho para ser olhada ponto por ponto.
+static bool fits(Rect box) { return box.w >= 8 && box.h >= 8 && box.w * box.h <= 400000; }
+
+// A que distancia de um ponto com a cor das letras esta cada um dos outros.
+static std::vector<uint8_t> coreOf(const Image& image, Rect box, int ink) {
+    std::vector<uint8_t> off((size_t)box.w * (size_t)box.h);
+    for (int y = 0; y < box.h; y++) for (int x = 0; x < box.w; x++) off[(size_t)y * (size_t)box.w + (size_t)x] = near(image.at(box.x + x, box.y + y), ink) ? 0 : 255;
+    measure(off, box.w, box.h);
+    return off;
+}
+
 // O contorno das letras, por onde ele esta: colado nelas a cor e quase sempre a mesma, e um pouco mais longe ja e outra.
 // off = a que distancia de uma letra esta cada ponto. edge = a cor dele, se ja se sabe, ou -1. Volta ate onde ele vai; 0 = nao tem.
-static int rim(const Image& image, Rect box, int lineHeight, const std::vector<uint8_t>& off, int& edge, float* beside = nullptr) {
+// blended = o desenho em volta tem quase a cor dele.
+static int rim(const Image& image, Rect box, int lineHeight, const std::vector<uint8_t>& off, int& edge, float* beside = nullptr, bool* blended = nullptr) {
     const int w = box.w, h = box.h, close = lineHeight < 40 ? 2 : 3, away = std::max(close + 4, lineHeight * 3 / 10);
     std::vector<std::vector<int>> rings((size_t)away + 1);
     for (int i = 0; i < w * h; i++) if (int d = off[(size_t)i]; d > 0 && d <= away) rings[(size_t)d].push_back(i);
     auto point = [&](int i) { return image.at(box.x + i % w, box.y + i / w); };
     const auto& first = rings[(size_t)close];
+    const bool known = edge >= 0;
     if (first.size() < 60) return 0;
     if (edge < 0) {
         std::vector<int> bins(4096);
@@ -314,10 +342,14 @@ static int rim(const Image& image, Rect box, int lineHeight, const std::vector<u
     if (beside) *beside = full;
     float least = full;
     for (int d = close + 1; d <= away; d++) least = std::min(least, share(d));
-    if (full < .62f || least > full * .7f) return 0;
+    // Num desenho quase da cor do contorno, a conta nao cai para fora dele. Quem ja o achou sabe que ele existe.
+    const bool blends = least > full * .7f;
+    if (full < .62f || (blends && !known)) return 0;
+    if (blended) *blended = blends;
     // O contorno acaba onde a cor dele deixa de ser a de quase todo ponto; a borda suave vai um pouco alem.
     int thick = close;
     while (thick < away && share(thick + 1) > full - (full - least) * .2f) thick++;
+    if (blends) thick = std::min(thick, std::max(close, (int)((float)lineHeight * .09f)));
     return thick + 2;
 }
 
@@ -330,22 +362,15 @@ static int rimOf(const Image& image, const Sampled& line, int lineHeight, int& i
     for (int x = ring.x; x < ring.right(); x += 3) { add(x, ring.y); add(x, ring.bottom() - 1); }
     for (int y = ring.y; y < ring.bottom(); y += 3) { add(ring.x, y); add(ring.right() - 1, y); }
     const Rect box = line.box.grown(lineHeight / 10).cut(image);
-    if (odd * 8 < all || box.w < 8 || box.h < 8 || box.w * box.h > 400000) return -1;
-    std::vector<uint8_t> off((size_t)box.w * (size_t)box.h);
-    auto mark = [&](int rgb) {
-        for (int y = 0, i = 0; y < box.h; y++) for (int x = 0; x < box.w; x++, i++) off[(size_t)i] = near(image.at(box.x + x, box.y + y), rgb) ? 0 : 255;
-        measure(off, box.w, box.h);
-    };
+    if (odd * 8 < all || !fits(box)) return -1;
     int edge = -1;
     float share = 0, other = 0;
-    mark(ink);
-    const int thick = rim(image, box, lineHeight, off, edge, &share);
+    const int thick = rim(image, box, lineHeight, coreOf(image, box, ink), edge, &share);
     const int apart = abs((edge >> 16 & 255) - (ink >> 16 & 255)) + abs((edge >> 8 & 255) - (ink >> 8 & 255)) + abs((edge & 255) - (ink & 255));
     // Fino como um contorno, e bem diferente da letra: senao e o papel de uma etiqueta, ou a borda suave dela.
     if (thick == 0 || (float)(thick - 2) > std::max(3.f, (float)lineHeight * .09f) || apart <= Inked * 2) return -1;
     // Em volta da letra ha so contorno; em volta do contorno ha a letra de um lado e o desenho do outro.
-    mark(edge);
-    rim(image, box, lineHeight, off, ink, &other);
+    rim(image, box, lineHeight, coreOf(image, box, edge), ink, &other);
     if (other > share) std::swap(ink, edge);
     return edge;
 }
@@ -553,15 +578,15 @@ static void spread(std::vector<Color>& points, int w, int h) {
 // O fundo quando o texto esta por cima de um desenho com contornos (o sol atras de um titulo, a cena de um jogo): os pontos da propria
 // tela, e nas letras as cores que estao em volta delas. Vazio se a malha ja mostra o que ha ali, ou se nao da para separar as letras do
 // desenho.
-static std::vector<int32_t> drawing(const Image& image, Rect box, int lineHeight, int ink, int edge, const std::vector<int32_t>& mesh) {
+static std::vector<int32_t> drawing(const Image& image, Rect box, int lineHeight, int ink, int edge, const std::vector<int32_t>& mesh, std::vector<uint8_t>& core, int thick) {
     const int w = box.w, h = box.h;
     const size_t count = (size_t)w * (size_t)h;
-    if (w < 8 || h < 8 || count > 400000) return {};
+    if (!fits(box)) return {};
     // Com contorno se sabe onde a letra acaba, por mais riscado que seja o desenho: e o que tem a cor dela, e a do contorno ali perto.
-    std::vector<uint8_t> core(count);
-    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) core[(size_t)y * (size_t)w + (size_t)x] = near(image.at(box.x + x, box.y + y), ink) ? 0 : 255;
-    measure(core, w, h);
-    const int thick = rim(image, box, lineHeight, core, edge);
+    if (core.empty()) {
+        core = coreOf(image, box, ink);
+        thick = rim(image, box, lineHeight, core, edge);
+    }
     const bool rimmed = thick > 0;
     auto letter = [&](const uint8_t* p) { return near(p, ink); };
     auto light = [](const uint8_t* p) { return luma(p[0], p[1], p[2]); };
@@ -677,6 +702,15 @@ std::vector<int32_t> behind(const Image& image, Rect box, int lineHeight, int in
     float stepX = (float)box.w / (float)(columns - 1), stepY = (float)box.h / (float)(rows - 1);
     int reach = std::max(2, (int)ceilf((float)lineHeight * 0.1f)), skip = std::max(1, (int)(std::min(stepX, stepY) / 6));
 
+    // De um desenho da mesma cor, o contorno so se separa por estar colado nas letras.
+    std::vector<uint8_t> core;
+    int thick = 0;
+    bool blends = false;
+    if (ink >= 0 && edge >= 0 && fits(box)) {
+        core = coreOf(image, box, ink);
+        thick = rim(image, box, lineHeight, core, edge, nullptr, &blends);
+    }
+
     // Cor de cada no, com uma borda em volta, e quanto se confia nela (0 = so ha letra ali).
     const int wide = columns + 2;
     std::vector<Color> seen((size_t)wide * (size_t)(rows + 2));
@@ -691,7 +725,7 @@ std::vector<int32_t> behind(const Image& image, Rect box, int lineHeight, int in
                 for (int x = left; x < right; x += skip) {
                     all++;
                     const uint8_t* p = image.at(x, y);
-                    if ((ink >= 0 && near(p, ink)) || (edge >= 0 && near(p, edge))) continue;
+                    if ((ink >= 0 && near(p, ink)) || (edge >= 0 && near(p, edge) && !(blends && core[(size_t)(y - box.y) * (size_t)box.w + (size_t)(x - box.x)] > thick))) continue;
                     // Fundo e o ponto que combina com os que estao a uma haste de letra dele, para os quatro lados.
                     if (differ(p, image.at(std::max(0, x - reach), y)) || differ(p, image.at(std::min(image.width - 1, x + reach), y))
                         || differ(p, image.at(x, std::max(0, y - reach))) || differ(p, image.at(x, std::min(image.height - 1, y + reach)))) continue;
@@ -743,7 +777,7 @@ std::vector<int32_t> behind(const Image& image, Rect box, int lineHeight, int in
             out.push_back(packed(n));
         }
     if (high.r - low.r > Even || high.g - low.g > Even || high.b - low.b > Even) {
-        auto exact = ink < 0 ? std::vector<int32_t>() : drawing(image, box, lineHeight, ink, edge, out);
+        auto exact = ink < 0 ? std::vector<int32_t>() : drawing(image, box, lineHeight, ink, edge, out, core, thick);
         return exact.empty() ? out : exact;
     }
     std::nth_element(out.begin() + 2, out.begin() + 2 + (long)(out.size() - 2) / 2, out.end());

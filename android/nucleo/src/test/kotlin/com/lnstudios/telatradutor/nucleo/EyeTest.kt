@@ -72,6 +72,21 @@ class EyeTest {
             }
     }
 
+    @Test fun `a letra miuda e suave na tela nao vira contorno de outra`() {
+        val wrong = ArrayList<String>()
+        for ((paper, ink) in listOf(0xFFFFFF to 0x101010, 0xF6EFDF to 0x5A2D0C, 0x101418 to 0xE8E8E8, 0x2060C0 to 0xFFE14D))
+            for (size in listOf(9f, 10f, 11f, 12f, 13f, 14f, 16f)) for (weight in listOf(400, 600, 700)) for (soft in 0..2) {
+                val page = page(Color(paper), Color(ink), size, weight)
+                // Como sai em telas de outras densidades: cada ponto um pouco misturado com os dos lados.
+                val data = page.image.data
+                val sharp = ByteArray(data.capacity()) { data.get(it) }
+                if (soft > 0) for (i in 4 until sharp.size - 4) data.put(i, ((soft * ((sharp[i - 4].toInt() and 255) + (sharp[i + 4].toInt() and 255)) + (8 - 2 * soft) * (sharp[i].toInt() and 255)) / 8).toByte())
+                val look = Eye.look(page.image, page.block)
+                if (look.outline >= 0) wrong += "%06X %06X $size $weight, $soft: %06X com %06X".format(paper, ink, look.foreground, look.outline)
+            }
+        assertEquals("", wrong.joinToString("; "))
+    }
+
     @Test fun `letra com contorno, sobre cor lisa e sobre degrade`() {
         for (paper in listOf(Color(0x708090), GradientPaint(0f, 0f, Color(0x507090), 1200f, 0f, Color(0x908070))))
             for ((ink, edge) in listOf(0xFFFFFF to 0x000000, 0x000000 to 0xFFFFFF, 0xFFE040 to 0x201000)) {
@@ -144,6 +159,37 @@ class EyeTest {
             assertTrue(where, off * 14 < box.w * box.h && same * 5 > box.w * box.h * 2)
         }
         println("um titulo: ${times.sorted()[times.size / 2] / 1000} us")
+    }
+
+    @Test fun `com o desenho quase da cor do contorno, tambem so as letras somem`() {
+        fun night(g: Graphics2D) {
+            g.paint = GradientPaint(0f, 0f, Color(0x240402), 0f, 300f, Color(0x361208))
+            g.fillRect(0, 0, 1200, 300)
+            g.color = Color(0x4C2210)
+            for (x in 60 until 1200 step 120) g.fillPolygon(intArrayOf(x, x + 40, x + 90, x + 30), intArrayOf(0, 0, 300, 300), 4)
+            g.color = Color(0x9A5030)
+            g.fillPolygon(intArrayOf(640, 700, 760), intArrayOf(300, 130, 300), 3)
+        }
+        val bad = ArrayList<String>()
+        for (size in listOf(28f, 44f, 70f)) {
+            val page = page(Color.WHITE, Color(0xFCE046), size, 700, if (size > 60) "NO REGRETS" else phrase, Color(0x3B1304), ::night)
+            page.block.look = Eye.look(page.image, page.block).let { Look(it.background, 0xFCE046, 0x3B1304, it.stem, it.room, it.inset) }
+            val empty = page(Color.WHITE, Color.WHITE, size, 700, " ", extra = ::night).image
+            val box = page.block.box.inflate(6, 4)
+            val mesh = Eye.behind(page.image, box, page.block)
+            // Entre letras miudas sobra pouco desenho: ali basta a malha seguir o tom dele.
+            if (mesh.columns != box.w) { if (size > 40) bad += "$size: o desenho nao volta"; continue }
+            var same = 0
+            var off = 0
+            for (y in 0 until box.h) for (x in 0 until box.w) {
+                val at = (box.y + y) * empty.stride + (box.x + x) * 4
+                val away = apart(mesh.colors[y * box.w + x], (empty.data[at].toInt() and 255 shl 16) or (empty.data[at + 1].toInt() and 255 shl 8) or (empty.data[at + 2].toInt() and 255))
+                if (away == 0) same++
+                if (away > 20) off++
+            }
+            if (same * 3 < box.w * box.h || off * 25 > box.w * box.h) bad += "$size: ${same * 100 / (box.w * box.h)}% igual, ${off * 100 / (box.w * box.h)}% longe do desenho"
+        }
+        assertEquals("", bad.joinToString("; "))
     }
 
     @Test fun `a ponta de um texto la de baixo nao tira o lugar de um titulo ao lado`() {

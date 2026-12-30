@@ -219,6 +219,17 @@ class WatcherTest {
         }
     }
 
+    @Test fun `o ultimo passo das legendas, atrasado, tambem nao e a pagina mudando`() {
+        // Pareciam inteiras, a nao ser por um quinto dos quadradinhos: visto num Android 8 lento, 35 ms antes do ultimo quadro.
+        fun almost(way: Int) = screen(1) { x, y -> if (y !in 60..69) null else if (x % 5 == 0) 100 + way else 100 }
+        watcher.reset(now)
+        assertEquals(listOf(Order.Read), appear(screen(1), almost(-2), covered(1)))
+        assertEquals("ficou como devia", Order.Nothing, frame(covered(1)))
+        assertEquals("nao fica pior de novo", Order.Hide, frame(almost(-2)))
+        assertEquals("a pagina mudou", listOf(Order.Read), appear(screen(1), almost(-2), covered(1)))
+        assertEquals("para o outro lado, e a pagina", Order.Hide, frame(almost(4)))
+    }
+
     /** Uma troca de pagina com um quadro a cada [gap], seguida de uma leitura que dura [reading]. Devolve as leituras que comecaram a toa e a espera depois do ultimo quadro. */
     private fun turn(page: Int, gap: Long, reading: Long): Pair<Int, Long> {
         var wasted = 0

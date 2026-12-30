@@ -12,7 +12,7 @@ Elas foram feitas em três levas (12, 8 e 6). As duas últimas foram desenhadas 
 
 | | Computador (PaddleOCR) | Celular (ML Kit) |
 |---|---|---|
-| Páginas certas, com o leitor de verdade | @PC@ | @CEL@ |
+| Páginas certas, com o leitor de verdade | 26 de 26 | 26 de 26 |
 
 Um texto que o leitor lê com uma letra trocada conta como certo se ainda dá para reconhecer a frase. É o que acontece no celular com dois gritos por cima de desenho: "NO REGRETS" vira "NO RERETS", e a tradução sai sem sentido.
 
@@ -25,7 +25,7 @@ O modelo parte do da Mozilla e treinou mais quatro horas em falas de legenda do 
 | Fala de filme e série, como se diz no Brasil | 64,0 | 81,8 |
 | Texto geral: notícia, manual, página | 84,4 | 82,4 |
 
-A nota não diz tudo, então 184 frases de quadrinho, post e jogo também foram lidas uma a uma, por um agente de IA.
+A nota não diz tudo, então mais de 500 frases de quadrinho, post, jogo, notícia e romance também foram lidas uma a uma, por um agente de IA.
 
 | Original | Antes | Agora |
 |---|---|---|
@@ -53,17 +53,19 @@ Muitas frases comuns já saíam iguais na 9.0 e continuam iguais. A nota do text
 | "SSS-RANK" virava "S-RANK", e "World War III", "World War I" | Só letra esticada de grito é encurtada |
 | "GOOD MORNING" lido "GOOD MOMING" ou "6OOD MORNING" ficava sem sentido | As trocas comuns do leitor são desfeitas |
 | Tradução branca sumia na parte clara do desenho | Ganha contorno onde o fundo tem o tom dela |
+| Num desenho escuro, um borrão cobria tudo atrás do grito | Só as letras somem, e o desenho volta |
+| Num Android lento, a tradução podia piscar logo depois de aparecer | O último passo dela não conta mais como a página mudando |
 | Tradução mais comprida que o original invadia a margem da página | A letra diminui um pouco antes de sair da margem |
 
 ### Testes
 
 | | Resultado |
 |---|---|
-| Computador, lógica | @L@ |
-| Computador, janelas | @J@ |
-| Celular, sem aparelho | @S@ |
-| Celular, nos três aparelhos virtuais | @A@ |
-| Tamanho do aplicativo de celular | @T@ |
+| Computador, lógica | 425 de 425 |
+| Computador, janelas | 126 de 126 |
+| Celular, sem aparelho | 134 de 134 |
+| Celular, nos três aparelhos virtuais | 4 de 4 em cada um |
+| Tamanho do aplicativo de celular | 45 MB |
 
 ### Não testado na 9.1
 

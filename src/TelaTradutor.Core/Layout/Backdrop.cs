@@ -73,6 +73,15 @@ public sealed class Backdrop : IEquatable<Backdrop>
         float stepX = (float)box.W / (columns - 1), stepY = (float)box.H / (rows - 1);
         int reach = Math.Max(2, (int)MathF.Ceiling(lineHeight * 0.1f)), skip = Math.Max(1, (int)(Math.Min(stepX, stepY) / 6));
         var data = frame.Data;
+        // De um desenho da mesma cor, o contorno so se separa por estar colado nas letras.
+        byte[]? core = null;
+        int thick = 0;
+        bool blends = false;
+        if (ink >= 0 && edge >= 0 && paper == null && Fits(box))
+        {
+            core = Core(frame, box, ink);
+            thick = Rim(frame, box, lineHeight, core, ref edge, out _, out blends);
+        }
         // Cor de cada no, com uma borda em volta que repete a de dentro, e quanto se confia nela (0 = so ha letra ali).
         int wide = columns + 2;
         var seen = new Vector4[wide * (rows + 2)];
@@ -97,7 +106,7 @@ public sealed class Backdrop : IEquatable<Backdrop>
                     {
                         all++;
                         int at = (row + x) * 4;
-                        if (ink >= 0 && Near(at, ink) || edge >= 0 && Near(at, edge)) continue;
+                        if (ink >= 0 && Near(at, ink) || edge >= 0 && Near(at, edge) && !(blends && core![(y - box.Y) * box.W + x - box.X] > thick)) continue;
                         if (Differ(at, (row + Math.Max(0, x - reach)) * 4) || Differ(at, (row + Math.Min(frame.Width - 1, x + reach)) * 4) || Differ(at, (up + x) * 4) || Differ(at, (down + x) * 4)) continue;
                         (red, green, blue, hits) = (red + data[at + 2], green + data[at + 1], blue + data[at], hits + 1);
                     }
@@ -151,7 +160,7 @@ public sealed class Backdrop : IEquatable<Backdrop>
         if (range.X > Even || range.Y > Even || range.Z > Even)
         {
             var mesh = new Backdrop(columns, rows, colors);
-            return ink < 0 || paper != null ? mesh : Drawing(frame, box, lineHeight, ink, edge, mesh) ?? mesh;
+            return ink < 0 || paper != null ? mesh : Drawing(frame, box, lineHeight, ink, edge, mesh, core, thick) ?? mesh;
         }
         Array.Sort(colors);
         return Flat(colors[colors.Length / 2]);
@@ -164,6 +173,9 @@ public sealed class Backdrop : IEquatable<Backdrop>
     /// <summary>Duas cores que o olho junta numa so.</summary>
     internal static bool Alike(int a, int b) => Math.Abs((a >> 16 & 255) - (b >> 16 & 255)) + Math.Abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.Abs((a & 255) - (b & 255)) < Apart;
     private static bool Differ(byte[] data, int a, int b) => Math.Abs(data[a] - data[b]) + Math.Abs(data[a + 1] - data[b + 1]) + Math.Abs(data[a + 2] - data[b + 2]) > Step;
+
+    /// <summary>Se a caixa tem tamanho para ser olhada ponto por ponto.</summary>
+    private static bool Fits(RectI box) => box.W >= 8 && box.H >= 8 && box.W * box.H <= 400_000;
 
     /// <summary>A que distancia de um ponto com a cor das letras esta cada um dos outros.</summary>
     private static byte[] Core(PixelBuffer frame, RectI box, int ink)
@@ -204,13 +216,16 @@ public sealed class Backdrop : IEquatable<Backdrop>
     /// <param name="far">A que distancia de uma letra esta cada ponto.</param>
     /// <param name="edge">A cor do contorno, se ja se sabe, ou -1.</param>
     /// <param name="full">Quanto dele ha colado nas letras.</param>
-    private static int Rim(PixelBuffer frame, RectI box, int lineHeight, byte[] far, ref int edge, out float full)
+    /// <param name="blends">O desenho em volta tem quase a cor dele.</param>
+    private static int Rim(PixelBuffer frame, RectI box, int lineHeight, byte[] far, ref int edge, out float full, out bool blends)
     {
         full = 0;
+        blends = false;
         var data = frame.Data;
         int close = lineHeight < 40 ? 2 : 3, away = Math.Min(250, Math.Max(close + 4, lineHeight * 3 / 10));
         int At(int i) => ((box.Y + i / box.W) * frame.Width + box.X + i % box.W) * 4;
         int beside = far.AsSpan().Count((byte)close);
+        bool known = edge >= 0;
         if (beside < 60) return 0;
         if (edge < 0)
         {
@@ -235,10 +250,14 @@ public sealed class Backdrop : IEquatable<Backdrop>
         for (int d = close; d <= away; d++) share[d] = all[d] == 0 ? 0 : share[d] / all[d];
         full = share[close];
         float least = share.AsSpan(close).ToArray().Min();
-        if (full < 0.62f || least > full * 0.7f) return 0;
+        // Num desenho quase da cor do contorno, a conta nao cai para fora dele. Quem ja o achou sabe que ele existe.
+        bool same = least > full * 0.7f;
+        if (full < 0.62f || same && !known) return 0;
+        blends = same;
         // O contorno acaba onde a cor dele deixa de ser a de quase todo ponto; a borda suave vai um pouco alem.
         int thick = close;
         while (thick < away && share[thick + 1] > full - (full - least) * 0.2f) thick++;
+        if (blends) thick = Math.Min(thick, Math.Max(close, (int)(lineHeight * 0.09f)));
         return thick + 2;
     }
 
@@ -259,13 +278,13 @@ public sealed class Backdrop : IEquatable<Backdrop>
         for (int x = ring.X; x < ring.Right; x += 3) { Add(x, ring.Y); Add(x, ring.Bottom - 1); }
         for (int y = ring.Y; y < ring.Bottom; y += 3) { Add(ring.X, y); Add(ring.Right - 1, y); }
         var box = line.Inflate(lineHeight / 10, lineHeight / 10).Intersect(frame.Bounds);
-        if (odd * 8 < all || box.W < 8 || box.H < 8 || box.W * box.H > 400_000) return null;
-        int edge = -1, thick = Rim(frame, box, lineHeight, Core(frame, box, ink), ref edge, out float share);
+        if (odd * 8 < all || !Fits(box)) return null;
+        int edge = -1, thick = Rim(frame, box, lineHeight, Core(frame, box, ink), ref edge, out float share, out _);
         int apart = Math.Abs((edge >> 16 & 255) - (ink >> 16 & 255)) + Math.Abs((edge >> 8 & 255) - (ink >> 8 & 255)) + Math.Abs((edge & 255) - (ink & 255));
         // Fino como um contorno, e bem diferente da letra: senao e o papel de uma etiqueta, ou a borda suave dela.
         if (thick == 0 || thick - 2 > Math.Max(3, lineHeight * 0.09f) || apart <= 180) return null;
         // Em volta da letra ha so contorno; em volta do contorno ha a letra de um lado e o desenho do outro.
-        Rim(frame, box, lineHeight, Core(frame, box, edge), ref ink, out float other);
+        Rim(frame, box, lineHeight, Core(frame, box, edge), ref ink, out float other, out _);
         return other > share ? (edge, ink) : (ink, edge);
     }
 
@@ -274,15 +293,18 @@ public sealed class Backdrop : IEquatable<Backdrop>
     /// da propria tela, e nas letras as cores que estao em volta delas. Nulo se a malha ja mostra o que ha ali, ou se nao da
     /// para separar as letras do desenho.
     /// </summary>
-    private static Backdrop? Drawing(PixelBuffer frame, RectI box, int lineHeight, int ink, int edge, Backdrop mesh)
+    private static Backdrop? Drawing(PixelBuffer frame, RectI box, int lineHeight, int ink, int edge, Backdrop mesh, byte[]? core, int thick)
     {
         int w = box.W, h = box.H, count = w * h;
-        if (w < 8 || h < 8 || count > 400_000) return null;
+        if (!Fits(box)) return null;
         var data = frame.Data;
 
         // Com contorno se sabe onde a letra acaba, por mais riscado que seja o desenho: e o que tem a cor dela, e a do contorno ali perto.
-        var core = Core(frame, box, ink);
-        int thick = Rim(frame, box, lineHeight, core, ref edge, out _);
+        if (core == null)
+        {
+            core = Core(frame, box, ink);
+            thick = Rim(frame, box, lineHeight, core, ref edge, out _, out _);
+        }
         bool rimmed = thick > 0;
 
         // A que distancia de uma letra esta cada ponto. Letra e o que tem a cor delas, ou do contorno, e o que e fino como elas com o

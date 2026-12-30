@@ -173,7 +173,7 @@ internal sealed partial class Brazilian : Accent
     /// "o meu pai deu-me" -> "o meu pai me deu". No comeco da frase o portugues escrito mantem ("Chama-me"), menos com "te":
     /// "Amo-te", "Procurei-te".
     /// </summary>
-    [GeneratedRegex(@"(?<=(?<before>[\p{L}]+) )(?<verb>[\p{L}]{2,})-(?<who>me|te|se|lhe|lhes|nos)\b|(?<![\p{L}\-])(?<verb>[\p{L}]+(?:o|i|u|am|em|ia|ava|amos|emos|imos))-(?<who>te)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<=(?<before>[\p{L}]+) )(?<verb>[\p{L}]{2,})-(?<who>me|te|se|lhe|lhes|nos)\b|(?<![\p{L}\-])(?<verb>[\p{L}]+(?:o|i|u|am|em|ia|ava|amos|emos|imos))-(?<who>te)\b|(?<![\p{L}\-])(?!v(?:ou|ai)-)(?<verb>[\p{L}]+[oiu])-(?<who>me)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex After();
 
     /// <summary>Depois destas a frase recomeca, e o pronome fica onde esta.</summary>
@@ -237,9 +237,14 @@ internal sealed partial class Brazilian : Accent
         return text.ToString();
     }
 
+    /// <summary>"HP: 120/500", "LV. 45", "ATK +12, DEF +5": as siglas do jogo continuam como estao, que quem joga conhece.</summary>
+    [GeneratedRegex(@"^[^\p{L}]*(?:(?:HP|MP|SP|EP|XP|EXP|Exp|ATK|DEF|STR|AGI|INT|VIT|DEX|LUK|WIS|LV|Lv|LVL|Lvl|DPS|CP|BP|FPS|PVP|PvP)(?!\p{L})[^\p{L}]*)+$", RegexOptions.CultureInvariant)]
+    private static partial Regex Gauge();
+
     public override string? Phrase(string english)
     {
         if (Tally(english) is { } tally) return tally;
+        if (Gauge().IsMatch(english)) return english;
         int start = 0, end = english.Length;
         while (start < end && !char.IsLetterOrDigit(english[start])) start++;
         while (end > start && !char.IsLetterOrDigit(english[end - 1])) end--;
@@ -296,6 +301,32 @@ internal sealed partial class Brazilian : Accent
         (Rx(@"^\W*come on\b"), null, Rx(@"(?<![\p{L}\d_])(?:(?<=^|[.!?…] )vá lá(?=[,!.]))(?![\p{L}\d_])"), "vamos"),
         (Rx(@"\bi(?:'ve| have| was)(?: been)? reborn\b"), null, Rx(@"(?<![\p{L}\d_])(?:(?:eu )?renascido)(?![\p{L}\d_])"), "renasci"),
         (Rx(@"^\W*apologi[sz]e\b"), null, Rx(@"(?<![\p{L}\d_])(?:peço desculpas)(?![\p{L}\d_])"), "peça desculpas"),
+        (Rx(@"\babout to\b"), null, Rx(@"(?<![\p{L}\d_])quase para(?= \p{L}+r\b)"), "prestes a"),
+        (Rx(@"\b(?:art|artwork|animation|graphics|drawings?|colou?rs|skills?|view|song|soundtrack|fights?|plot)\b.*\binsane\b"), null, Rx(@"(?<![\p{L}\d_])louc[oa](?![\p{L}\d_])"), "incrível"),
+        (Rx(@"\b(?:art|artwork|animation|graphics|drawings?|colou?rs|skills?|view|song|soundtrack|fights?|plot)\b.*\binsane\b"), null, Rx(@"(?<![\p{L}\d_])louc[oa]s(?![\p{L}\d_])"), "incríveis"),
+        (Rx(@"\bdriver.?s? licen[cs]e"), null, Rx(@"(?<![\p{L}\d_])(?:carta de condução)(?![\p{L}\d_])"), "carteira de motorista"),
+        (Rx(@"\bdriver.?s? licen[cs]es"), null, Rx(@"(?<![\p{L}\d_])(?:cartas de condução)(?![\p{L}\d_])"), "carteiras de motorista"),
+        (Rx(@"\blandlord\b"), null, Rx(@"(?<![\p{L}\d_])(?:senhorio)(?![\p{L}\d_])"), "proprietário"),
+        (Rx(@"\blandlords\b"), null, Rx(@"(?<![\p{L}\d_])(?:senhorios)(?![\p{L}\d_])"), "proprietários"),
+        (Rx(@"\brent\b"), null, Rx(@"(?<![\p{L}\d_])(?:a renda)(?![\p{L}\d_])"), "o aluguel"),
+        (Rx(@"\brent\b"), null, Rx(@"(?<![\p{L}\d_])(?:da renda)(?![\p{L}\d_])"), "do aluguel"),
+        (Rx(@"\brent\b"), null, Rx(@"(?<![\p{L}\d_])(?:na renda)(?![\p{L}\d_])"), "no aluguel"),
+        (Rx(@"\brent\b"), null, Rx(@"(?<![\p{L}\d_])(?:renda)(?![\p{L}\d_])"), "aluguel"),
+        (Rx(@"\b(?:breach\w*|castle|city|town|fortress|siege|enem(?:y|ies)|army|gates?)\b.*\bwalls\b|\bwalls of the (?:castle|city|town|fortress)\b"), null, Rx(@"(?<![\p{L}\d_])(?:(as|das|nas|pelas) paredes)(?![\p{L}\d_])"), "$1 muralhas"),
+        (Rx(@"^\W*kneel\b"), null, Rx(@"(?<![\p{L}\d_])(?:ajoelha-se)(?![\p{L}\d_])"), "ajoelhe-se"),
+        (Rx(@"\b(?:handle|handling|deal|dealing|take care|taking care|leave)\b"), null, Rx(@"(?<![\p{L}\d_])(?:trat((?:o|a|e|ar|arei|amos|aremos) d(?:isso|isto|ele|ela|eles|elas|o resto)))(?![\p{L}\d_])"), "cuid$1"),
+        (Rx(@"\bdad jokes?\b"), null, Rx(@"(?<![\p{L}\d_])(?:piada(s?) d[eo] pa(?:i|pai))(?![\p{L}\d_])"), "piada$1 de tiozão"),
+        (Rx(@"(?-i:\bHP\b)"), Rx(@"\b(?:engine|motor|car|truck|horse\w*|torque|turbo)\b"), Rx(@"(?<![\p{L}\d_])CVs?(?![\p{L}\d_])"), "HP"),
+        (Rx(@"(?-i:\bMP\b)"), Rx(@"\b(?:parliament|minister|elect\w*|vot\w*|labour|tory|constituency)\b"), Rx(@"(?<![\p{L}\d_])deputad[oa](?![\p{L}\d_])"), "MP"),
+        (Rx(@"\b(?:choose|select|pick|change|changed|hidden|rare|unique|legendary|combat|magic|job|starting|secret)\b.*\bclass\b"), Rx(@"\b(?:students?|teachers?|school|homeroom|transfer\w*)\b"), Rx(@"(?<![\p{L}\d_])turma(?![\p{L}\d_])"), "classe"),
+        (Rx(@"\bforg[eo]t\w* that\b"), null, Rx(@"(?<![\p{L}\d_])(?:(esquec\p{L}+) naquele)(?![\p{L}\d_])"), "$1 aquele"),
+        (Rx(@"\bforg[eo]t\w* that\b"), null, Rx(@"(?<![\p{L}\d_])(?:(esquec\p{L}+) naquela)(?![\p{L}\d_])"), "$1 aquela"),
+        (Rx(@"\bturn(?:s|ed)? (?:slowly|around and around)\b"), null, Rx(@"(?<![\p{L}\d_])(?:vir(ou|a|am|aram)(?= (?:lentamente|devagar)))(?![\p{L}\d_])"), "gir$1"),
+        (Rx(@"\b(?:bridge|building|roof|wall|tower|house|ceiling|tunnel|cave|floor|mine|stage|dam|scaffolding|castle|gate|stairs|economy|market)s? (?:has |have |had |just |suddenly |finally )*collapsed\b"), null, Rx(@"(?<![\p{L}\d_])(?:desmai(ou|aram))(?![\p{L}\d_])"), "desab$1"),
+        (Rx(@"\buntil smooth\b"), null, Rx(@"(?<![\p{L}\d_])(?:(?<=até (?:ficar|que fique) )suave)(?![\p{L}\d_])"), "homogêneo"),
+        (Rx(@"\banswer(?:s|ed)? (?:him|her)\b"), null, Rx(@"(?<![\p{L}\d_])(?:[oa] (respond\p{L}+))(?![\p{L}\d_])"), "lhe $1"),
+        (Rx(@"\bcall me (?-i:[A-Z]\p{L})"), null, Rx(@"(?<![\p{L}\d_])(?:(?:me cham[ae]|cham[ae]-me|chama)(?: de)?(?= \p{L}))(?![\p{L}\d_])"), "me chame de"),
+        (Rx(@"\bcall me (?:the |(?-i:[A-Z]\p{L}))"), null, Rx(@"(?<![\p{L}\d_])(?:(?:me chamam|chamam-me)(?: de)?(?= \p{L}))(?![\p{L}\d_])"), "me chamam de"),
         (Rx(@"\bsunset|\bdusk\b"), null, Rx(@"(?<![\p{L}\d_])(?:pôr-do-sol)(?![\p{L}\d_])"), "pôr do sol"),
         (Rx(@"\bhighness\b"), null, Rx(@"(?<![\p{L}\d_])(?:(?:a )?(?:sua|vossa) alta)(?![\p{L}\d_])"), "Alteza"),
         (Rx(@"\byou\b"), Rx(@"\b(?:you (?:all|two|guys|both|people|three)|(?:all|both|one|some|each|none|most) of you|everyone|everybody|guys|people|folks|boys|girls|kids|children|gentlemen|ladies|unto|ye)\b"), Rx(@"(?<![\p{L}\d_])(?:(\p{L}+)-vos)(?![\p{L}\d_])"), "$1-te"),
@@ -329,7 +360,7 @@ internal sealed partial class Brazilian : Accent
     }
 
     /// <summary>"nao me consigo dar bem" -> "nao consigo me dar bem", "que me estou apaixonando" -> "que estou me apaixonando".</summary>
-    [GeneratedRegex(@"(?<![\p{L}-])(me|te|lhe|nos) (?:(estou|está|estamos|estão|estava|estavam|estive|esteve)(?= \p{L}+ndo\b)|(vou|vai|vamos|vão|consigo|consegue|conseguimos|conseguem|conseguia|conseguiu|consegui|quero|quer|queremos|querem|queria)(?= \p{L}+[aeiô]r\b))|(?<![\p{L}-])(me|te|lhe|nos) (posso|pode|podemos|podem|podia|podiam|poderia|devo|deve|devemos|devem|devia|deveria)(?= \p{L}+[aeiô]r\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![\p{L}-])(me|te|lhe|nos) (?:(estou|está|estamos|estão|estava|estavam|estive|esteve)(?= \p{L}+ndo\b)|(vou|vai|vamos|vão|consigo|consegue|conseguimos|conseguem|conseguia|conseguiu|consegui|quero|quer|queremos|querem|queria)(?= \p{L}+[aeiô]r\b)|(tem|têm|tenho|temos|tinha|tinham)(?= (?:\p{L}+[aiíu]do|visto|dito|feito|posto|escrito|aberto)\b))|(?<![\p{L}-])(me|te|lhe|nos) (posso|pode|podemos|podem|podia|podiam|poderia|devo|deve|devemos|devem|devia|deveria)(?= \p{L}+[aeiô]r\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Early();
 
     /// <summary>"Nao me deixes!" -> "Nao me deixe!", "Nao te mexas" -> "Nao se mexa". So quando o ingles tambem e uma ordem.</summary>
@@ -354,6 +385,9 @@ internal sealed partial class Brazilian : Accent
 
     [GeneratedRegex(@"\b(precis(?:o|a|amos|am|ava|avam|ei|ou|aria|ariam|ar)) de (?=(?:(?:me|te|se|lhe|lhes|nos|o|a) )?\p{L}{2,}[aeiô]r(?:-\p{L}+)?\b)(?!\p{L}*(?:lugar|mulher|colher|dólar|açúcar|celular|lazer|prazer|poder|líder|par|lar|ar|bar|mar)\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Need();
+    // "maneira de o preparar" -> "de prepara-lo". Com um nome depois seria "do mar", "do jantar".
+    [GeneratedRegex(@"(?<![\p{L}\d_])(de|por|em) (o|a|os|as) (?!(?:mar|ar|lar|par|bar|ser|jantar|lugar|olhar|colar|celular|açúcar|militar|luar|pilar|altar|exemplar|mulher|colher|poder|prazer|dever|amanhecer|anoitecer|entardecer|líder|repórter|popular|familiar|titular|qualquer|caráter|chanceler|radar|hambúrguer|dólar)(?!\p{L}))(\p{L}+)(ar|er|ir)(?![\p{L}\d_-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Before();
 
     /// <summary>"um cacador de S-rank": aqui se diz "de rank S".</summary>
     [GeneratedRegex(@"(?<![\p{L}\d-])([A-FS]{1,3}\+?)-(rank|class)(?![\p{L}\d-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -419,6 +453,13 @@ internal sealed partial class Brazilian : Accent
         text = WeakestShe().Replace(text, m => m.Groups[1].Value + (char.IsUpper(m.Groups[1].Value[^1]) ? "A" : "a"));
         text = Sandwich().Replace(text, m => string.Join(' ', (m.Groups[1].Value + m.Groups[2].Value).Split(' ').Select(word => Masculine.TryGetValue(word, out var he) ? Cased(word, he) : word)) + " " + m.Groups[3].Value);
         text = Need().Replace(text, "$1 ");
+        text = Before().Replace(text, m =>
+        {
+            var (verb, end) = (m.Groups[3].Value, m.Groups[4].Value);
+            var open = end.ToLowerInvariant() switch { "ar" => "á", "er" => "ê", _ => char.ToLowerInvariant(verb[^1]) is 'u' or 'a' ? "í" : "i" };
+            var tail = open + "-l" + m.Groups[2].Value.ToLowerInvariant();
+            return m.Groups[1].Value + " " + verb + (char.IsUpper(end[0]) ? tail.ToUpperInvariant() : tail);
+        });
         text = text.Replace("US $ ", "US$ ");
         if (!english.Contains("[ ")) text = text.Replace("[ ", "[");
         text = Ordinal().Replace(text, m => m.Groups[1].Value + (m.Groups[2].Value is "a" or "A" ? "ª" : "º"));

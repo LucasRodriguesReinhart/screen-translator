@@ -208,7 +208,8 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
                     {
                         int color = Mean(box.X + from + skip, box.X + x - skip, y);
                         gaps.Add((color, strokes));
-                        if (Backdrop.Alike(color, paper)) plain++;
+                        // Entre dois tracos de letra miuda o papel e tao estreito que a borda suave deles o tinge.
+                        if (Backdrop.Alike(color, paper) || wide <= 4 && Between(color, paper, shell)) plain++;
                     }
                     strokes++;
                     last = x = to;
@@ -245,6 +246,22 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
             }
             return r / n << 16 | g / n << 8 | b / n;
         }
+    }
+
+    /// <summary>Se a cor e so uma mistura das outras duas.</summary>
+    private static bool Between(int rgb, int one, int two)
+    {
+        float along = 0, whole = 0;
+        for (int shift = 0; shift <= 16; shift += 8)
+        {
+            int from = one >> shift & 255, way = (two >> shift & 255) - from;
+            along += ((rgb >> shift & 255) - from) * way;
+            whole += way * way;
+        }
+        float part = Math.Clamp(along / Math.Max(1, whole), 0, 1);
+        int mixed = 0;
+        for (int shift = 0; shift <= 16; shift += 8) mixed |= (int)((one >> shift & 255) + part * ((two >> shift & 255) - (one >> shift & 255)) + 0.5f) << shift;
+        return Backdrop.Alike(rgb, mixed);
     }
 
     internal static int Plain(int back) => Luma(back) > 128 ? 0x101214 : 0xFFFFFF;

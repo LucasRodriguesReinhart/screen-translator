@@ -173,6 +173,8 @@ public static class LocalTranslationTests
             foreach (var line in lines)
             {
                 var said = line[..line.IndexOf('=')].TrimStart('^').TrimEnd('$').Replace("{me}", "them").Replace("{my}", "their");
+                // Igual dos dois lados: a que so tira a maiuscula de titulo.
+                if (said == line[(line.IndexOf('=') + 1)..].TrimEnd('\r')) said = "The " + char.ToUpperInvariant(said[0]) + said[1..];
                 var plain = Idioms.Plain(said);
                 Program.Assert(plain != said && !plain.Contains('{') && plain.Trim().Length > 0, $"{line}: {plain}");
             }
@@ -240,6 +242,11 @@ public static class LocalTranslationTests
                 ("I've been reborn as a slime.", "Renascido como um lodo.", "Renasci como um lodo."), ("If you sell drugs, you will be caught.", "Se vender drogas, será apanhado.", "Se vender drogas, será pego."), ("Season 2 is out", "A 2a temporada saiu", "A 2ª temporada saiu"), ("Third floor", "3o andar", "3º andar"), ("From 2 a day to 10", "De 2 a 10", "De 2 a 10"),
                 ("The Weakest Hero", "O herói mais fraca", "O herói mais fraco"), ("THE RICHEST GIRL", "A GAROTA MAIS RICO", "A GAROTA MAIS RICA"), ("It was a good sandwich.", "Foi uma boa sanduíche.", "Foi um bom sanduíche."), ("Eat your sandwich", "Come a sua sanduíche", "Come o seu sanduíche"), ("At sunset", "Ao pôr-do-sol", "Ao pôr do sol"),
                 ("[Hidden quest unlocked]", "[ Missão Secreta desbloqueada]", "[Missão Secreta desbloqueada]"),
+                ("The gate is about to close!", "O portal está quase para fechar!", "O portal está prestes a fechar!"), ("The art in this chapter is insane.", "A arte neste capítulo é louca.", "A arte neste capítulo é incrível."),
+                ("I feel sick.", "Sinto-me doente.", "Me sinto doente."), ("I'm leaving.", "Vou-me embora.", "Vou-me embora."), ("I'll handle this alone.", "Eu trato disso sozinho.", "Eu cuido disso sozinho."), ("Your HP is full.", "O seu CV está cheio.", "O seu HP está cheio."), ("Please choose your class.", "Escolha sua turma, por favor.", "Escolha sua classe, por favor."),
+                ("Nobody ever forgot that night.", "Ninguém jamais esqueceu naquela noite.", "Ninguém jamais esqueceu aquela noite."), ("Nobody forgot him that night.", "Ninguém o esqueceu naquela noite.", "Ninguém o esqueceu naquela noite."), ("The wheel turned slowly.", "A roda virou lentamente.", "A roda girou lentamente."), ("The bridge collapsed.", "A ponte desmaiou.", "A ponte desabou."), ("She collapsed.", "Ela desmaiou.", "Ela desmaiou."), ("Stir until smooth.", "Mexa até ficar suave.", "Mexa até ficar homogêneo."), ("The light always answered him.", "A luz sempre o respondeu.", "A luz sempre lhe respondeu."), ("It has its own way of preparing it.", "Tem a sua maneira de o preparar.", "Tem a sua maneira de prepará-lo."), ("The best way to build them.", "A melhor maneira de os construir.", "A melhor maneira de construí-los."), ("Although the sea is calm.", "Apesar de o mar estar calmo.", "Apesar de o mar estar calmo."),
+                ("Call me Jin.", "Chama-me Jin.", "Me chame de Jin."), ("Call me tomorrow.", "Me ligue amanhã.", "Me ligue amanhã."), ("They call me the Shadow King.", "Chamam-me Rei das Sombras.", "Me chamam de Rei das Sombras."), ("Call me Ishmael.", "Chama Ishmael.", "Me chame de Ishmael."),
+                ("Someone's been following us.", "Alguém nos tem seguido.", "Alguém tem nos seguido."),
                 ("Best decision ever.", "Melhor decisão de sempre.", "Melhor decisão de todos os tempos."), ("The usual place.", "O lugar de sempre.", "O lugar de sempre."),
                 ("You both had an idea.", "Vocês os dois tiveram uma idéia.", "Vocês dois tiveram uma ideia."),
             }) Equal(to, Brazilian.Instance.Fix(from, english));
@@ -247,6 +254,8 @@ public static class LocalTranslationTests
             foreach (var word in new[] { "teste", "atrás", "aliás", "escravas", "travas", "palavras", "contas", "partes" }) Equal(Fault.None, Brazilian.Instance.Judge(word, "o"), word);
             Equal("Salvar jogo?", Brazilian.Instance.Phrase("Save game?"));
             Equal(null, Brazilian.Instance.Phrase("Save the king"));
+            foreach (var gauge in new[] { "HP: 120/500", "[LV. 45]", "ATK +12, DEF +5" }) Equal(gauge, Brazilian.Instance.Phrase(gauge));
+            Equal(null, Brazilian.Instance.Phrase("120/500"));
             foreach (var (english, answer) in new[]
             {
                 ("Max Rivera · 3.2M views · 2 days ago", "Max Rivera · 3,2 mi de visualizações · há 2 dias"), ("Lost Places 890K views 1 year ago", "Lost Places · 890 mil visualizações · há 1 ano"),

@@ -70,6 +70,24 @@ internal static class LookTests
                     }
         });
 
+        Test("aparencia: a letra miuda e suave na tela nao vira contorno de outra", () =>
+        {
+            var wrong = new List<string>();
+            foreach (var (paper, ink) in new[] { (0xFFFFFF, 0x101010), (0xF6EFDF, 0x5A2D0C), (0x101418, 0xE8E8E8), (0x2060C0, 0xFFE14D) })
+                foreach (double size in new[] { 9, 10, 11, 12, 13, 14, 16.0 })
+                    foreach (int weight in new[] { 400, 600, 700 })
+                        foreach (int soft in new[] { 0, 1, 2 })
+                        {
+                            var (frame, bounds, line) = Page(Paint(paper), Paint(ink), size, weight);
+                            // Como sai em telas de outras densidades: cada ponto um pouco misturado com os dos lados.
+                            var sharp = (byte[])frame.Data.Clone();
+                            for (int i = 4; i + 7 < sharp.Length && soft > 0; i++) frame.Data[i] = (byte)((soft * (sharp[i - 4] + sharp[i + 4]) + (8 - 2 * soft) * sharp[i]) / 8);
+                            var look = TextLook.Of(frame, bounds, [], line);
+                            if (look.Outline >= 0) wrong.Add($"{paper:X6} {ink:X6} {size} px {weight}, {soft}: {look.Foreground:X6} com {look.Outline:X6}");
+                        }
+            Assert(wrong.Count == 0, string.Join("; ", wrong));
+        });
+
         Test("aparencia: letra com contorno, sobre cor lisa e sobre degrade", () =>
         {
             var sky = new LinearGradientBrush(Color.FromRgb(0x50, 0x70, 0x90), Color.FromRgb(0x90, 0x80, 0x70), 0);
@@ -199,6 +217,39 @@ internal static class LookTests
                 }
             times.Sort();
             Console.WriteLine($"       um titulo de 870 x 73 pontos: {times[times.Count / 2]:F1} ms");
+            Assert(bad.Count == 0, string.Join("; ", bad));
+        });
+
+        Test("aparencia: com o desenho quase da cor do contorno, tambem so as letras somem", () =>
+        {
+            void Night(DrawingContext dc)
+            {
+                dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(0x24, 0x04, 0x02), Color.FromRgb(0x36, 0x12, 0x08), 90), null, new Rect(0, 0, 1200, 300));
+                for (int x = 60; x < 1200; x += 120) dc.DrawGeometry(Paint(0x4C2210), null, Geometry.Parse($"M{x},0 L{x + 40},0 L{x + 90},300 L{x + 30},300 Z"));
+                dc.DrawGeometry(Paint(0x9A5030), null, Geometry.Parse("M640,300 L700,130 L760,300 Z"));
+            }
+            var bad = new List<string>();
+            foreach (double size in new[] { 28.0, 44, 70 })
+            {
+                var text = size > 60 ? "NO REGRETS" : Phrase;
+                var (frame, bounds, line) = Page(Brushes.White, Paint(0xFCE046), size, 700, text: text, outline: new Pen(Paint(0x3B1304), Math.Max(3, size / 7)) { LineJoin = PenLineJoin.Round }, extra: Night);
+                var (empty, _, _) = Page(Brushes.White, Paint(0xFCE046), size, 700, text: " ", extra: Night);
+                var box = bounds.Inflate(6, 4);
+                var behind = Backdrop.Behind(frame, box, line, 0xFCE046, 0x3B1304);
+                var colors = new int[box.W * box.H];
+                behind.Fill(colors, box.W, box.H);
+                int off = 0, own = 0;
+                for (int i = 0; i < colors.Length; i++)
+                {
+                    int at = ((box.Y + i / box.W) * empty.Width + box.X + i % box.W) * 4;
+                    if (Apart(colors[i], empty.Data[at + 2] << 16 | empty.Data[at + 1] << 8 | empty.Data[at]) > 20) off++;
+                    if (behind.IsDrawing && behind.Shows(i)) own++;
+                }
+                // Entre letras miudas sobra pouco desenho: ali basta a malha seguir o tom dele.
+                var where = $"{size} px: {100f * off / colors.Length:F1}% longe do desenho, {100 * own / colors.Length}% da propria tela";
+                Console.WriteLine("       " + where);
+                if (off * 25 > colors.Length || size > 40 && own * 3 < colors.Length) bad.Add(where);
+            }
             Assert(bad.Count == 0, string.Join("; ", bad));
         });
 

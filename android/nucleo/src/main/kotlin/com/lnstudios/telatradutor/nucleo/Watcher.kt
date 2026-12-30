@@ -155,7 +155,9 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
                     if (ignored[i] || !differs(old, signature, i, covered[i])) continue
                     if (covered[i]) under++ else apart++
                 }
-                if (under > max(2, coveredCount / 12) || apart > most) return hide(now, "$under de $coveredCount embaixo das legendas, $apart fora")
+                val beneath = under > max(2, coveredCount / 12)
+                if (apart > most || beneath && !finishing(signature)) return hide(now, "$under de $coveredCount embaixo das legendas, $apart fora")
+                if (beneath) for (i in 0 until total) if (covered[i]) copy(signature, old, i)
                 if (apart > QUIET) {
                     if (!around) aroundAt = now
                     if (!around || before == null || changed(before, signature) > QUIET) movedAt = now
@@ -303,6 +305,27 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
         var under = 0
         for (i in 0 until total) if (covered[i] && !fresh[i] && !ignored[i]) { due++; if (differs(old, signature, i, true)) under++ }
         return due > 0 && under > max(2, due / 12)
+    }
+
+    /**
+     * As legendas ja pareciam inteiras, e o ultimo passo delas so chegou agora: a tela ficou como devia, e mais perto disso do que
+     * estava. A pagina mudando a levaria para longe.
+     */
+    private fun finishing(signature: ByteArray): Boolean {
+        val wanted = expected ?: return false
+        val old = reference!!
+        fun gap(of: ByteArray, k: Int) = abs((wanted[k].toInt() and 255) - (of[k].toInt() and 255))
+        var due = 0
+        var far = 0
+        var before = 0
+        var after = 0
+        for (i in 0 until total) if (fresh[i] && !ignored[i]) {
+            due++
+            if (gap(signature, i * 2) > LIGHT || gap(signature, i * 2 + 1) > ROUGH) far++
+            before += gap(old, i * 2) + gap(old, i * 2 + 1)
+            after += gap(signature, i * 2) + gap(signature, i * 2 + 1)
+        }
+        return after < before && far <= max(2, due / 12) && !kept(signature)
     }
 
     /**

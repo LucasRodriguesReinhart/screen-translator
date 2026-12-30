@@ -44,6 +44,7 @@ internal object Brazilian {
     /** Frases curtas que sozinhas nao dizem o sentido ("Save", "HUH?"); null = traduzir. */
     fun phrase(english: String): String? {
         tally(english)?.let { return it }
+        if (gauge.matches(english)) return english
         val start = english.indexOfFirst { it.isLetterOrDigit() }
         if (start < 0) return null
         val end = english.indexOfLast { it.isLetterOrDigit() } + 1
@@ -52,6 +53,9 @@ internal object Brazilian {
         // "Hã? O quê" ja traz a sua pergunta: so a do fim vem do original.
         return english.substring(0, start) + found + close
     }
+
+    // "HP: 120/500", "LV. 45", "ATK +12, DEF +5": as siglas do jogo continuam como estao, que quem joga conhece.
+    private val gauge = Regex("[^\\p{L}]*(?:(?:HP|MP|SP|EP|XP|EXP|Exp|ATK|DEF|STR|AGI|INT|VIT|DEX|LUK|WIS|LV|Lv|LVL|Lvl|DPS|CP|BP|FPS|PVP|PvP)(?!\\p{L})[^\\p{L}]*)+")
 
     private val counted = mapOf(
         "view" to "visualização visualizações", "subscriber" to "inscrito inscritos", "follower" to "seguidor seguidores", "like" to "curtida curtidas", "comment" to "comentário comentários",
@@ -109,8 +113,8 @@ internal object Brazilian {
         RegexOption.IGNORE_CASE)
 
     // "o meu pai deu-me" -> "o meu pai me deu". No comeco da frase o portugues escrito mantem ("Chama-me"), menos com "te":
-    // "Amo-te", "Procurei-te".
-    private val after = Regex("(\\p{L}+) (\\p{L}{2,})-(me|te|se|lhe|lhes|nos)(?![\\p{L}\\d_])|(?<![\\p{L}\\-])(\\p{L}+(?:o|i|u|am|em|ia|ava|amos|emos|imos))-(te)(?![\\p{L}\\d_])", RegexOption.IGNORE_CASE)
+    // "Amo-te", "Procurei-te", e com "me" depois de "Sinto", "Lembro", "Chamo".
+    private val after = Regex("(\\p{L}+) (\\p{L}{2,})-(me|te|se|lhe|lhes|nos)(?![\\p{L}\\d_])|(?<![\\p{L}\\-])(\\p{L}+(?:o|i|u|am|em|ia|ava|amos|emos|imos))-(te)(?![\\p{L}\\d_])|(?<![\\p{L}\\-])(?!v(?:ou|ai)-)(\\p{L}+[oiu])-(me)(?![\\p{L}\\d_])", RegexOption.IGNORE_CASE)
 
     private val known = Regex("(?<![\\p{L}-])(?:" + BrazilianWords.words.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) } + ")(?![\\p{L}-])", RegexOption.IGNORE_CASE)
 
@@ -161,6 +165,32 @@ internal object Brazilian {
         Meant("^\\W*come on\\b", null, "(?<=^|[.!?…] )vá lá(?=[,!.])", "vamos"),
         Meant("\\bi(?:'ve| have| was)(?: been)? reborn\\b", null, "(?:eu )?renascido", "renasci"),
         Meant("^\\W*apologi[sz]e\\b", null, "peço desculpas", "peça desculpas"),
+        Meant("\\babout to\\b", null, "quase para(?= \\p{L}+r\\b)", "prestes a"),
+        Meant("\\b(?:art|artwork|animation|graphics|drawings?|colou?rs|skills?|view|song|soundtrack|fights?|plot)\\b.*\\binsane\\b", null, "louc[oa]", "incrível"),
+        Meant("\\b(?:art|artwork|animation|graphics|drawings?|colou?rs|skills?|view|song|soundtrack|fights?|plot)\\b.*\\binsane\\b", null, "louc[oa]s", "incríveis"),
+        Meant("\\bdriver.?s? licen[cs]e", null, "carta de condução", "carteira de motorista"),
+        Meant("\\bdriver.?s? licen[cs]es", null, "cartas de condução", "carteiras de motorista"),
+        Meant("\\blandlord\\b", null, "senhorio", "proprietário"),
+        Meant("\\blandlords\\b", null, "senhorios", "proprietários"),
+        Meant("\\brent\\b", null, "a renda", "o aluguel"),
+        Meant("\\brent\\b", null, "da renda", "do aluguel"),
+        Meant("\\brent\\b", null, "na renda", "no aluguel"),
+        Meant("\\brent\\b", null, "renda", "aluguel"),
+        Meant("\\b(?:breach\\w*|castle|city|town|fortress|siege|enem(?:y|ies)|army|gates?)\\b.*\\bwalls\\b|\\bwalls of the (?:castle|city|town|fortress)\\b", null, "(as|das|nas|pelas) paredes", "$1 muralhas"),
+        Meant("^\\W*kneel\\b", null, "ajoelha-se", "ajoelhe-se"),
+        Meant("\\b(?:handle|handling|deal|dealing|take care|taking care|leave)\\b", null, "trat((?:o|a|e|ar|arei|amos|aremos) d(?:isso|isto|ele|ela|eles|elas|o resto))", "cuid$1"),
+        Meant("\\bdad jokes?\\b", null, "piada(s?) d[eo] pa(?:i|pai)", "piada$1 de tiozão"),
+        Meant("(?-i:\\bHP\\b)", "\\b(?:engine|motor|car|truck|horse\\w*|torque|turbo)\\b", "CVs?", "HP"),
+        Meant("(?-i:\\bMP\\b)", "\\b(?:parliament|minister|elect\\w*|vot\\w*|labour|tory|constituency)\\b", "deputad[oa]", "MP"),
+        Meant("\\b(?:choose|select|pick|change|changed|hidden|rare|unique|legendary|combat|magic|job|starting|secret)\\b.*\\bclass\\b", "\\b(?:students?|teachers?|school|homeroom|transfer\\w*)\\b", "turma", "classe"),
+        Meant("\\bforg[eo]t\\w* that\\b", null, "(esquec\\p{L}+) naquele", "$1 aquele"),
+        Meant("\\bforg[eo]t\\w* that\\b", null, "(esquec\\p{L}+) naquela", "$1 aquela"),
+        Meant("\\bturn(?:s|ed)? (?:slowly|around and around)\\b", null, "vir(ou|a|am|aram)(?= (?:lentamente|devagar))", "gir$1"),
+        Meant("\\b(?:bridge|building|roof|wall|tower|house|ceiling|tunnel|cave|floor|mine|stage|dam|scaffolding|castle|gate|stairs|economy|market)s? (?:has |have |had |just |suddenly |finally )*collapsed\\b", null, "desmai(ou|aram)", "desab$1"),
+        Meant("\\buntil smooth\\b", null, "(?<=até (?:ficar|que fique) )suave", "homogêneo"),
+        Meant("\\banswer(?:s|ed)? (?:him|her)\\b", null, "[oa] (respond\\p{L}+)", "lhe $1"),
+        Meant("\\bcall me (?-i:[A-Z]\\p{L})", null, "(?:me cham[ae]|cham[ae]-me|chama)(?: de)?(?= \\p{L})", "me chame de"),
+        Meant("\\bcall me (?:the |(?-i:[A-Z]\\p{L}))", null, "(?:me chamam|chamam-me)(?: de)?(?= \\p{L})", "me chamam de"),
         Meant("\\bsunset|\\bdusk\\b", null, "pôr-do-sol", "pôr do sol"),
         Meant("\\bhighness\\b", null, "(?:a )?(?:sua|vossa) alta", "Alteza"),
         Meant("\\byou\\b", "\\b(?:you (?:all|two|guys|both|people|three)|(?:all|both|one|some|each|none|most) of you|everyone|everybody|guys|people|folks|boys|girls|kids|children|gentlemen|ladies|unto|ye)\\b", "(\\p{L}+)-vos", "$1-te"),
@@ -183,7 +213,7 @@ internal object Brazilian {
 
     // "nao me consigo dar bem" -> "nao consigo me dar bem", "que me estou apaixonando" -> "que estou me apaixonando".
     private val early = Regex(
-        "(?<![\\p{L}\\d_-])(me|te|lhe|nos) (?:(estou|está|estamos|estão|estava|estavam|estive|esteve)(?= \\p{L}+ndo(?![\\p{L}\\d_]))|(vou|vai|vamos|vão|consigo|consegue|conseguimos|conseguem|conseguia|conseguiu|consegui|quero|quer|queremos|querem|queria)(?= \\p{L}+[aeiô]r(?![\\p{L}\\d_])))|(?<![\\p{L}\\d_-])(me|te|lhe|nos) (posso|pode|podemos|podem|podia|podiam|poderia|devo|deve|devemos|devem|devia|deveria)(?= \\p{L}+[aeiô]r(?![\\p{L}\\d_]))",
+        "(?<![\\p{L}\\d_-])(me|te|lhe|nos) (?:(estou|está|estamos|estão|estava|estavam|estive|esteve)(?= \\p{L}+ndo(?![\\p{L}\\d_]))|(vou|vai|vamos|vão|consigo|consegue|conseguimos|conseguem|conseguia|conseguiu|consegui|quero|quer|queremos|querem|queria)(?= \\p{L}+[aeiô]r(?![\\p{L}\\d_]))|(tem|têm|tenho|temos|tinha|tinham)(?= (?:\\p{L}+[aiíu]do|visto|dito|feito|posto|escrito|aberto)(?![\\p{L}\\d_])))|(?<![\\p{L}\\d_-])(me|te|lhe|nos) (posso|pode|podemos|podem|podia|podiam|poderia|devo|deve|devemos|devem|devia|deveria)(?= \\p{L}+[aeiô]r(?![\\p{L}\\d_]))",
         RegexOption.IGNORE_CASE)
 
     // "Nao me deixes!" -> "Nao me deixe!", "Nao te mexas" -> "Nao se mexa". So quando o ingles tambem e uma ordem.
@@ -222,6 +252,11 @@ internal object Brazilian {
         "minhas" to "meus", "suas" to "seus", "boa" to "bom", "bela" to "belo", "pequena" to "pequeno", "nova" to "novo", "última" to "último", "primeira" to "primeiro",
     )
 
+    // "maneira de o preparar" -> "de prepara-lo". Com um nome depois seria "do mar", "do jantar".
+    private val before = Regex(
+        "(?<![\\p{L}\\d_])(de|por|em) (o|a|os|as) (?!(?:mar|ar|lar|par|bar|ser|jantar|lugar|olhar|colar|celular|açúcar|militar|luar|pilar|altar|exemplar|mulher|colher|poder|prazer|dever|amanhecer|anoitecer|entardecer|líder|repórter|popular|familiar|titular|qualquer|caráter|chanceler|radar|hambúrguer|dólar)(?!\\p{L}))(\\p{L}+)(ar|er|ir)(?![\\p{L}\\d_-])",
+        RegexOption.IGNORE_CASE)
+
     // O vocabulario do tradutor nao tem "ª" nem "º": "2a temporada".
     private val ordinal = Regex("(?<![\\p{L}\\d.,:-])(\\d{1,3})([aoAO])(?= \\p{Ll})")
 
@@ -254,13 +289,18 @@ internal object Brazilian {
         text = weakestShe.replace(text) { it.groupValues[1] + if (it.groupValues[1].last().isUpperCase()) "A" else "a" }
         text = sandwich.replace(text) { m -> (m.groupValues[1] + m.groupValues[2]).split(' ').joinToString(" ") { word -> masculine[word.lowercase()]?.let { cased(word, it) } ?: word } + " " + m.groupValues[3] }
         text = need.replace(text, "$1 ").replace("US $ ", "US$ ")
+        text = before.replace(text) {
+            val (of, who, verb, end) = it.destructured
+            val open = when (end.lowercase()) { "ar" -> "á"; "er" -> "ê"; else -> if (verb.last().lowercaseChar() in "ua") "í" else "i" }
+            if (end[0].isUpperCase()) "$of $verb${open.uppercase()}-L${who.uppercase()}" else "$of $verb$open-l${who.lowercase()}"
+        }
         if ("[ " in text && "[ " !in english) text = text.replace("[ ", "[")
         text = ordinal.replace(text) { it.groupValues[1] + if (it.groupValues[2].equals("a", ignoreCase = true)) "ª" else "º" }
         return after.replace(text) {
             val previous = it.groupValues[1]
             if (previous.lowercase() in BrazilianWords.restart) return@replace it.value
-            val verb = it.groupValues[2].ifEmpty { it.groupValues[4] }
-            val who = it.groupValues[3].ifEmpty { it.groupValues[5] }
+            val verb = it.groupValues[2].ifEmpty { it.groupValues[4].ifEmpty { it.groupValues[6] } }
+            val who = it.groupValues[3].ifEmpty { it.groupValues[5].ifEmpty { it.groupValues[7] } }
             val title = verb[0].isUpperCase() && !(verb.length > 1 && verb[1].isUpperCase())
             (if (previous.isEmpty()) "" else "$previous ") + if (title) who.replaceFirstChar(Char::uppercaseChar) + " " + verb.replaceFirstChar(Char::lowercaseChar) else "$who $verb"
         }

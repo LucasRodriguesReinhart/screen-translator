@@ -63,7 +63,7 @@ public static class ImagePreview
             if (print)
                 foreach (var b in page.Blocks.OrderBy(b => b.Bounds.Y).ThenBy(b => b.Bounds.X))
                 {
-                    var shown = page.Layout.Captions.FirstOrDefault(c => c.BlockId == b.Id) is { } caption ? $"{caption.FontPx:F0} px, {caption.Weight}{(caption.Paper != null ? ", no balao" : "")}" : page.Layout.NotShown.GetValueOrDefault(b.Id) ?? b.Reason ?? b.State.ToString();
+                    var shown = page.Layout.Captions.FirstOrDefault(c => c.BlockId == b.Id) is { } caption ? $"{caption.FontPx:F0} px, {caption.Weight}{(caption.Paper != null ? ", no balao" : "")}, cor {b.Foreground:X6}, contorno {b.Outline:X}, linha {b.LineHeight}, fundo {(caption.Behind is not { } behind ? "nenhum" : behind.IsFlat ? "liso" : behind.IsDrawing ? "desenho" : "malha")} em {caption.Box.X},{caption.Box.Y},{caption.Box.W},{caption.Box.H}" : page.Layout.NotShown.GetValueOrDefault(b.Id) ?? b.Reason ?? b.State.ToString();
                     Console.WriteLine($"  [{b.Bounds.X},{b.Bounds.Y}] {b.Confidence:F2} {b.Text} -> {b.Translation} ({shown})");
                 }
             return page;

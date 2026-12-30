@@ -38,6 +38,34 @@ public static class PageTests
             Assert(wrong.Count == 0, wrong.Count + ":\n" + string.Join("\n", wrong));
         });
 
+        Test("paginas: o desenho atras de um grito volta, mesmo quando ele tem quase a cor do contorno", () =>
+        {
+            var image = Load("25-historia");
+            // A cor guardada pela metade, como a de muita imagem da internet: a do contorno fica ainda mais perto da do fundo.
+            for (int y = 0; y + 1 < image.Height; y += 2)
+                for (int x = 0; x + 1 < image.Width; x += 2)
+                {
+                    int[] four = [(y * image.Width + x) * 4, (y * image.Width + x + 1) * 4, ((y + 1) * image.Width + x) * 4, ((y + 1) * image.Width + x + 1) * 4];
+                    double Tone(int at) => .114 * image.Data[at] + .587 * image.Data[at + 1] + .299 * image.Data[at + 2];
+                    double all = four.Average(Tone);
+                    for (int c = 0; c < 3; c++)
+                    {
+                        double color = four.Average(at => image.Data[at + c]) - all;
+                        foreach (var (at, tone) in four.Select(at => (at, Tone(at))).ToArray()) image.Data[at + c] = (byte)Math.Clamp(tone + color, 0, 255);
+                    }
+                }
+            var lost = new List<string>();
+            foreach (var angle in new[] { "-5.2", "-5.7", "-6.0", "-6.2", "-6.6" })
+            {
+                var page = Read(image, [LineOf("270,1493,548,151," + angle, "NO REGRETS")], texts => texts.Select(_ => "SEM ARREPENDIMENTOS").ToList());
+                var caption = page.Layout.Captions.Single();
+                int own = Enumerable.Range(0, caption.Box.W * caption.Box.H).Count(i => caption.Behind!.IsDrawing && caption.Behind.Shows(i));
+                Console.WriteLine($"       {angle}: {100 * own / (caption.Box.W * caption.Box.H)}% do desenho fica como esta");
+                if (own < caption.Box.W * caption.Box.H * .7) lost.Add(angle);
+            }
+            Assert(lost.Count == 0, string.Join(" ", lost));
+        });
+
         Test("balao: a forma dele, e nenhum onde a pagina e lisa", () =>
         {
             PixelBuffer Draw(Action<DrawingContext> draw)

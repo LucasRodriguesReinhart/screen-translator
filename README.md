@@ -36,7 +36,7 @@ O que ler na tela depende da escrita: a versão de computador não lê híndi na
 
 ![Traduzir, Leitor, um livro aberto e o menu do botão](docs/evidencias/celular.png)
 
-1. Abra a última execução aprovada de [Android](../../actions/workflows/android.yml), já conectado à sua conta do GitHub, e baixe `TelaTradutor-celular.apk` no fim da página (40 MB). Abra o arquivo no aparelho e permita a instalação quando o Android perguntar. Precisa do Android 8 ou mais novo. Se o aparelho recusar, use `TelaTradutor-qualquer-aparelho.apk`. Para atualizar, instale por cima. Se o Android disser que há um conflito, desinstale a versão antiga antes: isso apaga o histórico e as leituras guardadas.
+1. Abra a última execução aprovada de [Android](../../actions/workflows/android.yml), já conectado à sua conta do GitHub, e baixe `TelaTradutor-celular.apk` no fim da página (45 MB). Abra o arquivo no aparelho e permita a instalação quando o Android perguntar. Precisa do Android 8 ou mais novo. Se o aparelho recusar, use `TelaTradutor-qualquer-aparelho.apk`. Para atualizar, instale por cima. Se o Android disser que há um conflito, desinstale a versão antiga antes: isso apaga o histórico e as leituras guardadas.
 2. Em **Traduzir**, toque em **Ligar**. Na primeira vez ele explica as duas permissões que o Android pede: aparecer sobre os outros aplicativos e ler a tela.
 3. Abra o que quiser ler. Quando a tela para, a tradução entra no lugar do texto. Ao rolar, ela sai na hora e volta no lugar novo.
 
