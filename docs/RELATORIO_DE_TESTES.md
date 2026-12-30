@@ -1,5 +1,85 @@
 # Relatório de testes
 
+## Versão 9.0 — 30/12/2026
+
+A primeira com celular, com o tradutor no próprio aparelho e com a tradução no lugar do original. Tudo abaixo foi medido em máquinas do GitHub: um **Windows Server de verdade**, com 4 threads e sem placa de vídeo, e **aparelhos virtuais** com Android 8, 12 e 16. **Nenhum celular de verdade, nenhum jogo, nenhuma placa de vídeo e nenhuma pessoa** participaram. Os textos são inventados, e quem leu as traduções foi um agente de IA.
+
+As provas se repetem sozinhas a cada envio, nas páginas de [Windows](../../../actions/workflows/windows.yml) e de [Android](../../../actions/workflows/android.yml).
+
+### Computador
+
+| | Resultado |
+|---|---|
+| Testes de lógica | **409 de 409** |
+| Testes de janelas | **123 de 123** |
+| Cenários com a tela de verdade | **todos aprovados**: captura, camada das legendas, navegador, livro e quadrinho, vídeo, trocas rápidas de página, ligar e desligar |
+
+O programa publicado foi aberto e usado de fora, como uma pessoa usa: abriu todas as páginas, ligou pelo atalho, traduziu uma página do Edge e fechou.
+
+| Medida | Tempo |
+|---|---|
+| Do clique no programa até a primeira janela | 1,2 s |
+| Cinco frases novas numa página do navegador, da mudança na tela até a tradução | 1,0 s |
+| Página de livro com sete parágrafos | 1,2 s |
+| A mesma, de noite | 0,9 s |
+| Página de quadrinho com cinco textos | 0,6 s |
+| Legenda sobre um vídeo em movimento, mediana e maior | 0,55 / 0,59 s |
+| A primeira tradução depois de ligar, com o navegador ainda abrindo na mesma máquina | 3,3 s |
+| Só traduzir uma página de dez parágrafos | 0,08 s |
+
+- **Legenda velha na tela durante o vídeo:** nenhuma, em 454 olhadas.
+- **Processador durante o vídeo:** 27% da máquina inteira.
+- **Memória:** 374 MB durante o vídeo, 351 MB depois de abrir todas as páginas e traduzir o navegador.
+- **Ligar e desligar 25 vezes:** de 243 para 245 MB. Nada vaza.
+- O clique atravessa as legendas, e elas não aparecem na captura: a diferença entre a tela com e sem elas foi de nenhum ponto. Por isso uma foto tirada com o Print Screen também não mostra a tradução.
+
+Quase todo esse tempo é da leitura, que ali roda no processador. Com placa de vídeo ela deve cair, mas isso não foi medido nesta versão. As máquinas do GitHub mudam de uma rodada para outra: em três rodadas seguidas, os mesmos tempos variaram até 65%. A tabela é da última.
+
+**Tamanho da letra.** A letra da tradução foi comparada com a do original em 10 fontes, de 12 a 40 px. Na Inter ela fica a no máximo 5% do tamanho certo, e na Arial a 6%. Nas fontes de minúsculas menores ela sai menor em número de propósito, porque o que se iguala é a altura das minúsculas, e é ela que faz as duas parecerem do mesmo tamanho: de 10 a 15% na Segoe UI, na Georgia, na Consolas e na Comic Sans, e até 21% na Times, na Calibri e na Cambria.
+
+### Celular
+
+| | Android 8 | Android 12 | Android 16 |
+|---|---|---|---|
+| Testes no aparelho e uso do aplicativo de publicar | **aprovados** | **aprovados** | **aprovados** |
+| Traduzir, encaixar e desenhar uma página, mediana | 0,19 s | 0,10 s | 0,21 s |
+| Ler a página (ML Kit), do menor ao maior tempo | 1,5 a 14 s | 0,5 a 11 s | 1,2 a 24 s |
+| A tradução saiu da tela com a página parada | nenhuma vez | nenhuma vez | 1 vez, logo depois de rolar, e voltou |
+| Memória com tudo ligado | 299 MB | 287 MB | 284 MB |
+
+- **A leitura dos aparelhos virtuais não serve de medida.** Eles dividem quatro núcleos com o próprio desenho da tela, feito sem placa de vídeo. No modo de tocar para traduzir, em que a tela não é acompanhada, um quadrinho foi lido em 0,8 a 1,5 s. Quanto leva em um celular de verdade ainda não foi medido.
+- **Sem aparelho:** 73 testes do tradutor, das frases e dos livros, e 28 das telas, que também são fotografadas no claro e no escuro.
+- **Tamanho:** 16 MB para baixar.
+- **Abertura:** a prova grava a tela quadro a quadro, do toque no ícone até a tela inicial, e falha se aparecer preto antes da marca.
+- **O dedo passa pela tradução:** a prova rola a página embaixo das legendas com um toque de verdade, e a tradução volta no lugar novo.
+- **O limite do Android 12:** a página escurece um pouco, e do original fica uma marca muito leve embaixo da tradução. Com **Cores exatas**, quase nada.
+
+### Erros que as provas acharam
+
+| O que acontecia | Agora |
+|---|---|
+| Uma frase em outra língua, com o idioma ainda por baixar, segurava a tradução da página inteira | Só ela espera, e entra quando o idioma chega |
+| Internet que caía no meio de um download aparecia como "o disco está cheio" | Tenta de novo e fala da internet |
+| "THE LAST TRAIN" depois de um texto em português ficava sem tradução | Uma palavra que só existe no inglês já decide |
+| Texto todo em maiúsculas voltava em minúsculas | Volta em maiúsculas |
+| Texto por cima de um desenho apagava o desenho | Só as letras somem |
+| "We" lido no lugar de "we" encolhia a linha inteira | O tamanho sai da tinta, e não do que o leitor disse |
+| Virar a página no celular bem na hora em que a tradução aparecia deixava a tradução velha em cima da página nova | A tela é comparada com a conta de como ela devia ficar, e a tradução velha sai |
+| Essa comparação, num celular lento, fazia a tradução sumir e voltar com a página parada | Espera a tradução terminar de aparecer, no ritmo do aparelho |
+| Num celular lento a leitura começava no meio da troca de página e tinha de ser refeita | A espera antes de ler acompanha o ritmo do aparelho |
+| No Android 16 a tela ficava preta por 2 a 3 segundos antes da marca da empresa | Até a marca estar inteira, a tela inicial não é desenhada atrás dela |
+| O sinal de espera do botão do celular redesenhava a tela a cada quadro, bem na hora de ler | Doze passos por segundo, como no iOS |
+
+### Não testado na 9.0
+
+- Celular de verdade, de qualquer marca. Os que fecham programas em segundo plano por conta própria podem desligar a tradução.
+- O PC em que as versões anteriores foram medidas, e qualquer placa de vídeo.
+- Jogos, vídeos de sites, tela cheia exclusiva e mais de um monitor.
+- A **IA local** com o tradutor deste computador: as medidas dela, mais abaixo, foram feitas com o Google.
+- Uma pessoa lendo um livro inteiro.
+
+As seções seguintes são das versões anteriores e ficam como foram escritas. O que elas dizem sobre falta de tradução sem internet e de download de idiomas não vale mais.
+
 ## Versão 8.1.0, Legenda rápida — 29/12/2026
 
 Mesmo PC da 8.0. **Nada foi visto em um jogo de verdade.** A lógica passou em 367 de 367 e o ciclo simulado em 27 de 27 cenários, duas vezes, com os três suites ao mesmo tempo. As janelas passaram em 113 de 113 em cinco de sete rodadas; nas outras duas, um teste que depende do foco do teclado falhou, um diferente em cada. O código de antes desta revisão também falhou assim em duas de cinco. A causa provável é o computador em uso durante o teste; não foi confirmada.
