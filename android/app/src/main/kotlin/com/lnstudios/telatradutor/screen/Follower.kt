@@ -127,8 +127,10 @@ class Follower(private val context: Context, private val reader: Reader, private
         watcher.ignore(bars + button)
     }
 
-    /** Larga tudo e comeca de novo com a tela de agora. */
+    /** Larga tudo, ate o que a pessoa pediu, e comeca de novo com a tela de agora. */
     fun restart() {
+        wish = null
+        eyes.removeCallbacks(asked)
         clear(true)
         watcher.reset(now())
         plan()
@@ -146,10 +148,13 @@ class Follower(private val context: Context, private val reader: Reader, private
     private val asked = object : Runnable {
         private var tries = 0
         override fun run() {
-            if (wish == null) return
             if (latest == null && tries++ < 20) { eyes.postDelayed(this, 60); return }
             tries = 0
-            read(false)
+            if (latest != null) return read(false)
+            // O Android nao mandou a tela: melhor dizer que nada foi lido do que deixar o botao girando.
+            wish = null
+            busy(false)
+            main.post { hands.empty() }
         }
     }
 

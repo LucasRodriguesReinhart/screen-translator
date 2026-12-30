@@ -205,6 +205,7 @@ class Whisper(context: Context) : FrameLayout(context) {
     private var layer = Layer(context)
     private val words: TextView = context.label("", 14.5f, 600, 0xFFFFFFFF.toInt(), 4)
     private var added = false
+    private var leaving = false
     private var action: (() -> Unit)? = null
     private val away = Runnable(::hide)
 
@@ -228,7 +229,8 @@ class Whisper(context: Context) : FrameLayout(context) {
     /** [near]: o botao. [ms] zero = fica ate outra ordem. */
     fun say(text: String, near: Box, screen: Box, ms: Long = max(2800L, text.length * 70L), action: (() -> Unit)? = null) {
         this.action = action
-        val same = added && words.text.toString() == text
+        val same = added && !leaving && words.text.toString() == text
+        leaving = false
         words.text = text
         measure(MeasureSpec.makeMeasureSpec(screen.w - dp(80), MeasureSpec.AT_MOST), 0)
         val right = near.centerX > screen.centerX
@@ -254,6 +256,7 @@ class Whisper(context: Context) : FrameLayout(context) {
         removeCallbacks(away)
         action = null
         if (!added) return
+        leaving = true
         words.animate().alpha(0f).setDuration(160).setInterpolator(Motion.out).withEndAction(::remove).start()
     }
 

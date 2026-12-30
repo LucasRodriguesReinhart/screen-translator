@@ -209,7 +209,7 @@ class Stage(val activity: Activity) : FrameLayout(activity) {
     /** O gesto de voltar do Android 14, que vai mostrando a tela de baixo enquanto o dedo anda. */
     fun backProgress(amount: Float) {
         if (sheet != null || pages.size < 2) return
-        if (!swiping) startSwipe()
+        if (!swiping) { settle(); startSwipe() }
         place((amount * .4f).coerceIn(0f, 1f))
     }
     fun backCancelled() { if (swiping) endSwipe(false) }

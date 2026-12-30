@@ -74,7 +74,7 @@ class ReadingPage(stage: Stage, private val book: Book, private var reading: Rea
         list.setOnItemClickListener { _, _, i, _ -> tap(i) }
         list.setOnItemLongClickListener { _, _, i, _ -> menu(i); true }
         list.setOnScrollListener(object : AbsListView.OnScrollListener {
-            override fun onScrollStateChanged(view: AbsListView?, state: Int) { if (state == AbsListView.OnScrollListener.SCROLL_STATE_IDLE) look() }
+            override fun onScrollStateChanged(view: AbsListView?, state: Int) { awake(); if (state == AbsListView.OnScrollListener.SCROLL_STATE_IDLE) look() }
             override fun onScroll(view: AbsListView?, first: Int, visible: Int, total: Int) { host.bar.strength = if (first > 0 || (list.getChildAt(0)?.top ?: 0) < list.paddingTop - context.dp(4)) 1f else 0f; place() }
         })
         list.setSelection(reading.place.coerceIn(0, book.pieces.lastIndex))
@@ -159,7 +159,7 @@ class ReadingPage(stage: Stage, private val book: Book, private var reading: Rea
         spoken = i
         (play.getChildAt(1) as IconView).icon = "pausar"
         play.contentDescription = "Parar de ouvir"
-        window(true)
+        awake()
         mark()
         if (i !in list.firstVisiblePosition..list.lastVisiblePosition || (list.getChildAt(i - list.firstVisiblePosition)?.top ?: 0) > list.height * .6f) list.smoothScrollToPositionFromTop(i, list.paddingTop + context.dp(20), 420)
         // Ainda nao chegou: a voz comeca quando chegar.
@@ -180,13 +180,19 @@ class ReadingPage(stage: Stage, private val book: Book, private var reading: Rea
         paused = false
         (play.getChildAt(1) as IconView).icon = "jogar"
         play.contentDescription = "Ouvir"
-        window(false)
+        awake()
         mark()
     }
 
     private fun mark() { for (k in 0 until list.childCount) (list.getChildAt(k) as? Paragraph)?.spoken(list.firstVisiblePosition + k == spoken) }
 
-    /** Lendo ou ouvindo, a tela nao apaga. */
+    /** Lendo ou ouvindo, a tela nao apaga. Sem ninguem mexer por um tempo, volta a valer o que a pessoa escolheu no aparelho. */
+    private fun awake() {
+        window(true)
+        root.removeCallbacks(sleep)
+        root.postDelayed(sleep, 5 * 60_000L)
+    }
+    private val sleep: Runnable = Runnable { if (spoken >= 0) awake() else window(false) }
     private fun window(on: Boolean) = if (on) activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
     // ---- capitulos, letra e folha ----
@@ -311,8 +317,8 @@ class ReadingPage(stage: Stage, private val book: Book, private var reading: Rea
         app.disk.execute { app.main.execute { app.library.keep(now) }; if (answers.isNotEmpty()) app.library.remember(now, target, answers) }
     }
 
-    override fun shown() { list.post(::look); bars() }
-    override fun hidden() { stopVoice(); save(); bars(!context.isDark) }
+    override fun shown() { list.post(::look); bars(); awake() }
+    override fun hidden() { stopVoice(); save(); bars(!context.isDark); root.removeCallbacks(sleep); window(false) }
     override fun closed() { feed.close(); window(false) }
 
     /** O paragrafo no alto da pagina, e quanto dele ja passou. */

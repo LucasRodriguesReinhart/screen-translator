@@ -30,7 +30,7 @@ class Engine(val packs: PackStore, hands: Int = (Runtime.getRuntime().availableP
     })
 
     /** Diz se um idioma que falta pode ser baixado agora sem perguntar. Na internet do chip, a pessoa decide. */
-    var mayDownload: () -> Boolean = { true }
+    var mayDownload: (List<LanguagePack>) -> Boolean = { true }
 
     /** A lingua em que o texto esta. */
     fun languageOf(text: String, target: String) = guess.of(text, target) { packs.missing(it, target)?.isEmpty() == true }
@@ -53,7 +53,7 @@ class Engine(val packs: PackStore, hands: Int = (Runtime.getRuntime().availableP
             LanguagePack.route(it, target) ?: throw TranslationException("Este par de idiomas ainda não tem tradução.")
         }
         val absent = routes.values.flatten().distinct().filterNot { packs.has(it) }
-        if (absent.isNotEmpty() && absent.any { packs.progressOf(it) == null } && !mayDownload()) throw PackMissing(absent)
+        if (absent.isNotEmpty() && absent.any { packs.progressOf(it) == null } && !mayDownload(absent)) throw PackMissing(absent)
         // Todos de uma vez: o andamento mostra a soma deles.
         absent.forEach { packs.start(it) }
         absent.forEach { packs.ensure(it, stop) }

@@ -117,15 +117,16 @@ class ScreenService : Service(), Hands {
         try { measure() } catch (_: RuntimeException) { return end() }
 
         undo += app.prefs.watch(::changed)
-        undo += Live.watchInside { inside ->
-            if (inside) overlay?.clear(true) {}
-            eyes.post { if (inside) follower.restart() }
-            power()
-        }
+        undo += Live.watchInside { inside -> if (inside) { overlay?.clear(true) {}; fresh() } else power() }
         undo += app.packs.watch { App.handler.post(::progress) }
         val lights = object : BroadcastReceiver() { override fun onReceive(context: Context?, intent: Intent) { awake = intent.action == Intent.ACTION_SCREEN_ON; power() } }
         registerReceiver(lights, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) })
         undo += { unregisterReceiver(lights) }
+        // A pessoa foi para o inicio ou para a lista de aplicativos: o que abrimos por cima nao vai junto.
+        val leaving = object : BroadcastReceiver() { override fun onReceive(context: Context?, intent: Intent) { menu?.close {}; if (!app.prefs.automatic) fresh() } }
+        @Suppress("DEPRECATION") val away = IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(leaving, away, Context.RECEIVER_NOT_EXPORTED) else registerReceiver(leaving, away)
+        undo += { unregisterReceiver(leaving) }
         awake = (getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
         Live.set(true)
         power()
@@ -156,8 +157,14 @@ class ScreenService : Service(), Hands {
         if (name == "theme") return retheme()
         choose()
         told.clear()
-        eyes.post { follower.restart() }
+        fresh()
+    }
+
+    /** Tira tudo da tela e larga o que estava sendo lido. No modo sozinho, a tela de agora e lida de novo. */
+    private fun fresh() {
+        asking = false
         power()
+        eyes.post { follower.restart() }
     }
 
     private fun retheme() {
@@ -202,6 +209,8 @@ class ScreenService : Service(), Hands {
         val density = resources.displayMetrics.density
         val dpi = resources.displayMetrics.densityDpi
         overlay?.clear(true) {}
+        asking = false
+        power()
         // Primeiro a janela das legendas: o botao fica por cima dela.
         overlay?.prepare(size.w, size.h)
         bubble?.place(area)

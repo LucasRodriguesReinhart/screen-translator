@@ -8,8 +8,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import com.lnstudios.telatradutor.nucleo.Engine
+import com.lnstudios.telatradutor.nucleo.LanguagePack
 import com.lnstudios.telatradutor.nucleo.Library
 import com.lnstudios.telatradutor.nucleo.PackStore
+import com.lnstudios.telatradutor.nucleo.TranslationException
 import java.io.File
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -17,7 +19,7 @@ import java.util.concurrent.Executors
 /** O que existe uma vez so no aplicativo. Tudo nasce no primeiro uso: abrir e rapido, e quem so le nao carrega o resto. */
 class App : Application() {
     val prefs by lazy { Prefs(this) }
-    val engine by lazy { Engine(PackStore(File(filesDir, "idiomas"))).also { it.mayDownload = { online(freeOnly = prefs.freeNetworkOnly && !allowedNow) } } }
+    val engine by lazy { Engine(PackStore(File(filesDir, "idiomas"))).also { it.mayDownload = ::mayDownload } }
     val packs get() = engine.packs
     val library by lazy { Library(File(filesDir, "leituras")) }
     val history by lazy { History(File(filesDir, "historico")) }
@@ -26,6 +28,12 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         com.lnstudios.telatradutor.screen.Live.follow(this)
+    }
+
+    /** Sem internet nenhuma nao ha o que perguntar: diz o que falta. */
+    private fun mayDownload(absent: List<LanguagePack>): Boolean {
+        if (!online()) throw TranslationException("Falta baixar ${Languages.short(absent[0].foreign)}, e o aparelho está sem internet.")
+        return online(freeOnly = prefs.freeNetworkOnly && !allowedNow)
     }
 
     /** A pessoa mandou baixar mesmo pela internet do chip. Vale ate o aplicativo fechar. */
