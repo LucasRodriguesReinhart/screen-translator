@@ -25,15 +25,48 @@ public static class LocalTranslationTests
     /// <summary>Entrega os arquivos pedidos (o fim do endereco) e pode falhar nas primeiras vezes. Nada sai para a internet.</summary>
     private sealed class Files(Dictionary<string, byte[]> files) : HttpMessageHandler
     {
-        public int FailFirst;
+        public int FailFirst, CutFirst;
         public readonly List<string> Asked = new();
+
+        /// <summary>A ligacao cai no meio do arquivo.</summary>
+        private sealed class Cut(byte[] body) : MemoryStream(body, 0, body.Length / 2)
+        {
+            public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) =>
+                Position < Length ? base.ReadAsync(buffer, ct) : throw new IOException("Unable to read data from the transport connection.");
+        }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             string name = request.RequestUri!.Segments[^1];
             lock (Asked) Asked.Add(name);
             if (Interlocked.Decrement(ref FailFirst) >= 0) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadGateway));
+            if (Interlocked.Decrement(ref CutFirst) >= 0) return Task.FromResult(new HttpResponseMessage { Content = new StreamContent(new Cut(files[name])) });
             return Task.FromResult(files.TryGetValue(name, out var body) ? new HttpResponseMessage { Content = new ByteArrayContent(body) } : new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
+    }
+
+    /// <summary>Um tradutor a quem falta o frances. Coming: ele esta sendo baixado; sem isso, nao ha internet.</summary>
+    private sealed class Lacking : ITranslationProvider
+    {
+        private readonly List<string> _asked = new();
+        public TaskCompletionSource? Coming;
+        public string Name => "Falta";
+        public int MaxItems => 12;
+        public int MaxChars => 4000;
+        public PackProgress? Downloading { get; private set; }
+        public int Asked(string text) { lock (_asked) return _asked.Count(t => t == text); }
+        public async Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<string> texts, string? source, string target, CancellationToken ct)
+        {
+            lock (_asked) _asked.AddRange(texts);
+            bool split = texts.Any(t => t.StartsWith("en"));
+            if (!split)
+            {
+                if (Coming == null) throw new TranslationException("falta o idioma") { JustThese = true };
+                Downloading = new PackProgress(LanguagePack.All[0], 1, 2);
+                await Coming.Task.WaitAsync(ct);
+                Downloading = null;
+            }
+            return texts.Select(t => split && t.StartsWith("fr") ? new TranslationResult(t, "fr") { Later = true } : new TranslationResult("pt:" + t, t[..2])).ToList();
         }
     }
 
@@ -88,6 +121,12 @@ public static class LocalTranslationTests
             Equal("en", english.Of("Continue", "pt-BR"), "sem nada antes, ingles");
             english.Of("¿Dónde está el castillo que me dijiste?", "pt-BR");
             Equal("es", english.Of("Continuar", "pt-BR"), "curto demais: a lingua da frase anterior");
+            // A tela tem as duas linguas: o navegador em portugues e o quadrinho em ingles.
+            english.Of("Você não vai acreditar no que aconteceu.", "pt-BR");
+            Equal("en", english.Of("THE LAST TRAIN", "pt-BR"), "uma palavra do ingles e nenhuma do portugues");
+            Equal("pt", english.Of("Final", "pt-BR"), "nada que diga: a lingua da frase anterior");
+            Equal("pt", english.Of("as casas", "pt-BR"), "uma palavra que existe nas duas nao decide");
+            Equal("pt", english.Of("la casa", "pt-BR"), "nem a que existe em outras tres");
             // Uma lingua que falta baixar precisa de mais provas que duas palavras parecidas.
             var careful = new LanguageGuess();
             Equal("en", careful.Of("la casa de", "pt-BR", l => l == "en"), "uma frase que pode ser de duas linguas nao vale um download");
@@ -164,8 +203,15 @@ public static class LocalTranslationTests
                 Assert(!store.Has(pack) && store.Downloading == null, "continua faltando");
                 site["modelo.gz"] = good;
             }
+            net.CutFirst = 1;
             store.EnsureAsync(pack).Wait();
-            Assert(store.Has(pack), "e depois baixa certo");
+            Assert(store.Has(pack), "e depois baixa certo, mesmo que a internet caia no meio uma vez");
+            Assert(store.Remove(pack), "apagado de novo");
+            net.CutFirst = 9;
+            try { store.EnsureAsync(pack).Wait(); Assert(false, "baixou sem internet"); }
+            catch (AggregateException ex) { Assert(ex.InnerException is TranslationException { JustThese: true, Message: var m } && m.Contains("internet"), "a culpa e da internet, e nao do disco: " + ex.InnerException?.Message); }
+            net.CutFirst = 0;
+            store.EnsureAsync(pack).Wait();
 
             // O que vem com o programa vale sem download e nao se apaga.
             var other = new LanguagePackStore(Folder(), http, () => folder);
@@ -189,6 +235,34 @@ public static class LocalTranslationTests
             // Pedir de novo mostra a que a pessoa nao viu, e depois volta.
             Equal("rapida hello there", service.RetranslateAsync("hello there").Result);
             Assert(service.TryGetCached("hello there", out var now) && now.Text == "rapida hello there", "a escolhida fica");
+            service.DisposeAsync().AsTask().Wait();
+        });
+
+        Test("traducao: um idioma que falta segura so os textos dele", () =>
+        {
+            // Sem internet: o frances falha, e o ingles que vem depois nao espera por isso.
+            var provider = new Lacking();
+            var service = new TranslationService(provider, null, "pt-BR", new(100));
+            service.SetWanted(["fr a"]);
+            Assert(SpinWait.SpinUntil(() => service.Health == ServiceHealth.Offline, 3000), "a falta aparece");
+            var watch = Stopwatch.StartNew();
+            service.SetWanted(["fr a", "en b"]);
+            Assert(SpinWait.SpinUntil(() => service.TryGetCached("en b", out _), 3000) && watch.ElapsedMilliseconds < 900, $"o outro texto em {watch.ElapsedMilliseconds} ms");
+            Equal(1, provider.Asked("fr a"), "e o que falhou nao e pedido sem parar");
+            service.DisposeAsync().AsTask().Wait();
+
+            // Baixando: mesmo com todos os que traduzem a espera dele, o resto passa.
+            provider = new Lacking { Coming = new TaskCompletionSource() };
+            service = new TranslationService(provider, null, "pt-BR", new(100));
+            foreach (var text in new[] { "fr a", "fr b", "fr c" })
+            {
+                service.SetWanted([text]);
+                Assert(SpinWait.SpinUntil(() => provider.Asked(text) == 1, 3000), text + " foi pedido");
+            }
+            service.SetWanted(["fr a", "fr b", "fr c", "en d"]);
+            Assert(SpinWait.SpinUntil(() => service.TryGetCached("en d", out _), 3000), "o ingles nao espera o download");
+            provider.Coming.SetResult();
+            Assert(SpinWait.SpinUntil(() => service.TryGetCached("fr a", out _) && service.TryGetCached("fr c", out _), 3000), "e o frances aparece quando chega");
             service.DisposeAsync().AsTask().Wait();
         });
 
@@ -227,6 +301,7 @@ public static class LocalTranslationTests
             engine.WarmUpAsync("en", "pt-BR", default).Wait();
             Equal("Onde está o livro?", One("Where is the book?"));
             Equal("O REI ESTÁ MORTO.", One("THE KING IS DEAD."), "quadrinhos em maiusculas");
+            Equal("INÍCIO", One("HOME", "en"), "e os botoes tambem");
             Equal("Novo jogo", One("New Game"));
             Equal("Já está em português.", One("Já está em português."), "o que ja esta na lingua fica como esta");
             Assert(One("I love you, but you never call me.").Contains("você"), "fala de voce: " + One("I love you, but you never call me."));
@@ -248,6 +323,18 @@ public static class LocalTranslationTests
             Assert(idle.Result[0].Text.Length > 0, "descansar no meio de uma traducao nao a derruba");
             engine.Rest();
             Assert(One("Good night, my friend.").Length > 0, "e depois acorda");
+        });
+
+        Test("tradutor local: uma frase numa lingua que falta nao segura as outras", () =>
+        {
+            using var http = new HttpClient(new Files(new()));
+            using var engine = new LocalEngine(new LanguagePackStore(Folder(), http, () => languages) { RetryWaits = [] });
+            string[] page = ["She opened the letter and read it twice.", "Je ne sais pas ce que tu as fait, mon ami.", "Then she put it in the fire."];
+            var results = engine.TranslateAsync(page, null, "pt-BR").Result;
+            Assert(!results[0].Later && results[0].Text.Contains("carta") && !results[2].Later && results[2].Text.Contains("fogo"), "o ingles sai na hora: " + results[0].Text);
+            Assert(results[1].Later && results[1].Text == page[1], "o frances fica como esta");
+            try { _ = engine.TranslateAsync([page[1]], null, "pt-BR").Result; Assert(false, "traduziu sem o idioma"); }
+            catch (AggregateException ex) { Assert(ex.InnerException is TranslationException { JustThese: true }, "sozinho, ele diz o que faltou"); }
         });
 
         Test("tradutor local: os nomes da pessoa ficam como ela escreveu", () =>

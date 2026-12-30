@@ -201,6 +201,18 @@ internal static class CaptionTests
             Assert(sizes.Max() / sizes.Min() < 1.23, "letras parecidas: " + string.Join(" ", sizes));
         });
 
+        Test("legenda: no lugar de um texto em maiusculas, a traducao vai em maiusculas", () =>
+        {
+            string Shown(string text, string translation, DisplayMode mode = DisplayMode.Replace) =>
+                LayoutEngine.Arrange(new RectI(0, 0, 1280, 720), new[] { Block(text, new RectI(300, 300, 200, 30), translation) }, new WpfTextMeasurer("pt-BR"), new LayoutOptions { Mode = mode }).Captions.Single().Text;
+            Equal("NÃO FUI EU!", Shown("IT WASN'T ME!", "Não fui eu!"));
+            Equal("LIGADO", Shown("ON", "Ligado"));
+            Equal("Não fui eu!", Shown("It wasn't me!", "Não fui eu!"));
+            Equal("Aperte E", Shown("Press E", "Aperte E"));
+            Equal("Eu", Shown("I", "Eu"), "uma letra so nao diz nada");
+            Equal("Não fui eu!", Shown("IT WASN'T ME!", "Não fui eu!", DisplayMode.Below), "ao lado do original, a leitura mais facil");
+        });
+
         Test("legenda: o original que vai junto fica apagado", () =>
         {
             var block = Block("やっと会えたね。", new RectI(100, 100, 300, 60), "Enfim nos vimos.");

@@ -204,7 +204,7 @@ internal static class LookTests
 
         Test("aparencia: uma letra lida como maiuscula por engano nao encolhe a linha", () =>
         {
-            foreach (double size in new[] { 16.0, 24, 40 })
+            foreach (double size in new[] { 16.0, 18, 20, 22, 24, 27, 30, 34, 40 })
                 foreach (var text in new[] { "we saw no one near us", "We saw no one near us" })
                 {
                     var (frame, bounds, line) = Page(Brushes.White, Brushes.Black, size, 400, text: text);

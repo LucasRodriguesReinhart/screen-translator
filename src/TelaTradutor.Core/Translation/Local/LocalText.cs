@@ -9,8 +9,8 @@ internal static class LocalText
     public static string Translate(string text, IReadOnlyList<MarianTranslator> route, string target, ParallelOptions? hands, CancellationToken ct)
     {
         // Quadrinhos vem todos em maiusculas, e os modelos aprenderam com texto comum: "THE KING IS DEAD" saia errado.
-        bool shouting = Shouting(text);
-        if (shouting) text = Calm(text);
+        int capitals = Capitals(text);
+        if (capitals >= 4) text = Calm(text);
         bool spaced = target.Split('-')[0] is not ("ja" or "zh");
         var parts = Sentences.Split(text);
         var translated = new string[parts.Count];
@@ -37,30 +37,21 @@ internal static class LocalText
         }
         var result = answer.ToString().Trim();
         if (spaced) result = Quotes(result, text);
-        return shouting ? result.ToUpper(CultureInfo.InvariantCulture) : result;
+        return capitals >= 2 ? result.ToUpper(CultureInfo.InvariantCulture) : result;
     }
 
-    /// <summary>Tudo em maiusculas, e nao uma sigla ("HP", "NASA").</summary>
-    private static bool Shouting(string text)
+    /// <summary>Quantas letras tem um texto todo em maiusculas; 0 se alguma letra dele nao e maiuscula.</summary>
+    internal static int Capitals(string text)
     {
-        int upper = 0, words = 0;
-        bool inside = false;
+        int upper = 0;
         foreach (char c in text)
-        {
-            if (char.IsLower(c) || c >= '\u3041') return false;
-            bool letter = char.IsUpper(c);
-            if (letter)
-            {
-                upper++;
-                if (!inside) words++;
-            }
-            inside = letter || inside && c is '\'' or '’';
-        }
-        return upper >= 6 && words >= 2 || upper >= 5;
+            if (char.IsUpper(c)) upper++;
+            else if (char.IsLetter(c)) return 0;
+        return upper;
     }
 
     /// <summary>Minusculas, com maiuscula no comeco das frases e no "I" do ingles.</summary>
-    private static string Calm(string text)
+    internal static string Calm(string text)
     {
         var letters = text.ToLowerInvariant().ToCharArray();
         bool start = true;

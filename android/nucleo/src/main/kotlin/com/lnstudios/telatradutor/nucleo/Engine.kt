@@ -8,8 +8,8 @@ import java.util.concurrent.Future
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Uma traducao e a lingua de que ela veio. */
-data class Translated(val text: String, val language: String)
+/** Uma traducao e a lingua de que ela veio. [later]: a lingua ainda nao esta no aparelho, e o texto voltou como foi. */
+data class Translated(val text: String, val language: String, val later: Boolean = false)
 
 /**
  * O tradutor deste aparelho: descobre a lingua, junta os modelos do caminho e traduz varias frases ao mesmo tempo. Um so para o
@@ -38,29 +38,47 @@ class Engine(val packs: PackStore, hands: Int = (Runtime.getRuntime().availableP
     /** A lingua do ultimo texto que nao deixou duvida: serve de palpite para a proxima tela. */
     val latestLanguage get() = guess.latest
 
-    /** Traduz cada texto. [source] null = descobrir. Idioma que falta e baixado antes; falha vira [TranslationException]. */
+    /**
+     * Traduz cada texto. [source] null = descobrir. Idioma que falta e baixado antes; falha vira [TranslationException]. Se ele so faz
+     * falta a uma parte pequena (uma frase em frances num livro em ingles), o resto nao espera: esses textos voltam com later.
+     */
     fun translate(texts: List<String>, source: String?, target: String, stop: Stop = Stop()): List<Translated> {
         val results = arrayOfNulls<Translated>(texts.size)
-        val pending = ArrayList<Int>()
+        val unknown = ArrayList<Int>()
         for (i in texts.indices) {
             val known = synchronized(memory) { memory[key(texts[i], source, target)] }
-            if (known != null) results[i] = known else pending += i
+            if (known != null) results[i] = known else unknown += i
         }
-        if (pending.isEmpty()) return results.map { it!! }
+        if (unknown.isEmpty()) return results.map { it!! }
+        var pending: List<Int> = unknown
 
-        val languages = pending.map { source ?: languageOf(texts[it], target) }
+        var languages = pending.map { source ?: languageOf(texts[it], target) }
         val routes = languages.distinct().associateWith {
             LanguagePack.route(it, target) ?: throw TranslationException("Este par de idiomas ainda não tem tradução.")
         }
         val absent = routes.values.flatten().distinct().filterNot { packs.has(it) }
-        if (absent.isNotEmpty() && absent.any { packs.progressOf(it) == null } && !mayDownload(absent)) throw PackMissing(absent)
-        // Todos de uma vez: o andamento mostra a soma deles.
-        absent.forEach { packs.start(it) }
-        absent.forEach { packs.ensure(it, stop) }
+        if (absent.isNotEmpty()) {
+            val lacking = routes.filterValues { route -> route.any { it in absent } }.keys
+            fun size(here: Boolean) = pending.indices.filter { (languages[it] in lacking) != here && routes.getValue(languages[it]).isNotEmpty() }.sumOf { texts[pending[it]].length }
+            val ready = size(true) + results.filterNotNull().filter { LanguagePack.code(it.language) != LanguagePack.code(target) }.sumOf { it.text.length }
+            fun may() = absent.all { packs.progressOf(it) != null } || mayDownload(absent)
+            if (size(false) * 2 < ready) {
+                // Sem internet, ou so com a do chip, ele fica para depois sem incomodar ninguem.
+                if (try { may() } catch (_: TranslationException) { false }) absent.forEach { packs.start(it) }
+                val (away, here) = pending.indices.partition { languages[it] in lacking }
+                for (k in away) results[pending[k]] = Translated(texts[pending[k]], languages[k], later = true)
+                languages = here.map { languages[it] }.also { pending = here.map { k -> pending[k] } }
+            } else {
+                if (!may()) throw PackMissing(absent)
+                // Todos de uma vez: o andamento mostra a soma deles.
+                absent.forEach { packs.start(it) }
+                absent.forEach { packs.ensure(it, stop) }
+            }
+        }
 
         enter()
         try {
-            val opened = routes.mapValues { (_, route) -> route.map { model(it) } }
+            val opened = languages.distinct().associateWith { routes.getValue(it).map(::model) }
             val plans = pending.indices.map { LocalText.plan(texts[pending[it]], opened.getValue(languages[it]), target) }
             // A mesma frase aparece varias vezes numa tela ("Curtir", "Responder"): traduzida uma vez.
             val once = LinkedHashMap<Pair<String, String>, MutableList<LocalText.Work>>()

@@ -77,6 +77,24 @@ class PackStoreTest {
         assertTrue("e depois baixa certo", store.has(pack))
     }
 
+    @Test fun `quem espera um idioma e avisado uma vez, quando ele chega`() {
+        val store = store()
+        var came = 0
+        var other = 0
+        store.await(listOf(pack)) { came++ }
+        val giveUp = store.await(listOf(pack)) { other++ }
+        giveUp()
+        assertEquals(0, came)
+        store.ensure(pack)
+        // O aviso sai logo depois de o download soltar quem esperava.
+        for (i in 0 until 200) if (came == 0) Thread.sleep(5)
+        store.remove(LanguagePack("yy", "en", "yy-en", pack.files))
+        assertEquals("uma vez so", 1, came)
+        assertEquals("quem desistiu nao e avisado", 0, other)
+        store.await(listOf(pack)) { came++ }
+        assertEquals("ja esta aqui: na hora", 2, came)
+    }
+
     @Test fun `parar um download libera quem esperava`() {
         val store = PackStore(folder.root) { url ->
             object : java.io.InputStream() {

@@ -11,11 +11,13 @@ class ReadingFeed(
     private val pieces: List<Piece>,
     private val background: Executor,
     private val main: Executor,
-    private val translate: (List<String>, Stop) -> List<String>,
+    /** null no lugar de uma traducao: a lingua desse trecho ainda nao esta no aparelho, e ele fica no original ate [again]. */
+    private val translate: (List<String>, Stop) -> List<String?>,
 ) {
     private val done = arrayOfNulls<String>(pieces.size)
     private val stop = Stop()
     private val asked = ArrayDeque<Int>()
+    private val later = HashSet<Int>()
     private var first = 0
     private var last = -1
 
@@ -30,6 +32,16 @@ class ReadingFeed(
 
     /** A traducao de um trecho, ou null se ainda nao chegou. */
     operator fun get(index: Int) = done[index]
+
+    /** O trecho esta no original so ate a lingua dele chegar. */
+    fun isLater(index: Int) = index in later
+
+    /** Chegou um idioma: o que esperava por ele volta para a fila. */
+    fun again() {
+        for (i in later) done[i] = null
+        later.clear()
+        if (!working) next()
+    }
 
     /** Traducoes guardadas da leitura anterior. */
     fun restore(index: Int, text: String) { if (index in done.indices) done[index] = text }
@@ -53,13 +65,16 @@ class ReadingFeed(
         working = batch.isNotEmpty()
         if (!working) return
         background.execute {
-            var texts: List<String>? = null
+            var texts: List<String?>? = null
             var failure: Exception? = null
             try { texts = translate(batch.map { pieces[it].text }, stop) } catch (_: Stopped) { return@execute } catch (e: Exception) { failure = e }
             main.execute {
                 if (stop.stopped) return@execute
                 if (texts != null) {
-                    for ((k, i) in batch.withIndex()) done[i] = texts[k].trim().ifEmpty { pieces[i].text }
+                    for ((k, i) in batch.withIndex()) {
+                        if (texts[k] == null) later += i
+                        done[i] = texts[k]?.trim().orEmpty().ifEmpty { pieces[i].text }
+                    }
                     arrived?.invoke(batch)
                     next()
                 } else {

@@ -46,6 +46,10 @@ class Placer(private val context: Context, private val engine: Engine) {
         }
     }
 
+    /** Os idiomas que faltaram a um ou outro texto da ultima imagem. Ele ficou no original; quando chegarem, vale olhar de novo. */
+    var lacking: Set<LanguagePack> = emptySet()
+        private set
+
     /** As frases da imagem que tem o que traduzir. */
     fun blocks(lines: List<Line>, least: Float = .4f): List<Block> =
         Grouper.group(lines).filter { Script.hasWords(it.text) && it.confidence >= least }
@@ -56,6 +60,7 @@ class Placer(private val context: Context, private val engine: Engine) {
         if (readable.isEmpty()) return emptyList()
         val texts = readable.map { Script.clean(it.text) }
         val answers = engine.translate(texts, source, target, stop)
+        lacking = answers.filter { it.later }.flatMap { engine.packs.missing(it.language, target).orEmpty() }.toSet()
         val languages = HashMap<Block, String>()
         for ((i, block) in readable.withIndex()) {
             val answer = answers[i]

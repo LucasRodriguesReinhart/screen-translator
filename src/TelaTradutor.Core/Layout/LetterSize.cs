@@ -77,9 +77,10 @@ internal static class LetterSize
         int edge = from, foot = to;
         while (edge > first && ink[edge - 1] > full * 0.62f) edge--;
         while (foot <= last && ink[foot] > full * 0.62f) foot++;
-        float like = (foot - edge + Part(edge - 1) + Part(foot)) / Small;
-        if (doubtful && foot - edge > (last - first + 1 - down * size) * 0.88f) size = high / (Above('e') + down);
-        return (Math.Clamp(like, size * 0.78f, size * 1.08f), size);
+        float body = foot - edge + Part(edge - 1) + Part(foot);
+        // Numa maiuscula de verdade, as minusculas tem uns tres quartos da altura dela.
+        if (doubtful && body > (high - down * size) * 0.83f) size = high / (Above('e') + down);
+        return (Math.Clamp(body / Small, size * 0.78f, size * 1.08f), size);
 
         // A parte da linha de pontos da borda que a letra cobre.
         float Part(int y) => y >= 0 && y < ink.Length ? Math.Clamp((ink[y] / full - 0.3f) / 0.5f, 0, 1) : 0;

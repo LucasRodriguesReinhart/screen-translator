@@ -1,4 +1,6 @@
+using System.Globalization;
 using TelaTradutor.Core.Text;
+using TelaTradutor.Core.Translation.Local;
 
 namespace TelaTradutor.Core.Layout;
 
@@ -173,6 +175,8 @@ public static class LayoutEngine
             // elas na altura do original (a leitura em letra legivel, a marca na de sempre), so a traducao e
             // colocada. A duvida continua marcada no canto da legenda.
             var translation = block.Caption!;
+            // O tradutor recebe "GAME OVER" em caixa de frase; no lugar do original, a resposta volta para as maiusculas dele.
+            if (options.Mode != DisplayMode.Below && LocalText.Capitals(block.Text) >= 2) translation = translation.ToUpper(CultureInfo.InvariantCulture);
             caption = null;
             float usual = Math.Min(BaseFont(block, options), limits.GetValueOrDefault(block.Id, float.MaxValue));
             var align = AlignOf(block, blocks, screen);

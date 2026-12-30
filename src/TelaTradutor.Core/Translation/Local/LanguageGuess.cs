@@ -50,7 +50,8 @@ internal sealed class LanguageGuess
             // So ideogramas, sem nenhum que seja so do chines, logo depois de japones: e japones ("最高", "説明書").
             lock (_gate) return _last = script.StartsWith("zh", StringComparison.Ordinal) && _last == "ja" && !SessionLanguage.IsChinese(text) ? "ja" : script;
         }
-        var (best, sure, score) = ByWords(text);
+        var before = _last;
+        var (best, sure, score, old) = ByWords(text, before);
         bool absent = best != null && score < 3 && ready?.Invoke(best) == false;
         bool missing = sure && absent;
         lock (_gate)
@@ -58,6 +59,9 @@ internal sealed class LanguageGuess
             if (missing && _doubt != best) (_doubt, best, sure) = (best, null, false);
             else if (absent && !sure) best = null;
             if (best != null && sure) return _last = best;
+            // Duas linguas na mesma tela (um quadrinho em ingles num navegador em portugues): "THE LAST TRAIN" tem uma palavra do
+            // ingles e nenhuma da lingua que veio antes, e isso decide.
+            if (best != null && score >= 1 && old == 0) return best;
             // Uma palavra so que tambem existe na lingua de quem le ("Menu", "Final") nao prova nada: vale o que veio antes.
             return _last ?? best ?? (LanguagePack.Code(target) == "en" ? "es" : "en");
         }
@@ -70,12 +74,15 @@ internal sealed class LanguageGuess
         var other => other ?? (text.Any(c => c is >= '\u0900' and <= '\u097F') ? "hi" : null),
     };
 
-    /// <summary>sure: ha sinal bastante para a frase valer tambem pelas curtas que vierem depois.</summary>
-    internal static (string? Best, bool Sure, double Score) ByWords(string text)
+    /// <summary>
+    /// Sure: ha sinal bastante para a frase valer tambem pelas curtas que vierem depois. Before: os pontos da lingua que veio antes,
+    /// ou os de quem ficou em segundo, se ele quase empatou.
+    /// </summary>
+    private static (string? Best, bool Sure, double Score, double Before) ByWords(string text, string? before)
     {
         var words = text.ToLowerInvariant().Replace('’', '\'').Split(Breaks, StringSplitOptions.RemoveEmptyEntries);
         string? best = null;
-        double top = 0, second = 0;
+        double top = 0, second = 0, old = 0;
         foreach (var (code, known, letters) in Latin)
         {
             double score = 0;
@@ -85,10 +92,11 @@ internal sealed class LanguageGuess
                 if (known.Contains(word)) score += word.Length == 1 ? 0.4 : 1;
                 if (letters.Length > 0 && word.AsSpan().IndexOfAny(letters) >= 0) score += 0.8;
             }
+            if (code == before) old = score;
             if (score > top) (second, top, best) = (top, score, code);
             else if (score > second) second = score;
         }
-        return (best, top >= 2 && top >= second * 1.25 && top >= words.Length * 0.15, top);
+        return (best, top >= 2 && top >= second * 1.25 && top >= words.Length * 0.15, top, top >= second * 1.25 ? old : second);
     }
 
     private static readonly char[] Breaks = " \t\r\n.,;:!?\"“”«»()[]{}…—–-/\\|*#<>0123456789".ToCharArray();

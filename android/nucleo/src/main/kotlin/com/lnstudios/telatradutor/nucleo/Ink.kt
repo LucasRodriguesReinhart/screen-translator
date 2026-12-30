@@ -37,7 +37,7 @@ object Ink {
             var text = line.text
             if (small > 0 && text.any { it in TWINS } && text.all { above(it) < .6f || it in TWINS }) {
                 val (up, down) = reach(text)
-                if (small > box.h * .88f * up / (up + down)) text = text.map { if (it in TWINS) it.lowercaseChar() else it }.joinToString("")
+                if (small > box.h * .83f * up / (up + down)) text = text.map { if (it in TWINS) it.lowercaseChar() else it }.joinToString("")
             }
             val (up, down) = reach(text)
             val size = if (up > 0) box.h / (up + down) else 0f

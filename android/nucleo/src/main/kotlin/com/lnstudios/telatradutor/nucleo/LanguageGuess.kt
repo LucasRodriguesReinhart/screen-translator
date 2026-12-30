@@ -24,7 +24,10 @@ class LanguageGuess {
             last = language
             return language
         }
-        var (best, sure, score) = byWords(text)
+        val guess = byWords(text, last)
+        var best = guess.language
+        var sure = guess.sure
+        val score = guess.score
         val absent = best != null && score < 3 && ready?.invoke(best) == false
         if (sure && absent && doubt != best) {
             doubt = best
@@ -32,6 +35,9 @@ class LanguageGuess {
             sure = false
         } else if (absent && !sure) best = null
         if (best != null && sure) return best.also { last = it }
+        // Duas linguas na mesma tela (um quadrinho em ingles num navegador em portugues): "THE LAST TRAIN" tem uma palavra do ingles
+        // e nenhuma da lingua que veio antes, e isso decide.
+        if (best != null && score >= 1 && guess.before == 0.0) return best
         // Uma palavra so que tambem existe na lingua de quem le ("Menu", "Final") nao prova nada: vale o que veio antes.
         return last ?: best ?: if (LanguagePack.code(target) == "en") "es" else "en"
     }
@@ -42,7 +48,8 @@ class LanguageGuess {
         doubt = null
     }
 
-    data class Guess(val language: String?, val sure: Boolean, val score: Double)
+    /** [before]: os pontos da lingua que veio antes, ou os de quem ficou em segundo, se ele quase empatou. */
+    private class Guess(val language: String?, val sure: Boolean, val score: Double, val before: Double)
 
     private class Language(val code: String, words: String, val letters: String) {
         val words = words.split(' ').toHashSet()
@@ -56,11 +63,12 @@ class LanguageGuess {
         }
 
         /** sure: ha sinal bastante para a frase valer tambem pelas curtas que vierem depois. */
-        fun byWords(text: String): Guess {
+        private fun byWords(text: String, before: String?): Guess {
             val words = text.lowercase().replace('’', '\'').split(*BREAKS).filter { it.isNotEmpty() }
             var best: String? = null
             var top = 0.0
             var second = 0.0
+            var old = 0.0
             for (language in LATIN) {
                 var score = 0.0
                 for (word in words) {
@@ -68,13 +76,14 @@ class LanguageGuess {
                     if (word in language.words) score += if (word.length == 1) 0.4 else 1.0
                     if (language.letters.isNotEmpty() && word.any { it in language.letters }) score += 0.8
                 }
+                if (language.code == before) old = score
                 if (score > top) {
                     second = top
                     top = score
                     best = language.code
                 } else if (score > second) second = score
             }
-            return Guess(best, top >= 2 && top >= second * 1.25 && top >= words.size * 0.15, top)
+            return Guess(best, top >= 2 && top >= second * 1.25 && top >= words.size * 0.15, top, if (top >= second * 1.25) old else second)
         }
 
         private val BREAKS = " \t\r\n.,;:!?\"“”«»()[]{}…—–-/\\|*#<>0123456789".toCharArray()

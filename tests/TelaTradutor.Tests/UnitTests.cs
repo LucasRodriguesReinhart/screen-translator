@@ -319,6 +319,7 @@ public static class UnitTests
         {
             Equal("Game over", TextFilters.ForTranslation("GAME OVER"));
             Equal("NPC", TextFilters.ForTranslation("NPC"));
+            Equal("It wasn't me. I swear I'm innocent!", TextFilters.ForTranslation("IT WASN'T ME. I SWEAR I'M INNOCENT!"), "cada frase comeca com maiuscula");
             Equal("Press E", TextFilters.ForTranslation("Press E"));
         });
 

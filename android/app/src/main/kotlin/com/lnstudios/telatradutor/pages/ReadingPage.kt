@@ -18,6 +18,7 @@ import android.widget.TextView
 import com.lnstudios.telatradutor.Languages
 import com.lnstudios.telatradutor.app
 import com.lnstudios.telatradutor.nucleo.Book
+import com.lnstudios.telatradutor.nucleo.LanguagePack
 import com.lnstudios.telatradutor.nucleo.PackMissing
 import com.lnstudios.telatradutor.nucleo.PieceKind
 import com.lnstudios.telatradutor.nucleo.Reading
@@ -87,14 +88,25 @@ class ReadingPage(stage: Stage, private val book: Book, private var reading: Rea
         return ReadingFeed(book.pieces, app.work, app.main) { texts, stop ->
             val answers = app.engine.translate(texts, source, target, stop)
             if (source == null) answers.groupingBy { it.language }.eachCount().maxByOrNull { it.value }?.let { guessed = it.key }
-            answers.map { it.text }
+            val away = answers.filter { it.later }.flatMap { app.packs.missing(it.language, target).orEmpty() }
+            if (away.isNotEmpty()) app.main.execute { if (!stop.stopped) await(away) }
+            answers.map { if (it.later) null else it.text }
         }.also { feed -> app.library.translations(reading, target).forEach { (i, text) -> feed.restore(i, text) } }
     }
     @Volatile private var guessed: String? = null
 
+    /** Idiomas de um ou outro paragrafo do livro. Quando chegam, eles saem do original. */
+    private val lacking = HashSet<LanguagePack>()
+    private var giveUp: () -> Unit = {}
+    private fun await(packs: List<LanguagePack>) {
+        if (!lacking.addAll(packs)) return
+        giveUp()
+        giveUp = app.packs.await(lacking.toList()) { app.main.execute { lacking.clear(); feed.again() } }
+    }
+
     private fun listenFeed() {
         feed.arrived = { arrived ->
-            arrived.forEach { i -> feed[i]?.let { fresh[i] = it } }
+            arrived.forEach { i -> if (!feed.isLater(i)) feed[i]?.let { fresh[i] = it } }
             if (fresh.size >= 24) save()
             for (k in 0 until list.childCount) {
                 val i = list.firstVisiblePosition + k
@@ -255,6 +267,8 @@ class ReadingPage(stage: Stage, private val book: Book, private var reading: Rea
         reading = reading.copy(language = code.ifEmpty { null })
         feed.close()
         fresh.clear()
+        giveUp()
+        lacking.clear()
         guessed = null
         asked = false
         feed = feed()
@@ -319,7 +333,7 @@ class ReadingPage(stage: Stage, private val book: Book, private var reading: Rea
 
     override fun shown() { list.post(::look); bars(); awake() }
     override fun hidden() { stopVoice(); save(); bars(!context.isDark); root.removeCallbacks(sleep); window(false) }
-    override fun closed() { feed.close(); window(false) }
+    override fun closed() { giveUp(); feed.close(); window(false) }
 
     /** O paragrafo no alto da pagina, e quanto dele ja passou. */
     private var high = reading.place.coerceIn(0, book.pieces.lastIndex) to 0

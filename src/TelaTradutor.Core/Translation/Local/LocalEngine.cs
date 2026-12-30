@@ -23,17 +23,24 @@ public sealed class LocalEngine : IDisposable
     public string LanguageOf(string text, string target) => _guess.Of(text, target, from => Packs.Missing(from, target) is { Count: 0 });
 
     /// <summary>
-    /// Traduz cada texto. source null = descobrir. Idioma que falta e baixado antes; falha vira TranslationException.
+    /// Traduz cada texto. source null = descobrir. Idioma que falta e baixado antes; falha vira TranslationException. Se so
+    /// alguns textos precisam dele (uma frase em frances num livro em ingles), os outros nao esperam: eles voltam com Later.
     /// </summary>
     public async Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<string> texts, string? source, string target, CancellationToken ct = default)
     {
         var languages = texts.Select(t => source ?? LanguageOf(t, target)).ToArray();
         var routes = new Dictionary<string, IReadOnlyList<LanguagePack>>(StringComparer.Ordinal);
         foreach (var language in languages.Distinct())
-        {
             routes[language] = LanguagePack.Route(language, target)
                 ?? throw new TranslationException("Este par de idiomas ainda não funciona sem internet. Em Ajustes, escolha o Google Tradutor.");
-            foreach (var pack in routes[language]) await Packs.EnsureAsync(pack, ct).ConfigureAwait(false);
+        var absent = routes.Where(r => r.Value.Any(p => !Packs.Has(p))).Select(r => r.Key).ToHashSet(StringComparer.Ordinal);
+        bool split = absent.Count > 0 && absent.Count < routes.Count;
+        foreach (var pack in absent.SelectMany(language => routes[language]).Distinct())
+        {
+            var coming = Packs.EnsureAsync(pack, ct);
+            if (!split) await coming.ConfigureAwait(false);
+            // Quem perguntar de novo por esses textos fica sabendo da falha.
+            else _ = coming.ContinueWith(t => t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
         }
         return await Task.Run(() =>
         {
@@ -46,6 +53,7 @@ public sealed class LocalEngine : IDisposable
                 bool many = texts.Count >= Hands;
                 void One(int i)
                 {
+                    if (split && absent.Contains(languages[i])) { results[i] = new TranslationResult(texts[i], languages[i]) { Later = true }; return; }
                     var models = routes[languages[i]].Select(Model).ToList();
                     var text = models.Count == 0 ? texts[i] : LocalText.Translate(texts[i], models, target, many ? null : hands, ct);
                     results[i] = new TranslationResult(text, languages[i]);

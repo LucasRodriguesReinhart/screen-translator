@@ -170,8 +170,8 @@ internal object LocalText {
     fun plan(text: String, route: List<PairTranslator>, target: String): Plan {
         if (route.isEmpty()) return Plan(emptyList()) { text }
         // Quadrinhos vem todos em maiusculas, e os modelos aprenderam com texto comum: "THE KING IS DEAD" saia errado.
-        val shouting = shouting(text)
-        val parts = Sentences.split(if (shouting) calm(text) else text)
+        val capitals = capitals(text)
+        val parts = Sentences.split(if (capitals >= 4) calm(text) else text)
         val works = parts.map { Work(route, it.text) }
         val spaced = LanguagePack.code(target).substringBefore('-') !in setOf("ja", "zh")
         return Plan(works) {
@@ -182,25 +182,15 @@ internal object LocalText {
                 val gap = parts[i].gap
                 answer.append(if ('\n' in gap) gap else if (!spaced) "" else gap.ifEmpty { " " })
             }
-            answer.toString().trim().let { if (spaced) quotes(it, text) else it }.let { if (shouting) it.uppercase() else it }
+            answer.toString().trim().let { if (spaced) quotes(it, text) else it }.let { if (capitals >= 2) it.uppercase() else it }
         }
     }
 
-    /** Tudo em maiusculas, e nao uma sigla ("HP", "NASA"). */
-    fun shouting(text: String): Boolean {
+    /** Quantas letras tem um texto todo em maiusculas; 0 se alguma letra dele nao e maiuscula. */
+    fun capitals(text: String): Int {
         var upper = 0
-        var words = 0
-        var inside = false
-        for (c in text) {
-            if (c.isLowerCase() || c >= '\u3041') return false
-            val letter = c.isUpperCase()
-            if (letter) {
-                upper++
-                if (!inside) words++
-            }
-            inside = letter || inside && (c == '\'' || c == '’')
-        }
-        return upper >= 6 && words >= 2 || upper >= 5
+        for (c in text) if (c.isUpperCase()) upper++ else if (c.isLetter()) return 0
+        return upper
     }
 
     /** Minusculas, com maiuscula no comeco das frases e no "I" do ingles. */

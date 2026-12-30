@@ -37,6 +37,12 @@ class LanguageTest {
         assertEquals("sem nada antes, ingles", "en", english.of("Continue", "pt-BR"))
         english.of("¿Dónde está el castillo que me dijiste?", "pt-BR")
         assertEquals("curto demais: a lingua da frase anterior", "es", english.of("Continuar", "pt-BR"))
+        // A tela tem as duas linguas: o navegador em portugues e o quadrinho em ingles.
+        english.of("Você não vai acreditar no que aconteceu.", "pt-BR")
+        assertEquals("uma palavra do ingles e nenhuma do portugues", "en", english.of("THE LAST TRAIN", "pt-BR"))
+        assertEquals("nada que diga: a lingua da frase anterior", "pt", english.of("Final", "pt-BR"))
+        assertEquals("uma palavra que existe nas duas nao decide", "pt", english.of("as casas", "pt-BR"))
+        assertEquals("nem a que existe em outras tres", "pt", english.of("la casa", "pt-BR"))
         val careful = LanguageGuess()
         assertEquals("uma frase que pode ser de duas linguas nao vale um download", "en", careful.of("la casa de", "pt-BR") { it == "en" })
         assertEquals("nem uma frase curta", "en", careful.of("el rey está", "pt-BR") { it == "en" })

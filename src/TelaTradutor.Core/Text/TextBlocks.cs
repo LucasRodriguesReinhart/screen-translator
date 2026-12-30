@@ -1,6 +1,7 @@
 using System.Text;
 using TelaTradutor.Core.Context;
 using TelaTradutor.Core.Ocr;
+using TelaTradutor.Core.Translation.Local;
 
 namespace TelaTradutor.Core.Text;
 
@@ -370,11 +371,7 @@ public static class TextFilters
     public static string ForTranslation(string text)
     {
         text = CleanForTranslation(text);
-        if (!IsCapitals(text)) return text;
-        var chars = text.ToLowerInvariant().ToCharArray();
-        int first = Array.FindIndex(chars, char.IsLetter);
-        if (first >= 0) chars[first] = char.ToUpperInvariant(chars[first]);
-        return new string(chars);
+        return IsCapitals(text) ? LocalText.Calm(text) : text;
     }
 
     private const string Openers = "「『（(【［[〈《“‘";

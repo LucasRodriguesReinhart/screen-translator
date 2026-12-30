@@ -19,6 +19,7 @@ import com.lnstudios.telatradutor.screen.ScreenMenu
 import com.lnstudios.telatradutor.screen.Wanted
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -61,7 +62,8 @@ class LegendasTest {
         override fun hide(all: Boolean, done: () -> Unit) { captions = emptyList(); if (all) shade = Shade.None; hidden++; frame(); done() }
         override fun busy(on: Boolean) {}
         override fun empty() { nothing++ }
-        override fun failed(problem: TranslationException) = throw problem
+        var failure: TranslationException? = null
+        override fun failed(problem: TranslationException) { failure = problem }
         override fun read(book: Book) { this.book = book }
         override fun read(picture: Bitmap, language: String?): List<Line> { reads++; return paper.lines }
         override fun close() {}
@@ -91,6 +93,7 @@ class LegendasTest {
         screen.frame()
         Palco.await("as legendas") { screen.captions.isNotEmpty() }
         Palco.pass(500)
+        screen.failure?.let { throw it }
         Palco.save(name, screen.seen())
         return screen
     }
@@ -123,6 +126,24 @@ class LegendasTest {
         Palco.await("a pagina nova") { screen.captions.isNotEmpty() }
         assertEquals(2, screen.reads)
         assertTrue(screen.captions.any { "porto" in it.placed.caption.text })
+    }
+
+    @Test fun `um trecho numa lingua que falta fica como esta, e e lido quando ela chega`() {
+        val french = "Une nuit d'hiver, une lettre est arrivée, et personne dans l'île ne savait la lire."
+        val page = Palco.article().let { p -> Palco.Paper(p.picture, p.lines.dropLast(2) + p.lines.last().copy(text = french)) }
+        app.engine.mayDownload = { false }
+        val screen = follow("frances-falta", page, .8f)
+        assertNull("nada para reclamar", screen.failure)
+        assertEquals(5, screen.captions.size)
+        assertFalse(screen.captions.any { it.placed.caption.block.text == french })
+        val pack = app.packs.missing("fr", "pt-BR")!!.single()
+        try {
+            // Um idioma de mentira, so do tamanho certo: o que importa aqui e a tela perguntar por ele.
+            pack.files.forEach { file -> java.io.File(app.packs.folderOf(pack).apply { mkdirs() }, file.fileName).let { java.io.RandomAccessFile(it, "rw").use { f -> f.setLength(file.bytes) } } }
+            app.packs.remove(app.packs.missing("de", "pt-BR")!!.first())
+            Palco.await("ler de novo") { screen.reads == 2 && screen.failure != null }
+            assertEquals("as que ja estavam continuam", 5, screen.captions.size)
+        } finally { app.packs.remove(pack) }
     }
 
     @Test fun `ler como texto junta a tela num livro`() {

@@ -18,6 +18,8 @@ public sealed record TranslationResult(string Text, string? DetectedLanguage)
     public bool Pinned { get; init; }
     /// <summary>Veio do outro servico, a pedido da pessoa ("traduzir de novo"): vale so nesta sessao.</summary>
     public bool OtherEngine { get; init; }
+    /// <summary>A lingua deste texto ainda esta chegando: ele voltou como foi, e vale perguntar de novo depois.</summary>
+    public bool Later { get; init; }
 }
 
 public sealed class TranslationException : Exception
@@ -29,6 +31,8 @@ public sealed class TranslationException : Exception
     /// pergunta (ver TermTranslation), e jogar fora a primeira resposta gastaria a reserva a toa.
     /// </summary>
     public IReadOnlyList<TranslationResult>? Partial { get; init; }
+    /// <summary>A falha e so destes textos (falta o idioma deles): os outros da fila nao precisam esperar.</summary>
+    public bool JustThese { get; init; }
     public TranslationException(string message, bool rateLimited = false, bool badCredentials = false, Exception? inner = null)
         : base(message, inner)
     {

@@ -99,11 +99,11 @@ public sealed class LanguagePackStore
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or OperationCanceledException)
         {
-            throw new TranslationException("Não foi possível baixar o idioma. Verifique a internet e tente de novo.", inner: ex);
+            throw new TranslationException("Não foi possível baixar o idioma. Verifique a internet e tente de novo.", inner: ex) { JustThese = true };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new TranslationException("Não foi possível guardar o idioma: o disco está cheio ou não deixou gravar.", inner: ex);
+            throw new TranslationException("Não foi possível guardar o idioma: o disco está cheio ou não deixou gravar.", inner: ex) { JustThese = true };
         }
         finally
         {
@@ -127,7 +127,7 @@ public sealed class LanguagePackStore
                 File.Move(partial, path, overwrite: true);
                 return;
             }
-            catch (Exception ex) when (attempt < RetryWaits.Count && ex is HttpRequestException or HttpIOException or InvalidDataException or OperationCanceledException)
+            catch (Exception ex) when (attempt < RetryWaits.Count && ex is HttpRequestException or InvalidDataException or OperationCanceledException)
             {
                 await Task.Delay(RetryWaits[attempt]).ConfigureAwait(false);
             }
@@ -201,7 +201,12 @@ public sealed class LanguagePackStore
         public override long Length => throw new NotSupportedException();
         public override long Position { get => _done; set => throw new NotSupportedException(); }
         public override int Read(byte[] buffer, int offset, int count) => Count(inner.Read(buffer, offset, count));
-        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) => Count(await inner.ReadAsync(buffer, ct).ConfigureAwait(false));
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            // Uma ligacao que cai no meio chega como erro de leitura, igual a um disco com defeito: aqui se sabe que foi a internet.
+            try { return Count(await inner.ReadAsync(buffer, ct).ConfigureAwait(false)); }
+            catch (IOException ex) { throw new HttpRequestException("a ligacao caiu", ex); }
+        }
         private int Count(int n)
         {
             report(_done += n);

@@ -151,6 +151,21 @@ class ReadingTest {
         assertTrue("capitulos distantes", feed[300] != null && feed[302] == null)
     }
 
+    @Test fun `um paragrafo de outra lingua fica no original ate ela chegar`() {
+        val here = Executor { it.run() }
+        var french = false
+        val arrived = ArrayList<Int>()
+        val feed = ReadingFeed(listOf(Piece("One"), Piece("Deux"), Piece("Three")), here, here) { texts, _ -> texts.map { if (it == "Deux" && !french) null else "PT $it" } }
+        feed.arrived = { arrived += it }
+        feed.look(0, 2)
+        assertEquals("PT One|Deux|PT Three", "${feed[0]}|${feed[1]}|${feed[2]}")
+        assertTrue("e nao entra no que se guarda", feed.isLater(1) && !feed.isLater(0))
+        french = true
+        feed.again()
+        assertEquals("PT Deux", feed[1])
+        assertTrue("so ele volta para a fila", !feed.isLater(1) && arrived == listOf(0, 1, 2, 1))
+    }
+
     @Test fun `falha do tradutor avisa e a proxima olhada tenta de novo`() {
         var calls = 0
         val here = Executor { it.run() }

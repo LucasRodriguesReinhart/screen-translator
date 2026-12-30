@@ -31,7 +31,7 @@ public sealed partial class LocalProvider(LocalEngine engine, string? source, st
         var again = new List<int>();
         for (int i = 0; i < results.Length; i++)
         {
-            if (texts[i].Terms is not { } terms || sent[i] == texts[i].Text) continue;
+            if (results[i].Later || texts[i].Terms is not { } terms || sent[i] == texts[i].Text) continue;
             if (terms.Unmark(Reveal(results[i].Text)) is { } text) results[i] = results[i] with { Text = text };
             else again.Add(i);
         }

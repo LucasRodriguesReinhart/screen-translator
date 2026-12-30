@@ -41,6 +41,9 @@ public sealed class TranslationService : IAsyncDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly Task[] _workers;
     private long _blockedUntil;
+    /// <summary>Textos cujo idioma nao pode ser baixado agora, e ate quando esperar para tentar de novo.</summary>
+    private readonly Dictionary<string, long> _held = new(StringComparer.Ordinal);
+    private const int HoldMs = 15_000;
     private readonly Dictionary<string, int> _emptyReplies = new(StringComparer.Ordinal);
     private int _failures;
     private long _lastRequestAt = Environment.TickCount64;
@@ -287,6 +290,7 @@ public sealed class TranslationService : IAsyncDisposable
             {
                 var request = RequestFor(text);
                 if (_inFlight.Contains(request) || _queued.Contains(request) || Lookup(text, request, out _)) continue;
+                if (_held.TryGetValue(text, out long until) && until > Environment.TickCount64) continue;
                 if (TemplateKey(request) is { } template && !_noTemplate.Contains(template))
                 {
                     // Um valor so vai ao tradutor; os outros do mesmo molde esperam a resposta dele.
@@ -464,7 +468,10 @@ public sealed class TranslationService : IAsyncDisposable
                     if (wait > 0) await Task.Delay((int)Math.Min(wait, 60_000), ct).ConfigureAwait(false);
                     var batch = TakeBatch();
                     if (batch.Count == 0) break;
-                    await TranslateBatchAsync(batch, ct).ConfigureAwait(false);
+                    var work = TranslateBatchAsync(batch, ct);
+                    // Um idioma que esta sendo baixado nao prende a fila: quem o espera fica de lado, e os outros textos passam.
+                    while (!work.IsCompleted && _provider.Downloading == null) await Task.WhenAny(work, Task.Delay(100, ct)).ConfigureAwait(false);
+                    if (work.IsCompleted) await work.ConfigureAwait(false);
                 }
             }
         }
@@ -484,6 +491,7 @@ public sealed class TranslationService : IAsyncDisposable
             bool retry = false;
             for (int i = 0; i < batch.Count; i++)
             {
+                if (results[i].Later) continue;
                 // O servico gratuito as vezes devolve vazio: nao guarda, pede de novo.
                 if (string.IsNullOrWhiteSpace(results[i].Text) && !GiveUpOnEmpty(batch[i].Text)) { retry = true; continue; }
                 Store(batch[i], results[i]);
@@ -501,8 +509,19 @@ public sealed class TranslationService : IAsyncDisposable
             _failures++;
             LastError = ex.Message;
             Health = ex.BadCredentials ? ServiceHealth.BadCredentials : ex.RateLimited ? ServiceHealth.RateLimited : ServiceHealth.Offline;
-            int seconds = ex.BadCredentials ? 60 : ex.RateLimited ? Math.Min(60, 5 << Math.Min(_failures, 4)) : Math.Min(30, 1 << Math.Min(_failures, 5));
-            Volatile.Write(ref _blockedUntil, Environment.TickCount64 + seconds * 1000L);
+            if (ex.JustThese)
+            {
+                lock (_gate)
+                {
+                    if (_held.Count >= MaxTracked) _held.Clear();
+                    foreach (var request in batch) _held[request.Text] = Environment.TickCount64 + HoldMs;
+                }
+            }
+            else
+            {
+                int seconds = ex.BadCredentials ? 60 : ex.RateLimited ? Math.Min(60, 5 << Math.Min(_failures, 4)) : Math.Min(30, 1 << Math.Min(_failures, 5));
+                Volatile.Write(ref _blockedUntil, Environment.TickCount64 + seconds * 1000L);
+            }
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)

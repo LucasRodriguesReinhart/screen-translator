@@ -8,6 +8,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.GZIPInputStream
 
 /** Falha que chega a pessoa; a mensagem ja esta pronta para ela. */
@@ -44,6 +45,15 @@ class PackStore(private val folder: File, private val open: (String) -> InputStr
     fun watch(watcher: () -> Unit): () -> Unit {
         watchers += watcher
         return { watchers -= watcher }
+    }
+
+    /** Chama [then] uma vez, quando todos estes idiomas estiverem aqui, venham de onde vierem. O que volta e como desistir. */
+    fun await(packs: Collection<LanguagePack>, then: () -> Unit): () -> Unit {
+        val over = AtomicBoolean()
+        val look = { if (!over.get() && packs.all(::has) && over.compareAndSet(false, true)) then() }
+        val undo = watch(look)
+        look()
+        return { over.set(true); undo() }
     }
 
     private fun changed() = watchers.forEach { it() }

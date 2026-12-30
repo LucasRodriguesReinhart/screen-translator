@@ -125,7 +125,7 @@ class ScreenService : Service(), Hands {
         // A pessoa foi para o inicio ou para a lista de aplicativos: o que abrimos por cima nao vai junto.
         val leaving = object : BroadcastReceiver() { override fun onReceive(context: Context?, intent: Intent) { menu?.close {}; if (!app.prefs.automatic) fresh() } }
         @Suppress("DEPRECATION") val away = IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(leaving, away, Context.RECEIVER_NOT_EXPORTED) else registerReceiver(leaving, away)
+        registerReceiver(leaving, away, Context.RECEIVER_NOT_EXPORTED)
         undo += { unregisterReceiver(leaving) }
         awake = (getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
         Live.set(true)

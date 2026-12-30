@@ -98,6 +98,9 @@ class Follower(private val context: Context, private val reader: Reader, private
     private var captions = emptyList<Picture>()
     private var shade = Shade.None
     private var hiding = false
+
+    /** Deixa de esperar o idioma que faltou a parte desta tela. */
+    private var giveUp: () -> Unit = {}
     private var owed = false
     private var wish: Wish? = null
     private var latest: Pixels? = null
@@ -159,6 +162,7 @@ class Follower(private val context: Context, private val reader: Reader, private
     }
 
     private fun clear(all: Boolean = false) {
+        giveUp()
         stop.stop()
         stop = Stop()
         owed = false
@@ -214,6 +218,7 @@ class Follower(private val context: Context, private val reader: Reader, private
 
     private fun read(around: Boolean) {
         val from = latest ?: return
+        giveUp()
         stop.stop()
         val mine = Stop()
         stop = mine
@@ -289,6 +294,8 @@ class Follower(private val context: Context, private val reader: Reader, private
                 val shift = if (shade != was) Shift(was, shade, through) else null
                 this@Follower.shade = shade
                 watcher.shown(captions.map { it.placed.caption.box }, new.isNotEmpty(), now(), shift)
+                // Chegou o idioma, e a tela ainda e esta: le so o que ficou faltando.
+                if (placer.lacking.isNotEmpty()) giveUp = engine.packs.await(placer.lacking) { eyes.post { if (this@Follower.stop === stop && !stop.stopped) read(true) } }
                 if (new.isEmpty()) watcher.drawn(now())
                 plan()
                 val all = captions

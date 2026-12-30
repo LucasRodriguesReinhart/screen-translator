@@ -108,6 +108,8 @@ class PhotoPage(stage: Stage, private val file: Uri, private val reading: Boolea
             val made = placer.place(pixels, Box(0, 0, picture.width, picture.height), blocks, prefs.sourceOrNull, prefs.target,
                 LayoutOptions(prefs.scale, smallest = 8f * ratio, comfortable = (picture.width * .6f).toInt()), stop)
             post {
+                giveUp()
+                if (placer.lacking.isNotEmpty()) giveUp = app.packs.await(placer.lacking) { post { app.work.execute(::work) } }
                 placed = made
                 say(null, false)
                 if (made.isEmpty()) return@post failed("O texto desta foto já está em ${Languages.short(prefs.target)}.")
@@ -123,6 +125,8 @@ class PhotoPage(stage: Stage, private val file: Uri, private val reading: Boolea
         } catch (_: IOException) { failed("A leitura da foto falhou. Tente de novo.") }
     }
     private var gone = false
+    /** Deixa de esperar o idioma que faltou a parte da foto. */
+    private var giveUp: () -> Unit = {}
 
     private fun failed(message: String) { post { say(message, false) } }
 
@@ -166,7 +170,7 @@ class PhotoPage(stage: Stage, private val file: Uri, private val reading: Boolea
         }
     }
 
-    override fun closed() = stop.stop()
+    override fun closed() { giveUp(); stop.stop() }
 
     override fun insets(edges: Rect, keyboard: Int) {
         host.insets(edges)
