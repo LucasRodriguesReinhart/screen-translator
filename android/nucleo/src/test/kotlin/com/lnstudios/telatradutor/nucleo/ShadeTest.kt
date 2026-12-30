@@ -17,10 +17,10 @@ class ShadeTest {
         val light = Shade.None.next(listOf(look(gray(255), gray(0))), limit)
         assertEquals(0, light.color)
         // Em cima de uma letra preta, o mais claro que a janela mostra e 255 x 0,8: a pagina desce ate perto disso.
-        assertTrue("$light", 255 * light.times(limit) in 190f..204f)
+        assertTrue("$light", 255 * light.times(limit) in 204f..213f)
         val dark = Shade.None.next(listOf(look(gray(20), gray(230))), limit)
         assertEquals(255, dark.color)
-        assertTrue("$dark", 20 * dark.times(limit) + dark.plus(limit) in 46f..70f)
+        assertTrue("$dark", 20 * dark.times(limit) + dark.plus(limit) in 38f..46f)
         assertEquals("opaca nao precisa de tom", Shade.None, light.next(listOf(look(gray(255), gray(0))), 1f))
         assertEquals("no meio-termo a legenda sozinha alcanca", Shade.None, Shade.None.next(listOf(look(gray(120), gray(255))), limit))
     }

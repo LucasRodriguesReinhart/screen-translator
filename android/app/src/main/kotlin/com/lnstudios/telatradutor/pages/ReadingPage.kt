@@ -325,7 +325,8 @@ class ReadingPage(stage: Stage, private val book: Book, private var reading: Rea
         // linhas ainda estao onde o primeiro as achou, e vale o que ele viu.
         if (!list.isLayoutRequested && list.childCount > 0) high = list.firstVisiblePosition to list.getChildAt(0).top - list.paddingTop
         list.setPadding(edges.left + side - context.dp(10), edges.top + context.dp(56), edges.right + side - context.dp(10), edges.bottom + context.dp(56))
-        list.setSelectionFromTop(high.first, high.second)
+        // A lista conta a partir da margem que tinha na ultima arrumacao, e nao da nova.
+        list.setSelectionFromTop(high.first, high.second + list.paddingTop - list.listPaddingTop)
         (progress.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin = edges.bottom + context.dp(10)
         progress.requestLayout()
     }

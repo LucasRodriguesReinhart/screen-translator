@@ -123,7 +123,7 @@ internal sealed partial class Brazilian : Accent
 
     /// <summary>
     /// "o meu pai deu-me" -> "o meu pai me deu". No comeco da frase o portugues escrito mantem ("Chama-me"), menos com "te":
-    /// "Amo-te", "Procurei-te". As ordens ("Senta-te") ficam.
+    /// "Amo-te", "Procurei-te".
     /// </summary>
     [GeneratedRegex(@"(?<=(?<before>[\p{L}]+) )(?<verb>[\p{L}]{2,})-(?<who>me|te|se|lhe|lhes|nos)\b|(?<![\p{L}\-])(?<verb>[\p{L}]+(?:o|i|u|am|em|ia|ava|amos|emos|imos))-(?<who>te)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex After();

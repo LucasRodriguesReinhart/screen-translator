@@ -42,7 +42,9 @@ jobs:
           IDIOMAS: ${{ github.workspace }}/models/idiomas
       - name: Conferir com o analisador do Android
         if: ${{ !cancelled() }}
-        run: ./gradlew :app:lintDebug
+        run: |
+          ./gradlew :app:lintDebug
+          cat app/build/reports/lint-results-debug.txt
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

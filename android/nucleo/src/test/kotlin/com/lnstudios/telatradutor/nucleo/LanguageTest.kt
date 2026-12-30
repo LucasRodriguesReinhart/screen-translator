@@ -42,7 +42,7 @@ class LanguageTest {
         for ((from, to) in listOf(
             "Ele está a fazer o jantar." to "Ele está fazendo o jantar.", "O meu pai deu-me um livro." to "O meu pai me deu um livro.", "Amo-te." to "Te amo.", "Chama-me amanhã." to "Chama-me amanhã.",
             "O telemóvel caiu no autocarro." to "O celular caiu no ônibus.", "É um fenómeno económico." to "É um fenômeno econômico.", "Porque você veio?" to "Por que você veio?", "Vim porque quis." to "Vim porque quis.",
-            "Onde esteve? Procurei-te a noite toda!" to "Onde esteve? Te procurei a noite toda!", "Senta-te." to "Senta-te.", "Vou-te mostrar o mapa." to "Vou te mostrar o mapa.", "Ela quer-me ver." to "Ela quer me ver.",
+            "Onde esteve? Procurei-te a noite toda!" to "Onde esteve? Te procurei a noite toda!", "Senta-te." to "Sente-se.", "Vou-te mostrar o mapa." to "Vou te mostrar o mapa.", "Ela quer-me ver." to "Ela quer me ver.",
             "O FACTO É ESSE" to "O FATO É ESSE", "Começou a chover." to "Começou a chover.",
         )) assertEquals(to, Brazilian.fix(from))
         assertEquals(Fault.Person, Brazilian.judge("comeste", "não"))

@@ -63,7 +63,7 @@ internal object Brazilian {
         RegexOption.IGNORE_CASE)
 
     // "o meu pai deu-me" -> "o meu pai me deu". No comeco da frase o portugues escrito mantem ("Chama-me"), menos com "te":
-    // "Amo-te", "Procurei-te". As ordens ("Senta-te") ficam.
+    // "Amo-te", "Procurei-te".
     private val after = Regex("(\\p{L}+) (\\p{L}{2,})-(me|te|se|lhe|lhes|nos)(?![\\p{L}\\d_])|(?<![\\p{L}\\-])(\\p{L}+(?:o|i|u|am|em|ia|ava|amos|emos|imos))-(te)(?![\\p{L}\\d_])", RegexOption.IGNORE_CASE)
 
     private val known = Regex("(?<![\\p{L}-])(?:" + BrazilianWords.words.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) } + ")(?![\\p{L}-])", RegexOption.IGNORE_CASE)

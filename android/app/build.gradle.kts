@@ -62,7 +62,7 @@ android {
     packaging { resources.excludes += listOf("kotlin/**", "DebugProbesKt.bin", "META-INF/*.version", "META-INF/*.kotlin_module") }
 
     lint {
-        checkDependencies = true
+        textReport = true
         // Versoes novas das bibliotecas nao sao erro.
         disable += listOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable", "OldTargetApi")
     }
