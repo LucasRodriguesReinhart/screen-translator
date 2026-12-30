@@ -43,7 +43,7 @@ public sealed record Caption(long BlockId, RectI Box, string Text, float FontPx,
     public TextAlign Align { get; init; }
     /// <summary>Quanto andar para o lado (alem de Pad) para comecar onde o original comeca.</summary>
     public int Shift { get; init; }
-    /// <summary>400, 600 ou 700.</summary>
+    /// <summary>400, 600 ou 700; ou a letra dos quadrinhos, TextLook.Comic e TextLook.Shout.</summary>
     public int Weight { get; init; } = 600;
     /// <summary>Altura de cada linha, quando segue o passo das linhas do original (0 = a da propria letra).</summary>
     public int Leading { get; init; }
@@ -53,6 +53,8 @@ public sealed record Caption(long BlockId, RectI Box, string Text, float FontPx,
     public int Outline { get; init; } = -1;
     /// <summary>O que ha atras da caixa sem as letras do original (null = so a cor de fundo).</summary>
     public Backdrop? Behind { get; init; }
+    /// <summary>Dentro de um balao, o papel que ela cobre (null = a caixa toda). As linhas do texto ja vem quebradas.</summary>
+    public PaperShape? Paper { get; init; }
 }
 
 public sealed record LayoutResult(List<Caption> Captions, Dictionary<long, string> NotShown);
@@ -79,6 +81,7 @@ public static class LayoutEngine
     {
         var even = new Dictionary<long, float>();
         Agree(blocks);
+        TextLook.Draw(blocks);
         var result = Place(screen, blocks, measurer, options, new HashSet<long>(), even);
         // Em telas densas, repete dando prioridade a quem ficou sem lugar.
         var first = new HashSet<long>();
@@ -149,6 +152,7 @@ public static class LayoutEngine
         // sob uma legenda. Numeros e textos legiveis continuam protegidos.
         var sources = blocks.Where(b => !IsNoise(b)).Select(b => (b.Id, b.Bounds)).ToList();
         var placed = new List<RectI>();
+        var letters = new Lettering(measurer);
 
         // Marcado como traduzido mas sem texto: aparece no diagnostico, nunca some calado.
         foreach (var empty in blocks.Where(b => b.State == BlockState.Translated && string.IsNullOrWhiteSpace(b.Translation)))
@@ -178,8 +182,14 @@ public static class LayoutEngine
             // O tradutor recebe "GAME OVER" em caixa de frase; no lugar do original, a resposta volta para as maiusculas dele.
             if (options.Mode != DisplayMode.Below && LocalText.Capitals(block.Text) >= 2) translation = translation.ToUpper(CultureInfo.InvariantCulture);
             caption = null;
-            float usual = Math.Min(BaseFont(block, options), limits.GetValueOrDefault(block.Id, float.MaxValue));
+            float limit = limits.GetValueOrDefault(block.Id, float.MaxValue), usual = Math.Min(BaseFont(block, options), limit);
             var align = AlignOf(block, blocks, screen);
+            if (options.MatchLook && options.Mode != DisplayMode.Below && !options.ShowOriginal && Lettering.Applies(block, Rows(block), align))
+            {
+                float own = (options.FixedFontPx > 0 ? options.FixedFontPx * (float)options.DpiScale : LetterOf(block, options)) * options.FontScale * TextLook.Growth(block.Face);
+                caption = letters.Write(block, translation, blocks, screen, own, options.MinFontPx * (float)options.DpiScale, limit, WeightOf(block, options));
+                if (caption != null) { captions.Add(caption); placed.Add(caption.Box); continue; }
+            }
             var full = options with { MinFontPx = usual / (float)options.DpiScale };
             if (ReadingAt(block) is > 0 and var at)
             {
@@ -266,8 +276,10 @@ public static class LayoutEngine
     {
         float size = o.FixedFontPx > 0 ? o.FixedFontPx * (float)o.DpiScale : LetterOf(block, o);
         float min = o.MinFontPx * (float)o.DpiScale, max = o.MaxFontPx * (float)o.DpiScale;
-        return Math.Clamp(size * o.FontScale, min, Math.Max(min, max));
+        return Math.Clamp(size * o.FontScale * (o.MatchLook ? TextLook.Growth(block.Face) : 1), min, Math.Max(min, max));
     }
+
+    private static int WeightOf(TextBlock block, LayoutOptions o) => !o.MatchLook ? 600 : block.Face > 0 ? block.Face : block.Weight;
 
     /// <summary>As linhas do original como aparecem na tela: pedacos lado a lado contam como uma.</summary>
     private static List<RectI> Rows(TextBlock block)
@@ -376,7 +388,7 @@ public static class LayoutEngine
         if (sources.Any(s => s.Id != block.Id && s.Bounds.Intersects(src)) || !Free(src, placed)) src = block.Bounds.Inflate(2, 1);
         src = src.Intersect(screen);
         float min = o.MinFontPx * (float)o.DpiScale;
-        int weight = o.MatchLook ? block.Weight : 600;
+        int weight = WeightOf(block, o);
         var rows = Rows(block);
         // De uma linha do original ate a seguinte.
         float pitch = rows.Count > 1 && !block.Vertical ? (rows[^1].CenterY - rows[0].CenterY) / (rows.Count - 1f) : 0;
@@ -617,7 +629,7 @@ public static class LayoutEngine
     /// degraus e afina entre o que coube e o de cima: so com os degraus, que comecam no tamanho pedido, pedir uma letra
     /// maior podia dar uma menor.
     /// </summary>
-    private static Caption? Largest(float from, float to, Func<float, Caption?> place)
+    internal static Caption? Largest(float from, float to, Func<float, Caption?> place)
     {
         float tooBig = 0;
         foreach (float size in Sizes(from, to))

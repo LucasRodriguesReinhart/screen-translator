@@ -12,6 +12,29 @@ namespace TelaTradutor.Core.Layout;
 /// <param name="Stem">A largura das hastes, em partes do tamanho da letra; 0 = nao deu para medir. Ver Heft.</param>
 public readonly record struct TextLook(int Background, int Foreground, int Outline, int Weight, RectI Room, int Inset, float Letter = 0, float Stem = 0)
 {
+    /// <summary>Pesos que na verdade sao outra letra: a dos quadrinhos, e a dos gritos deles.</summary>
+    public const int Comic = 1000, Shout = 2000;
+
+    /// <summary>Quanto a letra pedida precisa crescer para parecer do tamanho da comum.</summary>
+    public static float Growth(int face) => face == Comic ? 1.08f : 1;
+
+    /// <summary>
+    /// Num quadrinho a fala sai com letra de quadrinho, e o grito com a de grito. E um quadrinho a pagina que tem balao redondo; nela
+    /// valem tambem as caixas de narracao e o que esta escrito em cima do desenho, em maiusculas.
+    /// </summary>
+    internal static void Draw(IReadOnlyList<Text.TextBlock> blocks)
+    {
+        foreach (var block in blocks) block.Face = 0;
+        var speech = blocks.Where(b => Looked(b) && b.Balloon is { Round: true } && b.Text.Count(char.IsLetter) >= 2).ToList();
+        if (speech.All(b => b.Lines.Count < 2) && speech.Count(Capitals) < 2) return;
+        var drawn = blocks.Where(b => Looked(b) && !b.Vertical && (b.Balloon != null || Capitals(b))).ToList();
+        float usual = drawn.Select(b => b.Letter).Order().ElementAt(drawn.Count / 2);
+        foreach (var block in drawn) block.Face = Capitals(block) && block.Letter > usual * 1.45f && block.Weight >= 600 ? Shout : Comic;
+
+        static bool Looked(Text.TextBlock b) => b.Letter > 0 && !b.ReadingOnly;
+        static bool Capitals(Text.TextBlock b) => b.Text.Count(char.IsLetter) is >= 2 and var all && b.Text.Count(char.IsUpper) >= all * .8;
+    }
+
     /// <summary>Diferenca, na soma dos tres canais, a partir da qual um ponto e tinta.</summary>
     private const int Ink = 90;
     private const int RowsPerLine = 9, MaxLines = 4, MaxWidth = 600;

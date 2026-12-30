@@ -57,7 +57,7 @@ internal static class CaptionPainter
                 int w = captions[i].Box.W, h = captions[i].Box.H;
                 result[i] = GC.AllocateUninitializedArray<int>(w * h);
                 _sheet.CopyPixels(new Int32Rect(0, y, w, h), result[i], w * 4, 0);
-                var open = Open(result[i], captions[i]);
+                var open = captions[i].Paper is { } paper ? Outside(result[i], paper, w) : Open(result[i], captions[i]);
                 Compose(result[i], Ground(captions[i], style));
                 AvoidKey(result[i]);
                 foreach (int at in open) result[i][at] = LayeredWindow.KeyColor;
@@ -89,6 +89,17 @@ internal static class CaptionPainter
         var open = new List<int>();
         if (c.Behind is { IsDrawing: true } behind && behind.Columns == c.Box.W && behind.Rows == c.Box.H)
             for (int i = 0; i < drawn.Length; i++) if ((uint)drawn[i] >> 24 == 0 && behind.Shows(i)) open.Add(i);
+        return open;
+    }
+
+    /// <summary>Num balao, os pontos sem letra fora do papel: os cantos da caixa sao o desenho em volta dele.</summary>
+    private static List<int> Outside(int[] drawn, PaperShape paper, int width)
+    {
+        var inside = new bool[drawn.Length];
+        foreach (var band in paper.Bands)
+            for (int y = band.Y; y < band.Bottom; y++) inside.AsSpan(y * width + band.X, band.W).Fill(true);
+        var open = new List<int>();
+        for (int i = 0; i < drawn.Length; i++) if (!inside[i] && (uint)drawn[i] >> 24 == 0) open.Add(i);
         return open;
     }
 
@@ -152,7 +163,7 @@ internal static class CaptionPainter
             height = (int)Math.Ceiling(text.Height);
         }
         int extra = c.Leading > 0 ? c.Leading - LayoutEngine.LineOf(c.FontPx) : 0;
-        if (slack > 0) settle = extra / 2 + OverlayText.BaseOf(c.FontPx) - text.Baseline;
+        if (slack > 0) settle = extra / 2 + OverlayText.BaseOf(c.Text, c.FontPx, weight) - text.Baseline;
         else if (extra > 0) settle = Math.Round(text.Baseline) - text.Baseline;
         int y = c.Top ?? Math.Max(-extra / 2, (h - height) / 2);
         // Caixa justa: a ponta de baixo das letras (nos ideogramas passa da linha) nao pode ser cortada
@@ -171,7 +182,11 @@ internal static class CaptionPainter
             dc.DrawGeometry(null, pen, text.BuildGeometry(at));
         }
         dc.DrawText(text, at);
-        if (c.Uncertain) dc.DrawEllipse(DoubtMark, null, new Point(w - 5, top + 5), 2.5, 2.5);
+        if (c.Uncertain)
+        {
+            var corner = c.Paper?.Bands is [var band, ..] ? new Point(band.Right - 5, top + band.Y + 5) : new Point(w - 5, top + 5);
+            dc.DrawEllipse(DoubtMark, null, corner, 2.5, 2.5);
+        }
         dc.Pop();
     }
 

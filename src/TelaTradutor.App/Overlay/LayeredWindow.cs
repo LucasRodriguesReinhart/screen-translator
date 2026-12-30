@@ -144,13 +144,31 @@ public sealed class LayeredWindow : IDisposable
     }
 
     /// <summary>Copia um bloco ja composto (0x00RRGGBB por pixel) para o quadro.</summary>
-    public void Copy(int[] pixels, RectI area)
+    /// <param name="through">O que e transparente nele deixa como esta o que ja havia ali: a caixa de um balao pode passar por cima da de outro.</param>
+    public void Copy(int[] pixels, RectI area, bool through = false)
     {
-        for (int y = 0; y < area.H; y++) CopyRow(pixels, area, y, 0, area.W);
+        for (int y = 0; y < area.H; y++)
+            if (through) CopyParts(pixels, area, y);
+            else CopyRow(pixels, area, y, 0, area.W);
+    }
+
+    /// <summary>So os pedacos da linha que tem cor.</summary>
+    private void CopyParts(int[] pixels, RectI area, int row)
+    {
+        var line = pixels.AsSpan(row * area.W, area.W);
+        for (int start = 0; start < line.Length;)
+        {
+            int length = line[start..].IndexOf(KeyColor);
+            if (length < 0) length = line.Length - start;
+            if (length > 0) CopyRow(pixels, area, row, start, start + length);
+            start += length;
+            int skip = start < line.Length ? line[start..].IndexOfAnyExcept(KeyColor) : 0;
+            start = skip < 0 ? line.Length : start + skip;
+        }
     }
 
     /// <summary>Copia a mistura de dois desenhos do mesmo tamanho (0 = o primeiro, 1 = o segundo). O que e transparente no segundo ja comeca assim.</summary>
-    public void CopyMix(int[] from, int[] to, RectI area, double amount)
+    public void CopyMix(int[] from, int[] to, RectI area, double amount, bool through = false)
     {
         uint part = (uint)Math.Clamp(Math.Round(amount * 256), 0, 256), rest = 256 - part;
         var row = new int[area.W];
@@ -162,7 +180,7 @@ public sealed class LayeredWindow : IDisposable
                 uint mixed = ((a & 0xFF00FF) * rest + (b & 0xFF00FF) * part >> 8 & 0xFF00FF) | ((a & 0xFF00) * rest + (b & 0xFF00) * part >> 8 & 0xFF00);
                 row[x] = b == KeyColor ? KeyColor : mixed == KeyColor ? 0 : (int)mixed;
             }
-            CopyRow(row, area with { Y = area.Y + y, H = 1 }, 0, 0, area.W);
+            Copy(row, area with { Y = area.Y + y, H = 1 }, through);
         }
     }
 

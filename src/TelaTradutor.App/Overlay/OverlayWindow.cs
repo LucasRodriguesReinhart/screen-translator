@@ -18,8 +18,8 @@ public sealed class WpfTextMeasurer : ITextMeasurer
 }
 
 /// <summary>
-/// A letra das legendas, para medir e para desenhar: Inter, no peso do original, quando ela tem todos os
-/// caracteres; senao a legenda inteira vai na letra do sistema. Nunca duas letras na mesma legenda.
+/// A letra das legendas, para medir e para desenhar: Inter, no peso do original, ou a dos quadrinhos (TextLook.Comic e
+/// TextLook.Shout), quando ela tem todos os caracteres; senao a legenda inteira vai na letra do sistema. Nunca duas letras na mesma legenda.
 /// </summary>
 public static class OverlayText
 {
@@ -27,10 +27,13 @@ public static class OverlayText
         new FontFamily("Segoe UI, Yu Gothic UI, Microsoft YaHei UI, Malgun Gothic"),
         FontStyles.Normal, FontWeight.FromOpenTypeWeight(weight), FontStretches.Normal));
     private static readonly Typeface[] Brand = Faces(LoadBrand);
-    private static readonly bool[] InBrand = new bool[char.MaxValue + 1];
+    private static readonly Typeface[] Drawn = [Load("Comic Neue", 700), Load("Bangers", 400)];
+    private static readonly bool[] InBrand = Covered(Brand[1]);
+    private static readonly bool[][] InDrawn = [Covered(Drawn[0]), Covered(Drawn[1])];
 
     private static Typeface[] Faces(Func<int, Typeface> load) => [load(400), load(600), load(700)];
     private static Typeface Pick(Typeface[] faces, int weight) => faces[weight < 500 ? 0 : weight < 650 ? 1 : 2];
+    private static int Slot(int weight) => weight >= TextLook.Shout ? 4 : weight >= TextLook.Comic ? 3 : weight < 500 ? 0 : weight < 650 ? 1 : 2;
 
     // O que esta na tela continua nela no ciclo seguinte, e o desenho usa a medida que o
     // posicionamento (na thread do motor) acabou de fazer.
@@ -40,17 +43,19 @@ public static class OverlayText
     // A largura de cada palavra, medida uma vez so em cada peso: nas outras letras ela cresce na mesma proporcao. Quebrar
     // as linhas vira uma conta, em vez de uma composicao de texto do WPF para cada tamanho e largura que se tenta.
     private const int Reference = 64;
-    private static readonly Dictionary<string, double>[] Words = [new(), new(), new()];
+    private static readonly Dictionary<string, double>[] Words = [new(), new(), new(), new(), new()];
 
     /// <param name="Settle">Quanto descer ou subir (ate meio pixel) para a linha de base cair em pixel inteiro: fora dele o pe das letras borra.</param>
     internal readonly record struct Size(int Width, int Height, double Settle);
 
-    static OverlayText()
+    private static bool[] Covered(Typeface face)
     {
-        if (!Brand[1].TryGetGlyphTypeface(out var glyphs)) return;
+        var covered = new bool[char.MaxValue + 1];
+        if (!face.TryGetGlyphTypeface(out var glyphs)) return covered;
         foreach (int code in glyphs.CharacterToGlyphMap.Keys)
-            if (code < InBrand.Length) InBrand[code] = true;
-        InBrand['\n'] = InBrand['\r'] = true;
+            if (code < covered.Length) covered[code] = true;
+        covered['\n'] = covered['\r'] = true;
+        return covered;
     }
 
     /// <summary>
@@ -58,30 +63,38 @@ public static class OverlayText
     /// Application (aqui pode nao haver nenhuma: testes, thread do motor), e so com o endereco de base
     /// a parte. Sem isso o WPF usa outra letra sem avisar.
     /// </summary>
-    internal static Typeface LoadBrand(int weight = 600)
+    internal static Typeface LoadBrand(int weight = 600) => Load("Inter", weight);
+
+    private static Typeface Load(string family, int weight)
     {
         System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(Application).TypeHandle);
-        return new(new FontFamily(new Uri("pack://application:,,,/"), "/TelaTradutor;component/Fonts/#Inter"),
+        return new(new FontFamily(new Uri("pack://application:,,,/"), "/TelaTradutor;component/Fonts/#" + family),
             FontStyles.Normal, FontWeight.FromOpenTypeWeight(weight), FontStretches.Normal);
     }
 
     public static bool IsRightToLeft(string language) => language.Split('-')[0] is "ar" or "he" or "fa" or "ur";
 
-    private static bool Embedded(string text)
+    private static bool Embedded(string text) => Has(InBrand, text);
+
+    private static bool Has(bool[] covered, string text)
     {
         foreach (char c in text)
-            if (!InBrand[c]) return false;
+            if (!covered[c]) return false;
         return true;
     }
 
-    internal static Typeface FaceFor(string text, int weight = 600) => Pick(Embedded(text) ? Brand : Fallback, weight);
+    /// <summary>A letra pedida, ou a comum em negrito se a dos quadrinhos nao tem algum caractere do texto.</summary>
+    private static int Known(string text, int weight) => weight < TextLook.Comic || Has(InDrawn[Slot(weight) - 3], text) ? weight : 700;
+
+    internal static Typeface FaceFor(string text, int weight = 600) =>
+        (weight = Known(text, weight)) >= TextLook.Comic ? Drawn[Slot(weight) - 3] : Pick(Embedded(text) ? Brand : Fallback, weight);
 
     /// <summary>As letras latinas da Inter nunca passam da propria linha; as de outra letra, e as com dois sinais (vietnamita), podem passar.</summary>
     internal static bool StaysInLine(string text) => Embedded(text) && !IsTall(text);
 
     private static double WidthOf(ReadOnlySpan<char> word, int weight)
     {
-        var known = Words[weight < 500 ? 0 : weight < 650 ? 1 : 2].GetAlternateLookup<ReadOnlySpan<char>>();
+        var known = Words[Slot(weight)].GetAlternateLookup<ReadOnlySpan<char>>();
         if (known.TryGetValue(word, out double width)) return width;
         width = Create(word.ToString(), Reference, 0, Brushes.White, false, weight).WidthIncludingTrailingWhitespace / Reference;
         if (known.Dictionary.Count >= Limit * 4) known.Dictionary.Clear();
@@ -136,19 +149,22 @@ public static class OverlayText
     }
 
     /// <summary>
-    /// A altura da linha de base dentro de uma linha da Inter, em pixel inteiro (fora dele o pe das letras borra) e com lugar
+    /// A altura da linha de base dentro de uma linha da letra embutida, em pixel inteiro (fora dele o pe das letras borra) e com lugar
     /// para o acento das maiusculas em cima e para a perna do g embaixo.
     /// </summary>
-    internal static double BaseOf(double fontPx)
+    internal static double BaseOf(string text, double fontPx, int weight = 600)
     {
-        double line = LayoutEngine.LineOf(fontPx), top = 0.95 * fontPx, bottom = line - 0.217 * fontPx;
-        double middle = Math.Round((line - 1.21 * fontPx) / 2 + 0.969 * fontPx);
+        // Do meio da linha ate a base, o acento e a perna: as medidas de cada letra.
+        var (half, accent, leg) = Slot(Known(text, weight)) switch { 3 => (0.325, 0.89, 0.21), 4 => (0.351, 0.995, 0.17), _ => (0.364, 0.95, 0.217) };
+        double line = LayoutEngine.LineOf(fontPx), top = accent * fontPx, bottom = line - leg * fontPx;
+        double middle = Math.Round(line / 2 + half * fontPx);
         return middle >= top && middle <= bottom ? middle : Math.Ceiling(top) <= bottom ? Math.Ceiling(top) : Math.Round((top + bottom) / 2);
     }
 
     /// <summary>O texto com as linhas ja quebradas como a medida as contou.</summary>
     internal static string Lines(string text, float fontPx, int maxWidth, int weight, ref int mark)
     {
+        weight = Known(text, weight);
         var wrapped = new System.Text.StringBuilder(text.Length + 8);
         lock (Sizes) Wrap(text, fontPx, maxWidth + 0.01, weight, wrapped, ref mark);
         return wrapped.ToString();
@@ -171,6 +187,7 @@ public static class OverlayText
 
     internal static Size Inspect(string text, float fontPx, int maxWidth, bool rightToLeft, bool breakWords = false, int weight = 600)
     {
+        weight = Known(text, weight);
         lock (Sizes)
         {
             if (Sizes.TryGetValue((text, fontPx, maxWidth, rightToLeft, breakWords, weight), out var known)) return known;
@@ -245,7 +262,7 @@ public sealed class OverlayWindow : IDisposable
     // O original se apaga e a traducao aparece no lugar dele, sem tranco.
     private const double RevealMs = 170;
     private const int RevealLimit = 12; // pagina inteira nova aparece de uma vez
-    private readonly List<(int[] From, int[] To, RectI Box)> _opening = new();
+    private readonly List<(int[] From, int[] To, RectI Box, bool Through)> _opening = new();
     private readonly System.Diagnostics.Stopwatch _clock = new();
     private readonly DispatcherTimer _timer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(15) };
 
@@ -264,10 +281,10 @@ public sealed class OverlayWindow : IDisposable
     {
         bool done = progress >= 1;
         double eased = done ? 1 : 1 - Math.Pow(1 - progress, 3);
-        foreach (var (from, to, box) in _opening)
+        foreach (var (from, to, box, through) in _opening)
         {
-            if (done) _window.Copy(to, box);
-            else _window.CopyMix(from, to, box, eased);
+            if (done) _window.Copy(to, box, through);
+            else _window.CopyMix(from, to, box, eased, through);
             _window.Invalidate(box);
         }
         if (!done) return;
@@ -331,10 +348,10 @@ public sealed class OverlayWindow : IDisposable
             // Texto que so mudou no mesmo lugar troca direto: abrir de novo pareceria piscar.
             if (fresh && animate && !uncovered && !c.Badge)
             {
-                _opening.Add((CaptionPainter.Ground(c, style), pixels[Look(c)], c.Box));
+                _opening.Add((CaptionPainter.Ground(c, style), pixels[Look(c)], c.Box, c.Paper != null));
                 continue;
             }
-            _window.Copy(pixels[Look(c)], c.Box);
+            _window.Copy(pixels[Look(c)], c.Box, through: c.Paper != null);
             _window.Invalidate(c.Box);
         }
         _shown = next;

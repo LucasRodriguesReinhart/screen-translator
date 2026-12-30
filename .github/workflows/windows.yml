@@ -75,6 +75,13 @@ jobs:
           & $exe --memory cpu
       - name: Ciclo ao vivo com telas simuladas
         run: .\tests\TelaTradutor.Tests\bin\Release\net10.0-windows\TelaTradutor.Tests.exe --offline legenda,paginas,precarga,pagina,parado,quieta,cursor
+      # Quadrinhos e posts como os que se le de verdade, do leitor de texto ao desenho.
+      - name: Paginas de quadrinhos e de posts
+        if: ${{ !cancelled() }}
+        run: .\tests\TelaTradutor.Tests\bin\Release\net10.0-windows\TelaTradutor.Tests.exe --paginas fotos-paginas
+      - name: Fotos no registro
+        if: ${{ !cancelled() }}
+        run: .\tools\fotos-no-registro.ps1 fotos-paginas 'pagina-*.jpg'
 
   # O programa pronto, com os modelos dentro: fica para baixar na pagina da execucao. Antes, e usado numa area de trabalho de verdade.
   aplicativo:

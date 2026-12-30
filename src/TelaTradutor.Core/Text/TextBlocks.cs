@@ -65,6 +65,8 @@ public sealed class TextBlock
     /// <summary>Contorno das letras, peso delas e o fundo liso em volta. Ver TextLook.</summary>
     public int Outline { get; set; } = -1;
     public int Weight { get; set; } = 600;
+    /// <summary>A letra dos quadrinhos, se a pagina e um (TextLook.Comic, TextLook.Shout; 0 = a comum).</summary>
+    public int Face { get; set; }
     /// <summary>O tamanho da letra e a largura das hastes, medidos na tinta; 0 = nao se sabe.</summary>
     public float Letter { get; set; }
     public float Stem { get; set; }
@@ -73,7 +75,7 @@ public sealed class TextBlock
     public Layout.Balloon? Balloon { get; set; }
     public int Inset { get; set; }
     /// <summary>O fundo sem as letras, para a ultima caixa em que a traducao foi escrita.</summary>
-    public (RectI Box, Layout.Backdrop Colors)? Behind { get; set; }
+    public (RectI Box, bool Paper, Layout.Backdrop Colors)? Behind { get; set; }
 
     public TextBlock Clone() => (TextBlock)MemberwiseClone();
 }

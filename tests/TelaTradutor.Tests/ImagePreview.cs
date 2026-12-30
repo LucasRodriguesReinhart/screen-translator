@@ -1,78 +1,74 @@
-using System.Reflection;
-using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using TelaTradutor.App.Overlay;
-using TelaTradutor.Core;
-using TelaTradutor.Core.Layout;
 using TelaTradutor.Core.Ocr;
 using TelaTradutor.Core.Text;
-using TelaTradutor.Core.Translation;
+using TelaTradutor.Core.Translation.Local;
 
 namespace TelaTradutor.Tests;
 
 /// <summary>
-/// Passa uma imagem (captura de tela salva) por OCR, agrupamento, traducao e layout,
-/// e desenha as legendas sobre ela, sem abrir nada na tela.
-/// Uso: --preview entrada.png saida.png
+/// Passa imagens (capturas de tela salvas) pelo programa inteiro: leitura, agrupamento, traducao neste computador e desenho das
+/// legendas por cima, sem abrir nada na tela.
+/// Uso: --preview entrada.png saida.png; ou --paginas pasta, para as paginas conhecidas (PageTests), com a conferencia do que saiu errado.
 /// </summary>
 public static class ImagePreview
 {
     public static int Run(string input, string output)
     {
-        var root = AppContext.BaseDirectory;
-        while (!Directory.Exists(Path.Combine(root, "models"))) root = Path.GetDirectoryName(root.TrimEnd('\\'))!;
-        var decoder = BitmapDecoder.Create(new Uri(Path.GetFullPath(input)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-        var source = new FormatConvertedBitmap(decoder.Frames[0], PixelFormats.Bgra32, null, 0);
-        var buffer = new PixelBuffer(source.PixelWidth, source.PixelHeight);
-        source.CopyPixels(buffer.Data, source.PixelWidth * 4, 0);
-
-        using var engine = new OcrEngine(Path.Combine(root, "models"), OcrProfile.Accurate, ComputeDevice.Auto);
-        var options = new OcrOptions { DenoiseDetect = true, ExtraScripts = new[] { OcrScript.Korean, OcrScript.Cyrillic, OcrScript.Arabic } };
-        var blocks = TextGrouper.Group(engine.Read(buffer, options));
-
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("TelaTradutor/6.1");
-        var provider = new FallbackProvider(new GoogleWebProvider(http), new MyMemoryProvider(http));
-        var toTranslate = new List<TextBlock>();
-        foreach (var b in blocks)
-        {
-            if (TextFilters.RejectReason(b, new AppSettings().MinConfidence) is { } reason) { b.State = BlockState.Rejected; b.Reason = reason; continue; }
-            if (b.ReadingOnly) { b.State = BlockState.Translated; b.Translation = TextFilters.Reading(b.Text); continue; }
-            toTranslate.Add(b);
-        }
-        if (toTranslate.Count > 0)
-        {
-            var results = provider.TranslateAsync(toTranslate.Select(b => TextFilters.ForTranslation(b.Text)).ToList(), null, "pt-BR", default).GetAwaiter().GetResult();
-            for (int i = 0; i < toTranslate.Count; i++)
-            {
-                var b = toTranslate[i];
-                b.State = BlockState.Translated;
-                b.Translation = Kana.IsShortKanaWord(b.Text) ? $"{results[i].Text} ({Kana.Romaji(b.Text.Trim())})" : results[i].Text;
-            }
-        }
-        foreach (var b in blocks) b.Uncertain = TextFilters.IsUncertain(b);
-
-        var layout = LayoutEngine.Arrange(buffer.Bounds, blocks, new WpfTextMeasurer("pt-BR"), new LayoutOptions());
-        var canvas = new WriteableBitmap(source);
-        foreach (var c in layout.Captions)
-        {
-            var box = c.Box.Intersect(buffer.Bounds);
-            if (box != c.Box) continue;
-            var pixels = OverlayWindow.Rasterize(c, new CaptionStyle(1, MatchColors: false));
-            for (int i = 0; i < pixels.Length; i++) pixels[i] |= unchecked((int)0xFF000000);
-            canvas.WritePixels(new Int32Rect(c.Box.X, c.Box.Y, c.Box.W, c.Box.H), pixels, c.Box.W * 4, 0);
-        }
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(canvas));
-        using (var stream = File.Create(output)) encoder.Save(stream);
-
-        foreach (var b in blocks.OrderBy(b => b.Bounds.Y).ThenBy(b => b.Bounds.X))
-        {
-            var shown = layout.Captions.Any(c => c.BlockId == b.Id) ? "exibido" : layout.NotShown.GetValueOrDefault(b.Id) ?? b.Reason ?? b.State.ToString();
-            if (!b.ReadingOnly) Console.WriteLine($"  [{b.Bounds.X},{b.Bounds.Y}] {b.Confidence:F2} {b.Text} -> {b.Translation} ({shown})");
-        }
-        Console.WriteLine($"letras com leitura: {blocks.Count(b => b.ReadingOnly)}, selos exibidos: {layout.Captions.Count(c => c.Badge)}, legendas: {layout.Captions.Count(c => !c.Badge)}, sem espaco: {layout.NotShown.Count}");
+        using var reader = new Reader();
+        var page = reader.Show(input, print: true);
+        PageTests.Save(page, output);
         return 0;
+    }
+
+    /// <summary>As paginas conhecidas, lidas de verdade. No fim, as linhas lidas, para virar o linhas.txt da conferencia rapida.</summary>
+    public static int Pages(string folder)
+    {
+        using var reader = new Reader();
+        var wrong = new List<string>();
+        foreach (var file in Directory.GetFiles(PageTests.Folder, "*.jpg").Order())
+        {
+            string name = Path.GetFileNameWithoutExtension(file);
+            Console.WriteLine($"== {name}");
+            var page = reader.Show(file, print: true);
+            foreach (var line in reader.Lines) Console.WriteLine($"LINHA {name}|{line.Bounds.X},{line.Bounds.Y},{line.Bounds.W},{line.Bounds.H}|{line.Text}");
+            wrong.AddRange(PageTests.Check(name, page));
+            Directory.CreateDirectory(folder);
+            PageTests.Save(page, Path.Combine(folder, $"pagina-{name}.jpg"));
+        }
+        foreach (var one in wrong) Console.WriteLine("FALTA " + one);
+        Console.WriteLine($"{wrong.Count} textos errados");
+        return wrong.Count == 0 ? 0 : 1;
+    }
+
+    private sealed class Reader : IDisposable
+    {
+        private readonly OcrEngine _ocr;
+        private readonly HttpClient _http = new();
+        private readonly LocalEngine _engine;
+        public List<OcrLine> Lines { get; private set; } = [];
+
+        public Reader()
+        {
+            var root = AppContext.BaseDirectory;
+            while (!Directory.Exists(Path.Combine(root, "models"))) root = Path.GetDirectoryName(root.TrimEnd('\\'))!;
+            _ocr = new OcrEngine(Path.Combine(root, "models"), OcrProfile.Accurate, ComputeDevice.Auto);
+            _engine = new LocalEngine(new LanguagePackStore(Path.Combine(Path.GetTempPath(), "TelaTradutor-previa"), _http, LocalTranslationTests.RealLanguages));
+        }
+
+        public PageTests.Page Show(string file, bool print)
+        {
+            var image = PageTests.Load(file);
+
+            Lines = _ocr.Read(image, new OcrOptions { DenoiseDetect = true, ExtraScripts = [OcrScript.Korean, OcrScript.Cyrillic, OcrScript.Arabic] });
+            var page = PageTests.Read(image, Lines, texts => _engine.TranslateAsync(texts, null, "pt-BR").GetAwaiter().GetResult().Select(r => r.Text).ToList());
+            if (print)
+                foreach (var b in page.Blocks.OrderBy(b => b.Bounds.Y).ThenBy(b => b.Bounds.X))
+                {
+                    var shown = page.Layout.Captions.FirstOrDefault(c => c.BlockId == b.Id) is { } caption ? $"{caption.FontPx:F0} px, {caption.Weight}{(caption.Paper != null ? ", no balao" : "")}" : page.Layout.NotShown.GetValueOrDefault(b.Id) ?? b.Reason ?? b.State.ToString();
+                    Console.WriteLine($"  [{b.Bounds.X},{b.Bounds.Y}] {b.Confidence:F2} {b.Text} -> {b.Translation} ({shown})");
+                }
+            return page;
+        }
+
+        public void Dispose() { _ocr.Dispose(); _engine.Dispose(); _http.Dispose(); }
     }
 }

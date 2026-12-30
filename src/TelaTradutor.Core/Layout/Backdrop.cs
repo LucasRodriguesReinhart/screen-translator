@@ -47,7 +47,8 @@ public sealed class Backdrop : IEquatable<Backdrop>
     /// </summary>
     /// <param name="ink">A cor das letras, que nunca e fundo (-1 = nao se sabe).</param>
     /// <param name="edge">A cor do contorno delas (-1 = nao tem).</param>
-    public static Backdrop Behind(PixelBuffer frame, RectI box, int lineHeight, int ink = -1, int edge = -1)
+    /// <param name="paper">So o papel deste balao conta: o contorno dele e o desenho em volta ficam de fora.</param>
+    public static Backdrop Behind(PixelBuffer frame, RectI box, int lineHeight, int ink = -1, int edge = -1, Balloon? paper = null)
     {
         box = box.Intersect(frame.Bounds);
         if (box.IsEmpty) return Flat(0);
@@ -69,8 +70,14 @@ public sealed class Backdrop : IEquatable<Backdrop>
                 int red = 0, green = 0, blue = 0, hits = 0, all = 0;
                 for (int y = top; y < bottom; y += skip)
                 {
+                    int from = left, to = right;
+                    if (paper != null)
+                    {
+                        if (paper.Span(y, y + 1) is not { } span) continue;
+                        (from, to) = (Math.Max(left, span.Left + 1), Math.Min(right, span.Right - 1));
+                    }
                     int up = Math.Max(0, y - reach) * frame.Width, down = Math.Min(frame.Height - 1, y + reach) * frame.Width, row = y * frame.Width;
-                    for (int x = left; x < right; x += skip)
+                    for (int x = from; x < to; x += skip)
                     {
                         all++;
                         int at = (row + x) * 4;
@@ -128,7 +135,7 @@ public sealed class Backdrop : IEquatable<Backdrop>
         if (range.X > Even || range.Y > Even || range.Z > Even)
         {
             var mesh = new Backdrop(columns, rows, colors);
-            return ink < 0 ? mesh : Drawing(frame, box, lineHeight, ink, edge, mesh) ?? mesh;
+            return ink < 0 || paper != null ? mesh : Drawing(frame, box, lineHeight, ink, edge, mesh) ?? mesh;
         }
         Array.Sort(colors);
         return Flat(colors[colors.Length / 2]);

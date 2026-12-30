@@ -1090,7 +1090,9 @@ public sealed class LiveTranslator : IAsyncDisposable
         {
             var caption = captions[i];
             if (!owners.TryGetValue(caption.BlockId, out var block)) continue;
-            if (block.Behind?.Box != caption.Box) block.Behind = (caption.Box, Backdrop.Behind(frame, caption.Box, block.LineHeight, block.Foreground, block.Outline));
+            bool paper = caption.Paper != null;
+            if (block.Behind is not { } known || known.Box != caption.Box || known.Paper != paper)
+                block.Behind = (caption.Box, paper, Backdrop.Behind(frame, caption.Box, block.LineHeight, block.Foreground, block.Outline, paper ? block.Balloon : null));
             captions[i] = caption with { Behind = block.Behind!.Value.Colors };
         }
     }

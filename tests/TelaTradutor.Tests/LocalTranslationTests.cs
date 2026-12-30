@@ -15,7 +15,7 @@ namespace TelaTradutor.Tests;
 public static class LocalTranslationTests
 {
     /// <summary>O idioma de verdade, se esta por perto: o que vai com o programa ou o que tools\baixar-modelos.ps1 -SoIdioma baixou.</summary>
-    private static string? RealLanguages()
+    internal static string? RealLanguages()
     {
         for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder != null; folder = folder.Parent)
             if (Directory.Exists(Path.Combine(folder.FullName, "models", "idiomas", "en-pt"))) return Path.Combine(folder.FullName, "models", "idiomas");

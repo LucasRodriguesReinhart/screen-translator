@@ -588,6 +588,7 @@ public static class UnitTests
 
         TranslationTests.Run();
         LocalTranslationTests.Run();
+        PageTests.Run();
         ContextTests.Run();
         ContextEdgeTests.Run();
 
