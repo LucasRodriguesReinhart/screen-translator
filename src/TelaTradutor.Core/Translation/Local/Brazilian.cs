@@ -393,6 +393,7 @@ internal sealed partial class Brazilian : Accent
         (Rx(@"\bi underestimated\b"), null, Rx(@"(?<![\p{L}\d_])(?:subestimo)(?![\p{L}\d_])"), "subestimei"),
         (Rx(@"(?:\bis|['’]s) losing\b"), null, Rx(@"(?<![\p{L}\d_])(?:perde)(?![\p{L}\d_])"), "está perdendo"),
         (Rx(@"\bon (?:my|your|his|her) face\b"), null, Rx(@"(?<![\p{L}\d_])(?:na cara)(?![\p{L}\d_])"), "no rosto"),
+        (Rx(@"\brelief\b"), null, Rx(@"(?<![\p{L}\d_])(?:(suspir\p{L}+) com alívio)(?![\p{L}\d_])"), "$1 de alívio"),
         // O "nao" que se perdeu no caminho: "I don't think declining is an option" saia "Acho que diminuir e uma opcao".
         (Rx(@"\bi (?:don['’]?t|do not) (?:think|believe|suppose)\b"), null, Rx(@"(?<![\p{L}\d_])(?<!não )acho que(?![\p{L}\d_])(?![^.!?]*(?<!\p{L})(?:não|nunca|jamais|nada|ninguém|nem|nenhum|nenhuma)(?!\p{L}))"), "não acho que"),
         (Rx(@"\bi (?:don['’]?t|do not) think \p{L}+ing is\b"), null, Rx(@"(?<![\p{L}\d_])acho que não (\p{L}+[aei]r) é(?![\p{L}\d_])"), "acho que $1 não é"),
@@ -402,7 +403,8 @@ internal sealed partial class Brazilian : Accent
         (Rx(@"\byou\b"), Rx(@"\b(?:you (?:all|two|guys|both|people|three)|(?:all|both|one|some|each|none|most) of you|everyone|everybody|guys|people|folks|boys|girls|kids|children|gentlemen|ladies|unto|ye)\b"), Rx(@"(?<![\p{L}\d_])(?:(\p{L}+)-vos)(?![\p{L}\d_])"), "$1-te"),
         (Rx(@"\byou\b"), Rx(@"\b(?:you (?:all|two|guys|both|people|three)|(?:all|both|one|some|each|none|most) of you|everyone|everybody|guys|people|folks|boys|girls|kids|children|gentlemen|ladies|unto|ye)\b"), Rx(@"(?<![\p{L}\d_])(?:vos)(?![\p{L}\d_])"), "te"),
     ];
-    private static Regex Rx(string text) => new(text, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    // Sem RegexOptions.Compiled: montar as mais de cem levava 200 ms na primeira traducao (agora 11), e cada frase custa o mesmo, uns 45 us.
+    private static Regex Rx(string text) => new(text, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>"proteger-te-ei" -> "vou te proteger", "encontra-lo-emos" -> "vamos encontra-lo", "dar-lhe-ia" -> "lhe daria".</summary>
     [GeneratedRegex(@"\b(\p{L}+)-(me|te|se|lhe|lhes|nos|lo|la|los|las)-(ei|ás|á|emos|ão|ia|ias|íamos|iam)(?![\p{L}-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

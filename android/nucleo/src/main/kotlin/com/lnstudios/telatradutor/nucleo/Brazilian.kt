@@ -257,6 +257,7 @@ internal object Brazilian {
         Meant("\\bi underestimated\\b", null, "subestimo", "subestimei"),
         Meant("(?:\\bis|['’]s) losing\\b", null, "perde", "está perdendo"),
         Meant("\\bon (?:my|your|his|her) face\\b", null, "na cara", "no rosto"),
+        Meant("\\brelief\\b", null, "(suspir\\p{L}+) com alívio", "$1 de alívio"),
         // O "nao" que se perdeu no caminho: "I don't think declining is an option" saia "Acho que diminuir e uma opcao".
         Meant("\\bi (?:don['’]?t|do not) (?:think|believe|suppose)\\b", null, "(?<!não )acho que(?![^.!?]*(?<!\\p{L})(?:não|nunca|jamais|nada|ninguém|nem|nenhum|nenhuma)(?!\\p{L}))", "não acho que"),
         Meant("\\bi (?:don['’]?t|do not) think \\p{L}+ing is\\b", null, "acho que não (\\p{L}+[aei]r) é", "acho que $1 não é"),

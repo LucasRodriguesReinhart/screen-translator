@@ -25,7 +25,7 @@ O modelo parte do da Mozilla e treinou mais quatro horas em falas de legenda do 
 | Fala de filme e série, como se diz no Brasil | 64,0 | 81,8 |
 | Texto geral: notícia, manual, página | 84,4 | 82,4 |
 
-A nota não diz tudo, então mais de 500 frases de quadrinho, post, jogo, notícia e romance também foram lidas uma a uma, por um agente de IA.
+A nota não diz tudo, então mais de 1.000 frases de quadrinho, post, jogo, notícia e romance também foram lidas uma a uma, por um agente de IA.
 
 | Original | Antes | Agora |
 |---|---|---|
