@@ -57,6 +57,25 @@ class AparelhoTest {
         while (!ready()) { assertTrue("nao aconteceu: $what", SystemClock.uptimeMillis() < end); SystemClock.sleep(40) }
     }
 
+    /** Quanto processador cada thread do aplicativo ja gastou, em milesimos de segundo, por nome. */
+    private fun spent(): Map<String, Long> = File("/proc/self/task").listFiles().orEmpty().mapNotNull { task ->
+        try {
+            val line = File(task, "stat").readText()
+            val rest = line.substringAfterLast(") ").split(' ')
+            line.substringAfter('(').substringBeforeLast(')') to (rest[11].toLong() + rest[12].toLong()) * 10
+        } catch (_: java.io.IOException) { null }
+    }.groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
+
+    private fun <T> costing(what: String, action: () -> T): T {
+        val before = spent()
+        val began = SystemClock.uptimeMillis()
+        val result = action()
+        val time = SystemClock.uptimeMillis() - began
+        val used = spent().mapValues { (name, ms) -> ms - (before[name] ?: 0) }.filterValues { it > 0 }
+        say("processador, $what: ${used.values.sum()} ms em $time ms; " + used.entries.sortedByDescending { it.value }.take(9).joinToString { "${it.key} ${it.value}" })
+        return result
+    }
+
     @Before fun prepare() {
         app.allowedNow = true
         tools.runOnMainSync { app.prefs.source = ""; app.prefs.target = "pt-BR"; app.prefs.automatic = true; app.prefs.introSeen = true }
@@ -152,15 +171,22 @@ class AparelhoTest {
         SystemClock.sleep(900)
         val before = shot("artigo")
         assertTrue("a pagina devia estar em portugues: ${first.texts}", first.texts.any { "noite" in it.second })
+        costing("parado com as legendas") { SystemClock.sleep(5000) }
 
         // Outra pagina no mesmo aplicativo: quanto tempo ate a traducao.
         val waits = ArrayList<Long>()
         val ours = ArrayList<Long>()
         for (round in 0 until 4) {
             seen.clear()
-            open("artigo" to (round + 1) % 2)
-            val at = drawnAt()
-            val shown = next("pagina trocada $round")
+            val article = (round + 1) % 2
+            // A pagina vira logo depois de a traducao da outra aparecer: a velha nao pode ficar em cima da nova.
+            val (at, shown) = costing("pagina trocada $round") {
+                open("artigo" to article)
+                val at = drawnAt()
+                var shown = next("pagina trocada $round")
+                while (shown.texts.none { (if (article == 1) "chá" else "farol") in it.second.lowercase() }) shown = next("pagina trocada $round, de novo")
+                at to shown
+            }
             waits += shown.at - at
             ours += shown.place + shown.draw
             say("da pagina nova ate a traducao: ${shown.at - at} ms")
@@ -221,7 +247,7 @@ class AparelhoTest {
         seen.clear()
         val button = bubble()
         shell("input tap ${button.centerX()} ${button.centerY()}")
-        val answer = next("quadrinho no toque", 120)
+        val answer = costing("quadrinho no toque") { next("quadrinho no toque", 120) }
         assertEquals("os tres baloes", 3, answer.texts.size)
         SystemClock.sleep(700)
         val translated = shot("toque-depois")

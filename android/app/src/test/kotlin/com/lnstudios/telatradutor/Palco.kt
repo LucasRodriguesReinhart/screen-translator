@@ -142,16 +142,16 @@ object Palco {
         canvas.drawRoundRect(RectF(600f, 440f, 1010f, 560f), 20f, 20f, p)
     }
 
-    /** Um artigo num navegador. */
-    fun article(dark: Boolean = false): Paper {
+    /** Um artigo num navegador. [turned]: a pagina seguinte dele, com tudo nos mesmos lugares. */
+    fun article(dark: Boolean = false, turned: Boolean = false): Paper {
         val ink = if (dark) 0xFFE8E8EA.toInt() else 0xFF1B1B1F.toInt()
         return paper(1080, 2340, listOf(
-            Text("The Lighthouse Keeper's Daughter", 60f, 330f, 66f, 700, ink, 940f),
+            Text(if (turned) "What the Old Captain Remembered" else "The Lighthouse Keeper's Daughter", 60f, 330f, 66f, 700, ink, 940f),
             Text("By Eleanor Marsh, 12 minute read", 60f, 520f, 36f, 400, if (dark) 0xFFA0A0A8.toInt() else 0xFF6B6B74.toInt(), 940f),
-            Text("Every evening, just before the sun touched the water, Clara climbed the hundred and twelve steps to light the lamp. Her father had done it for thirty years, and his father before him.", 60f, 640f, 44f, 400, ink, 940f, face = Typeface.SERIF),
-            Text("She never complained. The sea was her library, and the ships that passed were the pages she turned, one after another, dreaming of the places they had seen.", 60f, 1080f, 44f, 400, ink, 940f, face = Typeface.SERIF),
+            Text(if (turned) "The captain opened the wooden box slowly, as if something inside could still wake up. There were three coins, a broken compass and a photograph of a woman standing on the pier." else "Every evening, just before the sun touched the water, Clara climbed the hundred and twelve steps to light the lamp. Her father had done it for thirty years, and his father before him.", 60f, 640f, 44f, 400, ink, 940f, face = Typeface.SERIF),
+            Text(if (turned) "He asked her where she had found it. Nobody had seen that ship since the war, and the harbour master had sworn that every map of the bay was burned." else "She never complained. The sea was her library, and the ships that passed were the pages she turned, one after another, dreaming of the places they had seen.", 60f, 1080f, 44f, 400, ink, 940f, face = Typeface.SERIF),
             Text("Subscribe to keep reading", 270f, 1560f, 42f, 600, -1, 540f, center = true),
-            Text("One winter night a letter arrived, written in a language nobody on the island could read.", 60f, 1740f, 44f, 400, ink, 940f, face = Typeface.SERIF))) { canvas ->
+            Text(if (turned) "Clara looked at the water for a long time before she answered him, and then she smiled." else "One winter night a letter arrived, written in a language nobody on the island could read.", 60f, 1740f, 44f, 400, ink, 940f, face = Typeface.SERIF))) { canvas ->
             canvas.drawColor(if (dark) 0xFF121214.toInt() else Color.WHITE)
             val p = Paint(Paint.ANTI_ALIAS_FLAG)
             p.color = if (dark) 0xFF2A2A2E.toInt() else 0xFFF0F0F3.toInt()

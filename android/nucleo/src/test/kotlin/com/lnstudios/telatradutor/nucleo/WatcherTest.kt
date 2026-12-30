@@ -148,4 +148,47 @@ class WatcherTest {
         repeat(60) { assertEquals(Order.Nothing, frame(game(i++, 100))); assertTrue(pass(33).none { it == Order.Hide }) }
         assertEquals("fala nova", Order.Hide, frame(game(i, 110)))
     }
+
+    /** Le, mostra e espera as legendas aparecerem; [seen] e a tela quando elas acabam de aparecer, e [expected] como ela devia estar. */
+    private fun appear(clean: ByteArray, seen: ByteArray, expected: ByteArray): List<Order> {
+        val orders = ArrayList<Order>()
+        frame(clean)
+        orders += pass(200)
+        watcher.shown(listOf(caption), true, now, promised = true)
+        orders += pass(130)
+        watcher.drawn(now)
+        orders += frame(seen)
+        watcher.expect(expected, now)
+        repeat(150) {
+            val more = pass(20)
+            orders += more
+            // Sem as legendas, a captura volta a mostrar so a pagina.
+            if (Order.Hide in more) orders += frame(clean)
+        }
+        return orders.filter { it != Order.Nothing }
+    }
+
+    @Test fun `virar a pagina enquanto as legendas aparecem e notado so pelo que passa por elas`() {
+        watcher.reset(now)
+        assertEquals(listOf(Order.Read), appear(screen(1), covered(1), covered(1, 101)))
+        watcher.reset(now)
+        assertEquals("fora das legendas nada mudou", listOf(Order.Read, Order.Hide, Order.Read), appear(screen(1), covered(1, 108), covered(1)))
+        assertEquals("a pagina nova", emptyList<Order>(), appear(screen(3), covered(3), covered(3)).drop(1))
+    }
+
+    @Test fun `num aparelho em que a conta nao fecha as legendas param de sair`() {
+        watcher.reset(now)
+        val hidden = (0 until 6).map { Order.Hide in appear(screen(1), covered(1, 108), covered(1)) }
+        assertEquals("dois sustos, e chega", listOf(true, true, false, false, false, false), hidden)
+        assertEquals("rolar continua valendo", Order.Hide, frame(screen(2)))
+    }
+
+    @Test fun `ler em volta nao esquece o que as legendas de antes encobriam`() {
+        readAndShow(screen(1), covered(1))
+        fun message(value: Int, under: Int = 100) = screen(1) { x, y -> if (y in 60..69) under else if (y in 5..7 && x < 20) value else null }
+        frame(message(3))
+        assertEquals(listOf(Order.Around), pass(1500))
+        watcher.shown(listOf(caption), false, now)
+        assertEquals("a pagina virou bem na hora", Order.Hide, frame(message(3, 104)))
+    }
 }

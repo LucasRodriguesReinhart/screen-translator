@@ -130,3 +130,14 @@ OLHO(void, veil)(JNIEnv* env, jclass, jobject data, jint width, jint height, jin
     if (!points || !env->GetDirectBufferAddress(data)) return;
     olho::veil(imageOf(env, data, width, height, stride), {x, y, w, h}, points, wide, tall, opacity, {wasTimes, wasPlus}, {isTimes, isPlus});
 }
+
+OLHO(void, tone)(JNIEnv* env, jclass, jobject data, jint width, jint height, jint stride, jfloat wasTimes, jfloat wasPlus, jfloat isTimes, jfloat isPlus) {
+    auto image = imageOf(env, data, width, height, stride);
+    if (image.data) olho::tone(const_cast<uint8_t*>(image.data), width, height, stride, {wasTimes, wasPlus}, {isTimes, isPlus});
+}
+
+OLHO(void, lay)(JNIEnv* env, jclass, jobject data, jint width, jint height, jint stride, jobject paint, jint x, jint y, jint wide, jint tall, jfloat factor, jfloat opacity, jfloat isTimes, jfloat isPlus) {
+    auto image = imageOf(env, data, width, height, stride);
+    auto* points = (const uint8_t*)env->GetDirectBufferAddress(paint);
+    if (image.data && points) olho::lay(const_cast<uint8_t*>(image.data), width, height, stride, points, x, y, wide, tall, factor, opacity, {isTimes, isPlus});
+}

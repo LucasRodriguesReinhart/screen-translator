@@ -118,7 +118,7 @@ class Follower(private val context: Context, private val reader: Reader, private
         this.density = density
         latest = null
         free.clear()
-        watcher = Watcher(width, height)
+        watcher = Watcher(width, height).apply { measured = { trace?.invoke("Shown: $it") } }
         ignore(bars, button)
         restart()
     }
@@ -252,6 +252,9 @@ class Follower(private val context: Context, private val reader: Reader, private
     private var working = false
     private fun busy(on: Boolean) { if (working != on) { working = on; main.post { hands.busy(on) } } }
 
+    /** So da thread do trabalho. */
+    private var points = ByteBuffer.allocateDirect(0)
+
     private inner class Job(val page: Page, val stop: Stop, val what: Wish, val asked: Boolean, val kept: List<Picture>, val choice: Wanted, val bars: List<Box>, val button: Box, val factor: Float, val density: Float, val opacity: Float, val was: Shade) {
         private val area = Box(0, 0, page.width, page.height)
         private val began = now()
@@ -293,7 +296,7 @@ class Follower(private val context: Context, private val reader: Reader, private
                 captions = kept + new
                 val shift = if (shade != was) Shift(was, shade, through) else null
                 this@Follower.shade = shade
-                watcher.shown(captions.map { it.placed.caption.box }, new.isNotEmpty(), now(), shift)
+                watcher.shown(captions.map { it.placed.caption.box }, new.isNotEmpty(), now(), shift, promised = new.isNotEmpty() && through < 1f)
                 // Chegou o idioma, e a tela ainda e esta: le so o que ficou faltando.
                 if (placer.lacking.isNotEmpty()) giveUp = engine.packs.await(placer.lacking) { eyes.post { if (this@Follower.stop === stop && !stop.stopped) read(true) } }
                 if (new.isEmpty()) watcher.drawn(now())
@@ -305,6 +308,28 @@ class Follower(private val context: Context, private val reader: Reader, private
                     timed?.invoke(Times(read - began, placedAt - read, drawn - placedAt, now(), new.map { it.placed.caption.block.text to it.placed.caption.text }))
                 }
             }
+            if (new.isEmpty() || through >= 1f) return
+            // Com elas ja a caminho da tela: como ela deve ficar, para notar se a pagina virar antes de elas acabarem de aparecer.
+            stop.check()
+            val signature = expected(new, through, shade)
+            eyes.post { if (this@Follower.stop === stop && !stop.stopped) { watcher.expect(signature, now()); plan() } }
+        }
+
+        private fun expected(new: List<Picture>, through: Float, shade: Shade): ByteArray {
+            Eye.tone(page.pixels, through, was, shade)
+            for (picture in new) Eye.lay(page.pixels, pointsOf(picture.image), picture.x, picture.y, picture.image.width, picture.image.height, factor, through, shade)
+            return ByteArray(Eye.signatureSize(page.width, page.height, Watcher.CELL)).also { Eye.sign(page.pixels, Watcher.CELL, it) }
+        }
+
+        /** Os pontos de uma legenda, em RGBA. Valem ate a proxima chamada: a memoria e sempre a mesma. */
+        private fun pointsOf(image: Bitmap): ByteBuffer {
+            val need = image.width * image.height * 4
+            if (points.capacity() < need) points = ByteBuffer.allocateDirect(need)
+            (points as Buffer).clear()
+            image.copyPixelsToBuffer(points)
+            (points as Buffer).flip()
+            if (blueFirst) turn(points)
+            return points
         }
 
         private fun counts(line: Line): Boolean {
@@ -329,9 +354,7 @@ class Follower(private val context: Context, private val reader: Reader, private
             canvas.scale(factor, factor)
             painter.draw(canvas, placed, right)
             if (through < 1f) {
-                val points = ByteBuffer.allocateDirect(w * h * 4)
-                image.copyPixelsToBuffer(points)
-                if (blueFirst) turn(points)
+                val points = pointsOf(image)
                 Eye.veil(page.pixels, box, points, w, h, through, was, shade)
                 if (blueFirst) turn(points)
                 (points as Buffer).rewind()

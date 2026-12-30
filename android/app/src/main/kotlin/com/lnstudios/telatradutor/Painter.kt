@@ -148,5 +148,5 @@ val blueFirst: Boolean by lazy {
 
 /** Troca o vermelho com o azul. */
 fun turn(data: ByteBuffer) {
-    for (i in 0 until data.capacity() step 4) { val red = data.get(i); data.put(i, data.get(i + 2)); data.put(i + 2, red) }
+    for (i in 0 until data.limit() step 4) { val red = data.get(i); data.put(i, data.get(i + 2)); data.put(i + 2, red) }
 }

@@ -116,6 +116,20 @@ object Eye {
         veil(image.data, image.width, image.height, image.stride, box.x, box.y, box.w, box.h, paint, width, height, opacity, was.times(opacity), was.plus(opacity), now.times(opacity), now.plus(opacity))
     }
 
+    /**
+     * Poe em [image] a legenda [paint], de [wide] x [tall] pontos RGBA, como a janela de [opacity] a mostra: o que estiver em (x, y) do
+     * aparelho, onde cada ponto da imagem vale [factor]. A imagem ja esta com o tom [now] (ver [tone]).
+     */
+    fun lay(image: Pixels, paint: ByteBuffer, x: Int, y: Int, wide: Int, tall: Int, factor: Float, opacity: Float, now: Shade) {
+        require(paint.isDirect && paint.capacity() >= wide.toLong() * tall * 4)
+        lay(image.data, image.width, image.height, image.stride, paint, x, y, wide, tall, factor, opacity, now.times(opacity), now.plus(opacity))
+    }
+
+    /** Passa a imagem de um tom da janela para o outro. */
+    fun tone(image: Pixels, opacity: Float, was: Shade, now: Shade) = tone(image.data, image.width, image.height, image.stride, was.times(opacity), was.plus(opacity), now.times(opacity), now.plus(opacity))
+
+    @JvmStatic private external fun lay(data: ByteBuffer, width: Int, height: Int, stride: Int, paint: ByteBuffer, x: Int, y: Int, wide: Int, tall: Int, factor: Float, opacity: Float, isTimes: Float, isPlus: Float)
+    @JvmStatic private external fun tone(data: ByteBuffer, width: Int, height: Int, stride: Int, wasTimes: Float, wasPlus: Float, isTimes: Float, isPlus: Float)
     @JvmStatic private external fun veil(data: ByteBuffer, width: Int, height: Int, stride: Int, x: Int, y: Int, w: Int, h: Int, paint: ByteBuffer, wide: Int, tall: Int, opacity: Float, wasTimes: Float, wasPlus: Float, isTimes: Float, isPlus: Float)
     @JvmStatic private external fun look(data: ByteBuffer, width: Int, height: Int, stride: Int, lines: IntArray, lineHeight: Int, letter: Float, out: IntArray)
     @JvmStatic private external fun ink(data: ByteBuffer, width: Int, height: Int, stride: Int, lines: IntArray)

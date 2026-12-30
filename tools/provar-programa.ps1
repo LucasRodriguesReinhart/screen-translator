@@ -110,6 +110,10 @@ foreach ($lugar in 'Leitor', 'Nomes e contexto', 'Ajustes', 'Diagnóstico') {
     Start-Sleep 2
     Foto ('programa-' + ($lugar -replace ' .*', '').ToLowerInvariant().Normalize('FormD') -replace '\p{M}', '')
 }
+# Para o registro: quanto levou cada etapa da primeira traducao da tela inteira, e o que o programa anotou.
+foreach ($aba in 'Desempenho', 'Registro') {
+    if (Aperta $programa $aba) { Start-Sleep 1; Write-Host "-- $aba"; (@(Textos $programa) -join ' | ') -replace '^.*Registro \| ', '' | Write-Host }
+}
 $programa.Refresh()
 Write-Host "memoria: $([int]($programa.PrivateMemorySize64 / 1MB)) MB privada, $([int]($programa.WorkingSet64 / 1MB)) MB em uso"
 Confere (-not $programa.HasExited) 'o programa continua aberto'

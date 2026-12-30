@@ -12,6 +12,10 @@
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <DebugType>embedded</DebugType>
+    <!-- Ja compilado para o processador: sem isto, a abertura e a primeira traducao esperam o .NET compilar cada pedaco. So o que
+         e nosso e das bibliotecas (4 MB): o .NET ja vem assim. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
     <ModelsDir>..\..\models</ModelsDir>
   </PropertyGroup>
   <ItemGroup>

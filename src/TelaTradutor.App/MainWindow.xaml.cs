@@ -397,7 +397,7 @@ public partial class MainWindow : Window
         var reading = Reading.Of(_session, s);
         bool hidden = _session.CaptionsHidden && reading.Captioning;
         // O detalhe e uma linha so: traz a causa em poucas palavras e, na janela estreita, so o que cabe (o
-        // tempo, o atalho). Nunca cita um atalho que outro programa tomou.
+        // atalho). Nunca cita um atalho que outro programa tomou.
         bool narrow = Root.ActualWidth is > 0 and < NarrowWidth;
         var (word, detail, brief) = reading.Mode switch
         {
@@ -410,7 +410,7 @@ public partial class MainWindow : Window
             VisualMode.Problem => ("Algo deu errado", Failure(s.Message), ""),
             _ when s.Downloading is { } coming => ("Baixando " + LangOption.NameOf(coming.Pack.Foreign).ToLower(Portuguese), $"{coming.Share:P0} · só na primeira vez", $"{coming.Share:P0}"),
             _ when hidden => ("Ao vivo", "Legendas escondidas" + (Works(CaptionKeys) ? $" · {CaptionKeys} mostra" : ""), "Escondidas"),
-            _ => ("Ao vivo", Pace(s, narrow: false), Pace(s, narrow: true)),
+            _ => ("Ao vivo", Languages(s), ""),
         };
         StateSquare.Kind = reading.Mark;
         StateWord.Text = word;
@@ -530,18 +530,15 @@ public partial class MainWindow : Window
         Motion.Swap(Power);
     }
 
-    /// <summary>O ritmo ao vivo: quanto leva da mudanca na tela ate a legenda, e de que idioma para qual.</summary>
-    private string Pace(Snapshot s, bool narrow)
+    /// <summary>De que idioma para qual. Quanto demora fica no Diagnostico: quem esta lendo nao precisa de milesimos de segundo.</summary>
+    private string Languages(Snapshot s)
     {
-        var pace = _session.Diagnostics.Stats(Stage.Total);
-        if (narrow) return pace != null ? $"{pace.P50:F0} ms" : "";
         string source = Current.SourceLanguage;
         if (source == "auto")
             source = s.Regions.Where(r => r.Language != null).GroupBy(r => r.Language!).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? "";
         string? from = LangOption.Sources.FirstOrDefault(l => l.Code != "auto" && Base(l.Code) == Base(source))?.Short;
         string to = (LangOption.Targets.FirstOrDefault(l => l.Code == Current.TargetLanguage) ?? LangOption.Targets[0]).Short;
-        string languages = ((from != null ? from + " " : "") + "para " + to).ToLower(Portuguese);
-        return pace != null ? $"{pace.P50:F0} ms · {languages}" : languages;
+        return ((from != null ? from + " " : "") + "para " + to).ToLower(Portuguese);
     }
 
     private static string Base(string language) => language.Split('-')[0];

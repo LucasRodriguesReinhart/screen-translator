@@ -664,4 +664,48 @@ void veil(const Image& image, Rect box, uint8_t* paint, int width, int height, f
     }
 }
 
+void tone(uint8_t* data, int width, int height, int stride, Shade was, Shade is) {
+    if (was.times == is.times && was.plus == is.plus) return;
+    uint8_t become[256];
+    for (int v = 0; v < 256; v++) become[v] = (uint8_t)std::clamp(((float)v - was.plus) / was.times * is.times + is.plus + .5f, 0.f, 255.f);
+    for (int y = 0; y < height; y++) {
+        uint8_t* p = data + (size_t)y * (size_t)stride;
+        for (int x = 0; x < width; x++, p += 4) for (int c = 0; c < 3; c++) p[c] = become[p[c]];
+    }
+}
+
+void lay(uint8_t* data, int width, int height, int stride, const uint8_t* paint, int x, int y, int wide, int tall, float factor, float opacity, Shade is) {
+    if (wide <= 0 || tall <= 0 || factor <= 0) return;
+    int left = std::max(0, (int)floorf((float)x / factor)), right = std::min(width, (int)ceilf((float)(x + wide) / factor));
+    int top = std::max(0, (int)floorf((float)y / factor)), bottom = std::min(height, (int)ceilf((float)(y + tall) / factor));
+    bool same = factor == 1;
+    for (int py = top; py < bottom; py++) {
+        float v = ((float)py + .5f) * factor - .5f - (float)y;
+        if (v < -.5f || v > (float)tall - .5f) continue;
+        v = std::clamp(v, 0.f, (float)tall - 1);
+        int y0 = (int)v, y1 = std::min(y0 + 1, tall - 1);
+        float fy = v - (float)y0;
+        const uint8_t *above = paint + (size_t)y0 * (size_t)wide * 4, *below = paint + (size_t)y1 * (size_t)wide * 4;
+        uint8_t* out = data + (size_t)py * (size_t)stride + (size_t)left * 4;
+        for (int px = left; px < right; px++, out += 4) {
+            float u = ((float)px + .5f) * factor - .5f - (float)x;
+            if (u < -.5f || u > (float)wide - .5f) continue;
+            u = std::clamp(u, 0.f, (float)wide - 1);
+            int x0 = (int)u;
+            float over[4];
+            if (same) for (int c = 0; c < 4; c++) over[c] = above[(size_t)x0 * 4 + (size_t)c];
+            else {
+                int x1 = std::min(x0 + 1, wide - 1);
+                float fx = u - (float)x0;
+                for (size_t c = 0; c < 4; c++) over[c] = ((float)above[(size_t)x0 * 4 + c] * (1 - fx) + (float)above[(size_t)x1 * 4 + c] * fx) * (1 - fy) + ((float)below[(size_t)x0 * 4 + c] * (1 - fx) + (float)below[(size_t)x1 * 4 + c] * fx) * fy;
+            }
+            float a = over[3] / 255, through = 1 - opacity * a - (1 - a) * (1 - is.times);
+            for (int c = 0; c < 3; c++) {
+                float real = std::clamp(((float)out[c] - is.plus) / is.times, 0.f, 255.f);
+                out[c] = (uint8_t)std::clamp(opacity * over[c] + (1 - a) * is.plus + through * real + .5f, 0.f, 255.f);
+            }
+        }
+    }
+}
+
 } // namespace olho

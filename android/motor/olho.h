@@ -48,5 +48,9 @@ void sign(const Image& image, int cell, uint8_t* into);
 // "was" e "is": o que a propria janela faz com o resto da tela (cor x times + plus) na imagem e quando a legenda aparecer.
 struct Shade { float times = 1, plus = 0; };
 void veil(const Image& image, Rect box, uint8_t* paint, int width, int height, float opacity, Shade was, Shade is);
+// A tela como vai ficar. "tone" passa a imagem inteira de um tom para o outro; "lay" poe nela, ja com o tom "is", a legenda "paint",
+// que fica em (x, y) na tela do aparelho, onde cada ponto da imagem vale "factor".
+void tone(uint8_t* data, int width, int height, int stride, Shade was, Shade is);
+void lay(uint8_t* data, int width, int height, int stride, const uint8_t* paint, int x, int y, int wide, int tall, float factor, float opacity, Shade is);
 
 } // namespace olho

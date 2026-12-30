@@ -50,6 +50,15 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
 
     /** O ultimo quadro em que a parte coberta ainda mudava: a captura chega um pouco depois da janela. */
     private var fadedAt = 0L
+
+    /** Como a tela devia ficar com as legendas novas, se embaixo delas nada mudou. [promised]: alguem ainda esta fazendo a conta. */
+    private var expected: ByteArray? = null
+    private var promised = false
+
+    /** A tela como foi lida, sem as legendas novas; e como estava quando a conta nao fechou. */
+    private var clean: ByteArray? = null
+    private var doubted: ByteArray? = null
+    private var mistakes = 0
     private var readAt = 0L
     private var around = false
     private var pause = AROUND
@@ -57,6 +66,9 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
     /** O que levou a ultima ordem, para as provas. */
     var why = ""
         private set
+
+    /** Para as provas: quanto a tela ficou longe do esperado cada vez que as legendas acabaram de aparecer. */
+    var measured: ((String) -> Unit)? = null
 
     /** Quando chamar [tick], se nenhum quadro chegar antes. */
     var wakeAt = Long.MAX_VALUE
@@ -101,9 +113,9 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
             State.Showing -> {
                 if (!coversSettled) {
                     if (before != null && fading(before, signature)) fadedAt = now
-                    if (shift == null && changed(reference!!, signature) > most) return hide(now, "mudou enquanto as legendas apareciam")
+                    if (shift == null && (changed(reference!!, signature) > most || kept(signature))) return hide(now, "mudou enquanto as legendas apareciam")
                     if (now < settledAt(signature)) return tick(now)
-                    if (!settle(signature)) return hide(now, "mudou junto com o tom")
+                    settle(signature)?.let { return hide(now, it) }
                 }
                 var under = 0
                 var apart = 0
@@ -140,7 +152,7 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
                 if (!coversSettled) {
                     val at = settledAt(last!!)
                     if (now < at) { wakeAt = at; return Order.Nothing }
-                    if (!settle(last!!)) return hide(now, "mudou junto com o tom")
+                    settle(last!!)?.let { return hide(now, it) }
                 }
                 if (!around) return Order.Nothing
                 val at = max(readAt + pause, minOf(movedAt + SETTLE, readAt + pause + PATIENCE))
@@ -151,6 +163,7 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
                 val seen = last!!
                 val old = reference!!
                 for (i in 0 until total) if (!covered[i]) copy(seen, old, i)
+                clean = old.copyOf()
                 return Order.Around
             }
         }
@@ -167,6 +180,7 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
         state = next
         readAt = now
         reference = last!!.copyOf()
+        clean = last
     }
 
     private fun hide(now: Long, reason: String): Order {
@@ -180,9 +194,14 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
         return Order.Hide
     }
 
-    /** As legendas desta leitura foram para a tela, cobrindo [boxes]. [news]: ha alguma que nao estava antes. [shift]: com elas o tom da tela mudou. */
-    fun shown(boxes: List<Box>, news: Boolean, now: Long, shift: Shift? = null) {
+    /**
+     * As legendas desta leitura foram para a tela, cobrindo [boxes]. [news]: ha alguma que nao estava antes. [shift]: com elas o tom da
+     * tela mudou. [promised]: [expect] vem logo.
+     */
+    fun shown(boxes: List<Box>, news: Boolean, now: Long, shift: Shift? = null, promised: Boolean = false) {
         if (state == State.Moving) return
+        expected = null
+        this.promised = promised
         this.shift = shift
         val before = if (state == State.Showing) covered.copyOf() else null
         state = State.Showing
@@ -207,12 +226,57 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
     }
 
     /**
+     * Como a tela deve ficar com as legendas novas. Elas levam um tempo para aparecer, e so depois da para guardar o que se ve embaixo
+     * delas: quem vira a pagina nesse meio tempo deixaria a traducao da outra em cima da nova.
+     */
+    fun expect(signature: ByteArray, now: Long) {
+        if (state != State.Showing || coversSettled) return
+        expected = signature
+        promised = false
+        if (drawnAt != Long.MAX_VALUE) wakeAt = max(now, drawnAt + CATCH)
+    }
+
+    /** Embaixo das novas a tela nao e a que foi lida. */
+    private fun strange(signature: ByteArray): Boolean {
+        val wanted = expected ?: return false
+        var due = 0
+        var far = 0
+        val gaps = IntArray(2 * GAPS)
+        for (i in 0 until total) {
+            if (!fresh[i] || ignored[i]) continue
+            due++
+            val light = abs((wanted[i * 2].toInt() and 255) - (signature[i * 2].toInt() and 255))
+            val rough = abs((wanted[i * 2 + 1].toInt() and 255) - (signature[i * 2 + 1].toInt() and 255))
+            gaps[minOf(light, GAPS - 1)]++
+            gaps[GAPS + minOf(rough, GAPS - 1)]++
+            if (light > LIGHT || rough > ROUGH) far++
+        }
+        measured?.invoke("$far de $due longe do esperado; brilho ${gaps.take(GAPS)}, textura ${gaps.drop(GAPS)}")
+        if (far <= max(2, due / 12) || waiting(signature)) return false
+        if (mistakes >= MISTAKES) return false
+        // A mesma tela de novo, e de novo a conta nao fecha: errada esta a conta neste aparelho, e nao a tela.
+        val before = doubted
+        doubted = clean
+        if (before != null && (0 until total).count { !ignored[it] && differs(before, clean!!, it, false) } <= QUIET) mistakes++
+        return mistakes < MISTAKES
+    }
+
+    /** Mudou o que ha embaixo das legendas que ja estavam na tela. */
+    private fun kept(signature: ByteArray): Boolean {
+        val old = reference!!
+        var due = 0
+        var under = 0
+        for (i in 0 until total) if (covered[i] && !fresh[i] && !ignored[i]) { due++; if (differs(old, signature, i, true)) under++ }
+        return due > 0 && under > max(2, due / 12)
+    }
+
+    /**
      * Quando da para guardar como a tela ficou com as legendas. Num aparelho lento a janela demora a aparecer, e a captura mais ainda:
      * cedo demais, o proprio aparecer delas pareceria a pagina mudando, e elas sairiam e voltariam sem parar.
      */
     private fun settledAt(signature: ByteArray): Long {
         val late = shownAt + LATE
-        if (drawnAt == Long.MAX_VALUE || waiting(signature)) return late
+        if (promised || drawnAt == Long.MAX_VALUE || waiting(signature)) return late
         return minOf(late, max(drawnAt + CATCH, minOf(fadedAt + STILL, drawnAt + FADING)))
     }
 
@@ -242,14 +306,15 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
         return n > QUIET
     }
 
-    /** Falso: enquanto o tom mudava, a tela tambem mudou. */
-    private fun settle(signature: ByteArray): Boolean {
+    /** As legendas acabaram de aparecer: guarda a tela como ficou. Se enquanto isso a pagina virou outra, diz o que se viu. */
+    private fun settle(signature: ByteArray): String? {
+        if (strange(signature)) return "mudou embaixo das legendas que apareciam"
         coversSettled = true
         val old = reference!!
         val moved = shift?.let { shift -> (0 until total).count { !ignored[it] && !covered[it] && (shift.far(old[it * 2].toInt() and 255, signature[it * 2].toInt() and 255, false) > 7 || shift.far(old[it * 2 + 1].toInt() and 255, signature[it * 2 + 1].toInt() and 255, true) > 9) } } ?: 0
         for (i in 0 until total) if (covered[i] || shift != null) copy(signature, old, i)
         shift = null
-        return moved <= most
+        return if (moved > most) "mudou junto com o tom" else null
     }
 
     private fun copy(from: ByteArray, to: ByteArray, i: Int) {
@@ -298,6 +363,14 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
         /** O descanso entre duas leituras em volta das legendas. */
         const val AROUND = 700L
         const val AROUND_MOST = 6000L
+
+        /** O quanto a tela com as legendas pode ficar longe da conta: os arredondamentos da soma das duas. */
+        const val LIGHT = 2
+        const val ROUGH = 3
+        private const val GAPS = 8
+
+        /** Depois de tantos alarmes falsos, a conta deixa de valer. */
+        const val MISTAKES = 2
 
         /** Ate quantos quadradinhos mudam por um cursor piscando, um relogio. */
         const val QUIET = 2

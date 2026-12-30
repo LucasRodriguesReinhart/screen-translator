@@ -129,6 +129,23 @@ class LegendasTest {
         assertTrue(screen.captions.any { "porto" in it.placed.caption.text })
     }
 
+    @Test fun `virar a pagina enquanto as legendas ainda aparecem nao deixa a traducao velha`() {
+        for (opacity in listOf(.8f, .92f, .96f)) for (dark in listOf(false, true)) {
+            val screen = Screen(Palco.article(dark), opacity)
+            screen.frame()
+            Palco.await("as legendas") { screen.captions.isNotEmpty() }
+            // Tudo nos mesmos lugares: quase nada muda fora das legendas.
+            screen.paper = Palco.article(dark, turned = true)
+            screen.frame()
+            Palco.await("a pagina nova, $opacity $dark") { screen.captions.any { "capitão" in it.placed.caption.text.lowercase() } }
+            Palco.pass(500)
+            assertEquals(6, screen.captions.size)
+            repeat(5) { Palco.pass(400); screen.frame() }
+            assertEquals("uma leitura para cada pagina", 2, screen.reads)
+            assertEquals(1, screen.hidden)
+        }
+    }
+
     @Test fun `um trecho numa lingua que falta fica como esta, e e lido quando ela chega`() {
         val french = "Une nuit d'hiver, une lettre est arrivée, et personne dans l'île ne savait la lire."
         val page = Palco.article().let { p -> Palco.Paper(p.picture, p.lines.dropLast(2) + p.lines.last().copy(text = french)) }
