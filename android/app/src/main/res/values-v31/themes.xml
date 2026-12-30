@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="App" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/abertura</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/claro</item>
+        <item name="android:windowLightNavigationBar">@bool/claro</item>
+        <item name="android:colorAccent">#0A66F0</item>
+        <item name="android:textCursorDrawable">@drawable/cursor</item>
+        <item name="android:windowActivityTransitions">false</item>
+        <!-- Sem icone: a primeira coisa que se ve e a abertura da empresa. -->
+        <item name="android:windowSplashScreenBackground">@color/abertura</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/nada</item>
+    </style>
+</resources>

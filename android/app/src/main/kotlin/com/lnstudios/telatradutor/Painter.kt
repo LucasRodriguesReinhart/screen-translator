@@ -1,0 +1,126 @@
+package com.lnstudios.telatradutor
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import com.lnstudios.telatradutor.nucleo.Align
+import com.lnstudios.telatradutor.nucleo.Block
+import com.lnstudios.telatradutor.nucleo.Box
+import com.lnstudios.telatradutor.nucleo.Caption
+import com.lnstudios.telatradutor.nucleo.Engine
+import com.lnstudios.telatradutor.nucleo.Eye
+import com.lnstudios.telatradutor.nucleo.Grouper
+import com.lnstudios.telatradutor.nucleo.LanguagePack
+import com.lnstudios.telatradutor.nucleo.Layout
+import com.lnstudios.telatradutor.nucleo.LayoutOptions
+import com.lnstudios.telatradutor.nucleo.Line
+import com.lnstudios.telatradutor.nucleo.Mesh
+import com.lnstudios.telatradutor.nucleo.Pixels
+import com.lnstudios.telatradutor.nucleo.Script
+import com.lnstudios.telatradutor.nucleo.Stop
+import com.lnstudios.telatradutor.nucleo.TextMeasurer
+import com.lnstudios.telatradutor.nucleo.Wrapper
+import com.lnstudios.telatradutor.ui.Fonts
+import java.nio.ByteBuffer
+import kotlin.math.max
+
+/** Uma legenda pronta para desenhar: onde fica, o que diz, e o fundo do original sem as letras. */
+class Placed(val caption: Caption, val mesh: Mesh, val language: String)
+
+/**
+ * O caminho inteiro de uma imagem ate as legendas dela, o mesmo para a tela e para uma foto: linhas viram frases, a aparencia sai dos
+ * pontos, a traducao vem do motor e cada uma encontra o seu lugar.
+ */
+class Placer(private val context: Context, private val engine: Engine) {
+    private val measurer = object : TextMeasurer {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply { textSize = 100f }
+        override fun width(text: String, weight: Int): Float {
+            paint.typeface = Fonts.of(context, weight)
+            return paint.measureText(text) / 100
+        }
+    }
+
+    /** As frases da imagem que tem o que traduzir. */
+    fun blocks(lines: List<Line>, least: Float = .4f): List<Block> =
+        Grouper.group(lines).filter { Script.hasWords(it.text) && it.confidence >= least }
+
+    fun place(image: Pixels, area: Box, blocks: List<Block>, source: String?, target: String, options: LayoutOptions, stop: Stop): List<Placed> {
+        if (blocks.isEmpty()) return emptyList()
+        val texts = blocks.map { Script.clean(it.text) }
+        val answers = engine.translate(texts, source, target, stop)
+        val languages = HashMap<Block, String>()
+        for ((i, block) in blocks.withIndex()) {
+            val answer = answers[i]
+            // O que ja esta na lingua da pessoa, ou nao muda (um nome, uma marca), fica como esta na tela.
+            if (LanguagePack.code(answer.language) == LanguagePack.code(target) || answer.text.equals(texts[i], ignoreCase = true)) continue
+            block.translation = answer.text
+            languages[block] = answer.language
+        }
+        for (block in blocks) if (block.translation != null) block.look = Eye.look(image, block)
+        stop.check()
+        val captions = Layout(Wrapper(measurer), area, blocks, options).arrange()
+        stop.check()
+        return captions.map { Placed(it, Eye.behind(image, it.box, it.block), languages.getValue(it.block)) }
+    }
+}
+
+/** Desenha legendas: o fundo do original refeito sem as letras, e a traducao com a cor, o peso e o contorno delas. */
+class Painter(private val context: Context) {
+    private val paper = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+    private val pen = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply { strokeJoin = Paint.Join.ROUND }
+    private val rect = RectF()
+
+    fun draw(canvas: Canvas, placed: Placed, rightToLeft: Boolean) {
+        val c = placed.caption
+        val box = c.box
+        val look = c.block.look
+        rect.set(box.x.toFloat(), box.y.toFloat(), box.right.toFloat(), box.bottom.toFloat())
+        val corner = minOf(c.fontPx * .28f, box.h * .28f)
+        val mesh = placed.mesh
+        if (mesh.columns == 1) {
+            paper.shader = null
+            paper.color = mesh.colors[0] or OPAQUE
+        } else {
+            // A malha tem um no em cada canto: esticada, o meio de cada ponto cai no lugar do seu no.
+            val picture = Bitmap.createBitmap(IntArray(mesh.colors.size) { mesh.colors[it] or OPAQUE }, mesh.columns, mesh.rows, Bitmap.Config.ARGB_8888)
+            val sx = box.w / max(1f, mesh.columns - 1f)
+            val sy = box.h / max(1f, mesh.rows - 1f)
+            paper.shader = BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(Matrix().apply { setScale(sx, sy); postTranslate(box.x - sx / 2, box.y - sy / 2) }) }
+            paper.color = OPAQUE
+        }
+        canvas.drawRoundRect(rect, corner, corner, paper)
+
+        pen.typeface = Fonts.of(context, c.weight)
+        pen.textSize = c.fontPx
+        val metrics = pen.fontMetrics
+        // O meio das minusculas altas no meio da linha, como o original.
+        val base = (c.leading - (metrics.descent + metrics.ascent)) / 2
+        for (pass in if (look != null && look.outline >= 0) 0..1 else 1..1) {
+            if (pass == 0) { pen.style = Paint.Style.STROKE; pen.strokeWidth = c.fontPx * .16f; pen.color = look!!.outline or OPAQUE }
+            else { pen.style = Paint.Style.FILL; pen.color = (look?.foreground ?: 0) or OPAQUE }
+            for ((i, line) in c.lines.withIndex()) {
+                val x = when (c.align) {
+                    Align.Center -> { pen.textAlign = Paint.Align.CENTER; box.x + box.w / 2f }
+                    Align.End -> { pen.textAlign = Paint.Align.RIGHT; box.right - c.pad.toFloat() }
+                    Align.Start -> if (rightToLeft) { pen.textAlign = Paint.Align.RIGHT; box.right - c.pad.toFloat() } else { pen.textAlign = Paint.Align.LEFT; box.x + c.pad.toFloat() }
+                }
+                canvas.drawText(line, x, box.y + c.top + i * c.leading + base, pen)
+            }
+        }
+    }
+
+    private companion object { const val OPAQUE = 0xFF000000.toInt() }
+}
+
+/** Os pontos de uma foto, no formato que o motor le. */
+fun pixelsOf(picture: Bitmap): Pixels {
+    val source = if (picture.config == Bitmap.Config.ARGB_8888) picture else picture.copy(Bitmap.Config.ARGB_8888, false)
+    val data = ByteBuffer.allocateDirect(source.rowBytes * source.height)
+    source.copyPixelsToBuffer(data)
+    return Pixels(data, source.width, source.height, source.rowBytes)
+}

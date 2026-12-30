@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Baixar os idiomas. A traducao em si nao usa a internet. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- As legendas e o botao por cima dos outros aplicativos. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Ler a tela enquanto a pessoa usa outro aplicativo. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <queries>
+        <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    </queries>
+
+    <application
+        android:name=".App"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/copia"
+        android:enableOnBackInvokedCallback="true"
+        android:icon="@mipmap/icone"
+        android:label="@string/app"
+        android:largeHeap="false"
+        android:supportsRtl="true"
+        android:theme="@style/App">
+
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|density|uiMode|fontScale"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Compartilhar um texto, uma foto ou um livro com o aplicativo. -->
+            <intent-filter android:label="@string/abrir">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/epub+zip" />
+                <data android:mimeType="text/html" />
+            </intent-filter>
+            <intent-filter android:label="@string/abrir">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="application/epub+zip" />
+                <data android:scheme="content" android:mimeType="text/plain" />
+                <data android:scheme="content" android:mimeType="text/html" />
+                <data android:scheme="content" android:mimeType="application/xhtml+xml" />
+            </intent-filter>
+        </activity>
+
+        <!-- "Traduzir" no menu de texto selecionado de qualquer aplicativo. -->
+        <activity
+            android:name=".SelectionActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/traduzir"
+            android:taskAffinity=""
+            android:theme="@style/App.Folha"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter android:label="@string/traduzir">
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- So pede a captura da tela e some. -->
+        <activity
+            android:name=".screen.AskActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="false"
+            android:taskAffinity=""
+            android:theme="@style/App.Invisivel" />
+
+        <service
+            android:name=".screen.ScreenService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <service
+            android:name=".screen.TileSwitch"
+            android:exported="true"
+            android:icon="@drawable/sinal"
+            android:label="@string/tela"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+
+        <!-- A foto que a camera do aparelho tira para o aplicativo. -->
+        <provider
+            android:name=".PhotoProvider"
+            android:authorities="com.lnstudios.telatradutor.fotos"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

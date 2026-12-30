@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- O mesmo desenho de tools/icone/icone.svg: o balao com a linha original (azul clara) e a traduzida (laranja). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.72" android:scaleY="0.72" android:translateX="18" android:translateY="17.4">
+        <path android:fillColor="#FFFFFF" android:pathData="M34,21 H66 C75.4,21 81,26.6 81,36 V54 C81,63.4 75.4,69 66,69 H49 L35.5,80.2 C33.6,81.8 31,80.5 31,78 V68.9 C23.4,68.2 19,62.7 19,54 V36 C19,26.6 24.6,21 34,21 Z" />
+        <path android:pathData="M34,38.5 H66" android:strokeColor="#A9C8F7" android:strokeLineCap="round" android:strokeWidth="7.5" />
+        <path android:pathData="M34,52.5 H54" android:strokeColor="#FF8A1F" android:strokeLineCap="round" android:strokeWidth="7.5" />
+    </group>
+</vector>
