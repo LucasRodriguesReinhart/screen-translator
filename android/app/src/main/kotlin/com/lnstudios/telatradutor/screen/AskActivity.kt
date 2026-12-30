@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.lnstudios.telatradutor.MainActivity
+import com.lnstudios.telatradutor.app
 
 /** Pede para ler a tela sem abrir o aplicativo: o atalho da barra do Android e o aviso de religar passam por aqui. */
 class AskActivity : Activity() {
@@ -17,8 +18,8 @@ class AskActivity : Activity() {
         super.onCreate(state)
         (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(8)
         if (state != null) return
-        // Sem a permissao de aparecer por cima, quem explica e o aplicativo.
-        if (!Live.mayDraw(this)) { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return leave() }
+        // Sem os termos aceitos ou sem a permissao de aparecer por cima, quem explica e o aplicativo.
+        if (!app.prefs.mayStart || !Live.mayDraw(this)) { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return leave() }
         @Suppress("DEPRECATION") startActivityForResult(Live.captureRequest(this), 1)
     }
 

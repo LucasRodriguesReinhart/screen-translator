@@ -32,6 +32,9 @@ class Engine(val packs: PackStore, hands: Int = (Runtime.getRuntime().availableP
     /** Diz se um idioma que falta pode ser baixado agora sem perguntar. Na internet do chip, a pessoa decide. */
     var mayDownload: (List<LanguagePack>) -> Boolean = { true }
 
+    /** O que a pessoa ja corrigiu: o texto e a lingua dela entram, e a correcao sai; null = nada. Vale antes dos modelos, e muda na hora. */
+    @Volatile var known: (String, String) -> String? = { _, _ -> null }
+
     /** A lingua em que o texto esta. */
     fun languageOf(text: String, target: String) = guess.of(text, target) { packs.missing(it, target)?.isEmpty() == true }
 
@@ -53,8 +56,11 @@ class Engine(val packs: PackStore, hands: Int = (Runtime.getRuntime().availableP
         val results = arrayOfNulls<Translated>(texts.size)
         val unknown = ArrayList<Int>()
         for (i in texts.indices) {
-            val known = synchronized(memory) { memory[key(texts[i], source, target)] }
-            if (known != null) results[i] = known else unknown += i
+            val mine = known(texts[i], target)
+            val before = synchronized(memory) { memory[key(texts[i], source, target)] }
+            if (mine != null) results[i] = Translated(Corrected.fit(mine, texts[i]), before?.language ?: source ?: languageOf(texts[i], target))
+            else if (before != null) results[i] = before
+            else unknown += i
         }
         if (unknown.isEmpty()) return results.map { it!! }
         var pending: List<Int> = unknown
@@ -96,7 +102,8 @@ class Engine(val packs: PackStore, hands: Int = (Runtime.getRuntime().availableP
             for (same in once.values.sortedByDescending { it[0].sentence.length })
                 waits += workers.submit(Callable {
                     if (!stop.stopped) {
-                        same[0].run()
+                        val mine = known(same[0].sentence, target)
+                        if (mine != null) same[0].answer = mine else same[0].run()
                         for (other in same) other.answer = same[0].answer
                     }
                 })
@@ -154,6 +161,9 @@ class Engine(val packs: PackStore, hands: Int = (Runtime.getRuntime().availableP
         }
         return packs.remove(pack)
     }
+
+    /** A pessoa corrigiu algo: o que estava na memoria pode trazer a frase antiga no meio. */
+    fun learned() = synchronized(memory) { memory.clear() }
 
     /** A memoria do que ja foi traduzido: voltar a uma pagina mostra a traducao na hora. */
     fun forget() {

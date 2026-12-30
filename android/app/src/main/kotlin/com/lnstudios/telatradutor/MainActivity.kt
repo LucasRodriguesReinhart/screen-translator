@@ -17,6 +17,7 @@ import android.window.BackEvent
 import android.window.OnBackAnimationCallback
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import com.lnstudios.telatradutor.pages.AgreePage
 import com.lnstudios.telatradutor.pages.HomePage
 import com.lnstudios.telatradutor.pages.Opener
 import com.lnstudios.telatradutor.ui.Intro
@@ -60,10 +61,13 @@ class MainActivity : Activity() {
         stage = Stage(this)
         holder.addView(stage, 0, FrameLayout.LayoutParams(MATCH, MATCH))
         stage.changed = ::listenBack
-        stage.open(HomePage(stage, tab))
+        stage.open(if (app.prefs.mayStart) HomePage(stage, tab) else AgreePage(stage) { snapshot { dress(it); waiting?.let(::take); waiting = null } })
         stage.requestApplyInsets()
         listenBack()
     }
+
+    /** O que chegou de outro aplicativo antes de a pessoa aceitar os termos. */
+    private var waiting: Intent? = null
 
     private fun motionOn() = android.animation.ValueAnimator.areAnimatorsEnabled()
 
@@ -245,6 +249,7 @@ class MainActivity : Activity() {
 
     /** Um texto, uma foto ou um livro compartilhado com o aplicativo. */
     private fun take(from: Intent?) {
+        if (!app.prefs.mayStart) { if (from?.action != Intent.ACTION_MAIN) waiting = from; return }
         when (from?.action) {
             Intent.ACTION_SEND -> {
                 @Suppress("DEPRECATION") val file = from.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)

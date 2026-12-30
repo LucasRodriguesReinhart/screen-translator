@@ -9,6 +9,7 @@ import com.lnstudios.telatradutor.App
 import com.lnstudios.telatradutor.Languages
 import com.lnstudios.telatradutor.app
 import com.lnstudios.telatradutor.nucleo.LanguagePack
+import com.lnstudios.telatradutor.nucleo.Legal
 import com.lnstudios.telatradutor.screen.Live
 import com.lnstudios.telatradutor.screen.ExactService
 import com.lnstudios.telatradutor.ui.*
@@ -21,6 +22,7 @@ class SettingsPage(stage: Stage) : TabPage(stage) {
     private val prefs = context.app.prefs
     private val languages = Row(context, "Idiomas baixados", null, Tile(context, "globo", palette.tileBlue), arrow = true) { stage.push(PacksPage(stage)) }
     private val palette get() = context.palette
+    private val learning = Row(context, "Aprender com você", "As suas correções, e a permissão para treinar a IA.", Tile(context, "aprender", palette.tileOrange), arrow = true) { stage.push(LearningPage(stage)) }
 
     override var scroll: Int
         get() = screen.scroll.scrollY
@@ -40,10 +42,13 @@ class SettingsPage(stage: Stage) : TabPage(stage) {
             Row(context, "Baixar só no Wi-Fi", "Na internet do celular, pergunta antes.", Tile(context, "nuvem", palette.tileBlue), Toggle(context, prefs.freeNetworkOnly) { prefs.freeNetworkOnly = it }))
         section("Voz", null, block("Velocidade da leitura", Slider(context, "Velocidade da leitura", .6f, 1.8f, .1f, prefs.speed, { speed(it) }) { value, _ -> prefs.speed = value }, { speed(prefs.speed) }))
         section("Privacidade", "Tudo é lido e traduzido no aparelho, e o que você lê nunca sai dele. A internet serve para baixar os idiomas. A peça do Google que lê imagens conta a ele o modelo do aparelho, a velocidade e os erros dela, nunca o texto ou a imagem.",
-            Row(context, "Guardar histórico", "Só neste aparelho.", Tile(context, "tempo", palette.tileGray), Toggle(context, prefs.keepHistory) { prefs.keepHistory = it }))
+            Row(context, "Guardar histórico", "Só neste aparelho.", Tile(context, "tempo", palette.tileGray), Toggle(context, prefs.keepHistory) { prefs.keepHistory = it }),
+            learning)
         section("Sobre", null,
             Row(context, "Versão", null, Tile(context, "info", palette.tileGray)).apply { say(version()) },
-            Row(context, "Licenças", null, Tile(context, "arquivo", palette.tileGray), arrow = true) { licences() })
+            Row(context, "Termos de uso", null, Tile(context, "arquivo", palette.tileGray), arrow = true) { stage.push(LegalPage(stage, Legal.TERMS)) },
+            Row(context, "Política de privacidade", null, Tile(context, "cadeado", palette.tileBlue), arrow = true) { stage.push(LegalPage(stage, Legal.PRIVACY)) },
+            Row(context, "Licenças", null, Tile(context, "lista", palette.tileGray), arrow = true) { licences() })
         screen.add(CompanyName(context), size(WRAP, WRAP) { gravity = Gravity.CENTER_HORIZONTAL; topMargin = context.dp(14) })
     }
 
@@ -70,6 +75,7 @@ class SettingsPage(stage: Stage) : TabPage(stage) {
         text("Leitura de imagens", "ML Kit Text Recognition, do Google, dentro do aparelho.\ndevelopers.google.com/ml-kit/terms")
         text("Kotlin", "JetBrains e colaboradores. Apache License 2.0.\nkotlinlang.org")
         text("Letra Inter", "The Inter Project Authors. SIL Open Font License 1.1.\nrsms.me/inter")
+        text("Letras dos quadrinhos", "Comic Neue, de Craig Rozynski, e Bangers, de Vernon Adams. SIL Open Font License 1.1.\ncomicneue.com, github.com/googlefonts/bangers")
     }
 
     /** O servico de acessibilidade, explicado antes de mandar a pessoa para os Ajustes do Android. */

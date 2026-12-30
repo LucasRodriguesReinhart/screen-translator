@@ -72,7 +72,7 @@ write('android/app/src/main/res/drawable/sinal.xml', vector(24, plain(`${letter}
 
 // Os desenhos dentro dos programas.
 function swap(file, begin, end, body) {
-  const full = path.join(root, file), text = fs.readFileSync(full, 'utf8'), from = text.indexOf(begin), to = text.indexOf(end, from);
+  const full = path.join(root, file), text = fs.readFileSync(full, 'utf8'), from = text.indexOf(begin), to = text.indexOf(end, from + begin.length);
   if (from < 0 || to < 0) throw new Error(`${file}: falta "${begin}"`);
   fs.writeFileSync(full, text.slice(0, from + begin.length) + body + text.slice(to));
 }

@@ -19,11 +19,23 @@ import java.util.concurrent.Executors
 /** O que existe uma vez so no aplicativo. Tudo nasce no primeiro uso: abrir e rapido, e quem so le nao carrega o resto. */
 class App : Application() {
     val prefs by lazy { Prefs(this) }
-    val engine by lazy { Engine(PackStore(File(filesDir, "idiomas"))).also { it.mayDownload = ::mayDownload } }
+    val engine by lazy { Engine(PackStore(File(filesDir, "idiomas"))).also { it.mayDownload = ::mayDownload; it.known = { text, target -> lessons.known(text, target) } } }
     val packs get() = engine.packs
     val library by lazy { Library(File(filesDir, "leituras")) }
     val history by lazy { History(File(filesDir, "historico")) }
+    val lessons by lazy { Lessons(filesDir) }
     val voice by lazy { Voice(this) }
+
+    /** Guarda o que acabou de ser traduzido: no historico e no caderno de treino, cada um so se a pessoa quer. */
+    fun keep(entries: List<Entry>) {
+        val history = prefs.keepHistory
+        val training = prefs.training
+        if (entries.isEmpty() || !history && !training) return
+        disk.execute {
+            if (history) this.history.add(entries)
+            if (training) lessons.note(entries)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()

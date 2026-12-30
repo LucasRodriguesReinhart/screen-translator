@@ -80,7 +80,7 @@ class AparelhoTest {
 
     @Before fun prepare() {
         app.allowedNow = true
-        tools.runOnMainSync { app.prefs.source = ""; app.prefs.target = "pt-BR"; app.prefs.automatic = true; app.prefs.introSeen = true }
+        tools.runOnMainSync { app.prefs.source = ""; app.prefs.target = "pt-BR"; app.prefs.automatic = true; app.prefs.introSeen = true; app.prefs.agreed = com.lnstudios.telatradutor.nucleo.Legal.VERSION }
     }
 
     @After fun leave() {

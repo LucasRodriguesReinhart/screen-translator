@@ -302,10 +302,9 @@ class ScreenService : Service(), Hands {
         done()
         if (waiting) { waiting = false; whisper?.hide() }
         overlay?.show(captions, shade, touchable, size.w, size.h, drawn)
-        if (app.prefs.keepHistory) {
+        if (app.prefs.keepHistory || app.prefs.training) {
             val at = System.currentTimeMillis()
-            val target = app.prefs.target
-            app.disk.execute { app.history.add(captions.map { Entry(at, it.placed.caption.block.text, it.placed.caption.text, it.placed.language, target) }) }
+            app.keep(captions.map { Entry(at, it.placed.caption.block.text, it.placed.caption.text, it.placed.language, app.prefs.target) })
         }
     }
 

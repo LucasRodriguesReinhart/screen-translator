@@ -55,6 +55,13 @@ class History(private val file: File) {
         } catch (_: IOException) { }
     }
 
+    /** A pessoa corrigiu esta traducao: a linha fica no lugar, com o texto novo. */
+    @Synchronized fun replace(old: Entry, new: Entry) {
+        val list = load()
+        val at = list.indexOf(old)
+        if (at >= 0) { list[at] = new; save() }
+    }
+
     @Synchronized fun remove(entry: Entry) { if (load().remove(entry)) save() }
 
     @Synchronized fun clear() {

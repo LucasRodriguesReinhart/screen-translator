@@ -49,18 +49,22 @@ object Photos {
     /** A foto com a traducao, pronta para mandar a alguem. */
     fun translated(context: Context) = File(File(context.cacheDir, "fotos").apply { mkdirs() }, "traduzida.jpg")
     val translatedUri: Uri = Uri.parse("content://com.lnstudios.telatradutor.fotos/traduzida.jpg")
+
+    /** O caderno de treino, quando a pessoa resolve manda-lo. */
+    val notebookUri: Uri = Uri.parse("content://com.lnstudios.telatradutor.fotos/caderno-de-treino.txt")
 }
 
-/** Entrega a camera do aparelho um lugar para guardar a foto e, a quem recebe, a foto traduzida. So essas duas. */
+/** Entrega a camera do aparelho um lugar para guardar a foto e, a quem a pessoa manda, a foto traduzida e o caderno. So esses tres. */
 class PhotoProvider : ContentProvider() {
     override fun onCreate() = true
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        val file = when (uri.path) { "/camera.jpg" -> Photos.camera(context!!); "/traduzida.jpg" -> Photos.translated(context!!).takeIf { mode == "r" }; else -> null }
+        val file = if (uri.path == "/camera.jpg") Photos.camera(context!!) else sent(uri).takeIf { mode == "r" }
         return ParcelFileDescriptor.open(file ?: throw java.io.FileNotFoundException(), ParcelFileDescriptor.parseMode(mode))
     }
-    override fun getType(uri: Uri) = "image/jpeg"
+    private fun sent(uri: Uri) = when (uri.path) { "/traduzida.jpg" -> Photos.translated(context!!); "/caderno-de-treino.txt" -> context!!.app.lessons.notebook; else -> null }
+    override fun getType(uri: Uri) = if (uri.path == "/caderno-de-treino.txt") "text/plain" else "image/jpeg"
     override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?): Cursor {
-        val size = if (uri.path == "/traduzida.jpg") Photos.translated(context!!).length() else 0L
+        val size = sent(uri)?.length() ?: 0L
         return MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { addRow(arrayOf<Any>(uri.lastPathSegment ?: "", size)) }
     }
     override fun insert(uri: Uri, values: ContentValues?) = null

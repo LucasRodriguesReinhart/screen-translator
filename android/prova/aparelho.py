@@ -143,6 +143,13 @@ for name in ("abertura", "abertura-de-novo"):
         names, rows = rows[0], [row for row in rows[1:] if len(row) == len(rows[0])]
         at = lambda row, name: int(row[names.index(name)]) / 1e6
         print("primeiros quadros, em ms (comeco, na thread das telas, no desenho):", "  ".join(f"{at(row, 'IntendedVsync') - at(rows[0], 'IntendedVsync'):.0f} {at(row, 'SyncQueued') - at(row, 'IntendedVsync'):.0f} {at(row, 'FrameCompleted') - at(row, 'SyncQueued'):.0f}" for row in rows[:12]))
+    if name == "abertura":
+        # Quem acabou de instalar encontra os termos, e so depois deles o aplicativo.
+        wait("os termos aparecem na primeira vez", lambda: "Concordar" in screen(), 20)
+        photo("termos")
+        check("Leitor" not in screen(), "sem concordar, o aplicativo nao comeca")
+        tap("Concordar")
+        wait("depois de concordar, a tela inicial", lambda: "Leitor" in screen(), 15)
     print(shell(f"logcat -b events -d -v monotonic | grep -i 'wm_\\|splash\\|viewroot' | grep {APP} | cut -c1-200 | head -30"))
     print(shell("logcat -d -v monotonic -t 2500 | grep -i 'Displayed\\|Skipped\\|Davey\\|StartingWindow\\|splash' | cut -c1-200 | tail -30"))
 shell(f"am force-stop {APP}")

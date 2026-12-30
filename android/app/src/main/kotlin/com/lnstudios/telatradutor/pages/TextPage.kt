@@ -87,6 +87,8 @@ class Translating(private val context: Context, private val stage: Stage?, inShe
         actions.addView(listen)
         actions.addView(context.roundButton("copiar", "Copiar a tradução", 38f, picture = 20f) { latest?.let { context.copy(it.translation); stage?.notice("Tradução copiada.", "confirmar") ?: view.tick() } })
         actions.addView(context.roundButton("compartilhar", "Compartilhar a tradução", 38f, picture = 20f) { latest?.let { context.share(it.translation) } })
+        // Na folha por cima de outro aplicativo nao cabe outra folha.
+        if (editable && stage != null) actions.addView(context.roundButton("lapis", "Corrigir a tradução", 38f, picture = 20f) { latest?.let { entry -> correct(stage, entry) { if (latest == entry) show(it) } } })
         actions.translationX = -context.dpf(6f)
         result.addView(actions)
         view.addView(result)
@@ -181,7 +183,7 @@ class Translating(private val context: Context, private val stage: Stage?, inShe
         view.removeCallbacks(waiting)
         app.voice.stop()
         val entry = latest ?: return
-        if (prefs.keepHistory) app.disk.execute { app.history.add(listOf(entry)) }
+        app.keep(listOf(entry))
     }
 
     private companion object { const val LONGEST = 5000 }

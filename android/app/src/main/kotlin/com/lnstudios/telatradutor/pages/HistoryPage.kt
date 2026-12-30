@@ -151,6 +151,7 @@ class HistoryPage(stage: Stage) : TabPage(stage) {
             addView(context.roundButton("som", "Ouvir a tradução", 44f, picture = 22f) { app.voice.say(entry.translation, entry.to, app.prefs.speed) { } })
             addView(context.roundButton("copiar", "Copiar a tradução", 44f, picture = 22f) { context.copy(entry.translation); stage.notice("Tradução copiada.", "confirmar") })
             addView(context.roundButton("compartilhar", "Compartilhar", 44f, picture = 22f) { context.share(entry.translation) })
+            addView(context.roundButton("lapis", "Corrigir a tradução", 44f, picture = 22f) { correct(stage, entry) { load() } })
             addView(View(context), size(0, 1, 1f))
             addView(context.roundButton("lixeira", "Apagar", 44f, palette.red, picture = 22f) { close(); app.disk.execute { app.history.remove(entry) }; load() })
         })
@@ -168,46 +169,8 @@ class HistoryPage(stage: Stage) : TabPage(stage) {
             val item = items[position]
             if (item is String) return ((old ?: context.label("", 20f, 700) { setPadding(context.dp(34), context.dp(22), context.dp(20), context.dp(10)) }) as TextView).apply { text = item }
             item as Entry
-            val view = old ?: Line()
-            (view as Line).set(item, items.getOrNull(position - 1) is Entry, items.getOrNull(position + 1) is Entry)
-            return view
-        }
-    }
-
-    /** Uma traducao na lista. As do mesmo dia formam um cartao so. */
-    private inner class Line : android.widget.FrameLayout(context) {
-        private val translation = context.label("", 17f, lines = 2)
-        private val original = context.label("", 14f, color = palette.dim, lines = 1)
-        private val time = context.label("", 13f, color = palette.faint, lines = 1)
-        private val rule = View(context).apply { setBackgroundColor(palette.line) }
-        private val card = context.column(3) {
-            setPadding(context.dp(18), context.dp(12), context.dp(16), context.dp(12))
-            addView(translation)
-            addView(context.row(8) { addView(original, size(0, WRAP, 1f)); addView(time) })
-        }
-        private var entry: Entry? = null
-
-        init {
-            addView(card, frame { setMargins(context.dp(16), 0, context.dp(16), 0) })
-            addView(rule, frame(MATCH, maxOf(1, context.dp(.5f))) { setMargins(context.dp(34), 0, context.dp(16), 0) })
-            card.isClickable = true
-            card.setOnClickListener { entry?.let(::open) }
-        }
-
-        fun set(entry: Entry, above: Boolean, below: Boolean) {
-            this.entry = entry
-            translation.text = entry.translation.replace('\n', ' ')
-            original.text = entry.original.replace('\n', ' ')
-            time.text = clock.format(Date(entry.at))
-            rule.visibility = if (above) View.VISIBLE else View.GONE
-            val r = context.dpf(22f)
-            val a = if (above) 0f else r
-            val b = if (below) 0f else r
-            val corners = floatArrayOf(a, a, a, a, b, b, b, b)
-            card.background = android.graphics.drawable.StateListDrawable().apply {
-                setExitFadeDuration(260)
-                addState(intArrayOf(android.R.attr.state_pressed), rounded(palette.pressed, 0f).apply { cornerRadii = corners })
-                addState(intArrayOf(), rounded(palette.card, 0f).apply { cornerRadii = corners })
+            return ((old ?: PairLine(context)) as PairLine).also {
+                it.set(item.translation, item.original, clock.format(Date(item.at)), items.getOrNull(position - 1) is Entry, items.getOrNull(position + 1) is Entry) { open(item) }
             }
         }
     }

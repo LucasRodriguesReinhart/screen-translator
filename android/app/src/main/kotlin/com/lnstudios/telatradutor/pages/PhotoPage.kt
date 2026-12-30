@@ -117,7 +117,7 @@ class PhotoPage(stage: Stage, private val file: Uri, private val reading: Boolea
                 Motion.run(420, Motion.out) { viewer.share = it }
                 tools.visibility = View.VISIBLE
                 tools.enter(context.dpf(24f), 420)
-                if (prefs.keepHistory) app.disk.execute { app.history.add(made.map { Entry(System.currentTimeMillis(), it.caption.block.text, it.caption.text, it.language, prefs.target) }) }
+                app.keep(made.map { Entry(System.currentTimeMillis(), it.caption.block.text, it.caption.text, it.language, prefs.target) })
             }
         } catch (_: Stopped) {
         } catch (e: PackMissing) { post { missing(e) }

@@ -25,6 +25,11 @@ class SelectionActivity : Activity() {
         super.onCreate(state)
         val text = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.trim()
         if (text.isNullOrEmpty()) return finish()
+        // Quem ainda nao aceitou os termos passa pelo aplicativo, e o texto vai junto.
+        if (!app.prefs.mayStart) {
+            startActivity(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return finish()
+        }
         stage = Stage(this)
         stage.setBackgroundColor(0)
         setContentView(stage)

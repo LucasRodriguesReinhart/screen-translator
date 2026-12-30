@@ -45,6 +45,12 @@ class Prefs(context: Context) {
     var bubbleRight by flag(true)
     var bubbleHeight by number(.42f)
 
+    /** A versao dos termos que a pessoa aceitou; 0 = nenhuma ainda. */
+    var agreed by choice(0)
+    val mayStart get() = agreed >= com.lnstudios.telatradutor.nucleo.Legal.VERSION
+    /** A permissao para guardar o caderno de treino. So a pessoa liga. */
+    var training by flag(false)
+
     var freeNetworkOnly by flag(true)
     var keepHistory by flag(true)
     var speed by number(1f)

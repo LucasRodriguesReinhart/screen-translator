@@ -49,6 +49,7 @@ class TelasTest(private val tone: String) {
     @Before fun start() {
         app.prefs.theme = if (tone == "claro") 1 else 2
         app.prefs.intro = false
+        app.prefs.agreed = com.lnstudios.telatradutor.nucleo.Legal.VERSION
         Palco.install()
     }
     @After fun end() { PhotoPage.make = ::MlKitReader }
