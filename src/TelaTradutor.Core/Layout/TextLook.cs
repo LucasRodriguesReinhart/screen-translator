@@ -31,7 +31,7 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
         float usual = drawn.Select(LetterOf).Order().ElementAt(drawn.Count / 2);
         foreach (var block in drawn) block.Face = Capitals(block) && LetterOf(block) > usual * 1.45f && block.Weight >= 600 ? Shout : Comic;
 
-        static bool Looked(Text.TextBlock b) => (b.Letter > 0 || b.Outline >= 0) && !b.ReadingOnly;
+        static bool Looked(Text.TextBlock b) => !b.Room.IsEmpty && !b.ReadingOnly;
         static bool Capitals(Text.TextBlock b) => b.Text.Count(char.IsLetter) is >= 2 and var all && b.Text.Count(char.IsUpper) >= all * .8;
     }
 
@@ -111,6 +111,23 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
             }
         light.Close();
         dark.Close();
+        // Num efeito sonoro ("BOOM!") em cima de um desenho forte, a letra, o contorno e o desenho atras dela emendam num traco so, largo
+        // demais. A tinta mais forte dali e a da letra, e na segunda volta so ela conta.
+        if (lines is [{ Text.Length: >= 2 and <= 8, Box: var only }] && only.H * 6 > only.W * 2)
+        {
+            int weak = Math.Max(Ink * 3, Math.Max(light.Top, dark.Top) * 3 / 2), strong = 0;
+            foreach (var (far, box, _) in rows)
+                for (int x = 0; x < box.W; x++)
+                    if (Math.Abs((int)far[x]) >= weak) strong++;
+            if (strong * 12 > rows.Count * only.W)
+            {
+                foreach (var (far, box, _) in rows)
+                    for (int x = 0; x < box.W; x++)
+                        if (Math.Abs((int)far[x]) >= weak) (far[x] > 0 ? light : dark).Count(Math.Abs((int)far[x]));
+                light.Close();
+                dark.Close();
+            }
+        }
         if (light.Total + dark.Total == 0) return new(-1, -1, int.MaxValue, 0, Empty: true);
         foreach (var (far, box, y) in rows)
         {

@@ -136,6 +136,11 @@ public static class PageTests
             var b = item.GetProperty("box").EnumerateArray().Select(x => x.GetInt32()).ToArray();
             var box = new RectI(b[0], b[1], b[2], b[3]);
             string kind = item.GetProperty("kind").GetString()!, text = item.GetProperty("text").GetString()!;
+            if (text == "BOOM!")
+            {
+                var shout = page.Blocks.FirstOrDefault(x => x.Text == text);
+                if (shout is not { Face: TextLook.Shout, Foreground: > 0xDCB400 } || (shout.Foreground & 255) > 110) wrong.Add($"{name} [{kind}] {text}: cor {shout?.Foreground:X6}, letra {shout?.Face}");
+            }
             if (kind is "menu" or "url" or "som") continue;
             var block = page.Blocks.Where(x => x.State == BlockState.Translated).MaxBy(x => Near(x.Text, text));
             var caption = block == null ? null : page.Layout.Captions.FirstOrDefault(c => c.BlockId == block.Id);

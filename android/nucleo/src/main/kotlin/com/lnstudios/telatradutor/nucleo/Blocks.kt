@@ -51,13 +51,19 @@ class Balloon(val top: Int, val step: Int, val fill: Float, private val spans: I
 /**
  * Uma linha lida na imagem. [group]: o paragrafo em que o leitor de texto a pos (-1 = nao disse). [tight]: a caixa ainda e a do leitor,
  * justa na tinta, e falta passar por [Ink.fit]. [letter]: o tamanho da nossa letra que parece igual a dela (0 = nao se mediu).
- * [balloon]: o balao em que ela esta.
+ * [balloon]: o balao em que ela esta. [whole]: de uma linha inclinada, tudo o que ela ocupa na tela, com as duas pontas.
  */
-data class Line(val box: Box, val text: String, val confidence: Float = 1f, val vertical: Boolean = false, val group: Int = -1, val tight: Boolean = false, val letter: Float = 0f, val balloon: Balloon? = null)
+data class Line(val box: Box, val text: String, val confidence: Float = 1f, val vertical: Boolean = false, val group: Int = -1, val tight: Boolean = false, val letter: Float = 0f, val balloon: Balloon? = null, val whole: Box? = null)
 
 /** Frase ou paragrafo na tela. */
 class Block(val lines: List<Line>, val vertical: Boolean) {
     val box = lines.fold(Box(0, 0, 0, 0)) { all, line -> all.union(line.box) }
+
+    /** O que a traducao precisa cobrir para nada do original aparecer em volta dela. */
+    val whole = lines.fold(box) { all, line -> line.whole?.let(all::union) ?: all }
+
+    /** Escrito inclinado, como um grito de quadrinho. */
+    val leans get() = !vertical && lines.all { it.whole != null }
     val text = Script.mend(lines.map { it.text }.reduce(Script::join))
     val lineHeight = lines.sumOf { if (vertical) it.box.w else it.box.h } / lines.size
 
@@ -65,13 +71,18 @@ class Block(val lines: List<Line>, val vertical: Boolean) {
     val em get() = lineHeight * if (vertical) .87f else LETTERS_IN_LINE
 
     /** O tamanho da nossa letra que parece igual. Quanto mais comprida a linha, mais certa a medida. */
-    val letter = lines.filter { it.letter > 0 && !vertical }.let { known ->
+    val letter get() = if ((look?.outline ?: -1) >= 0) outlined else measured
+
+    private val measured = lines.filter { it.letter > 0 && !vertical }.let { known ->
         if (known.isEmpty()) return@let em
         // Uma linha torta mede errado: longe da do meio, nao conta.
         val middle = known.map { it.letter }.sorted()[known.size / 2]
         val sound = known.filter { it.letter in middle * .8f..middle * 1.25f }
         (sound.sumOf { it.letter.toDouble() * min(it.text.length, 30) } / sound.sumOf { min(it.text.length, 30) }).toFloat()
     }
+
+    /** Com contorno, a altura que se mede e a da letra mais ele, dos dois lados, e o desenho atras engana mais: vale a linha mais baixa. */
+    private val outlined get() = .88f * (lines.filter { it.letter > 0 && !vertical }.minOfOrNull { it.letter }?.coerceIn(measured * .75f, measured) ?: measured)
 
     /** Texto corrido: umas 45 letras ou mais. */
     val prose get() = !vertical && box.w * lines.size > lineHeight * 16
@@ -132,7 +143,7 @@ object Grouper {
                 it.balloon === line.balloon && gap < h * 0.45 && gap > -h && abs(a.centerY - b.centerY) < h * 0.35 && max(a.h, b.h) < h * 1.35
             }
             if (index < 0) merged += line
-            else merged[index] = merged[index].let { Line(it.box.union(b), Script.join(it.text, line.text), min(it.confidence, line.confidence), false, it.group, letter = if (it.text.length >= line.text.length) it.letter else line.letter, balloon = it.balloon) }
+            else merged[index] = merged[index].let { Line(it.box.union(b), Script.join(it.text, line.text), min(it.confidence, line.confidence), false, it.group, letter = if (it.text.length >= line.text.length) it.letter else line.letter, balloon = it.balloon, whole = it.whole?.union(line.whole ?: b)) }
         }
         return merged
     }

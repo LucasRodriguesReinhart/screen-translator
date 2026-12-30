@@ -222,7 +222,7 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
 
         init {
             // Letra grande tem borda suave maior: a caixa passa um pouco mais do original, se nao encostar em ninguem.
-            var around = block.box.inflate(max(3, block.lineHeight * 2 / 25), max(2, block.lineHeight / 20))
+            var around = block.whole.inflate(max(3, block.lineHeight * 2 / 25), max(2, block.lineHeight / 20))
             if (blocks.any { it !== block && it.box.intersects(around) } || !free(around)) around = block.box.inflate(2, 1)
             src = around.intersect(screen)
             framed = look?.room?.let { it.x < src.x && it.y < src.y && it.right > src.right && it.bottom > src.bottom } == true
@@ -482,7 +482,7 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
      * meio da tela e com o fundo em volta dela (um botao, um balao).
      */
     private fun alignOf(block: Block): Align {
-        if (block.vertical) return Align.Center
+        if (block.vertical || block.leans) return Align.Center
         val h = max(1, block.lineHeight).toDouble()
         val rows = rows(block)
         if (rows.size > 1) {
@@ -494,8 +494,8 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
             val middle = spread { it.x + it.w / 2.0 }
             val right = spread { it.right.toDouble() }
             if (middle + 0.1 * h < left && middle <= right) return Align.Center
-            // Num quadrinho so nao vai ao meio o que comeca mesmo na margem.
-            if ((block.look?.weight ?: 0) >= Look.COMIC && left > .15 * h) return Align.Center
+            // Num quadrinho so nao vai ao meio o que comeca mesmo na margem, e acaba em lugares diferentes.
+            if ((block.look?.weight ?: 0) >= Look.COMIC && (left > .15 * h || right < .5 * h)) return Align.Center
             // Linhas da mesma largura nao dizem nada: vale o balao em volta delas, se nao e um paragrafo na margem dos outros.
             if (left < 0.5 * h && middle < 0.5 * h && block.box.w < 14 * h && framed(block, h) && blocks.none { it !== block && abs(it.box.x - block.box.x) < 0.35 * h }) return Align.Center
             return if (right + 0.25 * h < left) Align.End else Align.Start

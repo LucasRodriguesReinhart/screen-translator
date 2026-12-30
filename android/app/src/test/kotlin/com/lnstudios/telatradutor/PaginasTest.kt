@@ -7,9 +7,11 @@ import com.lnstudios.telatradutor.nucleo.Box
 import com.lnstudios.telatradutor.nucleo.Eye
 import com.lnstudios.telatradutor.nucleo.Ink
 import com.lnstudios.telatradutor.nucleo.LayoutOptions
+import com.lnstudios.telatradutor.nucleo.Look
 import com.lnstudios.telatradutor.nucleo.Stop
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
@@ -32,8 +34,6 @@ class PaginasTest {
 
     private class Wanted(val text: String, val box: Box, val kind: String)
 
-    @Before fun start() { assumeTrue(Palco.hasPack); Palco.install() }
-
     private fun lines(name: String) = File(pages, "leituras.txt").readLines().map { it.split('|', limit = 8) }.filter { it[0] == name && it[2] != "tempo" }.map { p ->
         val b = p[3].split(',').map { it.toInt() }
         val c = p[4].split(',').map { it.toFloat() }
@@ -49,10 +49,13 @@ class PaginasTest {
         return if (p.isEmpty() || q.isEmpty()) .0 else 2.0 * p.intersect(q).size / (p.size + q.size)
     }
 
+    @Before fun start() { assumeTrue(Palco.hasPack); Palco.install() }
+
     @Test fun `todo balao sai traduzido e no lugar`() {
         val truth = JSONObject(File(pages, "verdade.json").readText())
         val wrong = ArrayList<String>()
-        for (name in truth.keys().asSequence().sorted()) {
+        val known = File(pages, "leituras.txt").readLines().map { it.substringBefore(".jpg") }.toSet()
+        for (name in truth.keys().asSequence().sorted().filter(known::contains)) {
             val picture = BitmapFactory.decodeFile(File(pages, "$name.jpg").path).copy(Bitmap.Config.ARGB_8888, true)
             val pixels = pixelsOf(picture)
             val placer = Placer(Palco.app, Palco.app.engine)
@@ -73,6 +76,13 @@ class PaginasTest {
                 val box = Box(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3))
                 val kind = item.getString("kind")
                 val text = item.getString("text")
+                if (text == "BOOM!") {
+                    val shout = placed.single { it.caption.block.text == text }.caption
+                    val color = shout.block.look!!.foreground
+                    assertTrue("a cor do efeito sonoro: %06x".format(color), color shr 16 > 220 && (color shr 8 and 255) > 180 && (color and 255) < 110)
+                    assertEquals("a letra dele", Look.SHOUT, shout.weight)
+                }
+                if (kind == "som" || kind == "grito") placed.firstOrNull { near(it.caption.block.text, text) > .8 }?.caption?.box?.let { assertTrue("nada do original aparece em volta de \"$text\": $it, $box", it.contains(box)) }
                 if (kind == "menu" || kind == "url" || kind == "som") continue
                 val here = placed.maxByOrNull { near(it.caption.block.text, text) }?.takeIf { near(it.caption.block.text, text) > .3 }
                 val why = when {

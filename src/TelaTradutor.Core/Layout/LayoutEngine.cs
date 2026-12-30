@@ -310,6 +310,8 @@ public static class LayoutEngine
             }
             double left = Spread(r => r.X), middle = Spread(r => r.X + r.W / 2.0), right = Spread(r => r.Right);
             if (middle + 0.1 * h < left && middle <= right) return TextAlign.Center;
+            // Num quadrinho so nao vai ao meio o que comeca mesmo na margem, e acaba em lugares diferentes.
+            if (block.Face >= TextLook.Comic && (left > 0.15 * h || right < 0.5 * h)) return TextAlign.Center;
             // Linhas da mesma largura nao dizem nada: vale o balao em volta delas, se nao e um paragrafo na margem dos outros.
             if (left < 0.5 * h && middle < 0.5 * h && block.Bounds.W < 14 * h && Framed() && !all.Any(o => o != block && Math.Abs(o.Bounds.X - block.Bounds.X) < 0.35 * h)) return TextAlign.Center;
             return right + 0.25 * h < left ? TextAlign.End : TextAlign.Start;

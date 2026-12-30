@@ -123,6 +123,15 @@ class ScreenTest {
         assertTrue("mais alta que o original, sem encostar no seguinte: ${b.box}", b.lines.size == 4 && b.box.bottom + 8 < 580 && b.box.y >= 334)
     }
 
+    @Test fun `um grito inclinado e coberto por inteiro, e o contorno nao aumenta a letra`() {
+        val tilted = Ink.seen(Box(630, 2025, 421, 215), 134f, -12f, "BOOM!", .7f, 0)!!
+        val shout = Block(listOf(tilted), false).also { it.translation = "BUM!"; it.look = Look(0x200000, 0xFFD83A, -1, .2f, it.box, 0) }
+        val placed = arrange(shout).single()
+        assertTrue("${placed.box}", placed.box.contains(Box(630, 2025, 421, 215)) && placed.align == Align.Center)
+        fun text(outline: Int) = Block(listOf(Line(Box(100, 300, 600, 60), "THE GATES FIRST", letter = 61f), Line(Box(100, 360, 600, 60), "APPEARED AGAIN.", letter = 49f)), false).also { it.look = Look(0x808080, 0xFFFFFF, outline, .1f, it.box, 0) }.letter
+        assertTrue("${text(-1)} ${text(0)}", text(-1) > 54 && text(0) in 40f..45f)
+    }
+
     @Test fun `num balao, linhas da mesma largura continuam no meio`() {
         val balloon = Box(200, 250, 420, 200)
         assertEquals(Align.Center, arrange(block("Then we have to leave tonight", "Então temos de partir esta noite.", Box(260, 300, 300, 40), Box(258, 350, 304, 40), look = look(balloon))).single().align)

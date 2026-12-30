@@ -5,7 +5,7 @@ import numpy as np
 from skimage import data
 F='/home/claude/lab/f/ttf/%s.ttf'
 def font(n,s): return ImageFont.truetype(F%n.replace('@','-latin-') if '@' in n else F%n,s)
-NAMES=dict(neue='comic-neue-latin-700-normal',neuei='comic-neue-latin-700-italic',relief='comic-relief-latin-700-normal',reliefn='comic-relief-latin-400-normal',hand='patrick-hand-latin-400-normal',kalam='kalam-latin-700-normal',bang='bangers-latin-400-normal',lucky='luckiest-guy-latin-400-normal',marker='permanent-marker-latin-400-normal',turn='walter-turncoat-latin-400-normal',short='short-stack-latin-400-normal',soon='coming-soon-latin-400-normal',arch='architects-daughter-latin-400-normal',anton='anton-latin-400-normal',rob='roboto-latin-400-normal',robm='roboto-latin-500-normal',robb='roboto-latin-700-normal',serif='noto-serif-latin-400-normal',serifb='noto-serif-latin-700-normal',play='playpen-sans-latin-600-normal',carter='carter-one-latin-400-normal',gochi='gochi-hand-latin-400-normal',russo='russo-one-latin-400-normal')
+NAMES=dict(neue='comic-neue-latin-700-normal',neuei='comic-neue-latin-700-italic',relief='comic-relief-latin-700-normal',reliefn='comic-relief-latin-400-normal',hand='patrick-hand-latin-400-normal',kalam='kalam-latin-700-normal',bang='bangers-latin-400-normal',lucky='luckiest-guy-latin-400-normal',marker='permanent-marker-latin-400-normal',turn='walter-turncoat-latin-400-normal',short='short-stack-latin-400-normal',soon='coming-soon-latin-400-normal',arch='architects-daughter-latin-400-normal',anton='anton-latin-400-normal',rob='roboto-latin-400-normal',robm='roboto-latin-500-normal',robb='roboto-latin-700-normal',serif='noto-serif-latin-400-normal',serifb='noto-serif-latin-700-normal',play='playpen-sans-latin-600-normal',carter='carter-one-latin-400-normal',gochi='gochi-hand-latin-400-normal',russo='russo-one-latin-400-normal',bal='balsamiq-sans-latin-700-normal',bali='balsamiq-sans-latin-700-italic',mali='mali-latin-600-normal',boo='boogaloo-latin-400-normal',sri='sriracha-latin-400-normal',cree='creepster-latin-400-normal',osw='oswald-latin-600-normal',ind='indie-flower-latin-400-normal',open='open-sans-latin-400-normal',openb='open-sans-latin-700-normal',mer='merriweather-latin-400-normal',merb='merriweather-latin-700-normal')
 W,H=1080,2340
 R=random.Random(7)
 ART=[data.astronaut(),data.coffee(),data.chelsea(),data.rocket(),data.cat() if hasattr(data,'cat') else data.astronaut()]
@@ -114,5 +114,51 @@ p=Page('12-estilo'); p.panel(0,170,W,2170,4,tint=(200,120,220)); p.bars()
 def grad(cx,cy,text,f,c1,c2,ink):
     ww=max(f.getlength(l) for l in text.split('\n')); w=int(ww*1.35+120); h=int(f.size*1.15*len(text.split('\n'))*1.5+110); b=Image.new('RGB',(w,h)); b.putdata([tuple(int(c1[k]+(c2[k]-c1[k])*yy/h) for k in range(3)) for yy in range(h) for _ in range(w)]); m=Image.new('L',(w,h)); ImageDraw.Draw(m).ellipse((0,0,w-1,h-1),fill=255); m=m.filter(ImageFilter.GaussianBlur(7)); p.im.paste(b,(int(cx-w/2),int(cy-h/2)),m); p.d=ImageDraw.Draw(p.im); p.lines(cx,cy,text,f,ink)
 grad(330,420,"I LIKE YOU.\nI ALWAYS HAVE.",n('play',42),(255,220,235),(255,170,205),(120,20,70)); grad(770,800,"...WHAT DID\nYOU JUST SAY?",n('play',40),(225,240,255),(150,190,250),(20,40,110)); p.lines(300,1180,"ARE YOU PICKING\nA FIGHT WITH ME?!",n('marker',54),(255,255,255),stroke=8,sf=(180,0,30),angle=8,kind='grito'); p.balloon(780,1500,"LET GO\nOF ME!",n('bang',80)); p.balloon(330,1830,"THAT BASTARD IS\nSTRONGER THAN\nHE LOOKS.",n('carter',38)); p.lines(720,2150,"HOW DARE YOU LAY A HAND\nON THE YOUNG MASTER!",n('neuei',44),(255,60,60),stroke=6,sf=(255,255,255),angle=-6,kind='grito'); p.save()
+# As oito daqui em diante foram feitas depois de o programa acertar todas as de cima, com outras letras e outros assuntos, para ver se ele so tinha
+# decorado as primeiras.
+def ui2(p,x,y,t,f,c=(110,110,115),kind='menu',gap=1.3): p.lines(0,y,t,f,c,gap,align='l',x0=x,kind=kind)
+# 13 webtoon branco com vaos largos, baloes atravessando o quadro, um balao duplo e um cortado em cima e embaixo
+p=Page('13-webtoon'); p.panel(120,330,840,560,2); p.panel(0,1180,W,620,3); p.panel(200,2010,680,330,0)
+p.balloon(420,60,"...AND THAT'S WHY\nYOU CAN NEVER\nGO BACK THERE.",n('bal',40)); p.balloon(800,560,"UNDERSTOOD.",n('bal',38)); p.balloon(170,850,"BUT WHAT ABOUT\nMY SISTER?\nSHE'S STILL\nINSIDE!",n('bali',38))
+p.balloon(700,1210,"WE'LL FIND HER.\nI GIVE YOU\nMY WORD.",n('bal',40)); p.balloon(840,1390,"SO TRUST ME,\nOKAY?",n('bal',40)); p.balloon(330,1690,"YOU ALWAYS\nSAY THAT...",n('bal',34)); p.lines(540,1920,"BUT THIS TIME, I WANTED TO BELIEVE HIM.",n('sri',40),(40,40,40),kind='narracao'); p.balloon(540,2290,"LET'S MOVE\nBEFORE THE SUN\nGOES DOWN.",n('bal',40)); p.save()
+# 14 rede de textos curtos, toda em ingles
+p=Page('14-curtas',(255,255,255)); ui2(p,60,60,'9:41',n('robm',34),(20,20,20)); y=130
+for who,at,body in (("Nora Bell","@norabell · 2h","I finally finished the book and\nI don't know what to do with\nmyself now."),("Daily Science","@dailysci · 4h","Octopuses have three hearts, and two\nof them stop beating when they swim."),("Theo","@theo_draws · 6h","New comic page is up! This one took\nme three weeks. Link in bio."),("The Weather Desk","@weatherdesk · 7h","Heavy rain expected tomorrow. If you\nlive near the river, please move your\ncar tonight."),("Mira","@mira.reads · 9h","unpopular opinion: the villain\nwas right the whole time")):
+    p.d.line((0,y,W,y),fill=(230,230,232),width=2); p.d.ellipse((40,y+36,136,y+132),fill=(R.randrange(255),150,170)); ui2(p,164,y+62,who,n('openb',36),(15,20,25),'nome'); ui2(p,164+int(n('openb',36).getlength(who))+16,y+62,at,n('open',34),(95,105,115),'nome')
+    k=body.count('\n')+1; ui2(p,164,y+100+k*27,body,n('open',38),(15,20,25),'texto',1.42)
+    for j,t in enumerate(('12','48','302')): ui2(p,200+j*280,y+140+k*54,t,n('open',30),(95,105,115))
+    y+=200+k*54
+ui2(p,60,y+50,"Who to follow",n('openb',44),(15,20,25),'titulo'); ui2(p,60,y+140,"Show more",n('open',36),(29,120,220),'botao'); p.save(90)
+# 15 lista de videos
+p=Page('15-videos',(15,15,15)); ui2(p,60,60,'9:41',n('robm',34),(240,240,240)); y=110
+for i,(t,sub,d) in enumerate((("I Survived 7 Days in the World's\nSmallest House","Max Rivera · 3.2M views · 2 days ago","18:24"),("Why Nobody Lives on This Island","Lost Places · 890K views · 1 year ago","11:07"),("How to fix a leaky faucet in\nfive minutes","Home Basics · 45K views · 3 weeks ago","5:12"))):
+    p.panel(0,y,W,520,i); p.d.rounded_rectangle((930,y+450,1050,y+505),radius=8,fill=(0,0,0)); ui2(p,942,y+477,d,n('robm',32),(255,255,255)); p.d.ellipse((30,y+550,110,y+630),fill=(120,R.randrange(255),200)); k=t.count('\n')+1
+    if i==0: p.lines(400,y+380,"DAY 5",n('osw',150),(255,235,60),stroke=12,sf=(0,0,0),kind='som')
+    ui2(p,136,y+550+k*28,t,n('robm',44),(241,241,241),'titulo'); ui2(p,136,y+580+k*58,sub,n('rob',32),(170,170,170),'texto'); y+=640+k*58
+p.save(85)
+# 16 livro escuro, letra com serifa
+p=Page('16-livro',(24,24,26)); ui2(p,60,60,'9:41',n('robm',34),(150,150,150)); p.lines(540,230,"CHAPTER TWELVE",n('mer',34),(150,145,135),kind='titulo'); p.lines(540,330,"The Empty Station",n('merb',62),(225,220,210),kind='titulo')
+y=470
+for body in ("The last train had left an hour ago, and\nstill she sat on the bench with the small\nsuitcase on her knees.","\"Are you waiting for someone?\" asked the\nstationmaster. He had already turned off half\nof the lights.","\"I was,\" she said. \"I think I have been waiting\nfor the wrong person all my life.\"","He did not know what to say to that, so he\nsat down beside her and offered her the\nother half of his sandwich. Outside, the snow\ncovered the tracks one by one, until nobody\ncould have said where they led.","It was a good sandwich."):
+    k=body.count('\n')+1; hh=k*66; ui2(p,70,y+hh/2,body,n('mer',41),(205,200,190),'texto',66/41); y+=hh+46
+p.lines(540,2270,"Page 143 of 310",n('mer',28),(120,118,110),kind='menu'); p.save(90)
+# 17 conversa
+p=Page('17-conversa',(236,229,221)); p.d.rectangle((0,0,W,200),fill=(0,95,84)); ui2(p,60,50,'9:41',n('robm',34),(255,255,255)); ui2(p,150,135,'Grandma Rose',n('robm',46),(255,255,255),'nome'); y=250
+for me,t in ((0,"Hi sweetheart, are you coming\nfor dinner on Sunday?"),(1,"Of course! What should I bring?"),(0,"Just yourself 🙂".replace(' 🙂','.')),(0,"And maybe some bread, the good one\nfrom the bakery near your place"),(1,"Got it. I'll be there around six."),(0,"Your grandfather wants to know if you\nstill have his fishing rod"),(1,"Oops... I was hoping he forgot"),(0,"He never forgets anything about\nfishing, only birthdays!")):
+    f=n('rob',42); k=t.count('\n')+1; w=int(max(f.getlength(l) for l in t.split('\n')))+70; hh=k*56+80; x=W-40-w if me else 40; p.d.rounded_rectangle((x,y,x+w,y+hh),radius=26,fill=(217,253,211) if me else (255,255,255)); ui2(p,x+34,y+22+k*28,t,f,(17,27,33),'texto'); ui2(p,x+w-110,y+hh-26,'18:%02d'%(10+y%49),n('rob',26),(120,130,135)); y+=hh+22
+p.save(90)
+# 18 fantasia escura: balao preto de letra vermelha, balao transparente, letra de terror
+p=Page('18-sombras',(5,5,8)); p.panel(0,170,W,2170,3,tint=(30,0,40)); p.bars(True)
+p.balloon(330,430,"WHO DARES TO\nWAKE ME FROM\nMY SLUMBER?",n('cree',60),fill=(6,4,8),ink=(230,30,40),line=(230,30,40)); 
+a=Image.new('RGBA',(W,H),(0,0,0,0)); d=ImageDraw.Draw(a); d.ellipse((530,740,1050,1040),fill=(255,255,255,185)); p.im.paste(a,(0,0),a); p.d=ImageDraw.Draw(p.im); p.lines(790,890,"MASTER, WE SHOULD\nLEAVE THIS PLACE\nAT ONCE.",n('boo',48),(10,10,20))
+p.lines(300,1260,"RUN!",n('bang',190),(255,70,40),stroke=10,sf=(255,240,200),angle=-9,kind='som'); p.balloon(740,1560,"TOO LATE.",n('cree',66),fill=(6,4,8),ink=(230,30,40),line=(230,30,40)); p.lines(540,1900,"The door behind us had never been there.",n('ind',50),(235,235,245),stroke=4,sf=(20,10,40),kind='narracao'); p.balloon(560,2150,"I'VE GOT A BAD\nFEELING ABOUT THIS.",n('boo',46),fill=(235,235,240)); p.save()
+# 19 imagem ruim de verdade: 480 de largura e muito comprimida
+p=Page('19-ruim'); p.panel(0,170,W,1060,2); p.panel(0,1290,W,1050,1); p.bars()
+p.balloon(310,390,"THE KING IS\nDEAD. LONG LIVE\nTHE QUEEN.",n('mali',42)); p.balloon(780,700,"YOU POISONED\nHIM, DIDN'T YOU?",n('mali',38)); p.balloon(300,1040,"CAREFUL WITH\nYOUR WORDS.",n('mali',40)); p.balloon(720,1480,"GUARDS!\nSEIZE HIM!",n('mali',56),shape='spike'); p.balloon(330,1860,"I HAVE SERVED\nTHIS FAMILY FOR\nTHIRTY YEARS!",n('mali',38)); p.balloon(800,2140,"AND NOT ONE\nDAY MORE.",n('mali',40)); p.save(45,480)
+# 20 fala comum com minusculas, balao com sombra e letra fina
+p=Page('20-leve',(252,250,255)); p.panel(60,240,960,860,0,tint=(255,220,230)); p.panel(60,1200,960,1000,4,tint=(220,230,255)); p.bars()
+for cx,cy,t in ((330,420,"Do you remember\nthe day we met?"),(760,880,"It was raining, and you\nlent me your umbrella."),(320,1330,"You never\ngave it back."),(760,1640,"I was waiting for\nan excuse to\nsee you again."),(380,2060,"...That's so unfair.")):
+    s=Image.new('RGBA',(W,H),(0,0,0,0)); f=n('reliefn',40); d=ImageDraw.Draw(s); ls=t.split('\n'); ww=max(f.getlength(l) for l in ls)/2*1.2+50; hh=len(ls)*46/2*1.25+46; d.ellipse((cx-ww+8,cy-hh+12,cx+ww+8,cy+hh+12),fill=(60,40,80,120)); s=s.filter(ImageFilter.GaussianBlur(10)); p.im.paste(s,(0,0),s); p.d=ImageDraw.Draw(p.im); p.d.ellipse((cx-ww,cy-hh,cx+ww,cy+hh),fill=(255,255,255)); p.lines(cx,cy,t,f,(70,60,80))
+p.save()
 json.dump(ALL,open(f'{OUT}/verdade.json','w'),indent=0)
 print({k:len(v) for k,v in ALL.items()})

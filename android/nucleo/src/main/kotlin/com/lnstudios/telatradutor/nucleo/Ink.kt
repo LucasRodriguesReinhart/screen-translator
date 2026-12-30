@@ -23,7 +23,7 @@ object Ink {
         val tight = Box(box.x, box.y + trim, box.w, box.h - 2 * trim)
         // Inclinada, a tinta de uma ponta fica fora da faixa da outra: vale a caixa dele.
         val leaning = turned > 1.5f
-        return Line(if (leaning && !vertical) fit(tight, text) else tight, text, confidence, vertical, group, tight = !vertical && !leaning)
+        return Line(if (leaning && !vertical) fit(tight, text) else tight, text, confidence, vertical, group, tight = !vertical && !leaning, whole = if (leaning && !vertical) box.inflate(box.h / 24, box.h / 24) else null)
     }
 
     /** As linhas como o leitor as deu, com a caixa conferida nos pontos da imagem: ele corta a perna de um "p" ou esquece o "I" do comeco. */
@@ -49,8 +49,10 @@ object Ink {
         return lines.map { line ->
             if (!line.tight) return@map line
             val at = i++ * EACH
-            val box = Box(numbers[at], numbers[at + 1], numbers[at + 2], numbers[at + 3])
-            val small = numbers[at + 4] / 100f
+            // O leitor so erra a altura por uma perna de letra. Bem mais que isso e o desenho atras do texto que entrou na conta.
+            val lost = reach(line.text).let { (up, down) -> numbers[at + 3] > line.box.h * STRETCH * (up + down) / maxOf(up, .1f) }
+            val box = if (lost) line.box else Box(numbers[at], numbers[at + 1], numbers[at + 2], numbers[at + 3])
+            val small = if (lost) 0f else numbers[at + 4] / 100f
             // Um "we" no comeco da linha chega como "We": se a tinta so tem a altura das minusculas, a letra nao era maiuscula.
             var text = line.text
             if (small > 0 && text.any { it in TWINS } && text.all { above(it) < .6f || it in TWINS }) {
@@ -107,6 +109,7 @@ object Ink {
     private const val TWINS = "CKOSUVWXZ"
 
     private const val EACH = 7
+    private const val STRETCH = 1.25f
     private const val THIN = "Il1i|!“”\"'‘’(["
 
     /** A altura das minusculas da nossa letra, em partes do tamanho dela. */
