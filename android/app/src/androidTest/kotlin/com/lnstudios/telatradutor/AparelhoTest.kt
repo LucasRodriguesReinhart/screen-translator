@@ -9,13 +9,19 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Debug
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
-import com.lnstudios.telatradutor.nucleo.LETTERS_IN_LINE
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.lnstudios.telatradutor.nucleo.Block
 import com.lnstudios.telatradutor.nucleo.Script
 import com.lnstudios.telatradutor.screen.AskActivity
 import com.lnstudios.telatradutor.screen.Follower
@@ -58,51 +64,62 @@ class AparelhoTest {
 
     @After fun leave() {
         Follower.timed = null
+        Follower.trace = null
         tools.runOnMainSync { Live.stop(context) }
         until("desligar", 10) { !Live.on }
         shell("input keyevent KEYCODE_HOME")
     }
 
-    /** Textos de tamanhos conhecidos: o leitor acha as palavras, e a altura da linha dele diz o tamanho da letra. */
+    /** As linhas como o ML Kit as devolve, antes de [com.lnstudios.telatradutor.nucleo.Ink.fit]. */
+    private fun raw(picture: Bitmap): List<Text.Line> = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).use { client ->
+        Tasks.await(client.process(InputImage.fromBitmap(picture.copy(Bitmap.Config.ARGB_8888, false), 0))).textBlocks.flatMap { it.lines }
+    }
+    private fun rawPage(name: String, picture: Bitmap) = raw(picture).forEach { line -> line.boundingBox?.let { say("cru $name: ${it.left},${it.top},${it.width()},${it.height()} ${line.text}") } }
+
+    /** Textos de tamanhos conhecidos: o leitor acha as palavras, e a caixa dele diz o tamanho da letra, com qualquer palavra. */
     @Test fun leitor_acha_o_texto_e_o_tamanho_da_letra() {
         val ratios = ArrayList<Float>()
+        val texts = listOf("The keeper climbed the stairs", "we saw no one near us", "a young man sang songs", "the old boat is lost at sea", "CHAPTER ONE", "come back.")
         MlKitReader().use { reader ->
-            for (size in listOf(24f, 32f, 44f, 64f)) for (font in listOf("sans-serif", "serif")) {
-                val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size; color = Color.BLACK; typeface = android.graphics.Typeface.create(font, android.graphics.Typeface.NORMAL) }
-                val picture = Bitmap.createBitmap(1080, 600, Bitmap.Config.ARGB_8888)
+            for (size in listOf(28f, 44f, 64f)) for ((font, style) in listOf("sans-serif" to Typeface.NORMAL, "sans-serif" to Typeface.BOLD, "serif" to Typeface.NORMAL)) {
+                val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size; color = Color.BLACK; typeface = Typeface.create(font, style) }
+                val picture = Bitmap.createBitmap(1080, 760, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(picture)
                 canvas.drawColor(Color.WHITE)
-                val texts = listOf("The keeper climbed the stairs", "every night with a lamp", "and looked at the old map")
-                texts.forEachIndexed { i, text -> canvas.drawText(text, 60f, 120 + i * size * 1.6f, pen) }
+                val base = texts.indices.map { 100 + it * size * 1.6f }
+                texts.forEachIndexed { i, text -> canvas.drawText(text, 60f, base[i], pen) }
+                // Quanto a caixa crua sobe e desce da linha de base, em partes do tamanho da letra.
+                say("tinta $font $style $size: " + raw(picture).sortedBy { it.boundingBox!!.top }.mapIndexed { i, line -> line.boundingBox!!.let { "%.2f/%.2f".format(java.util.Locale.ROOT, (base[i] - it.top) / size, (it.bottom - base[i]) / size) } }.joinToString(" "))
                 val began = SystemClock.uptimeMillis()
-                val lines = reader.read(picture, "en")
-                say("leitor $font $size: ${SystemClock.uptimeMillis() - began} ms, " + lines.joinToString { "${it.text} ${it.box.h}" })
-                assertEquals(texts.joinToString(" "), lines.sortedBy { it.box.y }.joinToString(" ") { it.text })
-                ratios += lines.map { size / it.box.h }
+                val lines = reader.read(picture, "en").sortedBy { it.box.y }
+                say("leitor $font $style $size: ${SystemClock.uptimeMillis() - began} ms, letra " + lines.joinToString(" ") { "%.2f".format(java.util.Locale.ROOT, Block(listOf(it), false).letter / size) })
+                assertEquals(texts.joinToString(" "), lines.joinToString(" ") { it.text })
+                ratios += lines.map { Block(listOf(it), false).letter / size }
             }
             val japanese = Bitmap.createBitmap(900, 300, Bitmap.Config.ARGB_8888)
             Canvas(japanese).apply { drawColor(Color.WHITE); drawText("昔々、あるところに灯台がありました。", 40f, 160f, Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 44f; textLocale = java.util.Locale.JAPANESE }) }
             val read = reader.read(japanese, null)
-            say("leitor japones: " + read.joinToString { "${it.text} ${it.box.h}" })
+            say("leitor japones: " + read.joinToString { "${it.text} ${Block(listOf(it), false).letter}" })
             assertTrue("devia reconhecer japones: ${read.map { it.text }}", read.any { line -> line.text.count(Script::isCjk) > 5 })
         }
         ratios.sort()
-        val middle = ratios[ratios.size / 2]
-        say("letra dividida pela altura da linha: de ${ratios.first()} a ${ratios.last()}, no meio $middle; no aplicativo $LETTERS_IN_LINE")
-        assertEquals("tamanho da letra", LETTERS_IN_LINE, middle, .06f)
+        say("letra medida sobre a de verdade: de ${ratios.first()} a ${ratios.last()}, no meio ${ratios[ratios.size / 2]}")
+        assertEquals("tamanho da letra", 1f, ratios[ratios.size / 2], .06f)
+        assertTrue("alguma linha enganou: $ratios", ratios.first() > .82f && ratios.last() < 1.2f)
     }
 
     private val seen = LinkedBlockingQueue<Follower.Times>()
 
     private fun open(vararg extras: Pair<String, Any>) {
-        shell("logcat -c")
+        asked = SystemClock.uptimeMillis()
         val page = Intent().setComponent(ComponentName(tools.context.packageName, "com.lnstudios.telatradutor.prova.PaginaActivity")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         for ((name, value) in extras) if (value is Boolean) page.putExtra(name, value) else page.putExtra(name, value as Int)
         context.startActivity(page)
     }
+    private var asked = 0L
     private fun drawnAt(): Long {
         var at = 0L
-        until("a pagina aparecer") { Regex("pronta (\\d+)").findAll(shell("logcat -d -s pagina:I")).lastOrNull()?.let { at = it.groupValues[1].toLong() } != null }
+        until("a pagina aparecer") { at = Regex("pronta (\\d+)").findAll(shell("logcat -d -s pagina:I")).lastOrNull()?.groupValues?.get(1)?.toLong() ?: 0; at >= asked }
         return at
     }
 
@@ -114,6 +131,7 @@ class AparelhoTest {
         context.startActivity(Intent(context, AskActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         until("ligar", 20) { Live.on }
         Follower.timed = { seen += it }
+        Follower.trace = { say("vigia ${SystemClock.uptimeMillis()}: $it") }
     }
 
     private fun next(what: String, seconds: Long = 60) = checkNotNull(seen.poll(seconds, TimeUnit.SECONDS)) { "nenhuma traducao: $what" }.also { t ->
@@ -124,6 +142,8 @@ class AparelhoTest {
     @Test fun traduz_sozinho_por_cima_de_outro_aplicativo() {
         open()
         drawnAt()
+        SystemClock.sleep(1500)
+        rawPage("artigo", shot("artigo-original"))
         turnOn()
         // A primeira vez inclui baixar o idioma e ligar os motores.
         var first = next("artigo, primeira vez", 180)
@@ -191,6 +211,8 @@ class AparelhoTest {
         turnOn()
         SystemClock.sleep(2500)
         val clean = shot("toque-antes")
+        rawPage("quadrinho", clean)
+        say("janelas, de cima para baixo: " + Regex("""Window #\d+ Window\{\S+ \S+ (\S+)\}""").findAll(shell("dumpsys window windows")).map { it.groupValues[1].substringAfterLast('.') }.take(12).joinToString())
         seen.clear()
         val button = bubble()
         shell("input tap ${button.centerX()} ${button.centerY()}")

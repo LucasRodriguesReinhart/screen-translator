@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app">Tradutor de Tela</string>
+    <string name="app">Tela Tradutor</string>
     <string name="traduzir">Traduzir</string>
     <string name="abrir">Traduzir e ler</string>
     <string name="tela">Tradução da tela</string>

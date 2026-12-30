@@ -44,7 +44,8 @@ data class Wanted(val source: String?, val target: String, val automatic: Boolea
 
 /** O que fazer com o que foi lido. Tudo chega na thread das telas. */
 interface Hands {
-    fun show(captions: List<Picture>, shade: Shade, touchable: Boolean)
+    /** [drawn], na thread das telas: elas acabaram de aparecer. */
+    fun show(captions: List<Picture>, shade: Shade, touchable: Boolean, drawn: () -> Unit)
     /** Tira as legendas, e com [all] tambem o tom da tela; [done] quando elas ja nao saem mais na captura. */
     fun hide(all: Boolean, done: () -> Unit)
     fun busy(on: Boolean)
@@ -65,7 +66,7 @@ class Follower(private val context: Context, private val reader: Reader, private
     private class Page(val width: Int, val height: Int) {
         val pixels = Pixels(ByteBuffer.allocateDirect(width * height * 4), width, height, width * 4)
         val picture: Bitmap by lazy { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }
-        fun take(from: Pixels) {
+        fun take(from: Pixels, button: Box) {
             // Como Buffer: no Android 8 os metodos de ByteBuffer com estes nomes ainda nao existem.
             val source = from.data.duplicate()
             val into = pixels.data
@@ -76,6 +77,8 @@ class Follower(private val context: Context, private val reader: Reader, private
                 into.put(source)
             }
             (into as Buffer).clear()
+            // O nosso botao nao faz parte da pagina: sem apagar, o desenho dele seria lido como letra.
+            pixels.erase(button)
             picture.copyPixelsFromBuffer(into.duplicate())
         }
     }
@@ -193,6 +196,7 @@ class Follower(private val context: Context, private val reader: Reader, private
     }
 
     private fun act(order: Watcher.Order) {
+        if (order != Watcher.Order.Nothing) trace?.invoke("$order: ${watcher.why}")
         when (order) {
             Watcher.Order.Nothing -> {}
             Watcher.Order.Hide -> clear()
@@ -208,7 +212,7 @@ class Follower(private val context: Context, private val reader: Reader, private
         val mine = Stop()
         stop = mine
         val page = free.removeLastOrNull() ?: Page(width, height)
-        page.take(from)
+        page.take(from, button)
         val what = wish ?: Wish.Translate
         val asked = wish != null
         wish = null
@@ -229,6 +233,7 @@ class Follower(private val context: Context, private val reader: Reader, private
         busy(false)
         // Sem legendas novas, o que estava na tela continua valendo.
         watcher.shown(captions.map { it.placed.caption.box }, false, now())
+        watcher.drawn(now())
         plan()
         action()
     }
@@ -278,11 +283,12 @@ class Follower(private val context: Context, private val reader: Reader, private
                 val shift = if (shade != was) Shift(was, shade, through) else null
                 this@Follower.shade = shade
                 watcher.shown(captions.map { it.placed.caption.box }, new.isNotEmpty(), now(), shift)
+                if (new.isEmpty()) watcher.drawn(now())
                 plan()
                 val all = captions
                 main.post {
                     if (stop.stopped) return@post
-                    if (new.isNotEmpty()) hands.show(all, shade, !choice.automatic) else if (asked) hands.empty()
+                    if (new.isNotEmpty()) hands.show(all, shade, !choice.automatic) { eyes.post { if (this@Follower.stop === stop) { watcher.drawn(now()); plan() } } } else if (asked) hands.empty()
                     timed?.invoke(Times(read - began, placedAt - read, drawn - placedAt, now(), new.map { it.placed.caption.block.text to it.placed.caption.text }))
                 }
             }
@@ -291,7 +297,7 @@ class Follower(private val context: Context, private val reader: Reader, private
         private fun counts(line: Line): Boolean {
             val box = line.box
             if (box.h < 9 && box.w < 9) return false
-            if (bars.any { it.contains(box.centerX, box.centerY) } || box.intersects(button)) return false
+            if (bars.any { it.contains(box.centerX, box.centerY) } || button.contains(box.centerX, box.centerY)) return false
             return kept.none { it.placed.caption.box.intersects(box) }
         }
 
@@ -332,5 +338,6 @@ class Follower(private val context: Context, private val reader: Reader, private
 
         /** Para medir. Fora das provas ninguem ouve. */
         @Volatile var timed: ((Times) -> Unit)? = null
+        @Volatile var trace: ((String) -> Unit)? = null
     }
 }

@@ -14,6 +14,29 @@ class Mesh(val columns: Int, val rows: Int, val colors: IntArray)
 /** Uma imagem RGBA na memoria do sistema (a da captura, sem copia, ou a de uma foto). */
 class Pixels(val data: ByteBuffer, val width: Int, val height: Int, val stride: Int) {
     init { require(data.isDirect && data.capacity() >= stride.toLong() * (height - 1) + width * 4L) }
+
+    /** Pinta o circulo que cabe em [box] com a cor mais comum em volta dele. */
+    fun erase(box: Box) {
+        val r = minOf(box.w, box.h) / 2
+        if (r < 2) return
+        val around = ArrayList<Int>(RING)
+        for (i in 0 until RING) {
+            val angle = i * 2 * Math.PI / RING
+            val x = box.centerX + ((r + 2) * Math.cos(angle)).toInt()
+            val y = box.centerY + ((r + 2) * Math.sin(angle)).toInt()
+            if (x in 0 until width && y in 0 until height) around += data.getInt(y * stride + x * 4)
+        }
+        if (around.isEmpty()) return
+        // A do meio, por claridade: e uma cor que existe na pagina, e uma letra ou uma borda por perto nao a mudam.
+        val color = around.sortedBy { ((it ushr 24 and 255) * 2 + (it ushr 16 and 255) * 5 + (it ushr 8 and 255)) }[around.size / 2]
+        for (y in maxOf(0, box.centerY - r)..minOf(height - 1, box.centerY + r)) {
+            val dy = y - box.centerY
+            val half = Math.sqrt((r * r - dy * dy).toDouble()).toInt()
+            for (x in maxOf(0, box.centerX - half)..minOf(width - 1, box.centerX + half)) data.putInt(y * stride + x * 4, color)
+        }
+    }
+
+    private companion object { const val RING = 64 }
 }
 
 /** A parte do motor em C++ que olha os pontos da imagem: cores, fundo e o que mudou de um quadro para o outro. */

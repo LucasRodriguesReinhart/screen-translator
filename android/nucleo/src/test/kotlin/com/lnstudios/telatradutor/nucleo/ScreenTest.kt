@@ -7,6 +7,7 @@ import java.awt.Font
 import java.awt.font.FontRenderContext
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** As mesmas fontes do aplicativo, desenhadas pelo Java: servem para medir e para fazer paginas de prova. */
 internal object Inter {
@@ -30,6 +31,41 @@ class ScreenTest {
         assertEquals("Press the button to open the door.", texts(line("Press the button", 100, 100, 130, 18), line("to open the door.", 100, 122, 140, 18)))
         assertEquals("Press any key|Exit", texts(line("Press any", 100, 100, 90, 20), line("key", 196, 100, 30, 20), line("Exit", 600, 100, 40, 20)))
         assertEquals("吾輩は猫である名前はまだ無い", texts(line("名前はまだ無い", 100, 60, 30, 200, true), line("吾輩は猫である", 142, 60, 30, 200, true)))
+    }
+
+    /** A caixa justa na tinta de cada linha, como o leitor de texto do celular a devolve. */
+    private fun tight(text: String, size: Float, x: Int, baseline: Float, weight: Int = 400): Box {
+        val ink = Inter.of(weight, size).createGlyphVector(FontRenderContext(null, true, true), text).visualBounds
+        return Box((x + ink.x).roundToInt(), (baseline + ink.y).roundToInt(), ink.width.roundToInt(), ink.height.roundToInt())
+    }
+
+    @Test fun `o tamanho da letra sai certo com qualquer palavra`() {
+        for (size in listOf(24f, 40f, 64f)) for (weight in listOf(400, 700))
+            for (text in listOf("The keeper climbed the stairs", "we saw no one near us", "a young man sang songs", "the old boat is lost at sea", "CHAPTER ONE", "12,500 years", "Ação e reação", "come back.")) {
+                val line = Line(Ink.fit(tight(text, size, 100, 300f, weight), text), text)
+                val letter = Block(listOf(line), false).letter
+                assertTrue("$text $size $weight: $letter", abs(letter / size - 1) < .1f)
+                assertTrue("$text $size: o meio em ${line.box.centerY}", abs(line.box.centerY - (300 - size * .36f)) < size * .08f + 1)
+            }
+    }
+
+    @Test fun `as linhas de um balao lidas no celular formam uma frase`() {
+        fun balloon(size: Float, step: Float, vararg rows: String) = rows.mapIndexed { i, text ->
+            val wide = tight(text, size, 0, 0f, 700).w
+            Line(Ink.fit(tight(text, size, 500 - wide / 2, 300 + i * size * step, 700), text), text, group = i)
+        }
+        for (step in listOf(1.17f, 1.3f, 1.5f)) {
+            assertEquals("I was trying to find the old map before the storm.", texts(*balloon(50f, step, "I was trying to find the", "old map before the", "storm.").toTypedArray()))
+            assertEquals("Then we have to leave tonight.", texts(*balloon(50f, step, "Then we have to", "leave tonight.").toTypedArray()))
+            assertEquals("Where have you been? I looked for you all night!", texts(*balloon(50f, step, "Where have you been? |", "looked for you all night!").toTypedArray()))
+        }
+    }
+
+    @Test fun `o I lido como traco ou como l volta a ser I`() {
+        assertEquals("I'm late, and I know it.", Script.mend("|'m late, and l know it."))
+        assertEquals("Início | Sobre | Contato", Script.mend("Início | Sobre | Contato"))
+        assertEquals("L'ami et l'autre", Script.mend("L'ami et l'autre"))
+        assertEquals("(I think so)", Script.mend("(| think so)"))
     }
 
     @Test fun `itens independentes continuam separados`() {

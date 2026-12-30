@@ -74,6 +74,12 @@ object Script {
         return t.ifEmpty { text }
     }
 
+    private val BAR = Regex("(?<![^\\s\"'“‘(—-])\\|(?=['’](?:m|ll|ve|d)\\b|\\s+\\p{Ll})")
+    private val SMALL_L = Regex("(?<![^\\s\"“(—-])l(?=['’](?:m|ll|ve|d)\\b|\\s+(?:am|was|have|had|will|would|could|can|can['’]t|do|don['’]t|did|didn['’]t|know|knew|think|thought|want|need|love|like|see|saw|said|just|never|went|got|feel|hope|wish|guess|mean|should|must|might|may)\\b)")
+
+    /** O "I" sozinho do ingles, que o leitor de texto confunde com um traco em pe ou com um l. "Inicio | Sobre" fica como esta. */
+    fun mend(text: String): String = if ('|' in text || 'l' in text) SMALL_L.replace(BAR.replace(text, "I"), "I") else text
+
     fun endsSentence(text: String): Boolean {
         val end = text.trimEnd('"', '\'', ')', ']', '」', '』', '）', '”', '’', '»', ' ')
         return end.isNotEmpty() && end.last() in ".!?:;…。！？：；"

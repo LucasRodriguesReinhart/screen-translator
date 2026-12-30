@@ -23,10 +23,10 @@ object Starter {
         val context = window.stage.context
         add(context.label("A tradução aparece por cima dos outros aplicativos, no lugar do texto. Para isso o Android pede duas permissões:", 16f, color = palette.dim) { setPadding(context.dp(6), 0, context.dp(6), 0) })
         add(Group(context, true).apply {
-            addView(Row(context, "Aparecer sobre outros apps", "Na tela que vai abrir, ligue a chave de Tradutor de Tela e volte.", Tile(context, "tela", palette.tileBlue)))
+            addView(Row(context, "Aparecer sobre outros apps", "Na tela que vai abrir, ligue a chave de Tela Tradutor e volte.", Tile(context, "tela", palette.tileBlue)))
             addView(Row(context, "Ler a tela", "O Android pergunta toda vez que você liga.", Tile(context, "olho", palette.tileOrange)))
         })
-        add(context.note("O que está na tela é lido e traduzido aqui no aparelho. Nada é enviado para a internet."))
+        add(context.note("O que está na tela é lido e traduzido aqui no aparelho, e nunca sai dele."))
         add(PillButton(context, "Continuar", null, Tone.Filled) {
             close()
             window.onReturn { if (Live.mayDraw(window)) start(window) }

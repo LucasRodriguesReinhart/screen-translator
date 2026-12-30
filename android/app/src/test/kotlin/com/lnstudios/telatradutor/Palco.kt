@@ -15,6 +15,7 @@ import android.media.ImageReader
 import android.view.View
 import android.view.WindowInsets
 import com.lnstudios.telatradutor.nucleo.Box
+import com.lnstudios.telatradutor.nucleo.Ink
 import com.lnstudios.telatradutor.nucleo.Line
 import com.lnstudios.telatradutor.ui.Fonts
 import com.lnstudios.telatradutor.ui.dp
@@ -113,8 +114,9 @@ object Palco {
                 val wide = pen.measureText(line)
                 val x = if (t.center) t.x + (t.width - wide) / 2 else t.x
                 canvas.drawText(line, x, y, pen)
-                val tall = t.size / com.lnstudios.telatradutor.nucleo.LETTERS_IN_LINE
-                lines += Line(Box((x - tall / 8).roundToInt(), (y - t.size * .36f - tall / 2).roundToInt(), (wide + tall / 4).roundToInt(), tall.roundToInt()), line, .95f, false, group)
+                // Justa na tinta, como a do leitor de texto de verdade.
+                val ink = android.graphics.Rect().also { pen.getTextBounds(line, 0, line.length, it) }
+                lines += Line(Ink.fit(Box((x + ink.left).roundToInt(), (y + ink.top).roundToInt(), ink.width(), ink.height()), line), line, .95f, false, group)
                 y += t.size * 1.45f
             }
         }

@@ -26,13 +26,20 @@ fun floating(width: Int, height: Int, flags: Int) = WindowManager.LayoutParams(w
     else if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
 }
 
+/** Por onde as nossas janelas entram na tela. As do servico de cores exatas ficam acima das comuns: com ele, todas vao por ele. */
+class Layer(context: Context, private val exact: ExactService? = ExactService.current) {
+    val windows = (exact ?: context).getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    fun of(params: WindowManager.LayoutParams) = params.apply { type = if (exact != null) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY }
+}
+
 /**
  * A janela das legendas, do tamanho da tela. No modo sozinho o dedo passa por ela, e o Android exige que ela nao seja toda opaca
  * (as legendas ja vem acertadas para isso: Eye.veil). No modo do toque ela e opaca, e um toque em qualquer lugar a fecha.
  */
 @SuppressLint("ViewConstructor")
-class Overlay(context: Context, private val exact: ExactService? = null) : View(context) {
-    private val windows = (exact ?: context).getSystemService(Context.WINDOW_SERVICE) as WindowManager
+class Overlay(context: Context, exact: ExactService? = null) : View(context) {
+    private val layer = Layer(context, exact)
+    private val windows get() = layer.windows
 
     /** O quanto a janela encobre no modo em que o dedo passa por ela. */
     val opacity = if (exact != null) EXACT else limit(context)
@@ -50,7 +57,15 @@ class Overlay(context: Context, private val exact: ExactService? = null) : View(
 
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES }
 
-    fun show(new: List<Picture>, tone: Shade, touchable: Boolean, width: Int, height: Int) {
+    /** Entra na tela ainda vazia, para o que vier depois ficar por cima dela. */
+    fun prepare(width: Int, height: Int) {
+        if (params != null) return
+        visibility = GONE
+        attach(false, width, height)
+    }
+
+    /** [drawn]: quando elas acabarem de aparecer. */
+    fun show(new: List<Picture>, tone: Shade, touchable: Boolean, width: Int, height: Int, drawn: () -> Unit = {}) {
         val before = pictures.toSet()
         pictures = new
         fresh = new.filterNotTo(HashSet()) { it in before }
@@ -62,13 +77,13 @@ class Overlay(context: Context, private val exact: ExactService? = null) : View(
         visibility = VISIBLE
         run?.cancel()
         share = 0f
-        run = Motion.run(FADE, Motion.out) { share = it; invalidate() }
+        run = Motion.run(FADE, Motion.out, done = { postOnAnimation(drawn) }) { share = it; invalidate() }
     }
 
     private fun attach(touchable: Boolean, width: Int, height: Int) {
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or if (touchable) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         val old = params
-        val new = floating(width, height, flags).apply { alpha = if (touchable) 1f else opacity; if (exact != null) type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY }
+        val new = layer.of(floating(width, height, flags)).apply { alpha = if (touchable) 1f else opacity }
         params = new
         if (old == null) windows.addView(this, new)
         else if (old.flags != new.flags || old.alpha != new.alpha || old.width != width || old.height != height) windows.updateViewLayout(this, new)

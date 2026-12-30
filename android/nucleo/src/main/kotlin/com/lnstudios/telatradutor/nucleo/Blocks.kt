@@ -34,7 +34,7 @@ data class Line(val box: Box, val text: String, val confidence: Float = 1f, val 
 /** Frase ou paragrafo na tela. */
 class Block(val lines: List<Line>, val vertical: Boolean) {
     val box = lines.fold(Box(0, 0, 0, 0)) { all, line -> all.union(line.box) }
-    val text = lines.map { it.text }.reduce(Script::join)
+    val text = Script.mend(lines.map { it.text }.reduce(Script::join))
     val lineHeight = lines.sumOf { if (vertical) it.box.w else it.box.h } / lines.size
 
     /** O tamanho da letra. O leitor de texto recorta as linhas com uma folga; em pe, a coluna e quase da largura da letra. */
@@ -47,7 +47,7 @@ class Block(val lines: List<Line>, val vertical: Boolean) {
     var look: Look? = null
 }
 
-/** Quanto da altura de uma linha lida e o tamanho da letra. Medido com o leitor de texto do aplicativo (ver LetrasTest, no app). */
+/** Quanto da altura de uma linha e o tamanho da letra. As caixas do leitor de texto passam antes por [Ink.fit], medido em AparelhoTest. */
 const val LETTERS_IN_LINE = .8f
 
 /** Junta linhas da mesma frase ou paragrafo sem fundir itens independentes. As mesmas regras do programa de PC (TextGrouper). */

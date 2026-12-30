@@ -29,7 +29,7 @@ class ScreenMenu(private val menu: Menu, private val prefs: Prefs, private val d
             addView(Row(context, "Traduzir sozinho", "Quando a tela para de rolar.", icon("raio", colors.orange), Toggle(context, prefs.automatic) { prefs.automatic = it }))
         }, size())
         addView(Group(context, true).apply {
-            addView(Row(context, "Abrir o Tradutor", null, icon("ajustes")) { does.open() })
+            addView(Row(context, "Abrir o aplicativo", null, icon("ajustes")) { does.open() })
             addView(Row(context, "Desligar", null, icon("fechar", colors.red)) { does.stop() }.apply { title.setTextColor(colors.red) })
         }, size())
     })

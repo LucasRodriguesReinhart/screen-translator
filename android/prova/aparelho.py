@@ -98,7 +98,7 @@ again = shell(f"am start -W -n {APP}/.MainActivity")
 print("voltar ao aplicativo:", re.findall(r"TotalTime: (\d+)", again), "ms")
 
 # O texto selecionado em outro aplicativo. A primeira vez baixa o idioma.
-shell(f"am start -n {APP}/.SelectionActivity -a android.intent.action.PROCESS_TEXT -t text/plain --es android.intent.extra.PROCESS_TEXT 'The\\ lighthouse\\ keeper\\ climbed\\ the\\ stairs\\ every\\ night.'")
+shell(f"am start -n {APP}/.SelectionActivity -a android.intent.action.PROCESS_TEXT -t text/plain --es android.intent.extra.PROCESS_TEXT 'The lighthouse keeper climbed the stairs every night.'")
 def selected():
     text = screen()
     if "Baixar" in text:
@@ -137,7 +137,7 @@ if "com.lnstudios" in crashes:
     print(crashes[-6000:])
 
 # ---- medidas e fotos no registro ----
-print(shell("logcat -d -s prova:I | cut -c1-400"))
+print(shell("logcat -d -s prova:I | cut -c1-420"))
 try:
     from PIL import Image
     for path in sorted(photos.glob("*.png")):

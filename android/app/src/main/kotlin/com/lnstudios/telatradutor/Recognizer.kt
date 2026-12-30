@@ -12,6 +12,7 @@ import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.lnstudios.telatradutor.nucleo.Box
+import com.lnstudios.telatradutor.nucleo.Ink
 import com.lnstudios.telatradutor.nucleo.LanguagePack
 import com.lnstudios.telatradutor.nucleo.Line
 import com.lnstudios.telatradutor.nucleo.Script
@@ -100,7 +101,8 @@ class MlKitReader : Reader {
             // Uma linha um pouco inclinada tem a caixa mais alta que a letra: a altura certa sai dos cantos.
             val tall = if (corners != null && corners.size == 4 && !vertical) length(corners[0], corners[3]).coerceAtMost(box.height().toFloat()) else box.height().toFloat()
             val trim = ((box.height() - tall) / 2).toInt().coerceAtLeast(0)
-            lines += Line(Box(box.left, box.top + trim, box.width(), box.height() - 2 * trim), line.text, line.confidence, vertical, group)
+            val tight = Box(box.left, box.top + trim, box.width(), box.height() - 2 * trim)
+            lines += Line(if (vertical) tight else Ink.fit(tight, line.text), line.text, line.confidence, vertical, group)
         }
         return lines
     }

@@ -145,4 +145,22 @@ class EyeTest {
         println("       aparencia de 40 trechos: %.1f ms".format(took))
         assertTrue("$took ms", took < 80)
     }
+
+    @Test fun `o botao do aplicativo some da copia da pagina`() {
+        val image = BufferedImage(300, 300, BufferedImage.TYPE_INT_RGB)
+        val g = image.createGraphics()
+        g.color = Color(0xFBF8F1)
+        g.fillRect(0, 0, 300, 300)
+        g.color = Color(0x0A5FE8)
+        g.fillOval(103, 103, 94, 94)
+        g.color = Color.BLACK
+        g.fillRect(40, 140, 70, 8)
+        val page = pixels(image)
+        page.erase(Box(100, 100, 100, 100))
+        fun at(x: Int, y: Int) = page.data.let { d -> (y * page.stride + x * 4).let { i -> (d.get(i).toInt() and 255 shl 16) or (d.get(i + 1).toInt() and 255 shl 8) or (d.get(i + 2).toInt() and 255) } }
+        for ((x, y) in listOf(150 to 150, 106 to 150, 150 to 104, 194 to 150)) assertEquals("$x $y", 0xFBF8F1, at(x, y))
+        assertEquals("a letra ao lado fica", 0, at(60, 144))
+        // Encostado na borda da tela, como ele costuma ficar.
+        page.erase(Box(250, 260, 100, 100))
+    }
 }

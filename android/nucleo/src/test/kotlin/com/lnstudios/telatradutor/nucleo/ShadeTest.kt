@@ -75,6 +75,7 @@ class ShadeTest {
             // O tom chega aos poucos: nada disso e a pagina se mexendo.
             assertEquals(Watcher.Order.Nothing, watcher.frame(screen(1, Shade(0, .08f)), now))
             now += 60
+            watcher.drawn(now + 10)
             val orders = arrayListOf(watcher.frame(screen(if (rolled) 2 else 1, tone), now))
             while (watcher.wakeAt < now + 1500) { now = watcher.wakeAt; orders += watcher.tick(now) }
             assertEquals("rolou no meio: $rolled", rolled, Watcher.Order.Hide in orders)

@@ -39,7 +39,7 @@ class SettingsPage(stage: Stage) : TabPage(stage) {
         section("Idiomas", null, languages,
             Row(context, "Baixar só no Wi-Fi", "Na internet do celular, pergunta antes.", Tile(context, "nuvem", palette.tileBlue), Toggle(context, prefs.freeNetworkOnly) { prefs.freeNetworkOnly = it }))
         section("Voz", null, block("Velocidade da leitura", Slider(context, "Velocidade da leitura", .6f, 1.8f, .1f, prefs.speed, { speed(it) }) { value, _ -> prefs.speed = value }, { speed(prefs.speed) }))
-        section("Privacidade", "Tudo é lido e traduzido no aparelho. A internet só serve para baixar os idiomas.",
+        section("Privacidade", "Tudo é lido e traduzido no aparelho, e o que você lê nunca sai dele. A internet serve para baixar os idiomas. A peça do Google que lê imagens conta a ele o modelo do aparelho, a velocidade e os erros dela, nunca o texto ou a imagem.",
             Row(context, "Guardar histórico", "Só neste aparelho.", Tile(context, "tempo", palette.tileGray), Toggle(context, prefs.keepHistory) { prefs.keepHistory = it }))
         section("Sobre", null,
             Row(context, "Versão", null, Tile(context, "info", palette.tileGray)).apply { say(version()) },
@@ -68,6 +68,7 @@ class SettingsPage(stage: Stage) : TabPage(stage) {
         fun text(title: String, body: String) = add(context.column(4) { setPadding(context.dp(6), 0, context.dp(6), 0); addView(context.label(title, 17f, 600)); addView(context.label(body, 15f, color = palette.dim)) })
         text("Modelos de tradução", "Firefox Translations, da Mozilla. Mozilla Public License 2.0.\ngithub.com/mozilla/translations")
         text("Leitura de imagens", "ML Kit Text Recognition, do Google, dentro do aparelho.\ndevelopers.google.com/ml-kit/terms")
+        text("Kotlin", "JetBrains e colaboradores. Apache License 2.0.\nkotlinlang.org")
         text("Letra Inter", "The Inter Project Authors. SIL Open Font License 1.1.\nrsms.me/inter")
     }
 

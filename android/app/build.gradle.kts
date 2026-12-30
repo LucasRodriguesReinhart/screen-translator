@@ -63,8 +63,8 @@ android {
 
     lint {
         textReport = true
-        // Versoes novas das bibliotecas nao sao erro.
-        disable += listOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable", "OldTargetApi")
+        // Versoes novas das bibliotecas nao sao erro; o aplicativo nao usa androidx nem XML de telas, e por enquanto so fala portugues.
+        disable += listOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable", "OldTargetApi", "UseKtx", "ExifInterface", "ViewConstructor", "SetTextI18n")
     }
 
     testOptions {

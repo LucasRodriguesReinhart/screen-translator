@@ -28,9 +28,9 @@ import kotlin.math.roundToInt
 /** O botao que fica por cima dos outros aplicativos: toque traduz, segurar abre o menu, arrastar o leva para outro canto. */
 @SuppressLint("ViewConstructor")
 class Bubble(context: Context, private var right: Boolean, private var level: Float, private val tap: () -> Unit, private val hold: () -> Unit, private val moved: (Boolean, Float) -> Unit) : View(context) {
-    private val windows = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private var layer = Layer(context)
     private val side = dp(SIDE)
-    private val params = floating(side, side, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+    private val params = layer.of(floating(side, side, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE))
     private var screen = Box(0, 0, 1, 1)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shine = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -60,7 +60,7 @@ class Bubble(context: Context, private var right: Boolean, private var level: Fl
         params.y = (area.y + (area.h - side) * level.coerceIn(0f, 1f)).roundToInt()
         if (!added) {
             added = true
-            windows.addView(this, params)
+            layer.windows.addView(this, params)
             scaleX = .2f
             scaleY = .2f
             shown = 0f
@@ -70,7 +70,15 @@ class Bubble(context: Context, private var right: Boolean, private var level: Fl
     }
 
     private fun edge() = if (right) screen.right - side + dp(3) else screen.x - dp(3)
-    private fun update() { if (added) windows.updateViewLayout(this, params) }
+    private fun update() { if (added) layer.windows.updateViewLayout(this, params) }
+
+    /** Volta para cima das outras janelas nossas. */
+    fun raise() {
+        if (!added) return
+        try { layer.windows.removeViewImmediate(this) } catch (_: IllegalArgumentException) { }
+        layer = Layer(context)
+        layer.windows.addView(this, layer.of(params))
+    }
 
     // ---- toque ----
 
@@ -184,7 +192,7 @@ class Bubble(context: Context, private var right: Boolean, private var level: Fl
         calm?.cancel()
         removeCallbacks(fall)
         removeCallbacks(long)
-        if (added) try { windows.removeViewImmediate(this) } catch (_: IllegalArgumentException) { }
+        if (added) try { layer.windows.removeViewImmediate(this) } catch (_: IllegalArgumentException) { }
         added = false
     }
 
@@ -194,7 +202,7 @@ class Bubble(context: Context, private var right: Boolean, private var level: Fl
 /** Uma frase curta ao lado do botao: o que falta, o que deu errado. Tocar nela faz o que ela oferece. */
 @SuppressLint("ViewConstructor")
 class Whisper(context: Context) : FrameLayout(context) {
-    private val windows = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private var layer = Layer(context)
     private val words: TextView = context.label("", 14.5f, 600, 0xFFFFFFFF.toInt(), 4)
     private var added = false
     private var action: (() -> Unit)? = null
@@ -223,11 +231,12 @@ class Whisper(context: Context) : FrameLayout(context) {
         val right = near.centerX > screen.centerX
         val x = if (right) near.x - measuredWidth - dp(2) else near.right + dp(2)
         val y = (near.centerY - measuredHeight / 2).coerceIn(screen.y, max(screen.y, screen.bottom - measuredHeight))
-        val params = floating(measuredWidth, measuredHeight, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        if (!added) layer = Layer(context)
+        val params = layer.of(floating(measuredWidth, measuredHeight, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE))
         params.x = x
         params.y = y
         box = Box(x, y, measuredWidth, measuredHeight)
-        if (added) windows.updateViewLayout(this, params) else { windows.addView(this, params); added = true }
+        if (added) layer.windows.updateViewLayout(this, params) else { layer.windows.addView(this, params); added = true }
         if (!same) {
             words.pivotX = if (right) measuredWidth.toFloat() else 0f
             words.pivotY = measuredHeight / 2f
@@ -248,7 +257,7 @@ class Whisper(context: Context) : FrameLayout(context) {
     fun remove() {
         removeCallbacks(away)
         words.animate().cancel()
-        if (added) try { windows.removeViewImmediate(this) } catch (_: IllegalArgumentException) { }
+        if (added) try { layer.windows.removeViewImmediate(this) } catch (_: IllegalArgumentException) { }
         added = false
         box = Box(0, 0, 0, 0)
     }
@@ -257,7 +266,7 @@ class Whisper(context: Context) : FrameLayout(context) {
 /** O cartao que abre ao lado do botao, com o que se faz sem sair do aplicativo em que se esta lendo. */
 @SuppressLint("ViewConstructor")
 class Menu(context: Context, private val near: Box, private val area: Box, private val closed: () -> Unit) : FrameLayout(context) {
-    private val windows = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val layer = Layer(context)
     private val veil = View(context).apply { setBackgroundColor(0x40000000); alpha = 0f; contentDescription = "Fechar o menu"; setOnClickListener { close() } }
     private val card = object : FrameLayout(context) {
         override fun onMeasure(w: Int, h: Int) = super.onMeasure(w, MeasureSpec.makeMeasureSpec(area.h - dp(24), MeasureSpec.AT_MOST))
@@ -298,7 +307,7 @@ class Menu(context: Context, private val near: Box, private val area: Box, priva
     }
 
     fun open(width: Int, height: Int) {
-        windows.addView(this, floating(width, height, 0))
+        layer.windows.addView(this, layer.of(floating(width, height, 0)))
         requestFocus()
         if (Build.VERSION.SDK_INT >= 33) findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::close)
         card.alpha = 0f
@@ -323,6 +332,6 @@ class Menu(context: Context, private val near: Box, private val area: Box, priva
 
     fun remove() {
         card.animate().cancel()
-        if (parent != null) try { windows.removeViewImmediate(this) } catch (_: IllegalArgumentException) { }
+        if (parent != null) try { layer.windows.removeViewImmediate(this) } catch (_: IllegalArgumentException) { }
     }
 }

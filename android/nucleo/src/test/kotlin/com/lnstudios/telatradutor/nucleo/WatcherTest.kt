@@ -39,6 +39,8 @@ class WatcherTest {
         assertEquals(listOf(Order.Read), pass(200))
         watcher.shown(listOf(caption), true, now)
         assertEquals(Order.Nothing, frame(withCaptions))
+        pass(130)
+        watcher.drawn(now)
         pass(400)
     }
 
@@ -81,6 +83,7 @@ class WatcherTest {
         assertEquals(Order.Nothing, frame(message(3)))
         assertEquals(listOf(Order.Around), pass(1500))
         watcher.shown(listOf(caption, Box(0, 120, 480, 72)), true, now)
+        watcher.drawn(now + 130)
         assertTrue(pass(5000).isEmpty())
     }
 
@@ -89,8 +92,8 @@ class WatcherTest {
         var reads = 0
         for (i in 0 until 900) {
             fun video() = screen(1) { x, y -> if (y in 60..69) 100 else if (y in 5..12 && x < 20) i * 13 % 200 else null }
-            if (frame(video()) == Order.Around) { reads++; watcher.shown(listOf(caption), false, now) }
-            for (order in pass(33)) { assertEquals(Order.Around, order); reads++; watcher.shown(listOf(caption), false, now) }
+            if (frame(video()) == Order.Around) { reads++; watcher.shown(listOf(caption), false, now); watcher.drawn(now) }
+            for (order in pass(33)) { assertEquals(Order.Around, order); reads++; watcher.shown(listOf(caption), false, now); watcher.drawn(now) }
         }
         assertTrue("$reads leituras em 30 s", reads in 3..8)
     }
@@ -104,6 +107,35 @@ class WatcherTest {
         }
     }
 
+    @Test fun `num aparelho lento a janela demora a aparecer, e isso nao e a pagina mudando`() {
+        for (tone in listOf(false, true)) {
+            watcher.reset(now)
+            frame(screen(1))
+            assertEquals(listOf(Order.Read), pass(200))
+            val limit = .8f
+            val dark = Shade(0, .16f)
+            /** O quadro com a legenda e o tom aparecendo aos poucos. */
+            fun seen(share: Float) = ByteArray(columns * rows * 2) { i ->
+                val value = screen(1)[i].toInt() and 255
+                val under = i / 2 / columns in 60..69
+                val shade = if (tone) Shade(0, dark.alpha * share) else Shade.None
+                ((value * shade.times(limit)) * (if (under) 1 - share else 1f) + if (under) 100 * share else 0f).toInt().toByte()
+            }
+            watcher.shown(listOf(caption), true, now, if (tone) Shift(Shade.None, dark, limit) else null)
+            val orders = ArrayList<Order>()
+            orders += frame(seen(0f))
+            orders += pass(700)
+            orders += frame(seen(0f))
+            orders += pass(200)
+            watcher.drawn(now)
+            orders += pass(150)
+            for (step in 1..5) { orders += frame(seen(step / 5f)); orders += pass(40) }
+            orders += pass(5000)
+            assertTrue("tom $tone: $orders", orders.all { it == Order.Nothing })
+            assertEquals("rolou", Order.Hide, frame(screen(2)))
+        }
+    }
+
     @Test fun `um jogo que nunca para tambem e lido, e a legenda fica enquanto a fala e a mesma`() {
         watcher.reset(now)
         val orders = ArrayList<Order>()
@@ -112,6 +144,7 @@ class WatcherTest {
         while (Order.Read !in orders && i < 200) { orders += frame(game(i++, null)); orders += pass(33) }
         assertTrue("em ${i * 33} ms", i * 33 < 1700)
         watcher.shown(listOf(caption), true, now)
+        watcher.drawn(now + 130)
         repeat(60) { assertEquals(Order.Nothing, frame(game(i++, 100))); assertTrue(pass(33).none { it == Order.Hide }) }
         assertEquals("fala nova", Order.Hide, frame(game(i, 110)))
     }

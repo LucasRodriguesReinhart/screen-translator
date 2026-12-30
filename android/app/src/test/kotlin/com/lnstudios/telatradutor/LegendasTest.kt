@@ -57,7 +57,7 @@ class LegendasTest {
             follower.resize(paper.picture.width, paper.picture.height, 1f, 3f)
         }
 
-        override fun show(captions: List<Picture>, shade: Shade, touchable: Boolean) { this.captions = captions; this.shade = shade; frame() }
+        override fun show(captions: List<Picture>, shade: Shade, touchable: Boolean, drawn: () -> Unit) { this.captions = captions; this.shade = shade; frame(); drawn() }
         override fun hide(all: Boolean, done: () -> Unit) { captions = emptyList(); if (all) shade = Shade.None; hidden++; frame(); done() }
         override fun busy(on: Boolean) {}
         override fun empty() { nothing++ }

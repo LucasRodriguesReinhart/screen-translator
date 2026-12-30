@@ -139,6 +139,7 @@ class ScreenService : Service(), Hands {
         overlay?.remove()
         val new = Overlay(look, ExactService.current)
         overlay = new
+        if (!size.isEmpty) { new.prepare(size.w, size.h); bubble?.raise() }
         eyes.post { follower.opacity = new.opacity; follower.restart() }
     }
 
@@ -201,6 +202,8 @@ class ScreenService : Service(), Hands {
         val density = resources.displayMetrics.density
         val dpi = resources.displayMetrics.densityDpi
         overlay?.clear(true) {}
+        // Primeiro a janela das legendas: o botao fica por cima dela.
+        overlay?.prepare(size.w, size.h)
         bubble?.place(area)
         whisper?.hide()
         val edges = bars()
@@ -284,12 +287,11 @@ class ScreenService : Service(), Hands {
 
     // ---- o que chega da leitura ----
 
-    override fun show(captions: List<Picture>, shade: Shade, touchable: Boolean) {
+    override fun show(captions: List<Picture>, shade: Shade, touchable: Boolean, drawn: () -> Unit) {
         if (ended || Live.inside) return
         done()
         if (waiting) { waiting = false; whisper?.hide() }
-        overlay?.show(captions, shade, touchable, size.w, size.h)
-        // O botao fica por cima das legendas.
+        overlay?.show(captions, shade, touchable, size.w, size.h, drawn)
         if (app.prefs.keepHistory) {
             val at = System.currentTimeMillis()
             val target = app.prefs.target
@@ -389,7 +391,7 @@ class ScreenService : Service(), Hands {
         ended = true
         release()
         Live.set(false)
-        @Suppress("DEPRECATION") if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
+        stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
