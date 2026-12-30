@@ -270,7 +270,7 @@ public static class LayoutEngine
         b.State == BlockState.Rejected && b.Reason?.StartsWith(LowConfidencePrefix, StringComparison.Ordinal) == true;
 
     /// <summary>O tamanho da letra do original.</summary>
-    private static float LetterOf(TextBlock block, LayoutOptions o) => o.MatchLook && block.Letter > 0 ? block.Letter : block.LineHeight * 0.68f;
+    private static float LetterOf(TextBlock block, LayoutOptions o) => o.MatchLook ? TextLook.LetterOf(block) : block.LineHeight * 0.68f;
 
     private static float BaseFont(TextBlock block, LayoutOptions o)
     {
@@ -298,7 +298,7 @@ public static class LayoutEngine
     /// </summary>
     private static TextAlign AlignOf(TextBlock block, IReadOnlyList<TextBlock> all, RectI screen)
     {
-        if (block.Vertical) return TextAlign.Center;
+        if (block.Vertical || block.Leans) return TextAlign.Center;
         double h = Math.Max(1, block.LineHeight);
         var rows = Rows(block);
         if (rows.Count > 1)

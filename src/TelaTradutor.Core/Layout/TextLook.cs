@@ -28,20 +28,27 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
         var speech = blocks.Where(b => Looked(b) && b.Balloon is { Round: true } && b.Text.Count(char.IsLetter) >= 2).ToList();
         if (speech.All(b => b.Lines.Count < 2) && speech.Count(Capitals) < 2) return;
         var drawn = blocks.Where(b => Looked(b) && !b.Vertical && (b.Balloon != null || Capitals(b))).ToList();
-        float usual = drawn.Select(b => b.Letter).Order().ElementAt(drawn.Count / 2);
-        foreach (var block in drawn) block.Face = Capitals(block) && block.Letter > usual * 1.45f && block.Weight >= 600 ? Shout : Comic;
+        float usual = drawn.Select(LetterOf).Order().ElementAt(drawn.Count / 2);
+        foreach (var block in drawn) block.Face = Capitals(block) && LetterOf(block) > usual * 1.45f && block.Weight >= 600 ? Shout : Comic;
 
-        static bool Looked(Text.TextBlock b) => b.Letter > 0 && !b.ReadingOnly;
+        static bool Looked(Text.TextBlock b) => (b.Letter > 0 || b.Outline >= 0) && !b.ReadingOnly;
         static bool Capitals(Text.TextBlock b) => b.Text.Count(char.IsLetter) is >= 2 and var all && b.Text.Count(char.IsUpper) >= all * .8;
     }
+
+    /// <summary>
+    /// O tamanho da letra de um trecho. Com contorno em cima de um desenho ela nem sempre se deixa medir: vale entao a altura da linha,
+    /// que numa letra de titulo ou de grito e quase a da letra.
+    /// </summary>
+    internal static float LetterOf(Text.TextBlock block) => block.Letter > 0 ? block.Letter : block.LineHeight * (block.Outline >= 0 ? 0.8f : 0.68f);
 
     /// <summary>Diferenca, na soma dos tres canais, a partir da qual um ponto e tinta.</summary>
     private const int Ink = 90;
     private const int RowsPerLine = 9, MaxLines = 4, MaxWidth = 600;
 
     /// <param name="lines">As linhas do trecho; vazio = o trecho e uma linha so.</param>
+    /// <param name="shout">Um grito escrito em cima do desenho: a letra dele quase sempre tem contorno, e parte dele se perde no desenho.</param>
     /// <param name="texts">O que diz cada linha: com ele a altura da tinta diz o tamanho da letra.</param>
-    public static TextLook Of(PixelBuffer frame, RectI bounds, IReadOnlyList<RectI> lines, int lineHeight, bool vertical = false, IReadOnlyList<string>? texts = null)
+    public static TextLook Of(PixelBuffer frame, RectI bounds, IReadOnlyList<RectI> lines, int lineHeight, bool vertical = false, IReadOnlyList<string>? texts = null, bool shout = false)
     {
         var area = bounds.Intersect(frame.Bounds);
         if (area.IsEmpty) return new(0x101214, 0xFFFFFF, -1, 600, bounds, 0);
@@ -52,6 +59,33 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
         var picked = Enumerable.Range(0, few).Select(i => i * lines.Count / few).Select(i => (Box: lines[i].Intersect(area), Text: texts != null && i < texts.Count ? texts[i] : ""))
             .Where(l => l.Box.W > 1 && l.Box.H > 3).Select(l => (Box: l.Box with { W = Math.Min(l.Box.W, MaxWidth) }, Back: Backdrop.Around(frame, l.Box.Inflate(2, 2).Intersect(frame.Bounds)), l.Text)).ToList();
 
+        var paint = PaintOf(frame, picked, lineHeight, shout);
+        if (paint.Empty) return new(back, Plain(back), -1, 600, Free(frame, area, bounds, back, lineHeight), 0);
+        if (paint.Outline < 0 && paint.Two && picked.Count > 1)
+        {
+            // Letra com contorno em cima de um desenho: juntas, as linhas tem tons demais atras delas, e cada uma sozinha diz melhor.
+            var each = picked.Select(line => PaintOf(frame, [line], lineHeight, loose: true)).Where(one => one.Outline >= 0).ToList();
+            if (each.Count * 2 >= picked.Count) paint = each.MaxBy(one => one.Sure) is var best ? best with { First = Math.Min(best.First, paint.First) } : paint;
+        }
+        int outline = paint.Outline, first = Math.Min(paint.First, bounds.Right), color = paint.Color >= 0 ? paint.Color : Plain(back);
+        // Letra apagada demais no fundo lido: a traducao precisa ser lida sem esforco.
+        if (outline < 0 && Math.Abs(Luma(color) - Luma(back)) < 48) color = Plain(back);
+        var (letter, em) = vertical ? (0, 0) : LetterSize.Of(frame, picked, color);
+        if (em <= 0) em = lineHeight * (vertical ? 0.85f : 0.68f);
+        float stem = outline >= 0 ? 0 : Stems(frame, picked, color, lineHeight) / em;
+        int weight = outline >= 0 ? 700 : Heft(stem, prose: bounds.W * Math.Max(1, lines.Count) > lineHeight * Prose);
+        return new(back, color, outline, weight, Free(frame, area, bounds, back, lineHeight), Math.Max(0, first - bounds.X), letter, stem);
+    }
+
+    /// <summary>As cores das letras de algumas linhas (-1 = nao tem). "Sure": quanto as letras estao mesmo dentro do contorno.</summary>
+    private readonly record struct Paint(int Color, int Outline, int First, float Sure, bool Empty = false)
+    {
+        /// <summary>Ha tinta forte dos dois lados do papel: pode ser letra com contorno.</summary>
+        public bool Two { get; init; }
+    }
+
+    private static Paint PaintOf(PixelBuffer frame, IReadOnlyList<(RectI Box, int Back, string Text)> lines, int lineHeight, bool loose)
+    {
         // Cada lado do fundo por si: a tinta mais clara e a mais escura que ele. Letra com contorno tem as duas. So contam tracos
         // estreitos, como os das letras: o resto e o desenho que ha atras do texto.
         var light = new Side();
@@ -60,7 +94,7 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
         int widest = Math.Max(3, (int)(lineHeight * 0.5f));
         // A distancia de cada ponto ate o papel, com sinal: negativa = mais escuro.
         var rows = new List<(short[] Far, RectI Box, int Y)>();
-        foreach (var (box, paper, _) in picked)
+        foreach (var (box, paper, _) in lines)
             foreach (int y in Scan(box))
             {
                 var far = ArrayPool<short>.Shared.Rent(box.W);
@@ -77,7 +111,7 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
             }
         light.Close();
         dark.Close();
-        if (light.Total + dark.Total == 0) return new(back, Plain(back), -1, 600, Free(frame, area, bounds, back, lineHeight), 0);
+        if (light.Total + dark.Total == 0) return new(-1, -1, int.MaxValue, 0, Empty: true);
         foreach (var (far, box, y) in rows)
         {
             Strokes(far, box.W, Math.Max(Ink, light.Top * 0.7f), Math.Max(Ink, dark.Top * 0.7f), strokes);
@@ -116,18 +150,13 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
             // ao lado de uma letra; o desenho que aparece entre as letras, so em parte delas.
             var inner = light.Share(light.Inside) >= dark.Share(dark.Inside) ? light : dark;
             var outer = inner == light ? dark : light;
-            if (inner.Share(inner.Inside) > 0.8f && outer.Share(outer.Beside) > 0.8f) (main, other) = (inner, outer);
-            if (main.Share(main.Beside) > 0.62f && other.Share(other.Beside) > 0.8f && other.Strong > main.Strong * 0.25f) outline = other.Color;
+            // Com desenho atras, parte do contorno se perde nele: vale entao quem esta bem mais vezes dentro do outro.
+            bool mostly = loose && inner.Share(inner.Inside) > 0.65f && inner.Share(inner.Beside) > 0.85f && outer.Share(outer.Inside) < inner.Share(inner.Inside) * 0.75f && outer.Share(outer.Beside) > 0.72f;
+            if (mostly || inner.Share(inner.Inside) > 0.8f && outer.Share(outer.Beside) > 0.8f) (main, other) = (inner, outer);
+            if (mostly && other.Strong > main.Strong * 0.25f) outline = other.Color;
+            else if (main.Share(main.Beside) > 0.62f && other.Share(other.Beside) > 0.8f && other.Strong > main.Strong * 0.25f) outline = other.Color;
         }
-        int first = Math.Min(main.Solid > 0 ? main.First : bounds.Right, outline >= 0 ? other.First : bounds.Right);
-        int color = main.Solid > 0 ? main.Color : Plain(back);
-        // Letra apagada demais no fundo lido: a traducao precisa ser lida sem esforco.
-        if (outline < 0 && Math.Abs(Luma(color) - Luma(back)) < 48) color = Plain(back);
-        var (letter, em) = vertical ? (0, 0) : LetterSize.Of(frame, picked, color);
-        if (em <= 0) em = lineHeight * (vertical ? 0.85f : 0.68f);
-        float stem = outline >= 0 ? 0 : Stems(frame, picked, color, lineHeight) / em;
-        int weight = outline >= 0 ? 700 : Heft(stem, prose: bounds.W * Math.Max(1, lines.Count) > lineHeight * Prose);
-        return new(back, color, outline, weight, Free(frame, area, bounds, back, lineHeight), Math.Max(0, first - bounds.X), letter, stem);
+        return new(main.Solid > 0 ? main.Color : -1, outline, Math.Min(main.Solid > 0 ? main.First : int.MaxValue, outline >= 0 ? other.First : int.MaxValue), main.Share(main.Inside)) { Two = Math.Min(light.Top, dark.Top) > Ink * 1.6 };
     }
 
     private static int Plain(int back) => Luma(back) > 128 ? 0x101214 : 0xFFFFFF;

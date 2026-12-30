@@ -1077,7 +1077,14 @@ public sealed class LiveTranslator : IAsyncDisposable
     /// <summary>Le na tela a aparencia de um texto, para a traducao dele sair igual.</summary>
     public static void ReadLook(PixelBuffer frame, TextBlock block)
     {
-        var look = TextLook.Of(frame, block.Bounds, block.Lines.Select(l => l.Bounds).ToList(), block.LineHeight, block.Vertical, block.Lines.Select(l => l.Text).ToList());
+        var texts = block.Lines.Select(l => l.Text).ToList();
+        TextLook look;
+        if (block.Leans)
+        {
+            var straight = frame.Straighten(block.Lines.Select(l => l.Box).ToList(), out var rows);
+            look = TextLook.Of(straight, rows.Aggregate((a, b) => a.Union(b)), rows, block.LineHeight, false, texts, shout: true) with { Room = block.Bounds, Inset = 0 };
+        }
+        else look = TextLook.Of(frame, block.Bounds, block.Lines.Select(l => l.Bounds).ToList(), block.LineHeight, block.Vertical, texts);
         (block.Background, block.Foreground, block.Outline, block.Weight, block.Room, block.Inset, block.Behind) = (look.Background, look.Foreground, look.Outline, look.Weight, look.Room, look.Inset, null);
         (block.Letter, block.Stem) = (look.Letter, look.Stem);
     }

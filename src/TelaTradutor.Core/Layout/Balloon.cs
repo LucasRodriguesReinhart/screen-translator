@@ -80,6 +80,7 @@ public sealed class Balloon(int top, int step, float fill, int[] spans)
     /// </summary>
     public static Balloon?[] Find(PixelBuffer image, IReadOnlyList<RectI> lines)
     {
+        const int Later = -2;
         var result = new Balloon?[lines.Count];
         if (lines.Count == 0 || image.Width < 16 || image.Height < 16) return result;
         var grid = new Grid(image, Math.Clamp(lines.Select(l => l.H).Order().ElementAt(lines.Count / 2) / 9, 2, 6));
@@ -100,11 +101,14 @@ public sealed class Balloon(int top, int step, float fill, int[] spans)
         var queue = new List<(int C, int R)>();
         var ring = new List<(int C, int R)>();
         var smooth = new List<(int Light, Cell Cell)>();
-        for (int i = 0; i < lines.Count; i++)
+        of.AsSpan().Fill(Later);
+        // Primeiro os textos em papel todo liso. Os que estao em cima de um desenho enchem o desenho, ate a borda macia dos baloes.
+        for (int turn = 0; turn < lines.Count * 2; turn++)
         {
-            of[i] = -1;
+            int i = turn % lines.Count;
+            if (of[i] != Later) continue;
             var b = Cut(lines[i]);
-            if (b.IsEmpty) continue;
+            if (b.IsEmpty) { of[i] = -1; continue; }
             // A volta da linha: um quadradinho para fora, sem contar os de outra linha.
             ring.Clear();
             void Seat(int c, int r) { if (c >= 0 && r >= 0 && c < columns && r < rows && grid.Text[r * columns + c] < 0) ring.Add((c, r)); }
@@ -120,20 +124,23 @@ public sealed class Balloon(int top, int step, float fill, int[] spans)
                 if (grid.Owner[r * columns + c] is >= 0 and var o) (known, old) = (known + 1, o);
             }
             if (known * 2 > ring.Count) { of[i] = old; continue; }
+            if (turn < lines.Count && smooth.Count * 20 < ring.Count * 19) continue;
+            of[i] = -1;
             if (ring.Count == 0 || smooth.Count * 5 < ring.Count * 3) continue;
             smooth.Sort((x, y) => x.Light.CompareTo(y.Light));
             var paper = smooth[smooth.Count / 2].Cell;
             var line = lines[i];
             int wide = Math.Max(line.H * 18, line.W), high = line.H * 18;
             var window = Cut(new(line.X - wide, line.Y - high, line.W + 2 * wide, line.H + 2 * high));
-            // Um balao em degrade pede folga na cor; se com ela a tinta escapa pela borda macia dele, tenta de novo com menos.
+            // Um balao em degrade pede folga na cor; se com ela a tinta escapa pela borda macia dele, tenta de novo com menos. Com quase
+            // nenhuma, um pedaco liso de foto tambem para em algum lugar: ai so vale se tiver a forma de um balao.
             Balloon? balloon = null;
             queue.Clear();
-            for (int attempt = 0; attempt < 2 && balloon == null; attempt++)
+            for (int attempt = 0; attempt < 3 && balloon == null; attempt++)
             {
                 foreach (var (c, r) in queue) grid.Owner[r * columns + c] = -1;
                 queue.Clear();
-                balloon = Pour(grid, ring, paper, line, window, (short)found.Count, attempt == 0 ? Slope : Slope / 2, attempt == 0 ? Drift : Drift / 2, found, queue);
+                balloon = Pour(grid, ring, paper, line, window, (short)found.Count, Slope >> attempt, Drift >> attempt, attempt == 2, found, queue);
             }
             of[i] = found.Count;
             found.Add(balloon);
@@ -149,7 +156,7 @@ public sealed class Balloon(int top, int step, float fill, int[] spans)
     }
 
     /// <summary>Enche a partir de <paramref name="ring"/>. null se o papel nao tem um fim; a fila fica com tudo o que encheu.</summary>
-    private static Balloon? Pour(Grid grid, List<(int C, int R)> ring, in Cell paper, RectI line, RectI window, short me, int slope, int drift, List<Balloon?> all, List<(int C, int R)> queue)
+    private static Balloon? Pour(Grid grid, List<(int C, int R)> ring, in Cell paper, RectI line, RectI window, short me, int slope, int drift, bool shapely, List<Balloon?> all, List<(int C, int R)> queue)
     {
         int columns = grid.Columns, rows = grid.Rows, s = grid.Step;
         foreach (var (c, r) in ring)
@@ -213,6 +220,32 @@ public sealed class Balloon(int top, int step, float fill, int[] spans)
         }
         float full = area / ((float)widest * (to - from + 1));
         // A tinta que foi longe por um caminho torto e do desenho, e nao de um balao.
-        return inside * 4 >= queue.Count * 3L && full > .4f ? new(from * s, s, full, spans) : null;
+        return inside * 4 >= queue.Count * 3L && full > .4f && (!shapely || Swells(spans, 0) && Swells(spans, 1) && Leaves(grid, spans, from, paper)) ? new(from * s, s, full, spans) : null;
+    }
+
+    /// <summary>Se passando da borda o que ha e mesmo outra coisa, e nao o mesmo desenho um pouco mais claro ou mais escuro.</summary>
+    private static bool Leaves(Grid grid, int[] spans, int from, in Cell paper)
+    {
+        int s = grid.Step, away = 24 / s + 1, asked = 0, other = 0;
+        for (int i = 0; i < spans.Length; i++)
+        {
+            int c = spans[i] / s + (i % 2 == 0 ? -away : away - 1), row = i & ~1;
+            if (spans[row] >= spans[row + 1] || c < 0 || c >= grid.Columns) continue;
+            asked++;
+            if (Apart(grid.At(c, from + i / 2), paper) > 40) other++;
+        }
+        return other * 5 >= asked * 4;
+    }
+
+    /// <summary>Se este lado (0 = esquerdo, 1 = direito) abre uma vez e fecha uma vez, como o de um balao; o de uma mancha vai e volta.</summary>
+    private static bool Swells(int[] spans, int side)
+    {
+        int low = int.MaxValue, high = int.MinValue, path = 0;
+        for (int i = side; i < spans.Length; i += 2)
+        {
+            (low, high) = (Math.Min(low, spans[i]), Math.Max(high, spans[i]));
+            if (i >= 2) path += Math.Abs(spans[i] - spans[i - 2]);
+        }
+        return path <= (high - low) * 2.5f + 12;
     }
 }

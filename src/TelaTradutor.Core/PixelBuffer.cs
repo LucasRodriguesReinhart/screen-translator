@@ -29,6 +29,27 @@ public sealed class PixelBuffer
     }
 
     /// <summary>
+    /// Um pedaco inclinado da imagem, posto reto. "boxes" sao linhas com a mesma inclinacao; devolve tambem onde cada uma ficou.
+    /// </summary>
+    public PixelBuffer Straighten(IReadOnlyList<RotatedBox> boxes, out List<RectI> rows)
+    {
+        const int Border = 6;
+        float angle = boxes.Average(b => b.Angle), cos = MathF.Cos(angle), sin = MathF.Sin(angle);
+        var places = boxes.Select(b => (U: b.Cx * cos + b.Cy * sin, V: b.Cy * cos - b.Cx * sin, b.Width, b.Height)).ToList();
+        float left = places.Min(p => p.U - p.Width / 2) - Border, top = places.Min(p => p.V - p.Height / 2) - Border;
+        rows = places.Select(p => new RectI((int)(p.U - p.Width / 2 - left), (int)(p.V - p.Height / 2 - top), Math.Max(1, (int)p.Width), Math.Max(1, (int)p.Height))).ToList();
+        var straight = new PixelBuffer((int)(places.Max(p => p.U + p.Width / 2) - left) + Border, (int)(places.Max(p => p.V + p.Height / 2) - top) + Border);
+        for (int y = 0, at = 0; y < straight.Height; y++)
+            for (int x = 0; x < straight.Width; x++, at += 4)
+            {
+                float u = left + x, v = top + y, sx = u * cos - v * sin, sy = u * sin + v * cos;
+                for (int c = 0; c < 3; c++) straight.Data[at + c] = (byte)(Sample(sx, sy, c) + 0.5f);
+                straight.Data[at + 3] = 255;
+            }
+        return straight;
+    }
+
+    /// <summary>
     /// Nivel de ruido (granulado de camera, blocos de JPEG): media do desvio de cada
     /// pixel em relacao aos 4 vizinhos, so nos pontos "planos" (sem borda forte).
     /// Telas de programas dao perto de 0; fotos e videos comprimidos, bem mais.

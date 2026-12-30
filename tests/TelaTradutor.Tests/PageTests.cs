@@ -67,9 +67,16 @@ public static class PageTests
 
     internal static OcrLine LineOf(string box, string text)
     {
-        var b = box.Split(',').Select(int.Parse).ToArray();
-        var bounds = new RectI(b[0], b[1], b[2], b[3]);
-        return new() { Bounds = bounds, Box = RotatedBox.FromRect(bounds), Text = text, Confidence = .95f, DetectionScore = .95f };
+        // "esquerda,alto,largura,altura", e os graus quando a linha e inclinada.
+        var b = box.Split(',').Select(n => float.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        var bounds = new RectI((int)b[0], (int)b[1], (int)b[2], (int)b[3]);
+        var turned = RotatedBox.FromRect(bounds);
+        if (b.Length > 4)
+        {
+            float angle = b[4] * MathF.PI / 180, c = MathF.Abs(MathF.Cos(angle)), s = MathF.Abs(MathF.Sin(angle)), n = c * c - s * s;
+            turned = turned with { Width = (b[2] * c - b[3] * s) / n, Height = (b[3] * c - b[2] * s) / n, Angle = angle };
+        }
+        return new() { Bounds = bounds, Box = turned, Text = text, Confidence = .95f, DetectionScore = .95f };
     }
 
     internal static PixelBuffer Load(string name)

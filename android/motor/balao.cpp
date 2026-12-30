@@ -40,8 +40,31 @@ int apart(const Cell& a, const Cell& b) { return std::max({abs(a.r - b.r), abs(a
 
 using Spots = std::vector<std::pair<int, int>>;
 
+// Se passando da borda o que ha e mesmo outra coisa, e nao o mesmo desenho um pouco mais claro ou mais escuro.
+bool leaves(Grid& grid, const std::vector<int32_t>& spans, int from, const Cell& paper) {
+    const int s = grid.step, out = 24 / s + 1;
+    int asked = 0, other = 0;
+    for (size_t i = 0; i + 1 < spans.size(); i += 2) for (int c : {spans[i] / s - out, spans[i + 1] / s - 1 + out}) {
+        if (spans[i] >= spans[i + 1] || c < 0 || c >= grid.columns) continue;
+        asked++;
+        other += apart(grid.at(c, from + (int)i / 2), paper) > 40;
+    }
+    return other * 5 >= asked * 4;
+}
+
+// Se este lado (0 = esquerdo, 1 = direito) abre uma vez e fecha uma vez, como o de um balao; o de uma mancha vai e volta.
+bool swells(const std::vector<int32_t>& spans, size_t side) {
+    int low = 1 << 30, high = -(1 << 30), path = 0;
+    for (size_t i = side; i < spans.size(); i += 2) {
+        low = std::min(low, spans[i]);
+        high = std::max(high, spans[i]);
+        if (i >= 2) path += abs(spans[i] - spans[i - 2]);
+    }
+    return (float)path <= (float)(high - low) * 2.5f + 12;
+}
+
 // Enche a partir de "ring". Volta se o papel tem um fim; "queue" fica com tudo o que encheu.
-bool fill(Grid& grid, const Spots& ring, const Cell& paper, const Rect& line, const Rect& window, int me, int slope, int drift, const Balloons& all, Spots& queue, Balloon& balloon) {
+bool fill(Grid& grid, const Spots& ring, const Cell& paper, const Rect& line, const Rect& window, int me, int slope, int drift, bool shapely, const Balloons& all, Spots& queue, Balloon& balloon) {
     const int C = grid.columns, R = grid.rows, s = grid.step;
     auto take = [&](int c, int r) { grid.owner[(size_t)r * C + c] = (int16_t)me; queue.push_back({c, r}); };
     for (auto [c, r] : ring) if (const Cell& cell = grid.at(c, r); cell.state == 1 && grid.owner[(size_t)r * C + c] < 0 && apart(cell, paper) <= 24) take(c, r);
@@ -89,7 +112,7 @@ bool fill(Grid& grid, const Spots& ring, const Cell& paper, const Rect& line, co
     }
     balloon.fill /= (float)widest * (float)(to - from + 1);
     // A tinta que foi longe por um caminho torto e do desenho, e nao de um balao.
-    return inside * 4 >= queue.size() * 3 && balloon.fill > .4f;
+    return inside * 4 >= queue.size() * 3 && balloon.fill > .4f && (!shapely || (swells(balloon.spans, 0) && swells(balloon.spans, 1) && leaves(grid, balloon.spans, from, paper)));
 }
 } // namespace
 
@@ -114,9 +137,12 @@ Balloons balloons(const Image& image, const std::vector<Rect>& lines) {
         for (int r = b.y; r < b.bottom(); r++) for (int c = b.x; c < b.right(); c++) grid.text[(size_t)r * C + c] = (int16_t)i;
     }
     std::vector<std::pair<int, int>> queue;
-    for (size_t i = 0; i < lines.size(); i++) {
+    // Primeiro os textos em papel todo liso. Os que estao em cima de um desenho enchem o desenho, ate a borda macia dos baloes.
+    std::vector<char> seen(lines.size(), 0);
+    for (size_t turn = 0; turn < lines.size() * 2; turn++) {
+        const size_t i = turn % lines.size();
         Rect b = cut(lines[i]);
-        if (b.empty() || result.of[i] >= 0) continue;
+        if (b.empty() || seen[i]) continue;
         // A volta da linha: um quadradinho para fora, sem contar os de outra linha.
         std::vector<std::pair<int, int>> ring;
         auto seat = [&](int c, int r) { if (c >= 0 && r >= 0 && c < C && r < R && grid.text[(size_t)r * C + c] < 0) ring.push_back({c, r}); };
@@ -131,19 +157,22 @@ Balloons balloons(const Image& image, const std::vector<Rect>& lines) {
             if (int o = grid.owner[(size_t)r * C + c]; o >= 0) { known++; old = o; }
         }
         queue.clear();
-        if (known * 2 > (int)ring.size()) { result.of[i] = old; continue; }
+        if (known * 2 > (int)ring.size()) { result.of[i] = old; seen[i] = 1; continue; }
+        if (turn < lines.size() && smooth.size() * 20 < ring.size() * 19) continue;
+        seen[i] = 1;
         if (ring.empty() || smooth.size() * 5 < ring.size() * 3) continue;
         std::nth_element(smooth.begin(), smooth.begin() + (long)smooth.size() / 2, smooth.end(), [](auto& x, auto& y) { return x.first < y.first; });
         const Cell paper = smooth[smooth.size() / 2].second;
         const int me = (int)result.list.size(), wide = std::max(lines[i].h * 18, lines[i].w), high = lines[i].h * 18;
         const Rect window = cut({lines[i].x - wide, lines[i].y - high, lines[i].w + 2 * wide, lines[i].h + 2 * high});
-        // Um balao em degrade pede folga na cor; se com ela a tinta escapa pela borda macia dele, tenta de novo com menos.
+        // Um balao em degrade pede folga na cor; se com ela a tinta escapa pela borda macia dele, tenta de novo com menos. Com quase
+        // nenhuma, um pedaco liso de foto tambem para em algum lugar: ai so vale se tiver a forma de um balao.
         Balloon balloon;
         bool found = false;
-        for (int attempt = 0; attempt < 2 && !found; attempt++) {
+        for (int attempt = 0; attempt < 3 && !found; attempt++) {
             for (auto [c, r] : queue) grid.owner[(size_t)r * C + c] = -1;
             queue.clear();
-            found = fill(grid, ring, paper, lines[i], window, me, attempt ? Slope / 2 : Slope, attempt ? Drift / 2 : Drift, result, queue, balloon);
+            found = fill(grid, ring, paper, lines[i], window, me, Slope >> attempt, Drift >> attempt, attempt == 2, result, queue, balloon);
         }
         // Sem fim, continua marcado: as outras linhas da mesma pagina nao precisam encher tudo de novo.
         result.list.push_back(found ? std::move(balloon) : Balloon{});

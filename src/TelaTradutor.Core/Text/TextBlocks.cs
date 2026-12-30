@@ -26,6 +26,8 @@ public sealed class TextBlock
     public required float Confidence { get; set; }
     public bool Vertical { get; set; }
     public int LineHeight { get; set; }
+    /// <summary>Escrito inclinado, como um grito de quadrinho.</summary>
+    public bool Leans => !Vertical && Lines.Count > 0 && Lines.All(l => l.Leans);
 
     public BlockState State { get; set; } = BlockState.Recognized;
     public string? Reason { get; set; }
@@ -98,7 +100,8 @@ public static class TextGrouper
             var line = lines[i];
             line.Balloon = line.Vertical || line.GridCell ? null : found[i];
             if (line.Letter > 0 || line.Vertical || line.GridCell || line.Text.Length < 2 || line.Text.Any(IsCjk)) continue;
-            line.Letter = Layout.TextLook.Of(frame, line.Bounds, [], line.Bounds.H, texts: [line.Text]).Letter;
+            var (seen, at) = line.Leans ? (frame.Straighten([line.Box], out var rows), rows[0]) : (frame, line.Bounds);
+            line.Letter = Layout.TextLook.Of(seen, at, [], at.H, texts: [line.Text]).Letter;
         }
     }
 
@@ -262,6 +265,7 @@ public static class TextGrouper
         var last = above.Bounds;
         var b = line.Bounds;
         if (Parted(above, line)) return false;
+        if (above.Leans && line.Leans) return Follows(above, line);
         int h = Math.Min(last.H, b.H), tall = Math.Max(last.H, b.H), gap = b.Y - last.Bottom;
         float sizes = Ratio(above, line);
         bool starts = Math.Abs(last.X - b.X) <= h * 0.3, capital = line.Text.FirstOrDefault(c => !char.IsWhiteSpace(c)) is var first && char.IsUpper(first);
@@ -288,6 +292,20 @@ public static class TextGrouper
         bool left = Math.Abs(last.X - b.X) <= h * 1.2;
         bool center = Math.Abs(last.CenterX - b.CenterX) <= h * 1.2;
         return left || center;
+    }
+
+    /// <summary>
+    /// Duas linhas inclinadas igual, uma embaixo da outra na direcao delas. As caixas retas em volta se cruzam, entao a conta e feita
+    /// com a pagina virada. Escrita assim e um grito ou um letreiro, nunca um menu: nao importa a largura nem a pontuacao.
+    /// </summary>
+    private static bool Follows(OcrLine above, OcrLine line)
+    {
+        var (a, b) = (above.Box, line.Box);
+        if (Math.Abs(a.Angle - b.Angle) > 0.07f || Math.Max(a.Height, b.Height) > Math.Min(a.Height, b.Height) * 1.45f) return false;
+        float angle = (a.Angle + b.Angle) / 2, x = b.Cx - a.Cx, y = b.Cy - a.Cy;
+        float along = x * MathF.Cos(angle) + y * MathF.Sin(angle), across = y * MathF.Cos(angle) - x * MathF.Sin(angle);
+        float h = (a.Height + b.Height) / 2;
+        return across > h * 0.5f && across < h * 1.8f && Math.Abs(along) < Math.Max(a.Width, b.Width) / 2;
     }
 
     private static IEnumerable<TextBlock> GroupColumns(List<OcrLine> columns)
@@ -321,7 +339,7 @@ public static class TextGrouper
             Text = text,
             Confidence = lines.Sum(l => l.Confidence * Math.Max(1, l.Text.Length)) / lines.Sum(l => Math.Max(1, l.Text.Length)),
             Vertical = vertical,
-            LineHeight = (int)lines.Average(l => vertical ? l.Bounds.W : l.Bounds.H),
+            LineHeight = (int)lines.Average(l => vertical ? l.Bounds.W : l.Tall),
             Balloon = vertical ? null : lines.Select(l => l.Balloon).FirstOrDefault(b => b != null),
         };
     }

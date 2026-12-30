@@ -29,7 +29,7 @@ public static class ImagePreview
             string name = Path.GetFileNameWithoutExtension(file);
             Console.WriteLine($"== {name}");
             var page = reader.Show(file, print: true);
-            foreach (var line in reader.Lines) Console.WriteLine($"LINHA {name}|{line.Bounds.X},{line.Bounds.Y},{line.Bounds.W},{line.Bounds.H}|{line.Text}");
+            foreach (var line in reader.Lines) Console.WriteLine($"LINHA {name}|{line.Bounds.X},{line.Bounds.Y},{line.Bounds.W},{line.Bounds.H}{(line.Leans ? FormattableString.Invariant($",{line.Box.Angle * 180 / MathF.PI:0.0}") : "")}|{line.Text}");
             wrong.AddRange(PageTests.Check(name, page));
             Directory.CreateDirectory(folder);
             PageTests.Save(page, Path.Combine(folder, $"pagina-{name}.jpg"));

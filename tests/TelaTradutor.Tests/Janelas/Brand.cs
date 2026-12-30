@@ -54,7 +54,7 @@ internal static class BrandScenarios
                 Assert(bounds is { Left: >= 0, Top: >= 0, Right: <= 24, Bottom: <= 24 } && bounds.Width > 5, $"{name}: {bounds}");
                 count++;
             }
-            Equal(35, count, "icones");
+            Equal(36, count, "icones");
         });
 
         Test("marca: Dia e Noite tem as mesmas cores com nome, e a luz troca no programa inteiro", () =>
