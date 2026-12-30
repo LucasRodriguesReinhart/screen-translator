@@ -341,11 +341,16 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
                 if (one != null && (more == null || one.fontPx >= more.fontPx * .82f)) return one
             }
             return largest(usual, near, ::inside)
+                // Duas ou tres palavras que eram uma linha so continuam numa linha so, por cima do desenho ao lado: uma palavra em cada linha
+                // nao parece mais o mesmo texto.
+                ?: (if (rows.size == 1 && !framed && !block.vertical && text.count { it == ' ' } in 1..2) largest(usual, little) { within(it, single = true) ?: around(it, true, single = true) } else null)
                 ?: (if (rows.size > 1) largest(usual, max(min, usual * .92f)) { taller(it, false) } else null)
                 ?: (if (rows.size > 2 && !level) largest(usual, max(min, usual * .88f), ::inside) else null)
                 ?: largest(usual, little) { inside(it) ?: within(it) }
                 // Um botao, um balao, uma placa: passar da borda chama mais atencao que uma letra menor.
                 ?: (if (framed) largest(little, max(min * .85f, usual * .54f)) { within(it) } else null)
+                // Uma palavra bem mais comprida que o original inteiro, em letra grande, atravessaria a tela: antes disso ela encolhe.
+                ?: largest(usual, max(min * 1.3f, usual * .7f)) { inside(it) ?: within(it) ?: around(it, true, most = 1.35f) }
                 ?: largest(usual, min) { inside(it) ?: within(it) ?: around(it, true) }
                 ?: largest(little, min) { around(it, false) }
                 ?: largest(min, min * .7f) { inside(it) ?: around(it, false) ?: anywhere(it) }
@@ -412,16 +417,16 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
             return null
         }
 
-        /** Por cima do que houver em volta, menos outra legenda e, com [apart], menos outro texto. */
-        private fun around(size: Float, apart: Boolean): Caption? {
+        /** Por cima do que houver em volta, menos outra legenda e, com [apart], menos outro texto. [most]: ate quantas vezes a largura do original. */
+        private fun around(size: Float, apart: Boolean, single: Boolean = false, most: Float = Float.MAX_VALUE): Caption? {
             // O que era uma linha so continua numa linha so, se ela nao fica muito mais comprida.
             for ((step, width) in intArrayOf(src.w * 8 / 5, src.w, src.w * 135 / 100, max(src.w, options.comfortable * 2 / 3), max(src.w, options.comfortable)).withIndex()) {
-                if (step == 0 && (rows.size > 1 || block.vertical)) continue
+                if (step == 0 && (rows.size > 1 || block.vertical) || single && step > 0) continue
                 val wrapped = wrap(size, min(width, screen.w) - 2 * PAD)
                 if (step == 0 && wrapped.lines.size > 1) continue
                 val w = max(src.w, ceil(wrapped.width).toInt() + 2 * PAD)
                 val h = max(src.h, height(wrapped, size) + 2)
-                if (w > screen.w || h > screen.h) continue
+                if (w > screen.w || h > screen.h || w > src.w * most && wrapped.lines.size > 1) continue
                 val middle = Box(src.centerX - w / 2, src.centerY - h / 2, w, h)
                 val end = Box(src.right - w, src.y, w, h)
                 val start = Box(src.x, src.y, w, h)
@@ -523,6 +528,7 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
             return if (right + 0.25 * h < left) Align.End else Align.Start
         }
         val own = block.box
+        val comic = (block.look?.weight ?: 0) >= Look.COMIC
         var starts = 0
         var centers = 0
         var ends = 0
@@ -530,15 +536,17 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
             val b = other.box
             if (other === block || other.vertical || max(b.y - own.bottom, own.y - b.bottom) > 3 * h || b.y < own.bottom && b.bottom > own.y) continue
             if (other.lineHeight > h * 1.6 || other.lineHeight * 1.6 < h) continue
-            if (abs(b.x - own.x) < 0.35 * h) starts++
-            else if (abs(b.centerX - own.centerX) < 0.35 * h) centers++
+            val centered = abs(b.centerX - own.centerX) < 0.35 * h
+            // Da mesma largura, comeca e acaba junto com o outro: num quadrinho isso e estar no meio, e no resto, na margem.
+            if (abs(b.x - own.x) < 0.35 * h && !(comic && centered)) starts++
+            else if (centered) centers++
             else if (abs(b.right - own.right) < 0.35 * h) ends++
         }
         if (starts > 0) return Align.Start
         if (centers > 0) return Align.Center
         if (ends > 1) return Align.End
         if (own.w < screen.w * 0.8 && abs(own.centerX - screen.centerX) < 0.5 * h) return Align.Center
-        return if (framed(block, h)) Align.Center else Align.Start
+        return if (comic || framed(block, h)) Align.Center else Align.Start
     }
 
     /** O mesmo tanto de fundo liso dos dois lados, e com fim: o meio de um botao ou de um balao. */

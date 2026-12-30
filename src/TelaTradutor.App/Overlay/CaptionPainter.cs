@@ -57,7 +57,8 @@ internal static class CaptionPainter
                 int w = captions[i].Box.W, h = captions[i].Box.H;
                 result[i] = GC.AllocateUninitializedArray<int>(w * h);
                 _sheet.CopyPixels(new Int32Rect(0, y, w, h), result[i], w * 4, 0);
-                var open = captions[i].Paper is { } paper ? Outside(result[i], paper, w) : Open(result[i], captions[i]);
+                var open = Open(result[i], captions[i]);
+                if (captions[i].Paper is { } paper) open.AddRange(Outside(result[i], paper, w));
                 Compose(result[i], Ground(captions[i], style));
                 AvoidKey(result[i]);
                 foreach (int at in open) result[i][at] = LayeredWindow.KeyColor;

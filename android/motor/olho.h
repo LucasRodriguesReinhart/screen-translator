@@ -46,8 +46,9 @@ struct Balloon { int top = 0; float fill = 0; std::vector<int32_t> spans; };
 // "of": o balao de cada linha (-1 = nenhum: papel sem fim, ou desenho).
 struct Balloons { int step = 1; std::vector<int> of; std::vector<Balloon> list; };
 Balloons balloons(const Image& image, const std::vector<Rect>& lines);
-// Colunas, linhas e as cores da malha, 0xRRGGBB. Num desenho que a malha nao segue, um no para cada ponto da caixa.
-std::vector<int32_t> behind(const Image& image, Rect box, int lineHeight, int ink, int edge);
+// Colunas, linhas e as cores da malha, 0xRRGGBB. Num desenho que a malha nao segue, um no para cada ponto da caixa. "text": onde o
+// original esta; "paper": as faixas do balao que vao ser pintadas, uma por altura (vazio = a caixa toda), e so elas contam.
+std::vector<int32_t> behind(const Image& image, Rect box, Rect text, const std::vector<Rect>& paper, int lineHeight, int ink, int edge);
 void sign(const Image& image, int cell, uint8_t* into);
 // Acerta uma legenda para uma janela que deixa passar parte do que ha embaixo (o Android limita a opacidade de quem fica por cima dos
 // outros): "paint" sai de um jeito que, somado ao original, da a cor pedida. "box" e o lugar dela na imagem.

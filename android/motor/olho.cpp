@@ -335,10 +335,36 @@ static void measure(std::vector<uint8_t>& off, int w, int h) {
 // Se a caixa tem tamanho para ser olhada ponto por ponto.
 static bool fits(Rect box) { return box.w >= 8 && box.h >= 8 && box.w * box.h <= 400000; }
 
-// A que distancia de um ponto com a cor das letras esta cada um dos outros.
-static std::vector<uint8_t> coreOf(const Image& image, Rect box, int ink) {
-    std::vector<uint8_t> off((size_t)box.w * (size_t)box.h);
-    for (int y = 0; y < box.h; y++) for (int x = 0; x < box.w; x++) off[(size_t)y * (size_t)box.w + (size_t)x] = near(image.at(box.x + x, box.y + y), ink) ? 0 : 255;
+// A que distancia de um ponto com a cor das letras esta cada um dos outros. Num desenho pode haver manchas dessa cor, como o ceu claro
+// atras de uma letra branca: o que e largo demais para ser letra nao conta, e uma letra encostada nele continua letra. "closed": as letras
+// tem contorno, e entao tudo o que esta ligado a uma mancha dessas e ela, tambem nos vaos entre as letras.
+static std::vector<uint8_t> coreOf(const Image& image, Rect box, int lineHeight, int ink, bool closed = false) {
+    std::vector<uint8_t> off((size_t)box.w * (size_t)box.h), fat(off.size());
+    for (int y = 0; y < box.h; y++) for (int x = 0; x < box.w; x++) {
+        const size_t i = (size_t)y * (size_t)box.w + (size_t)x;
+        const bool is = near(image.at(box.x + x, box.y + y), ink);
+        off[i] = is ? 0 : 255;
+        fat[i] = is ? 255 : 0;
+    }
+    const int wide = std::max(4, (int)((float)lineHeight * .2f));
+    measure(fat, box.w, box.h);
+    std::vector<int> spill;
+    for (size_t i = 0; i < fat.size(); i++) if (fat[i] > wide) spill.push_back((int)i);
+    if (!spill.empty()) {
+        std::vector<uint8_t> patch(off.size(), 255);
+        for (int i : spill) patch[(size_t)i] = 0;
+        // Uma falha fina no contorno nao liga a letra a mancha.
+        if (closed) for (size_t n = 0; n < spill.size(); n++) {
+            const int i = spill[n], x = i % box.w, y = i / box.w;
+            auto visit = [&](int to) { if (fat[(size_t)to] > 1 && patch[(size_t)to]) { patch[(size_t)to] = 0; spill.push_back(to); } };
+            if (x > 0) visit(i - 1);
+            if (x < box.w - 1) visit(i + 1);
+            if (y > 0) visit(i - box.w);
+            if (y < box.h - 1) visit(i + box.w);
+        }
+        measure(patch, box.w, box.h);
+        for (size_t i = 0; i < off.size(); i++) if (patch[i] <= (closed ? 2 : wide + 2)) off[i] = 255;
+    }
     measure(off, box.w, box.h);
     return off;
 }
@@ -347,7 +373,8 @@ static std::vector<uint8_t> coreOf(const Image& image, Rect box, int ink) {
 // off = a que distancia de uma letra esta cada ponto. edge = a cor dele, se ja se sabe, ou -1. Volta ate onde ele vai; 0 = nao tem.
 // blended = o desenho em volta tem quase a cor dele.
 static int rim(const Image& image, Rect box, int lineHeight, const std::vector<uint8_t>& off, int& edge, float* beside = nullptr, bool* blended = nullptr) {
-    const int w = box.w, h = box.h, close = lineHeight < 40 ? 2 : 3, away = std::max(close + 4, lineHeight * 3 / 10);
+    int close = lineHeight < 40 ? 2 : 3;
+    const int w = box.w, h = box.h, away = std::max(close + 4, lineHeight * 3 / 10);
     std::vector<std::vector<int>> rings((size_t)away + 1);
     for (int i = 0; i < w * h; i++) if (int d = off[(size_t)i]; d > 0 && d <= away) rings[(size_t)d].push_back(i);
     auto point = [&](int i) { return image.at(box.x + i % w, box.y + i / w); };
@@ -368,6 +395,8 @@ static int rim(const Image& image, Rect box, int lineHeight, const std::vector<u
         for (int i : rings[(size_t)d]) same += near(point(i), edge);
         return rings[(size_t)d].empty() ? 0.f : (float)same / (float)rings[(size_t)d].size();
     };
+    // Um contorno fino acaba antes de onde se olha numa letra grande.
+    if (known && close > 2 && share(close - 1) > share(close)) close--;
     const float full = share(close);
     if (beside) *beside = full;
     float least = full;
@@ -395,12 +424,12 @@ static int rimOf(const Image& image, const Sampled& line, int lineHeight, int& i
     if (odd * 8 < all || !fits(box)) return -1;
     int edge = -1;
     float share = 0, other = 0;
-    const int thick = rim(image, box, lineHeight, coreOf(image, box, ink), edge, &share);
+    const int thick = rim(image, box, lineHeight, coreOf(image, box, lineHeight, ink), edge, &share);
     const int apart = abs((edge >> 16 & 255) - (ink >> 16 & 255)) + abs((edge >> 8 & 255) - (ink >> 8 & 255)) + abs((edge & 255) - (ink & 255));
     // Fino como um contorno, e bem diferente da letra: senao e o papel de uma etiqueta, ou a borda suave dela.
     if (thick == 0 || (float)(thick - 2) > std::max(3.f, (float)lineHeight * .09f) || apart <= Inked * 2) return -1;
     // Em volta da letra ha so contorno; em volta do contorno ha a letra de um lado e o desenho do outro.
-    rim(image, box, lineHeight, coreOf(image, box, edge), ink, &other);
+    rim(image, box, lineHeight, coreOf(image, box, lineHeight, edge), ink, &other);
     if (other > share) std::swap(ink, edge);
     return edge;
 }
@@ -607,17 +636,53 @@ static void spread(std::vector<Color>& points, int w, int h) {
 
 // O fundo quando o texto esta por cima de um desenho com contornos (o sol atras de um titulo, a cena de um jogo): os pontos da propria
 // tela, e nas letras as cores que estao em volta delas. Vazio se a malha ja mostra o que ha ali, ou se nao da para separar as letras do
-// desenho.
-static std::vector<int32_t> drawing(const Image& image, Rect box, int lineHeight, int ink, int edge, const std::vector<int32_t>& mesh, std::vector<uint8_t>& core, int thick) {
+// desenho. text = onde o original esta: fora dali nao ha o que apagar.
+static std::vector<int32_t> drawing(const Image& image, Rect box, Rect text, int lineHeight, int ink, int edge, const std::vector<int32_t>& mesh, std::vector<uint8_t>& core, int thick) {
     const int w = box.w, h = box.h;
     const size_t count = (size_t)w * (size_t)h;
     if (!fits(box)) return {};
     // Com contorno se sabe onde a letra acaba, por mais riscado que seja o desenho: e o que tem a cor dela, e a do contorno ali perto.
     if (core.empty()) {
-        core = coreOf(image, box, ink);
+        const bool known = edge >= 0;
+        core = coreOf(image, box, lineHeight, ink, known);
         thick = rim(image, box, lineHeight, core, edge);
+        // Mais largo que um contorno: e so o fundo em volta delas.
+        if (!known && thick > 2 + std::max(3, (int)((float)lineHeight * .09f))) thick = 0;
     }
     const bool rimmed = thick > 0;
+    // Um traco da cor das letras que vem de fora e so passa pela folga em volta delas: a linha do balao, um risco do desenho.
+    const Rect heart = {text.x + lineHeight * 3 / 5, text.y + lineHeight / 6, text.w - lineHeight * 6 / 5, text.h - lineHeight / 3};
+    auto within = [&](const Rect& r, int i) { const int x = box.x + i % w, y = box.y + i / w; return x >= r.x && x < r.right() && y >= r.y && y < r.bottom(); };
+    std::vector<uint8_t> met(count), aside;
+    std::vector<int> piece;
+    bool passing = false;
+    for (size_t start = 0; start < count; start++) {
+        if (core[start] != 0 || met[start] || within(text, (int)start)) continue;
+        piece.assign(1, (int)start);
+        met[start] = 1;
+        bool letters = false;
+        for (size_t n = 0; n < piece.size(); n++) {
+            const int i = piece[n], x = i % w, y = i / w;
+            letters |= within(heart, i);
+            auto visit = [&](int to) { if (core[(size_t)to] == 0 && !met[(size_t)to]) { met[(size_t)to] = 1; piece.push_back(to); } };
+            if (x > 0) visit(i - 1);
+            if (x < w - 1) visit(i + 1);
+            if (y > 0) visit(i - w);
+            if (y < h - 1) visit(i + w);
+        }
+        if (letters) continue;
+        passing = true;
+        for (int i : piece) met[(size_t)i] = 2;
+    }
+    if (passing) {
+        aside.resize(count);
+        for (size_t i = 0; i < count; i++) {
+            aside[i] = met[i] == 2 ? 0 : 255;
+            core[i] = core[i] == 0 && met[i] != 2 ? 0 : 255;
+        }
+        measure(core, w, h);
+        measure(aside, w, h);
+    }
     auto letter = [&](const uint8_t* p) { return near(p, ink); };
     auto light = [](const uint8_t* p) { return luma(p[0], p[1], p[2]); };
     auto alone = [&](const uint8_t* p, ptrdiff_t away) {
@@ -633,16 +698,36 @@ static std::vector<int32_t> drawing(const Image& image, Rect box, int lineHeight
     // A que distancia de uma letra esta cada ponto. Letra e o que tem a cor delas, ou do contorno, e o que e fino como elas com o mesmo
     // fundo dos dois lados (uma palavra de outra cor no meio da frase) ou escuro entre uma letra e o fundo: a sombra dela.
     std::vector<uint8_t> off(count);
+    std::vector<int> stray;
     const int reaches[] = {std::max(1, (int)((float)lineHeight * .07f)), std::max(2, (int)((float)lineHeight * .11f)), std::max(3, (int)ceilf((float)lineHeight * .16f))};
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
         int fx = box.x + x, fy = box.y + y;
         const uint8_t* p = image.at(fx, fy);
-        bool is = letter(p) || (rimmed && core[(size_t)y * (size_t)w + (size_t)x] <= thick && near(p, edge));
+        const int from = core[(size_t)y * (size_t)w + (size_t)x];
+        bool is = from == 0 || (rimmed && from <= thick && near(p, edge));
+        const bool own = is;
         for (int reach : reaches) {
             if (is || rimmed) break;
             is = (fx >= reach && fx + reach < image.width && alone(p, (ptrdiff_t)reach * 4)) || (fy >= reach && fy + reach < image.height && alone(p, (ptrdiff_t)reach * image.stride));
         }
+        // A borda suave desse traco e dele, e nao a sombra de uma letra.
+        if (is && !own && passing && aside[(size_t)y * (size_t)w + (size_t)x] <= reaches[1]) is = false;
+        is = is && fx >= text.x && fx < text.right() && fy >= text.y && fy < text.bottom();
+        // A sombra escurece, e pode ir um pouco mais longe.
+        const bool dark = is && from <= reaches[2] * 3 / 2 && light(p) + 10 < lumaOf(mesh[(size_t)(2 + y * (mesh[1] - 1) / (h - 1) * mesh[0] + x * (mesh[0] - 1) / (w - 1))]);
+        if (is && !own && !dark && from > reaches[2]) stray.push_back(y * w + x);
         off[(size_t)y * (size_t)w + (size_t)x] = is ? 0 : 255;
+    }
+    // Longe das letras, uma palavra de outra cor tem uma cor so; os riscos do desenho tem muitas.
+    if (!stray.empty()) {
+        std::vector<int> bins(4096);
+        auto point = [&](int i) { return image.at(box.x + i % w, box.y + i / w); };
+        auto bin = [](const uint8_t* p) { return p[0] >> 4 << 8 | p[1] >> 4 << 4 | p[2] >> 4; };
+        for (int i : stray) bins[(size_t)bin(point(i))]++;
+        const int top = (int)(std::max_element(bins.begin(), bins.end()) - bins.begin()), usual = (top >> 8) * 17 << 16 | (top >> 4 & 15) * 17 << 8 | (top & 15) * 17;
+        size_t same = 0;
+        for (int i : stray) same += near(point(i), usual);
+        for (int i : stray) if (same * 4 < stray.size() || !near(point(i), usual)) off[(size_t)i] = 255;
     }
     measure(off, w, h);
 
@@ -670,7 +755,6 @@ static std::vector<int32_t> drawing(const Image& image, Rect box, int lineHeight
     // Pedacos fechados pelas letras, como o meio de um "o" ou o de uma letra de duas cores. 0 = letra, 1 = desenho, 2 = desenho ja visto.
     std::vector<uint8_t> kept(count);
     for (size_t i = 0; i < count; i++) kept[i] = off[i] > reach;
-    std::vector<int> piece;
     for (size_t start = 0; start < count; start++) {
         if (kept[start] != 1) continue;
         piece.assign(1, (int)start);
@@ -722,7 +806,7 @@ static std::vector<int32_t> drawing(const Image& image, Rect box, int lineHeight
     return out;
 }
 
-std::vector<int32_t> behind(const Image& image, Rect box, int lineHeight, int ink, int edge) {
+std::vector<int32_t> behind(const Image& image, Rect box, Rect text, const std::vector<Rect>& paper, int lineHeight, int ink, int edge) {
     // Diferenca por canal que o olho nao ve num fundo liso: vira uma cor so.
     constexpr float Even = 3;
     box = box.cut(image);
@@ -736,10 +820,14 @@ std::vector<int32_t> behind(const Image& image, Rect box, int lineHeight, int in
     std::vector<uint8_t> core;
     int thick = 0;
     bool blends = false;
-    if (ink >= 0 && edge >= 0 && fits(box)) {
-        core = coreOf(image, box, ink);
+    if (ink >= 0 && edge >= 0 && paper.empty() && fits(box)) {
+        core = coreOf(image, box, lineHeight, ink, true);
         thick = rim(image, box, lineHeight, core, edge, nullptr, &blends);
     }
+
+    // De onde a onde vai o papel do balao em cada altura: o contorno dele e o desenho em volta ficam de fora da conta.
+    std::vector<std::pair<int, int>> spans((size_t)box.h, paper.empty() ? std::pair{box.x, box.right()} : std::pair{0, 0});
+    for (const Rect& band : paper) for (int y = std::max(box.y, band.y); y < std::min(box.bottom(), band.bottom()); y++) spans[(size_t)(y - box.y)] = {band.x + 1, band.right() - 1};
 
     // Cor de cada no, com uma borda em volta, e quanto se confia nela (0 = so ha letra ali).
     const int wide = columns + 2;
@@ -751,8 +839,9 @@ std::vector<int32_t> behind(const Image& image, Rect box, int lineHeight, int in
             int left = std::max(box.x, (int)((float)box.x + ((float)c - 0.5f) * stepX)), right = std::min(box.right(), (int)((float)box.x + ((float)c + 0.5f) * stepX) + 1);
             int top = std::max(box.y, (int)((float)box.y + ((float)r - 0.5f) * stepY)), bottom = std::min(box.bottom(), (int)((float)box.y + ((float)r + 0.5f) * stepY) + 1);
             int red = 0, green = 0, blue = 0, hits = 0, all = 0;
-            for (int y = top; y < bottom; y += skip)
-                for (int x = left; x < right; x += skip) {
+            for (int y = top; y < bottom; y += skip) {
+                const auto& span = spans[(size_t)(y - box.y)];
+                for (int x = std::max(left, span.first); x < std::min(right, span.second); x += skip) {
                     all++;
                     const uint8_t* p = image.at(x, y);
                     if ((ink >= 0 && near(p, ink)) || (edge >= 0 && near(p, edge) && !(blends && core[(size_t)(y - box.y) * (size_t)box.w + (size_t)(x - box.x)] > thick))) continue;
@@ -761,6 +850,7 @@ std::vector<int32_t> behind(const Image& image, Rect box, int lineHeight, int in
                         || differ(p, image.at(x, std::max(0, y - reach))) || differ(p, image.at(x, std::min(image.height - 1, y + reach)))) continue;
                     red += p[0]; green += p[1]; blue += p[2]; hits++;
                 }
+            }
             if (hits * 12 < all || hits == 0) continue;
             float each = 1.f / (float)hits;
             Color color{(float)red * each, (float)green * each, (float)blue * each, 0};
@@ -769,7 +859,7 @@ std::vector<int32_t> behind(const Image& image, Rect box, int lineHeight, int in
             seen[(size_t)((r + 1) * wide + c + 1)] = color;
         }
     // Nada alem de letras e de desenho miudo: o tom do meio da volta da caixa.
-    if (sum.w == 0) return {1, 1, around(image, box)};
+    if (sum.w == 0) return paper.empty() ? std::vector<int32_t>{1, 1, around(image, box)} : behind(image, box, text, {}, lineHeight, ink, edge);
 
     // Cada no fica entre o que se viu nele e a media dos vizinhos; sem ter visto nada, so a media. Ate assentar.
     std::vector<Color> nodes(seen.size());
@@ -806,10 +896,22 @@ std::vector<int32_t> behind(const Image& image, Rect box, int lineHeight, int in
             high = {std::max(high.r, n.r), std::max(high.g, n.g), std::max(high.b, n.b), 0};
             out.push_back(packed(n));
         }
-    if (high.r - low.r > Even || high.g - low.g > Even || high.b - low.b > Even) {
-        auto exact = ink < 0 ? std::vector<int32_t>() : drawing(image, box, lineHeight, ink, edge, out, core, thick);
-        return exact.empty() ? out : exact;
+    // Longe das letras, o que nao tem a cor da malha e desenho, e tem de ficar: as pontas de um balao de grito que entram no papel, ou
+    // uma faixa da cor da letra, que parecia letra.
+    int odd = 0;
+    for (size_t row = 0; row < spans.size(); row++) for (int x = std::max(box.x, spans[row].first); x < std::min(box.right(), spans[row].second); x++) {
+        const int y = box.y + (int)row;
+        if (x >= text.x && x < text.right() && y >= text.y && y < text.bottom()) continue;
+        const int32_t node = out[(size_t)(2 + (int)lroundf((float)row / stepY) * columns + (int)lroundf((float)(x - box.x) / stepX))];
+        const uint8_t* p = image.at(x, y);
+        odd += abs(p[0] - (node >> 16 & 255)) + abs(p[1] - (node >> 8 & 255)) + abs(p[2] - (node & 255)) > Step;
     }
+    const bool even = high.r - low.r <= Even && high.g - low.g <= Even && high.b - low.b <= Even;
+    if (ink >= 0 && (odd > lineHeight * 2 || (paper.empty() && !even))) {
+        auto exact = drawing(image, box, text, lineHeight, ink, edge, out, core, thick);
+        if (!exact.empty()) return exact;
+    }
+    if (!even) return out;
     std::nth_element(out.begin() + 2, out.begin() + 2 + (long)(out.size() - 2) / 2, out.end());
     return {1, 1, out[2 + (out.size() - 2) / 2]};
 }

@@ -51,9 +51,10 @@ class Balloon(val top: Int, val step: Int, val fill: Float, private val spans: I
 /**
  * Uma linha lida na imagem. [group]: o paragrafo em que o leitor de texto a pos (-1 = nao disse). [tight]: a caixa ainda e a do leitor,
  * justa na tinta, e falta passar por [Ink.fit]. [letter]: o tamanho da nossa letra que parece igual a dela (0 = nao se mediu).
- * [balloon]: o balao em que ela esta. [whole]: de uma linha inclinada, tudo o que ela ocupa na tela, com as duas pontas.
+ * [balloon]: o balao em que ela esta. [whole]: de uma linha inclinada, tudo o que ela ocupa na tela, com as duas
+ * pontas. [turn]: quantos graus ela se inclina.
  */
-data class Line(val box: Box, val text: String, val confidence: Float = 1f, val vertical: Boolean = false, val group: Int = -1, val tight: Boolean = false, val letter: Float = 0f, val balloon: Balloon? = null, val whole: Box? = null)
+data class Line(val box: Box, val text: String, val confidence: Float = 1f, val vertical: Boolean = false, val group: Int = -1, val tight: Boolean = false, val letter: Float = 0f, val balloon: Balloon? = null, val whole: Box? = null, val turn: Float = 0f)
 
 /** Frase ou paragrafo na tela. */
 class Block(val lines: List<Line>, val vertical: Boolean) {
@@ -62,8 +63,8 @@ class Block(val lines: List<Line>, val vertical: Boolean) {
     /** O que a traducao precisa cobrir para nada do original aparecer em volta dela. */
     val whole = lines.fold(box) { all, line -> line.whole?.let(all::union) ?: all }
 
-    /** Escrito inclinado, como um grito de quadrinho. */
-    val leans get() = !vertical && lines.all { it.whole != null }
+    /** Escrito inclinado, como um grito de quadrinho. Um ou dois graus sao so a medida do leitor. */
+    val leans get() = !vertical && lines.all { it.whole != null && it.turn > 3 }
     val text = Script.mend(lines.map { it.text }.reduce(Script::join))
     val lineHeight = lines.sumOf { if (vertical) it.box.w else it.box.h } / lines.size
 
@@ -143,7 +144,7 @@ object Grouper {
                 it.balloon === line.balloon && gap < h * 0.45 && gap > -h && abs(a.centerY - b.centerY) < h * 0.35 && max(a.h, b.h) < h * 1.35
             }
             if (index < 0) merged += line
-            else merged[index] = merged[index].let { Line(it.box.union(b), Script.join(it.text, line.text), min(it.confidence, line.confidence), false, it.group, letter = if (it.text.length >= line.text.length) it.letter else line.letter, balloon = it.balloon, whole = it.whole?.union(line.whole ?: b)) }
+            else merged[index] = merged[index].let { Line(it.box.union(b), Script.join(it.text, line.text), min(it.confidence, line.confidence), false, it.group, letter = if (it.text.length >= line.text.length) it.letter else line.letter, balloon = it.balloon, whole = it.whole?.union(line.whole ?: b), turn = it.turn) }
         }
         return merged
     }

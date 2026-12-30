@@ -157,6 +157,24 @@ class ScreenTest {
         assertTrue("${text(-1)} ${text(0)}", text(-1) > 54 && text(0) in 40f..45f)
     }
 
+    @Test fun `por cima de uma foto, duas palavras ficam numa linha e a palavra comprida nao atravessa a tela`() {
+        fun seen(box: Box, tall: Float, angle: Float, text: String, translation: String, room: Box) = Block(listOf(Ink.seen(box, tall, angle, text, .8f, 0)!!), false).also { it.translation = translation; it.look = Look(0x200000, 0xFFD83A, -1, .1f, room, 0) }
+        // O fundo liso acaba logo depois do texto; dois graus sao a medida do leitor, e nao um texto inclinado.
+        val label = arrange(seen(Box(61, 2240, 246, 41), 34f, 1.8f, "Send message", "Enviar mensagem", Box(0, 2234, 307, 106))).single()
+        assertTrue("uma palavra em cada linha: $label", label.lines.size == 1 && label.align == Align.Start && label.fontPx > 30)
+        val shout = arrange(seen(Box(282, 1504, 514, 129), 71.5f, -6.4f, "NO REGRETS", "SEM ARREPENDIMENTOS", Box(282, 1504, 514, 129))).single()
+        assertTrue("de um lado ao outro: $shout", shout.align == Align.Center && shout.box.w <= 540 * 1.36 && shout.fontPx > 60)
+    }
+
+    @Test fun `num quadrinho a fala sem balao fica no meio, e na margem so se as outras comecam nela`() {
+        fun said(text: String, translation: String, box: Box) = block(text, translation, box, look = look(Box(556, 1276, 489, 400)).also { it.weight = Look.COMIC })
+        val (first, second) = arrange(said("Good morning!", "Bom dia!", Box(620, 1360, 359, 60)), said("Why do you look so tired?", "Por que essa cara de cansaço?", Box(626, 1480, 350, 56))).sortedBy { it.box.y }
+        assertEquals("da mesma largura que a de baixo", Align.Center, first.align)
+        assertEquals(Align.Center, second.align)
+        assertEquals("sozinha", Align.Center, arrange(said("Good morning!", "Bom dia!", Box(620, 1360, 359, 60))).single().align)
+        assertEquals("numa lista", Align.Start, arrange(said("Good morning!", "Bom dia!", Box(620, 1360, 359, 60)), said("Why?", "Por quê?", Box(622, 1440, 120, 60))).first().align)
+    }
+
     @Test fun `num balao, linhas da mesma largura continuam no meio`() {
         val balloon = Box(200, 250, 420, 200)
         assertEquals(Align.Center, arrange(block("Then we have to leave tonight", "Então temos de partir esta noite.", Box(260, 300, 300, 40), Box(258, 350, 304, 40), look = look(balloon))).single().align)
@@ -208,8 +226,8 @@ class ScreenTest {
 
     @Test fun `a letra ganha contorno so onde o fundo tem o tom dela`() {
         fun mesh(light: Int) = Mesh(10, 10, IntArray(100) { if (it < light) 0xF0EEE8 else 0x401000 })
-        assertEquals(-1, mesh(5).rim(0xFFFFFF))
-        assertEquals(0x101214, mesh(20).rim(0xFFFFFF))
+        assertEquals(-1, mesh(3).rim(0xFFFFFF))
+        assertEquals(0x101214, mesh(6).rim(0xFFFFFF))
         assertEquals(0xFFFFFF, mesh(20).rim(0x301010))
         assertEquals("fundo liso fica como o original", -1, Mesh(1, 1, intArrayOf(0xEEEEEE)).rim(0xFFFFFF))
     }

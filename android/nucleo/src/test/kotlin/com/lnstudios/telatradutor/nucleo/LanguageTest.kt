@@ -235,10 +235,13 @@ class LanguageTest {
             Triple("Someone's been following us.", "Alguém nos tem seguido.", "Alguém tem nos seguido."),
             Triple("The king is over there.", "O rei chegou.", "O rei está ali."), Triple("It's over there!", "Chegou lá!", "Está ali!"), Triple("The king has arrived over there.", "O rei chegou lá.", "O rei chegou lá."), Triple("Ten thousand eyes opened at once.", "Dez mil olhos se abriram imediatamente.", "Dez mil olhos se abriram de uma vez."), Triple("Come at once.", "Venha imediatamente.", "Venha imediatamente."),
             Triple("You get cookies.", "Você obtém biscoitos.", "Você consegue biscoitos."), Triple("I'll get them.", "Vou obtê-los.", "Vou consegui-los."), Triple("They would get nothing.", "Eles não obteriam nada.", "Eles não conseguiriam nada."), Triple("Obtain and get power", "Obtenha poder", "Obtenha poder"),
-            Triple("Best decision ever.", "Melhor decisão de sempre.", "Melhor decisão de todos os tempos."), Triple("The usual place.", "O lugar de sempre.", "O lugar de sempre."), Triple("You both had an idea.", "Vocês os dois tiveram uma idéia.", "Vocês dois tiveram uma ideia."),
+            Triple("...What did you say?", "... O que você disse?", "...O que você disse?"), Triple("... What?", "... O quê?", "... O quê?"),
+            Triple("Best movie ever.", "Melhor filme de sempre.", "Melhor filme de todos os tempos."), Triple("Best decision ever.", "Melhor decisão de sempre.", "Melhor decisão da vida."), Triple("The usual place.", "O lugar de sempre.", "O lugar de sempre."), Triple("You both had an idea.", "Vocês os dois tiveram uma idéia.", "Vocês dois tiveram uma ideia."),
         )) assertEquals(to, Brazilian.fix(from, english))
         for (word in listOf("comeste", "Carregas", "encontrarás", "achavas")) assertEquals(word, Fault.Person, Brazilian.judge(word, "não"))
         for (word in listOf("teste", "atrás", "aliás", "escravas", "travas", "palavras", "contas", "partes")) assertEquals(word, Fault.None, Brazilian.judge(word, "o"))
+        assertEquals("Best day ever! No. Stop. Please.", English.whole("Best. Day. Ever! No. Stop. Please."))
+        for ((read, whole) in listOf("Damn it.." to "Damn it...", ".I see." to "...I see.", "..And that" to "...And that", "...I see..." to "...I see...", ".NET 10" to ".NET 10", "../pasta" to "../pasta", "1..10" to "1..10")) assertEquals(whole, English.whole(read))
         assertEquals("Salvar jogo?", Brazilian.phrase("Save game?"))
         assertNull(Brazilian.phrase("Save the king"))
         for (gauge in listOf("HP: 120/500", "[LV. 45]", "ATK +12, DEF +5")) assertEquals(gauge, Brazilian.phrase(gauge))

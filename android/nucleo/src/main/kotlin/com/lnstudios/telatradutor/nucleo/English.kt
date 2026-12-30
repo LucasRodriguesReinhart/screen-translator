@@ -34,6 +34,12 @@ internal object English {
     private val named = Regex("(?<=(?<![\\p{L}'’-])name)is(?=\\p{L})", RegexOption.IGNORE_CASE)
     private val lay = Regex("(?<=(?<![\\p{L}'’-])lay)a(?= (?:hand|finger)(?!\\p{L}))", RegexOption.IGNORE_CASE)
 
+    // Uma palavra de cada vez, para dar enfase: "Best. Day. Ever."
+    private val spaced = Regex("(?<!\\p{L})(best|worst)\\. (\\p{L}+)\\. (ever)(?!\\p{L})", RegexOption.IGNORE_CASE)
+
+    // Reticencias de que o leitor so viu uma parte: "DAMN IT..", ".I SEE.". Um caminho de pasta e ".NET" ficam.
+    private val dotted = Regex("(?<![./\\\\\\p{N}])\\.\\.(?![./\\\\\\p{N}])|^\\.(?=(?!NET\\b)\\p{Lu})")
+
     // Quem gagueja repete o comeco: "W-WAIT", "I-I'M", "Th-that".
     private val stutter = Regex("(?<![\\p{L}'’-])(\\p{L}{1,2})-(?:\\1-)*(?=\\1)", RegexOption.IGNORE_CASE)
     // O "O" lido como zero: "TO0 LATE", "N0BODY", "S0 WHAT". "0KB" e "H20" ficam.
@@ -61,6 +67,12 @@ internal object English {
         if (text.none { it in "“”‘’" }) return text
         val double = if (text.any { it in "“”\"" }) text else closing.replace(closed.replace(opened.replace(text, "“"), "”"), "$1”")
         return double.replace('“', '"').replace('”', '"')
+    }
+
+    /** O que so parece ser mais de uma frase, e as reticencias lidas pela metade: visto antes de partir o texto em frases. */
+    fun whole(text: String): String {
+        val dots = if (".." in text || text.startsWith('.')) dotted.replace(text, "...") else text
+        return if (". " in dots) spaced.replace(dots) { it.groupValues[1] + " " + it.groupValues[2].lowercase() + " " + it.groupValues[3].lowercase() } else dots
     }
 
     fun mend(text: String): String {

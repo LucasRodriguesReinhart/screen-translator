@@ -131,10 +131,12 @@ OLHO(jintArray, balloons)(JNIEnv* env, jclass, jobject data, jint width, jint he
     return toInts(env, out);
 }
 
-OLHO(jintArray, behind)(JNIEnv* env, jclass, jobject data, jint width, jint height, jint stride, jint x, jint y, jint w, jint h, jint lineHeight, jint ink, jint edge) {
+OLHO(jintArray, behind)(JNIEnv* env, jclass, jobject data, jint width, jint height, jint stride, jintArray places, jint lineHeight, jint ink, jint edge) {
     auto image = imageOf(env, data, width, height, stride);
     if (!image.data) return toInts(env, {1, 1, 0});
-    return toInts(env, olho::behind(image, {x, y, w, h}, lineHeight, ink, edge));
+    // A caixa, onde o original esta, e as faixas do papel.
+    const auto all = rectsOf(env, places);
+    return toInts(env, olho::behind(image, all.at(0), all.at(1), {all.begin() + 2, all.end()}, lineHeight, ink, edge));
 }
 
 OLHO(void, sign)(JNIEnv* env, jclass, jobject data, jint width, jint height, jint stride, jint cell, jbyteArray into) {

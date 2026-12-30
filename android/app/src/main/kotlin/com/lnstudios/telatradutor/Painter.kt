@@ -79,7 +79,7 @@ class Placer(private val context: Context, private val engine: Engine) {
         stop.check()
         val captions = Layout(Wrapper(measurer), area, blocks, options).arrange()
         stop.check()
-        return captions.map { Placed(it, Eye.behind(image, it.box, it.block), languages.getValue(it.block)) }
+        return captions.map { Placed(it, Eye.behind(image, it.box, it.block, it.patches), languages.getValue(it.block)) }
     }
 }
 

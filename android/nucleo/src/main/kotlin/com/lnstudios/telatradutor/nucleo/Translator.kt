@@ -182,7 +182,7 @@ internal object LocalText {
         if (route.isEmpty()) return Plan(emptyList()) { text }
         // Quadrinhos vem todos em maiusculas, e os modelos aprenderam com texto comum: "THE KING IS DEAD" saia errado.
         val capitals = capitals(text)
-        val parts = Sentences.split(if (capitals >= 4) calm(text) else text)
+        val parts = Sentences.split(English.whole(if (capitals >= 4) calm(text) else text))
         val works = parts.map { Work(route, it.text) }
         val spaced = LanguagePack.code(target).substringBefore('-') !in setOf("ja", "zh")
         return Plan(works) {

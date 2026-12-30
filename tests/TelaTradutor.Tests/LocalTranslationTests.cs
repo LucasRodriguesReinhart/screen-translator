@@ -321,11 +321,14 @@ public static class LocalTranslationTests
                 ("Someone's been following us.", "Alguém nos tem seguido.", "Alguém tem nos seguido."),
                 ("The king is over there.", "O rei chegou.", "O rei está ali."), ("It's over there!", "Chegou lá!", "Está ali!"), ("The king has arrived over there.", "O rei chegou lá.", "O rei chegou lá."), ("Ten thousand eyes opened at once.", "Dez mil olhos se abriram imediatamente.", "Dez mil olhos se abriram de uma vez."), ("Come at once.", "Venha imediatamente.", "Venha imediatamente."),
                 ("You get cookies.", "Você obtém biscoitos.", "Você consegue biscoitos."), ("I'll get them.", "Vou obtê-los.", "Vou consegui-los."), ("They would get nothing.", "Eles não obteriam nada.", "Eles não conseguiriam nada."), ("Obtain and get power", "Obtenha poder", "Obtenha poder"),
-                ("Best decision ever.", "Melhor decisão de sempre.", "Melhor decisão de todos os tempos."), ("The usual place.", "O lugar de sempre.", "O lugar de sempre."),
+                ("...What did you say?", "... O que você disse?", "...O que você disse?"), ("... What?", "... O quê?", "... O quê?"),
+                ("Best movie ever.", "Melhor filme de sempre.", "Melhor filme de todos os tempos."), ("Best decision ever.", "Melhor decisão de sempre.", "Melhor decisão da vida."), ("The usual place.", "O lugar de sempre.", "O lugar de sempre."),
                 ("You both had an idea.", "Vocês os dois tiveram uma idéia.", "Vocês dois tiveram uma ideia."),
             }) Equal(to, Brazilian.Instance.Fix(from, english));
             foreach (var word in new[] { "comeste", "Carregas", "encontrarás", "achavas" }) Equal(Fault.Person, Brazilian.Instance.Judge(word, "não"), word);
             foreach (var word in new[] { "teste", "atrás", "aliás", "escravas", "travas", "palavras", "contas", "partes" }) Equal(Fault.None, Brazilian.Instance.Judge(word, "o"), word);
+            Equal("Best day ever! No. Stop. Please.", English.Whole("Best. Day. Ever! No. Stop. Please."));
+            foreach (var (read, whole) in new[] { ("Damn it..", "Damn it..."), (".I see.", "...I see."), ("..And that", "...And that"), ("...I see...", "...I see..."), (".NET 10", ".NET 10"), ("../pasta", "../pasta"), ("1..10", "1..10") }) Equal(whole, English.Whole(read));
             Equal("Salvar jogo?", Brazilian.Instance.Phrase("Save game?"));
             Equal(null, Brazilian.Instance.Phrase("Save the king"));
             foreach (var gauge in new[] { "HP: 120/500", "[LV. 45]", "ATK +12, DEF +5" }) Equal(gauge, Brazilian.Instance.Phrase(gauge));

@@ -221,6 +221,45 @@ internal static class CaptionTests
             Assert(sizes.Max() / sizes.Min() < 1.23, "letras parecidas: " + string.Join(" ", sizes));
         });
 
+        Test("legenda: por cima de uma foto, duas palavras ficam numa linha e a palavra comprida nao atravessa a tela", () =>
+        {
+            var measurer = new WpfTextMeasurer("pt-BR");
+            Caption Place(string text, RectI at, string translation, RectI room)
+            {
+                var block = Block(text, at, translation);
+                block.Room = room;
+                return LayoutEngine.Arrange(new RectI(0, 0, 1080, 720), new[] { block }, measurer, new LayoutOptions()).Captions.Single();
+            }
+            // O fundo liso acaba logo depois do texto, e segue para baixo.
+            var label = Place("Send message", new RectI(60, 600, 140, 30), "Enviar mensagem", new RectI(0, 596, 200, 100));
+            Assert(label.Align == TextAlign.Start && label.Box.H < 30 * 1.5 && label.FontPx > 30 * 0.68f * 0.85f, $"uma palavra em cada linha: {label}");
+            var shout = Place("NO REGRETS", new RectI(280, 300, 514, 120), "SEM ARREPENDIMENTOS", new RectI(280, 300, 514, 120));
+            Assert(shout.Box.W <= 534 * 1.36 && shout.FontPx > 50, $"de um lado ao outro: {shout}");
+        });
+
+        Test("legenda: num quadrinho a fala sem balao fica no meio, e na margem so se as outras comecam nela", () =>
+        {
+            TextAlign[] Sides(params (string Text, RectI At, string Translation)[] said)
+            {
+                var blocks = said.Select(s => Block(s.Text, s.At, s.Translation)).ToList();
+                foreach (var block in blocks) (block.Background, block.Foreground, block.Room) = (0xBEAFE6, 0x141219, new RectI(556, 276, 489, 400));
+                // Dois baloes redondos no quadro ao lado: a pagina e de um quadrinho.
+                foreach (int y in new[] { 100, 500 })
+                {
+                    var speech = Block("DID YOU SEE?", new RectI(100, y, 200, 40), "VOCÊ VIU?");
+                    (speech.Room, speech.Balloon) = (new RectI(60, y - 40, 280, 120), new Balloon(y - 40, 8, 0.78f, Enumerable.Range(0, 30).Select(i => i % 2 == 0 ? 60 : 340).ToArray()));
+                    blocks.Add(speech);
+                }
+                var captions = LayoutEngine.Arrange(new RectI(0, 0, 1080, 720), blocks, new WpfTextMeasurer("pt-BR"), new LayoutOptions()).Captions.Where(c => c.Box.X > 400).OrderBy(c => c.Box.Y).ToArray();
+                Assert(blocks.All(b => b.Face == TextLook.Comic), "letra de quadrinho em todas");
+                return captions.Select(c => c.Align).ToArray();
+            }
+            var hello = ("Good morning!", new RectI(620, 360, 359, 60), "Bom dia!");
+            Assert(Sides(hello, ("Why do you look so tired?", new RectI(626, 480, 350, 56), "Por que essa cara de cansaço?")).All(a => a == TextAlign.Center), "da mesma largura que a de baixo");
+            Equal(TextAlign.Center, Sides(hello).Single(), "sozinha");
+            Equal(TextAlign.Start, Sides(hello, ("Why?", new RectI(622, 440, 120, 60), "Por quê?"))[0], "numa lista");
+        });
+
         Test("legenda: no lugar de um texto em maiusculas, a traducao vai em maiusculas", () =>
         {
             string Shown(string text, string translation, DisplayMode mode = DisplayMode.Replace) =>

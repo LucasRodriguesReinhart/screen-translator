@@ -346,17 +346,21 @@ internal object Brazilian {
 
     // "the best decision ever": em Portugal, "a melhor de sempre".
     private val ever = Regex("\\bever\\b", RegexOption.IGNORE_CASE)
+    // "Best day ever!" e da vida de quem fala; um filme, um jogo, um recorde sao mesmo de todos os tempos.
+    private val lived = Regex("\\b(?:best|worst|happiest|scariest|craziest|weirdest) (?:decision|day|night|week|weekend|birthday|christmas|date|trip|vacation|holiday|gift|present|idea|mistake|feeling|surprise|purchase|meal|dinner|breakfast|lunch|nap|sleep|hug|kiss|summer|winter|party|coffee|investment)s? ever\\b(?! (?:in|of) (?:history|the world|all time)\\b)", RegexOption.IGNORE_CASE)
     private val always = Regex("(?<![\\p{L}\\d_])de sempre(?![\\p{L}\\d_])", RegexOption.IGNORE_CASE)
 
     fun fix(answer: String, english: String = ""): String {
         var said = if (mail.containsMatchIn(english) && !writing.containsMatchIn(english)) letra.replace(answer) { cased(it.value, "carta" + it.groupValues[1].lowercase()) } else answer
+        // "...And that": o tradutor afastava as reticencias da palavra.
+        if (said.startsWith("... ") && english.startsWith("...") && !english.startsWith("... ")) said = "..." + said.drop(4)
         for (word in meant) if (word.has.containsMatchIn(english) && word.not?.containsMatchIn(english) != true) said = word.from.replace(said) { cased(it.value, word.to.replace("$1", it.groupValues.getOrElse(1) { "" })) }
         said = middle.replace(said) { cased(it.value, straight(it.groupValues[1].lowercase(), it.groupValues[2].lowercase(), it.groupValues[3].lowercase())) }
         if (forbids(english)) said = forbidden.replace(said, ::politely)
         var text = why.replace(said) { it.groupValues[1] + when (it.groupValues[2]) { "PORQUE" -> "POR QUE"; "Porque" -> "Por que"; else -> "por que" } }
         text = known.replace(text) { cased(it.value, BrazilianWords.words.getValue(it.value.lowercase())) }
         text = rank.replace(text) { cased(it.groupValues[2], if (it.groupValues[2].equals("class", ignoreCase = true)) "classe" else "rank") + " " + it.groupValues[1] }
-        if (ever.containsMatchIn(english)) text = always.replace(text) { cased(it.value, "de todos os tempos") }
+        if (ever.containsMatchIn(english)) text = always.replace(text) { cased(it.value, if (lived.containsMatchIn(english)) "da vida" else "de todos os tempos") }
         text = spoken.replace(text) { cased(it.value, "amos") }
         text = open.replace(text) { when (it.value) { "ó" -> "ô"; "é" -> "ê"; "Ó" -> "Ô"; else -> "Ê" } }
         text = doing.replace(text) {

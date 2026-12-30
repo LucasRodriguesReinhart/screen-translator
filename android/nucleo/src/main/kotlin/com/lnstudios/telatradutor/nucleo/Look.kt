@@ -12,7 +12,7 @@ import kotlin.math.roundToInt
  */
 class Look(val background: Int, val foreground: Int, val outline: Int, val stem: Float, val room: Box, val inset: Int, prose: Boolean = false, val contrast: Float = 0f) {
     var weight = if (outline >= 0) 700 else heft(stem, prose)
-        private set
+        internal set
 
     companion object {
         // Medido: letra comum de 0,082 a 0,102 em todas; Inter 600, 0,121; negrito da Roboto e da Arial, 0,134; da Inter, 0,139.
@@ -130,7 +130,7 @@ class Mesh(val columns: Int, val rows: Int, val colors: IntArray) {
         var all = 0
         var lost = 0
         for (i in colors.indices step step) { all++; if (Math.abs(luma(colors[i]) - own) < 56) lost++ }
-        return if (lost * 14 < all) -1 else if (own > 128) 0x101214 else 0xFFFFFF
+        return if (lost * 25 < all) -1 else if (own > 128) 0x101214 else 0xFFFFFF
     }
 }
 
@@ -185,30 +185,19 @@ class Pixels(val data: ByteBuffer, val width: Int, val height: Int, val stride: 
 object Eye {
     init { System.loadLibrary("motor") }
 
+    /** Cada caixa em quatro numeros seguidos, como o motor le. */
+    private fun flat(boxes: List<Box>) = IntArray(boxes.size * 4) { boxes[it / 4].run { when (it % 4) { 0 -> x; 1 -> y; 2 -> w; else -> h } } }
+
     fun look(image: Pixels, block: Block): Look {
-        val lines = IntArray(block.lines.size * 4)
-        for ((i, line) in block.lines.withIndex()) {
-            lines[i * 4] = line.box.x
-            lines[i * 4 + 1] = line.box.y
-            lines[i * 4 + 2] = line.box.w
-            lines[i * 4 + 3] = line.box.h
-        }
         val out = IntArray(10)
-        look(image.data, image.width, image.height, image.stride, lines, block.lineHeight, block.em, out)
+        look(image.data, image.width, image.height, image.stride, flat(block.lines.map { it.box }), block.lineHeight, block.em, out)
         return Look(out[0], out[1], out[2], out[3] / 10000f, Box(out[4], out[5], out[6], out[7]), out[8], block.prose, out[9] / 1000f)
     }
 
     /** As linhas com o balao em que cada uma esta. */
     fun balloons(image: Pixels, lines: List<Line>): List<Line> {
         if (lines.isEmpty()) return lines
-        val boxes = IntArray(lines.size * 4)
-        for ((i, line) in lines.withIndex()) {
-            boxes[i * 4] = line.box.x
-            boxes[i * 4 + 1] = line.box.y
-            boxes[i * 4 + 2] = line.box.w
-            boxes[i * 4 + 3] = line.box.h
-        }
-        val out = balloons(image.data, image.width, image.height, image.stride, boxes) ?: return lines
+        val out = balloons(image.data, image.width, image.height, image.stride, flat(lines.map { it.box })) ?: return lines
         val found = ArrayList<Balloon>()
         var at = 1 + lines.size
         while (at < out.size) {
@@ -222,8 +211,11 @@ object Eye {
     /** Ver Ink.fit: sete numeros por linha, que voltam acertados. */
     internal fun ink(image: Pixels, lines: IntArray) = ink(image.data, image.width, image.height, image.stride, lines)
 
-    fun behind(image: Pixels, box: Box, block: Block): Mesh {
-        val out = behind(image.data, image.width, image.height, image.stride, box.x, box.y, box.w, box.h, block.lineHeight, block.look?.foreground ?: -1, block.look?.outline ?: -1)
+    /** O fundo de [box] sem as letras. [paper]: num balao, os pedacos dele que a legenda pinta; vazio = a caixa toda. */
+    fun behind(image: Pixels, box: Box, block: Block, paper: List<Box> = emptyList()): Mesh {
+        // O leitor as vezes deixa uma letra de fora; mais longe que isso do original, a tela fica como esta.
+        val text = block.whole.inflate(block.lineHeight * 3 / 5, block.lineHeight / 6)
+        val out = behind(image.data, image.width, image.height, image.stride, flat(listOf(box, text) + paper), block.lineHeight, block.look?.foreground ?: -1, block.look?.outline ?: -1)
         return Mesh(out[0], out[1], out.copyOfRange(2, out.size))
     }
 
@@ -259,6 +251,6 @@ object Eye {
     @JvmStatic private external fun look(data: ByteBuffer, width: Int, height: Int, stride: Int, lines: IntArray, lineHeight: Int, letter: Float, out: IntArray)
     @JvmStatic private external fun balloons(data: ByteBuffer, width: Int, height: Int, stride: Int, lines: IntArray): IntArray?
     @JvmStatic private external fun ink(data: ByteBuffer, width: Int, height: Int, stride: Int, lines: IntArray)
-    @JvmStatic private external fun behind(data: ByteBuffer, width: Int, height: Int, stride: Int, x: Int, y: Int, w: Int, h: Int, lineHeight: Int, ink: Int, edge: Int): IntArray
+    @JvmStatic private external fun behind(data: ByteBuffer, width: Int, height: Int, stride: Int, places: IntArray, lineHeight: Int, ink: Int, edge: Int): IntArray
     @JvmStatic private external fun sign(data: ByteBuffer, width: Int, height: Int, stride: Int, cell: Int, into: ByteArray)
 }

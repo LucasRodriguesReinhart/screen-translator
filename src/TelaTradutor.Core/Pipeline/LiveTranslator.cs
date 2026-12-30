@@ -1099,7 +1099,11 @@ public sealed class LiveTranslator : IAsyncDisposable
             if (!owners.TryGetValue(caption.BlockId, out var block)) continue;
             bool paper = caption.Paper != null;
             if (block.Behind is not { } known || known.Box != caption.Box || known.Paper != paper)
-                block.Behind = (caption.Box, paper, Backdrop.Behind(frame, caption.Box, block.LineHeight, block.Foreground, block.Outline, paper ? block.Balloon : null));
+            {
+                // O leitor as vezes deixa uma letra de fora; mais longe que isso do original, a tela fica como esta.
+                var text = block.Bounds.Inflate(block.LineHeight * 3 / 5, block.LineHeight / 6);
+                block.Behind = (caption.Box, paper, Backdrop.Behind(frame, caption.Box, block.LineHeight, block.Foreground, block.Outline, text, caption.Paper));
+            }
             var colors = block.Behind!.Value.Colors;
             captions[i] = caption with { Behind = colors, Outline = caption.Outline >= 0 || paper ? caption.Outline : colors.Rim(block.Foreground) };
         }

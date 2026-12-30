@@ -506,12 +506,18 @@ internal sealed partial class Brazilian : Accent
     [GeneratedRegex(@"\bever\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Ever();
 
+    /// <summary>"Best day ever!" e da vida de quem fala; um filme, um jogo, um recorde sao mesmo de todos os tempos.</summary>
+    [GeneratedRegex(@"\b(?:best|worst|happiest|scariest|craziest|weirdest) (?:decision|day|night|week|weekend|birthday|christmas|date|trip|vacation|holiday|gift|present|idea|mistake|feeling|surprise|purchase|meal|dinner|breakfast|lunch|nap|sleep|hug|kiss|summer|winter|party|coffee|investment)s? ever\b(?! (?:in|of) (?:history|the world|all time)\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Lived();
+
     [GeneratedRegex(@"\bde sempre\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Always();
 
     public override string Fix(string text, string english = "")
     {
         if (Mail().IsMatch(english) && !Writing().IsMatch(english)) text = Letra().Replace(text, m => Cased(m.Value, "carta" + m.Groups[1].Value.ToLowerInvariant()));
+        // "...And that": o tradutor afastava as reticencias da palavra.
+        if (text.StartsWith("... ") && english.StartsWith("...") && !english.StartsWith("... ")) text = "..." + text[4..];
         foreach (var (has, not, from, to) in Meant)
             if (has.IsMatch(english) && not?.IsMatch(english) != true) text = from.Replace(text, m => Cased(m.Value, m.Result(to)));
         text = Middle().Replace(text, m => Cased(m.Value, Straight(m.Groups[1].Value.ToLowerInvariant(), m.Groups[2].Value.ToLowerInvariant(), m.Groups[3].Value)));
@@ -519,7 +525,7 @@ internal sealed partial class Brazilian : Accent
         text = Why().Replace(text, m => m.Value == "PORQUE" ? "POR QUE" : m.Value[0] + "or que");
         text = Known.Replace(text, m => Cased(m.Value, Words[m.Value]));
         text = Rank().Replace(text, m => Cased(m.Groups[2].Value, m.Groups[2].Value.Equals("class", StringComparison.OrdinalIgnoreCase) ? "classe" : "rank") + " " + m.Groups[1].Value);
-        if (Ever().IsMatch(english)) text = Always().Replace(text, m => Cased(m.Value, "de todos os tempos"));
+        if (Ever().IsMatch(english)) text = Always().Replace(text, m => Cased(m.Value, Lived().IsMatch(english) ? "da vida" : "de todos os tempos"));
         text = Spoken().Replace(text, m => Cased(m.Value, "amos"));
         text = Open().Replace(text, m => m.Value switch { "ó" => "ô", "é" => "ê", "Ó" => "Ô", _ => "Ê" });
         text = Doing().Replace(text, m =>

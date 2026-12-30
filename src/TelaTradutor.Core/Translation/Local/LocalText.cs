@@ -12,7 +12,7 @@ internal static class LocalText
         int capitals = Capitals(text);
         if (capitals >= 4) text = Calm(text);
         bool spaced = target.Split('-')[0] is not ("ja" or "zh");
-        var parts = Sentences.Split(text);
+        var parts = Sentences.Split(English.Whole(text));
         var translated = new string[parts.Count];
         void One(int i)
         {

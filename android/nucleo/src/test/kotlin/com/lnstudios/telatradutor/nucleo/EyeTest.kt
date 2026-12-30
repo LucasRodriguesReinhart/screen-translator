@@ -348,6 +348,75 @@ class EyeTest {
         page.erase(Box(250, 260, 100, 100))
     }
 
+    @Test fun `num balao so as letras saem, e as pontas e o desenho ficam`() {
+        // Um balao de grito: as pontas do desenho entram no papel, bem perto do texto.
+        val scream = page(Color(0x24, 0x12, 0x38), Color.BLACK, 28f, 700) { g ->
+            g.color = Color.WHITE
+            g.fillRect(40, 60, 660, 130)
+            g.stroke = BasicStroke(3f)
+            for (x in 70..640 step 60) for ((base, tip) in listOf(60 to 88, 190 to 154)) {
+                val (xs, ys) = intArrayOf(x, x + 20, x + 40) to intArrayOf(base, tip, base)
+                g.color = Color(0x24, 0x12, 0x38)
+                g.fillPolygon(xs, ys, 3)
+                g.color = Color.BLACK
+                g.drawPolyline(xs, ys, 3)
+            }
+        }
+        val block = scream.block
+        block.look = Eye.look(scream.image, block)
+        val box = block.box.inflate(24, 26)
+        val mesh = Eye.behind(scream.image, box, block, listOf(box))
+        assertEquals("o desenho volta inteiro", box.w to box.h, mesh.columns to mesh.rows)
+        val text = block.box.inflate(block.lineHeight * 3 / 5, block.lineHeight / 6)
+        for (y in box.y until box.bottom) for (x in box.x until box.right) {
+            val at = y * scream.image.stride + x * 4
+            val (now, was) = mesh.colors[(y - box.y) * box.w + x - box.x] to ((scream.image.data[at].toInt() and 255 shl 16) or (scream.image.data[at + 1].toInt() and 255 shl 8) or (scream.image.data[at + 2].toInt() and 255))
+            if (x in text.x until text.right && y in text.y until text.bottom) assertTrue("letra em $x $y: %06x".format(now), apart(now, 0xFFFFFF) < 60)
+            else assertTrue("ponta em $x $y: %06x era %06x".format(now, was), apart(now, was) < 6)
+        }
+
+        // Um balao redondo: os cantos da caixa sao o desenho em volta, e nada dele entra no papel.
+        val round = page(Color(0x24, 0x12, 0x38), Color.BLACK, 28f, 700, "Wait here") { g ->
+            g.color = Color.WHITE
+            g.fillOval(50, 70, 240, 100)
+            g.color = Color.BLACK
+            g.stroke = BasicStroke(4f)
+            g.drawOval(50, 70, 240, 100)
+        }
+        round.block.look = Eye.look(round.image, round.block)
+        val whole = Box(54, 76, 232, 88)
+        val bands = (whole.y until whole.bottom step 4).map { y ->
+            val far = maxOf(Math.abs(y - 120), Math.abs(y + 4 - 120)) / 47.0
+            val half = (116 * Math.sqrt(1 - far * far)).toInt() - 3
+            Box(170 - half, y, 2 * half, 4)
+        }
+        val paper = Eye.behind(round.image, whole, round.block, bands)
+        assertEquals("papel liso", listOf(1, 0xFFFFFF), listOf(paper.columns, paper.colors[0] and 0xFFFFFF))
+    }
+
+    @Test fun `por cima de uma faixa da cor da letra, a faixa continua ali`() {
+        fun cup(g: Graphics2D) {
+            g.color = Color(0x5A1408)
+            g.fillRect(0, 0, 1200, 300)
+            g.color = Color(0xF4EEE4)
+            g.fillPolygon(intArrayOf(0, 1200, 1200, 0), intArrayOf(84, 60, 124, 148), 4)
+        }
+        for (size in listOf(28f, 40f)) {
+            val page = page(Color.WHITE, Color.WHITE, size, 700, edge = Color(0x101214), extra = ::cup)
+            page.block.look = Eye.look(page.image, page.block).let { Look(it.background, 0xFFFFFF, 0x101214, it.stem, it.room, it.inset) }
+            val empty = page(Color.WHITE, Color.WHITE, size, 700, " ", extra = ::cup).image
+            val box = page.block.box.inflate(20, 20)
+            val mesh = Eye.behind(page.image, box, page.block)
+            assertEquals("o desenho volta inteiro", box.w, mesh.columns)
+            var off = 0
+            for (y in 0 until box.h) for (x in 0 until box.w) {
+                val at = (box.y + y) * empty.stride + (box.x + x) * 4
+                if (apart(mesh.colors[y * box.w + x], (empty.data[at].toInt() and 255 shl 16) or (empty.data[at + 1].toInt() and 255 shl 8) or (empty.data[at + 2].toInt() and 255)) > 60) off++
+            }
+            assertTrue("${off * 100 / (box.w * box.h)}% longe do desenho, letra $size", off * 10 < box.w * box.h)
+        }
+    }
+
     @Test fun `embaixo do botao cada lado continua como era`() {
         // O canto de um balao embaixo do botao, com uma linha de letras que vai ate ele: o balao nao pode ganhar uma mordida da cor do
         // desenho, nem um risco da cor da letra. Era o que sobrava do lado do botao depois da traducao.

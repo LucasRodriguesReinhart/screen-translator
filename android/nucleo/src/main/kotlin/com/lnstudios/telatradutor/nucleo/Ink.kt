@@ -23,7 +23,7 @@ object Ink {
         val tight = Box(box.x, box.y + trim, box.w, box.h - 2 * trim)
         // Inclinada, a tinta de uma ponta fica fora da faixa da outra: vale a caixa dele.
         val leaning = turned > 1.5f
-        return Line(if (leaning && !vertical) fit(tight, text) else tight, text, confidence, vertical, group, tight = !vertical && !leaning, whole = if (leaning && !vertical) box.inflate(box.h / 24, box.h / 24) else null)
+        return Line(if (leaning && !vertical) fit(tight, text) else tight, text, confidence, vertical, group, tight = !vertical && !leaning, whole = if (leaning && !vertical) box.inflate(box.h / 24, box.h / 24) else null, turn = turned)
     }
 
     /** As linhas como o leitor as deu, com a caixa conferida nos pontos da imagem: ele corta a perna de um "p" ou esquece o "I" do comeco. */

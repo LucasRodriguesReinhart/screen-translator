@@ -60,6 +60,11 @@ Muitas frases comuns já saíam iguais na 9.0 e continuam iguais. A nota do text
 | Parágrafos do mesmo artigo saíam com letras de tamanhos diferentes | Texto corrido da mesma página tem uma letra só |
 | Tradução branca sumia na parte clara do desenho | Ganha contorno onde o fundo tem o tom dela |
 | Num desenho escuro, um borrão cobria tudo atrás do grito | Só as letras somem, e o desenho volta |
+| A tradução cortava as pontas dos balões de grito e deixava sujeira na borda dos redondos | Nada fora do lugar do original é apagado, e no balão só conta o papel |
+| Um pedaço claro da foto atrás de uma letra branca era apagado junto com ela | O que é largo demais para ser letra fica |
+| "Melhor decisão de todos os tempos" e "Enviar / mensagem" não cabiam no lugar do original | "Melhor decisão da vida", e duas palavras curtas ficam numa linha só |
+| Numa tirinha sem balão, a fala saía encostada de um lado | Fica no meio, como a original |
+| O leitor via só parte das reticências, e "...I see." virava ".Entendi." | Voltam a ser três pontos |
 | Num Android lento, a tradução podia piscar logo depois de aparecer | O último passo dela não conta mais como a página mudando |
 | Tradução mais comprida que o original invadia a margem da página | A letra diminui um pouco antes de sair da margem |
 
@@ -67,9 +72,9 @@ Muitas frases comuns já saíam iguais na 9.0 e continuam iguais. A nota do text
 
 | | Resultado |
 |---|---|
-| Computador, lógica | 428 de 428 |
+| Computador, lógica | 432 de 432 |
 | Computador, janelas | 126 de 126 |
-| Celular, sem aparelho | 139 de 139 |
+| Celular, sem aparelho | 143 de 143 |
 | Celular, nos três aparelhos virtuais | 4 de 4 em cada um |
 | Tamanho do aplicativo de celular | 45 MB |
 

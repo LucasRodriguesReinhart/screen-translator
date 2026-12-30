@@ -351,21 +351,24 @@ public static class LayoutEngine
             return right + 0.25 * h < left ? TextAlign.End : TextAlign.Start;
         }
         var own = block.Bounds;
+        bool comic = block.Face >= TextLook.Comic;
         int starts = 0, centers = 0, ends = 0;
         foreach (var other in all)
         {
             var b = other.Bounds;
             if (other == block || other.Vertical || Math.Max(b.Y - own.Bottom, own.Y - b.Bottom) > 3 * h || b.Y < own.Bottom && b.Bottom > own.Y) continue;
             if (other.LineHeight > h * 1.6 || other.LineHeight * 1.6 < h) continue;
-            if (Math.Abs(b.X - own.X) < 0.35 * h) starts++;
-            else if (Math.Abs(b.CenterX - own.CenterX) < 0.35 * h) centers++;
+            bool centered = Math.Abs(b.CenterX - own.CenterX) < 0.35 * h;
+            // Da mesma largura, comeca e acaba junto com o outro: num quadrinho isso e estar no meio, e no resto, na margem.
+            if (Math.Abs(b.X - own.X) < 0.35 * h && !(comic && centered)) starts++;
+            else if (centered) centers++;
             else if (Math.Abs(b.Right - own.Right) < 0.35 * h) ends++;
         }
         if (starts > 0) return TextAlign.Start;
         if (centers > 0) return TextAlign.Center;
         if (ends > 1) return TextAlign.End;
         if (own.W < screen.W * 0.8 && Math.Abs(own.CenterX - screen.CenterX) < 0.5 * h) return TextAlign.Center;
-        return Framed() ? TextAlign.Center : TextAlign.Start;
+        return comic || Framed() ? TextAlign.Center : TextAlign.Start;
 
         // O mesmo tanto de fundo liso dos dois lados, e com fim: o meio de um botao ou de um balao.
         bool Framed()
@@ -468,11 +471,16 @@ public static class LayoutEngine
                 if (plain != null && Largest(usual, little, size => Inside(size) ?? Within(size)) is { } more && plain.FontPx < more.FontPx * 0.82f) plain = more;
             }
             plain ??= Largest(usual, near, Inside)
+                // Duas ou tres palavras que eram uma linha so continuam numa linha so, por cima do desenho ao lado: uma palavra em cada
+                // linha nao parece mais o mesmo texto.
+                ?? (rows.Count == 1 && !framed && !block.Vertical && !extra && text.Count(c => c == ' ') is 1 or 2 ? Largest(usual, little, size => Within(size, one: true) ?? Around(size, apart: true, one: true)) : null)
                 ?? (pitch > 0 ? Largest(usual, Math.Max(min, usual * 0.92f), size => Taller(size, same: false)) : null)
                 ?? (rows.Count > 2 && !level ? Largest(usual, Math.Max(min, usual * 0.88f), Inside) : null)
                 ?? Largest(usual, little, size => Inside(size) ?? Within(size))
                 // Um botao, um balao, uma placa: passar da borda chama mais atencao que uma letra menor.
                 ?? (framed ? Largest(little, Math.Max(min * 0.85f, usual * 0.54f), size => Within(size)) : null)
+                // Uma palavra bem mais comprida que o original inteiro, em letra grande, atravessaria a tela: antes disso ela encolhe.
+                ?? (extra ? null : Largest(usual, Math.Max(min * 1.3f, usual * 0.7f), size => Inside(size) ?? Within(size) ?? Around(size, apart: true, most: 1.35f)))
                 ?? Largest(usual, min, size => Inside(size) ?? Within(size) ?? (extra ? null : Around(size, apart: true)))
                 ?? Largest(little, min, size => Around(size, apart: false));
             if (caption == null || plain?.FontPx > caption.FontPx) caption = plain;
@@ -540,16 +548,17 @@ public static class LayoutEngine
             return box.H >= h && Free(box, placed) && (over == 0 || !CoversOtherText(box, block.Id, sources)) ? Make(box, size) : null;
         }
 
-        Caption? Around(float size, bool apart)
+        // most: ate quantas vezes a largura do original.
+        Caption? Around(float size, bool apart, bool one = false, float most = float.MaxValue)
         {
             // O que era uma linha so continua numa linha so, se ela nao fica muito mais comprida.
             foreach (var (width, single) in new[] { (src.W * 8 / 5, true), (src.W, false), ((int)(src.W * 1.35), false), (Math.Max(src.W, (int)(220 * o.DpiScale)), false), (Math.Max(src.W, (int)(340 * o.DpiScale)), false) })
             {
-                if (single && (rows.Count > 1 || block.Vertical)) continue;
+                if (single && (rows.Count > 1 || block.Vertical) || one && !single) continue;
                 var (w, h) = measurer.Measure(text, size, Math.Max(8, Math.Min(width, screen.W) - 2 * Side(size)), weight: weight);
                 if (single && h > LineOf(size)) continue;
                 int bw = Math.Max(src.W, w + 2 * Side(size)), bh = Math.Max(src.H, h + 2 * PadY);
-                if (bw > screen.W || bh > screen.H) continue; // sairia cortada
+                if (bw > screen.W || bh > screen.H || bw > src.W * most && h > LineOf(size)) continue; // sairia cortada
                 if (extra)
                 {
                     // Com a leitura ou a marca, a caixa so cresce para a direita.

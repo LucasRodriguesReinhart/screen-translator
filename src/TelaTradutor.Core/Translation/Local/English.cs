@@ -45,6 +45,14 @@ internal static partial class English
     [GeneratedRegex(@"^([^\p{L}\p{N}]*)t['’]?s(?= (?:been|a|an|the|not|just|so|all|my|your|me|you|him|her|us|them|time|over|okay|ok|fine|too|no|only|really|about|like|gonna|going|almost|still|good|bad)(?!\p{L}))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Beheaded();
 
+    /// <summary>Uma palavra de cada vez, para dar enfase: "Best. Day. Ever."</summary>
+    [GeneratedRegex(@"(?<!\p{L})(best|worst)\. (\p{L}+)\. (ever)(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Spaced();
+
+    /// <summary>Reticencias de que o leitor so viu uma parte: "DAMN IT..", ".I SEE.". Um caminho de pasta e ".NET" ficam.</summary>
+    [GeneratedRegex(@"(?<![./\\\p{N}])\.\.(?![./\\\p{N}])|^\.(?=(?!NET\b)\p{Lu})", RegexOptions.CultureInvariant)]
+    private static partial Regex Dotted();
+
     /// <summary>O nome grudado: "MY NAMEISSEO-JUN".</summary>
     [GeneratedRegex(@"(?<=(?<![\p{L}'’-])name)is(?=\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Named();
@@ -98,6 +106,13 @@ internal static partial class English
         if (text.AsSpan().IndexOfAny("“”‘’") < 0) return text;
         if (text.AsSpan().IndexOfAny('“', '”', '"') < 0) text = Closing().Replace(Closed().Replace(Opened().Replace(text, "“"), "”"), "$1”");
         return text.Replace('“', '"').Replace('”', '"');
+    }
+
+    /// <summary>O que so parece ser mais de uma frase, e as reticencias lidas pela metade: visto antes de partir o texto em frases.</summary>
+    public static string Whole(string text)
+    {
+        if (text.Contains("..") || text.StartsWith('.')) text = Dotted().Replace(text, "...");
+        return text.Contains(". ") ? Spaced().Replace(text, m => $"{m.Groups[1].Value} {m.Groups[2].Value.ToLowerInvariant()} {m.Groups[3].Value.ToLowerInvariant()}") : text;
     }
 
     public static string Mend(string text)

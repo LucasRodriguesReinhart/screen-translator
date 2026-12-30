@@ -282,6 +282,76 @@ internal static class LookTests
             Assert(bad.Count == 0, string.Join("; ", bad));
         });
 
+        Test("aparencia: num balao so as letras saem, e as pontas e o desenho ficam", () =>
+        {
+            int Seen(PixelBuffer frame, int x, int y) => (y * frame.Width + x) * 4 is var at ? frame.Data[at + 2] << 16 | frame.Data[at + 1] << 8 | frame.Data[at] : 0;
+            // Um balao de grito: as pontas do desenho entram no papel, bem perto do texto.
+            void Scream(DrawingContext dc)
+            {
+                dc.DrawRectangle(Paint(0x241238), null, new Rect(0, 0, 1200, 300));
+                dc.DrawRectangle(Brushes.White, null, new Rect(40, 60, 660, 130));
+                for (int x = 70; x < 640; x += 60)
+                    foreach (var (start, tip) in new[] { (60, 88), (190, 154) }) dc.DrawGeometry(Paint(0x241238), new Pen(Brushes.Black, 3), Geometry.Parse($"M{x},{start} L{x + 20},{tip} L{x + 40},{start}"));
+            }
+            var (frame, bounds, line) = Page(Brushes.White, Brushes.Black, 28, 700, extra: Scream);
+            var box = bounds.Inflate(24, 26);
+            var text = bounds.Inflate(line * 3 / 5, line / 6);
+            var behind = Backdrop.Behind(frame, box, line, 0, -1, text, new PaperShape([new RectI(0, 0, box.W, box.H)]));
+            Assert(behind.IsDrawing, "o desenho volta inteiro");
+            var colors = new int[box.W * box.H];
+            behind.Fill(colors, box.W, box.H);
+            for (int i = 0; i < colors.Length; i++)
+            {
+                int x = box.X + i % box.W, y = box.Y + i / box.W, was = Seen(frame, x, y);
+                if (x >= text.X && x < text.Right && y >= text.Y && y < text.Bottom) Assert(Apart(colors[i], 0xFFFFFF) < 60, $"letra em {x} {y}: {colors[i]:X6}");
+                else Assert(Apart(colors[i], was) < 6, $"ponta em {x} {y}: {colors[i]:X6} era {was:X6}");
+            }
+
+            // Um balao redondo: os cantos da caixa sao o desenho em volta, e nada dele entra no papel.
+            void Round(DrawingContext dc)
+            {
+                dc.DrawRectangle(Paint(0x241238), null, new Rect(0, 0, 1200, 300));
+                dc.DrawEllipse(Brushes.White, new Pen(Brushes.Black, 4), new Point(170, 120), 120, 50);
+            }
+            var round = Page(Brushes.White, Brushes.Black, 28, 700, text: "Wait here", extra: Round);
+            var whole = new RectI(54, 76, 232, 88);
+            var bands = new List<RectI>();
+            for (int y = whole.Y; y < whole.Bottom; y += 4)
+            {
+                double far = Math.Max(Math.Abs(y - 120), Math.Abs(y + 4 - 120)) / 47.0;
+                int half = (int)(116 * Math.Sqrt(1 - far * far)) - 3;
+                bands.Add(new RectI(170 - half - whole.X, y - whole.Y, 2 * half, 4));
+            }
+            var paper = Backdrop.Behind(round.Frame, whole, round.LineHeight, 0, -1, round.Bounds.Inflate(round.LineHeight * 3 / 5, round.LineHeight / 6), new PaperShape(bands));
+            Assert(paper.IsFlat && paper[0, 0] == 0xFFFFFF, $"papel liso: {paper.Columns} x {paper.Rows}, {paper[0, 0]:X6}");
+        });
+
+        Test("aparencia: por cima de uma faixa da cor da letra, a faixa continua ali", () =>
+        {
+            void Cup(DrawingContext dc)
+            {
+                dc.DrawRectangle(Paint(0x5A1408), null, new Rect(0, 0, 1200, 300));
+                dc.DrawGeometry(Paint(0xF4EEE4), null, Geometry.Parse("M0,84 L1200,60 L1200,124 L0,148 Z"));
+            }
+            foreach (double size in new[] { 28.0, 40 })
+            {
+                var (frame, bounds, line) = Page(Brushes.White, Brushes.White, size, 700, outline: new Pen(Paint(0x101214), 5) { LineJoin = PenLineJoin.Round }, extra: Cup);
+                var (empty, _, _) = Page(Brushes.White, Brushes.White, size, 700, text: " ", extra: Cup);
+                var box = bounds.Inflate(20, 20);
+                var behind = Backdrop.Behind(frame, box, line, 0xFFFFFF, 0x101214, bounds.Inflate(line * 3 / 5, line / 6));
+                Assert(behind.IsDrawing, "o desenho volta inteiro");
+                var colors = new int[box.W * box.H];
+                behind.Fill(colors, box.W, box.H);
+                int off = 0;
+                for (int i = 0; i < colors.Length; i++)
+                {
+                    int at = ((box.Y + i / box.W) * empty.Width + box.X + i % box.W) * 4;
+                    if (Apart(colors[i], empty.Data[at + 2] << 16 | empty.Data[at + 1] << 8 | empty.Data[at]) > 60) off++;
+                }
+                Assert(off * 10 < colors.Length, $"{100 * off / colors.Length}% longe do desenho, letra {size}");
+            }
+        });
+
         Test("aparencia: o tamanho da letra sai da tinta, com qualquer folga na caixa", () =>
         {
             foreach (double size in new[] { 12.0, 14, 16, 20, 28, 40 }) foreach (int weight in new[] { 400, 700 })
