@@ -204,6 +204,11 @@ public static class TextGrouper
         return s.Length > 0 && ".!?:;。！？：；".Contains(s[^1]);
     }
 
+    private static readonly HashSet<string> Leaning = new(("the a an to of and or with from my your their our its into than because de del la el los las le les des du un une et und der den dem di il che do da dos das um uma que").Split(' '), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A linha para numa palavra que pede outra ("asked her to"): a frase segue na de baixo, por mais que ela comece em maiuscula.</summary>
+    internal static bool LeansOn(string text) => text.LastIndexOf(' ') is >= 0 and var at && Leaning.Contains(text[(at + 1)..]);
+
     /// <summary>
     /// Une linhas curtas empilhadas que formam uma unica frase (falas de dialogo,
     /// balao). Traduzir "明日は" e "雨が降るから" separados da "Amanha" e "Porque
@@ -245,7 +250,7 @@ public static class TextGrouper
         var last = a[^1].Bounds;
         var first = b[0].Bounds;
         int h = Math.Min(last.H, first.H);
-        if (Math.Max(last.H, first.H) > h * 1.3 || Parted(a[^1], b[0]) || Ratio(a[^1], b[0]) > (Math.Abs(last.X - first.X) <= h * 0.3 ? 1.18f : 1.3f)) return false;
+        if (Math.Max(last.H, first.H) > h * 1.3 || Parted(a[^1], b[0]) || Ratio(a[^1], b[0]) > (Math.Abs(last.X - first.X) <= h * 0.3 && !LeansOn(a[^1].Text) ? 1.18f : 1.3f)) return false;
         int gap = first.Y - last.Bottom;
         if (gap > h * 0.7 || gap < -h * 0.3) return false;
         bool left = Math.Abs(last.X - first.X) <= h * 1.2;
@@ -268,7 +273,7 @@ public static class TextGrouper
         if (above.Leans && line.Leans) return Follows(above, line);
         int h = Math.Min(last.H, b.H), tall = Math.Max(last.H, b.H), gap = b.Y - last.Bottom;
         float sizes = Ratio(above, line);
-        bool starts = Math.Abs(last.X - b.X) <= h * 0.3, capital = line.Text.FirstOrDefault(c => !char.IsWhiteSpace(c)) is var first && char.IsUpper(first);
+        bool starts = Math.Abs(last.X - b.X) <= h * 0.3, capital = line.Text.FirstOrDefault(c => !char.IsWhiteSpace(c)) is var first && char.IsUpper(first) && !LeansOn(above.Text);
         // No mesmo balao, uma linha no meio da outra: e uma fala so, com quantas frases tiver.
         if (above.Balloon != null && above.Balloon == line.Balloon && tall <= h * 1.8 && sizes <= 1.6 && gap <= h && gap >= -h * 0.5 &&
             Math.Abs(last.CenterX - b.CenterX) <= h * 0.9 && !(starts && capital && sizes > 1.12 && line.Balloon!.Fill > .9f) &&
@@ -290,7 +295,7 @@ public static class TextGrouper
             && line.Text.TrimStart('"', '“', '\'', '‘') is { Length: > 0 } next && char.IsLetter(next[0])
             && Math.Abs(b.CenterY - last.CenterY - (last.CenterY - block[^2].Bounds.CenterY)) <= h * 0.2 && line.Text.IndexOf(':') is not (> 0 and < 22))) return false;
         // Linha curta seguida de maiuscula: quebra intencional, nao continuacao.
-        if (line.Text.Length > 0 && char.IsUpper(line.Text[0]) && last.W < widest * 0.9) return false;
+        if (line.Text.Length > 0 && char.IsUpper(line.Text[0]) && last.W < widest * 0.9 && !LeansOn(above.Text)) return false;
         if (last.W < widest * 0.6) return false;
         bool left = Math.Abs(last.X - b.X) <= h * 1.2;
         bool center = Math.Abs(last.CenterX - b.CenterX) <= h * 1.2;

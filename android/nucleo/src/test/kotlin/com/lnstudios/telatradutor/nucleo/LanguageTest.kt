@@ -14,6 +14,8 @@ class LanguageTest {
         assertEquals("Mr. Darcy bowed.|She smiled!|\"Really?\" he asked.", cut("Mr. Darcy bowed. She smiled! \"Really?\" he asked."))
         assertEquals("J. K. Rowling wrote it.|So did I.", cut("J. K. Rowling wrote it. So did I."))
         assertEquals("Wait... what?|No.", cut("Wait... what? No."))
+        assertEquals("NO.|YOU CAN'T.", cut("NO. YOU CAN'T."))
+        assertEquals("See No. 5 and Vol. 2 now.|Swords, shields, etc.|We have it all.", cut("See No. 5 and Vol. 2 now. Swords, shields, etc. We have it all."))
         assertEquals("行こう！|もう遅い。", cut("行こう！もう遅い。"))
         assertEquals("「はい。」と彼は言った。|そして去った。", cut("「はい。」と彼は言った。そして去った。"))
         assertEquals("Chapter 1|It rained.", cut("Chapter 1\nIt rained."))
@@ -88,6 +90,18 @@ class LanguageTest {
             "I like the screw you bought." to "I like the screw you bought.",
             "Until tomorrow" to "Until tomorrow",
             "The drinks are on the house's table" to "The drinks are on the house's table",
+            "It's been ten years since that day." to "Ten years have passed since that day.",
+            "But it's only been a week since we started" to "But only a week has passed since we started",
+            "It has been more than a hundred years since the dragon was sealed." to "More than a hundred years have passed since the dragon was sealed.",
+            "It's been a few days since he left" to "A few days have passed since he left",
+            "It's been a while since we last talked." to "A while has passed since we last talked.",
+            "It's been so long since then" to "A long time has passed since then",
+            "It's been years since the war." to "Years have passed since the war.",
+            "It's been ten days since I ate anything." to "It's been ten days since I ate anything.",
+            "It's been years since anyone came here." to "It's been years since anyone came here.",
+            "It's been ten years. Since then" to "It's been ten years. Since then",
+            "I dunno, maybe." to "I don't know, maybe.", "I make sure to finish my job." to "I always finish my job.", "Make sure to lock it." to "Make sure to lock it.",
+            "Nobody dies on my watch." to "Nobody dies while I'm here.",
             "" to "",
         )) assertEquals(to, Idioms.plain(from))
         // Toda linha do arquivo vale: a expressao, com uma pessoa no lugar dela, e trocada.
@@ -100,6 +114,20 @@ class LanguageTest {
             val plain = Idioms.plain(said)
             assertTrue("$line: $plain", plain != said && '{' !in plain && plain.isNotBlank())
         }
+    }
+
+    @Test fun `a palavra lida com uma letra trocada vira a que era`() {
+        for ((from, to) in listOf(
+            "The kinq is dead." to "The king is dead.", "Every evering, tomorro and beautilul" to "Every evening, tomorrow and beautiful", "I don't undersland, brotber." to "I don't understand, brother.",
+            "Thls is wiong" to "This is wrong", "HE IS HUNGRV, THE MONSTCR!" to "HE IS HUNGRY, THE MONSTER!", "Get dowm! Belleve me, pleaso." to "Get down! Believe me, please.", "Openod" to "Opened", "NO RERETS." to "NO REGRETS.", "a conscius freind" to "a conscious friend",
+            "NOBODY GOFS DOWN" to "NOBODY GOES DOWN", "ARE YOV PICKING A FIGHT?" to "ARE YOU PICKING A FIGHT?",
+            // As grudadas se separam.
+            "I have to go to bed earlytonight! Ofcourse." to "I have to go to bed early tonight! Of course.", "Ifinally finished, and Ifinally slept" to "I finally finished, and I finally slept", "WHATAREYOU doing" to "WHATAREYOU doing", "WHATAREYOU DOING?" to "WHAT ARE YOU DOING?", "HOW DARE YOU LAYA HAND ON HER" to "HOW DARE YOU LAY A HAND ON HER", "TS BEEN TEN YEARS" to "IT'S BEEN TEN YEARS", "MY NAMEISSEO-JUN." to "MY NAME IS SEO-JUN.", "he was thinkin about callin her" to "he was thinking about calling her", "Good mornin'! WHAT'RE YOU DOIN'?" to "Good morning! WHAT'RE YOU DOING?", "'We begin again' within the 'cabin'" to "'We begin again' within the 'cabin'", "Asher and Laya said hehe" to "Asher and Laya said hehe", "the backdoor, moreover, a waypoint" to "the backdoor, moreover, a waypoint",
+            // Nome, sigla, giria, palavra rara, endereco e o que tem mais de uma saida ficam.
+            "Kael and Dokja met Kinq there" to "Kael and Dokja met Kinq there", "the NAVR file, NASA" to "the NAVR file, NASA", "a lich, an orc and a wyvern with mana" to "a lich, an orc and a wyvern with mana", "NAVER WEBTOON" to "NAVER WEBTOON",
+            "an impassible, flaying gacha noob" to "an impassible, flaying gacha noob", "see kinq.com, @kinq, #kinq, kinq_1 and kinq-size" to "see kinq.com, @kinq, #kinq, kinq_1 and kinq-size", "KRAK! THWIP! SHNK! FWOOSH!" to "KRAK! THWIP! SHNK! FWOOSH!",
+            "tather than a bcat" to "tather than a bcat",
+        )) assertEquals(to, English.mend(from))
     }
 
     @Test fun `os tropecos do ingles dos quadrinhos`() {
@@ -157,6 +185,9 @@ class LanguageTest {
             Triple("[Hidden quest unlocked]", "[ Missão Secreta desbloqueada]", "[Missão Secreta desbloqueada]"),
             Triple("The gate is about to close!", "O portal está quase para fechar!", "O portal está prestes a fechar!"), Triple("The art in this chapter is insane.", "A arte neste capítulo é louca.", "A arte neste capítulo é incrível."),
             Triple("I feel sick.", "Sinto-me doente.", "Me sinto doente."), Triple("I'm leaving.", "Vou-me embora.", "Vou-me embora."), Triple("I'll handle this alone.", "Eu trato disso sozinho.", "Eu cuido disso sozinho."), Triple("Your HP is full.", "O seu CV está cheio.", "O seu HP está cheio."), Triple("Please choose your class.", "Escolha sua turma, por favor.", "Escolha sua classe, por favor."),
+            Triple("I ain't going nowhere.", "Não vou a lado nenhum.", "Não vou a lugar nenhum."), Triple("That isn't right.", "Isso não é correto.", "Isso não está certo."), Triple("It is not correct.", "Não é correto.", "Não é correto."),
+            Triple("But I don't think our friend is telling us the truth.", "Mas acho que o nosso amigo nos diz a verdade.", "Mas não acho que o nosso amigo nos diz a verdade."), Triple("I don't think he's coming.", "Acho que ele não vem.", "Acho que ele não vem."),
+            Triple("I don't think that's a good idea.", "Não acho que seja uma boa ideia.", "Não acho que seja uma boa ideia."), Triple("I don't think running is an option.", "Acho que não correr é uma opção.", "Acho que correr não é uma opção."),
             Triple("Nobody ever forgot that night.", "Ninguém jamais esqueceu naquela noite.", "Ninguém jamais esqueceu aquela noite."), Triple("Nobody forgot him that night.", "Ninguém o esqueceu naquela noite.", "Ninguém o esqueceu naquela noite."), Triple("The wheel turned slowly.", "A roda virou lentamente.", "A roda girou lentamente."), Triple("The bridge collapsed.", "A ponte desmaiou.", "A ponte desabou."), Triple("She collapsed.", "Ela desmaiou.", "Ela desmaiou."), Triple("Stir until smooth.", "Mexa até ficar suave.", "Mexa até ficar homogêneo."), Triple("The light always answered him.", "A luz sempre o respondeu.", "A luz sempre lhe respondeu."), Triple("It has its own way of preparing it.", "Tem a sua maneira de o preparar.", "Tem a sua maneira de prepará-lo."), Triple("The best way to build them.", "A melhor maneira de os construir.", "A melhor maneira de construí-los."), Triple("Although the sea is calm.", "Apesar de o mar estar calmo.", "Apesar de o mar estar calmo."),
             Triple("Call me Jin.", "Chama-me Jin.", "Me chame de Jin."), Triple("Call me tomorrow.", "Me ligue amanhã.", "Me ligue amanhã."), Triple("They call me the Shadow King.", "Chamam-me Rei das Sombras.", "Me chamam de Rei das Sombras."), Triple("Call me Ishmael.", "Chama Ishmael.", "Me chame de Ishmael."),
             Triple("Someone's been following us.", "Alguém nos tem seguido.", "Alguém tem nos seguido."),

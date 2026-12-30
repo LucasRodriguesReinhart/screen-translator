@@ -13,6 +13,7 @@
     <EmbeddedResource Include="..\..\dados\linguas.bin" LogicalName="linguas.bin" />
     <EmbeddedResource Include="..\..\dados\frases.txt" LogicalName="frases.txt" />
     <EmbeddedResource Include="..\..\dados\expressoes.txt" LogicalName="expressoes.txt" />
+    <EmbeddedResource Include="..\..\dados\palavras.txt" LogicalName="palavras.txt" />
     <EmbeddedResource Include="..\..\dados\termos.md" LogicalName="termos.md" />
     <EmbeddedResource Include="..\..\dados\privacidade.md" LogicalName="privacidade.md" />
     <InternalsVisibleTo Include="TelaTradutor.Tests" />

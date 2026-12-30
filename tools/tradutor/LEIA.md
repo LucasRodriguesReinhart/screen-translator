@@ -44,6 +44,16 @@ python coloca.py NUMERO novo.bin nova.bin vocab.spm             # 10. dentro dos
 
 `frases.tsv` são umas 300 linhas de `val.tsv`, só com o inglês e o português.
 
+## A lista de palavras lidas errado
+
+`dados/palavras.txt` não é do modelo: é com ela que os dois aplicativos corrigem, antes de traduzir, a palavra que o leitor de texto leu com uma letra trocada ("kinq" → "king"). Tem as 10 mil palavras mais comuns das mesmas legendas e textos, e as raras, nomes e gírias que a regra trocaria por engano. Para refazer, com um dicionário de uma palavra por linha (o do pacote [`word-list`](https://github.com/sindresorhus/word-list)):
+
+```
+python palavras.py dicionario.txt en.txt falas:legendas.tsv > ../../dados/palavras.txt
+```
+
+Uma gíria ou um nome que ela estraga entra em `OWN`, no começo do script.
+
 ## O caderno de treino das pessoas
 
 Quem permite o treino nos aplicativos guarda no próprio aparelho um `caderno-de-treino.txt`, e pode mandar esse arquivo se quiser. Nada chega sozinho. Para usar um: ponha na pasta de trabalho, com um nome que comece por `caderno-de-treino`, leia o que está nele, e refaça do passo 3 em diante. Só entra no treino o que a pessoa corrigiu.

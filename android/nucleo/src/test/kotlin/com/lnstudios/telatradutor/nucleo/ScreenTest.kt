@@ -66,6 +66,13 @@ class ScreenTest {
         }
     }
 
+    @Test fun `a frase que para no meio segue na linha de baixo, mesmo lida com maiuscula`() {
+        fun row(text: String, y: Int, w: Int, letter: Float) = Line(Box(65, y, w, 48), text, letter = letter)
+        // Como o leitor viu num Android 16: o "c" de "come" virou "C", e a letra dele pareceu maior.
+        assertEquals("other side of the ocean, and asked her to Come back.", texts(row("other side of the ocean, and asked her to", 1322, 862, 38f), row("Come back.", 1386, 227, 46f)))
+        assertEquals("um titulo e o texto dele", "The lighthouse keeper|Every evening the ships went home.", texts(row("The lighthouse keeper", 1322, 862, 46f), row("Every evening the ships went home.", 1386, 700, 38f)))
+    }
+
     @Test fun `o I lido como traco ou como l volta a ser I`() {
         assertEquals("I'm late, and I know it.", Script.mend("|'m late, and l know it."))
         assertEquals("Início | Sobre | Contato", Script.mend("Início | Sobre | Contato"))
@@ -129,6 +136,15 @@ class ScreenTest {
         val (a, b, c) = arrange(paragraph(100, short), paragraph(340, long), paragraph(580, short)).sortedBy { it.box.y }
         assertTrue("a mesma letra: ${a.fontPx} ${b.fontPx} ${c.fontPx}", abs(a.fontPx - b.fontPx) < .6f && abs(b.fontPx - c.fontPx) < .6f && b.fontPx >= 44 * .8f * .92f)
         assertTrue("mais alta que o original, sem encostar no seguinte: ${b.box}", b.lines.size == 4 && b.box.bottom + 8 < 580 && b.box.y >= 334)
+    }
+
+    @Test fun `uma linha solta medida maior nao deixa os paragrafos com letras diferentes`() {
+        fun paragraph(y: Int, translation: String) = block("one of the lines that the original has", translation, Box(60, y, 700, 44), Box(60, y + 58, 700, 44), Box(60, y + 116, 420, 44), look = look(Box(0, y - 10, 900, 180)))
+        val short = "Depois do jantar o velho saiu para ver o mar, como fazia todas as noites."
+        val long = "O faroleiro ficou acordado até o amanhecer, contando os navios que passavam ao longe, e nenhum deles viu o sinal."
+        val placed = arrange(paragraph(100, short), paragraph(340, long), paragraph(580, short), block("Come back.", "Volta.", Box(60, 800, 220, 50), look = look(Box(0, 780, 900, 100))))
+        val sizes = placed.map { it.fontPx }
+        assertTrue("a mesma letra: $sizes", placed.size == 4 && sizes.max() - sizes.min() < .6f)
     }
 
     @Test fun `um grito inclinado e coberto por inteiro, e o contorno nao aumenta a letra`() {

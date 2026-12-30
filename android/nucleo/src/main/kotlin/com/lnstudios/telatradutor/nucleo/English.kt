@@ -14,7 +14,9 @@ internal object English {
         "nameis" to "name is", "itis" to "it is", "thisis" to "this is", "thatis" to "that is", "whatis" to "what is", "whereis" to "where is", "hereis" to "here is", "thereis" to "there is", "heis" to "he is", "sheis" to "she is", "youare" to "you are", "weare" to "we are",
         "theyare" to "they are", "ofthe" to "of the", "inthe" to "in the", "onthe" to "on the", "tothe" to "to the", "forthe" to "for the", "andthe" to "and the", "fromthe" to "from the", "withthe" to "with the", "atthe" to "at the", "isthe" to "is the", "isthis" to "is this",
         "isthat" to "is that", "myname" to "my name", "tobe" to "to be", "willbe" to "will be", "donot" to "do not", "areyou" to "are you", "doyou" to "do you", "didyou" to "did you", "canyou" to "can you", "willyou" to "will you", "toyou" to "to you", "foryou" to "for you",
-        "withyou" to "with you",
+        "withyou" to "with you", "forme" to "for me", "thankyou" to "thank you",
+        // Pequenas demais para Spelling.
+        "yov" to "you", "yuo" to "you", "tbe" to "the", "tne" to "the", "wbo" to "who", "wby" to "why", "hcr" to "her",
         // O "rn" que chega como "m".
         "mne" to "me", "moming" to "morning", "retum" to "return", "retumed" to "returned", "tum" to "turn", "tumed" to "turned", "tums" to "turns", "leam" to "learn", "leamed" to "learned",
         "bumed" to "burned", "wam" to "warn", "wamed" to "warned", "comer" to "corner", "etemal" to "eternal", "etemity" to "eternity", "intemet" to "internet", "concemed" to "concerned", "govemor" to "governor",
@@ -26,6 +28,11 @@ internal object English {
     private const val BEFORE = "before|when|if|that|what|and|but|because|since|until|where|how|why|did|do|am|will|should|could|while|than|then|all|everything"
     private val glued = Regex("(?<![\\p{L}'’-])i($AFTER)(?![\\p{L}-])", RegexOption.IGNORE_CASE)
     private val glue = Regex("(?<![\\p{L}'’-])($BEFORE)i(?![\\p{L}'’-])", RegexOption.IGNORE_CASE)
+
+    // O "I" do comeco que o contorno do balao engoliu: "TS BEEN TEN YEARS". E o "a" grudado: "HOW DARE YOU LAYA HAND ON HER".
+    private val beheaded = Regex("^([^\\p{L}\\p{N}]*)t['’]?s(?= (?:been|a|an|the|not|just|so|all|my|your|me|you|him|her|us|them|time|over|okay|ok|fine|too|no|only|really|about|like|gonna|going|almost|still|good|bad)(?!\\p{L}))", RegexOption.IGNORE_CASE)
+    private val named = Regex("(?<=(?<![\\p{L}'’-])name)is(?=\\p{L})", RegexOption.IGNORE_CASE)
+    private val lay = Regex("(?<=(?<![\\p{L}'’-])lay)a(?= (?:hand|finger)(?!\\p{L}))", RegexOption.IGNORE_CASE)
 
     // Quem gagueja repete o comeco: "W-WAIT", "I-I'M", "Th-that".
     private val stutter = Regex("(?<![\\p{L}'’-])(\\p{L}{1,2})-(?:\\1-)*(?=\\1)", RegexOption.IGNORE_CASE)
@@ -48,6 +55,10 @@ internal object English {
         t = glued.replace(t) { "I " + it.groupValues[1] }
         t = glue.replace(t) { it.groupValues[1] + " I" }
         t = scream.replace(t) { if (quiet.matches(it.value)) it.value else again.replace(it.value) { letter -> letter.groupValues[1] } }
+        t = lay.replace(t) { " " + it.value }
+        t = named.replace(t) { " " + it.value + " " }
+        t = beheaded.replace(t) { it.groupValues[1] + if (it.value.last() == 'S') "IT'S" else "It's" }
+        t = Spelling.mend(t)
         return if ('-' in t) rank.replace(t) { it.value.uppercase() } else t
     }
 

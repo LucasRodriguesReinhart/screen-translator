@@ -108,6 +108,7 @@ public static class LayoutEngine
     /// </summary>
     private static bool Even(IReadOnlyList<TextBlock> blocks, LayoutResult result, Dictionary<long, float> limits, LayoutOptions options)
     {
+        var byId = blocks.ToDictionary(b => b.Id);
         var heights = blocks.ToDictionary(b => b.Id, b => b.ReadingOnly ? 0 : LetterOf(b, options));
         // Titulo em negrito e texto corrido sao letras diferentes, ainda que do mesmo tamanho.
         var captions = result.Captions.Where(c => c.Replaces && heights.GetValueOrDefault(c.BlockId) > 0).OrderBy(c => c.Weight > 400).ThenBy(c => heights[c.BlockId]).ToList();
@@ -116,8 +117,16 @@ public static class LayoutEngine
             to = from + 1;
             while (to < captions.Count && captions[to].Weight > 400 == captions[from].Weight > 400 && heights[captions[to].BlockId] <= heights[captions[from].BlockId] * 1.15 + 1) to++;
             if (to - from < 2) continue;
-            var sizes = captions.Skip(from).Take(to - from).Select(c => c.FontPx).ToList();
-            float limit = sizes.Where(s => s >= sizes.Max() * 0.9f).Min();
+            var same = captions.GetRange(from, to - from);
+            float largest = same.Max(c => c.FontPx);
+            // Num texto corrido, uma linha solta, medida um pouco maior, nao diz quanto as outras podem encolher: vale a letra de quase
+            // todo ele. Nos baloes cada fala tem o seu espaco, e fica do tamanho que cabe.
+            if (same.All(c => c.Weight <= 400 && byId[c.BlockId].Balloon == null))
+            {
+                int written = same.Sum(c => c.Text.Length), counted = 0;
+                largest = Math.Min(largest, same.Select(c => (Letter: BaseFont(byId[c.BlockId], options), c.Text.Length)).OrderBy(c => c.Letter).First(c => (counted += c.Length) * 2 >= written).Letter);
+            }
+            float limit = same.Select(c => c.FontPx).Where(s => s >= largest * 0.9f).Min();
             for (int i = from; i < to; i++)
                 if (captions[i].FontPx > limit * 1.005f) limits[captions[i].BlockId] = limit;
         }

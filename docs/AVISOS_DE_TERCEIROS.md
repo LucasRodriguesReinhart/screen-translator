@@ -16,6 +16,7 @@ Os textos completos das licenças estão na pasta `licencas`, na raiz do projeto
 | .NET 10 e WPF | plataforma, embutida no `.exe` | MIT | `dotNET.txt`, `dotNET-terceiros.txt` | https://github.com/dotnet |
 | Modelo de tradução do inglês para o português, **modificado** a partir do Firefox Translations (Mozilla) | tradução neste computador | MPL 2.0 | `MPL-2.0.txt` | https://github.com/mozilla/firefox-translations-models |
 | Frequência das palavras em 12 línguas, do wordfreq 3.1 (Robyn Speer), resumida em `dados/linguas.bin` | saber em que língua está o texto | CC BY-SA 4.0 | [texto](https://creativecommons.org/licenses/by-sa/4.0/deed.pt-br) | https://github.com/rspeer/wordfreq |
+| Lista word-list 4.0.0 (Sindre Sorhus), usada para montar `dados/palavras.txt` | corrigir palavra lida errado | MIT | `word-list.txt` | https://github.com/sindresorhus/word-list |
 | Letra Inter | textos da interface e legendas | SIL Open Font License 1.1 | `Inter-OFL.txt` | https://github.com/rsms/inter |
 | Letra Comic Neue | legendas dos quadrinhos | SIL Open Font License 1.1 | `ComicNeue-OFL.txt` | https://github.com/crozynski/comicneue |
 | Letra Bangers | legendas dos quadrinhos | SIL Open Font License 1.1 | `Bangers-OFL.txt` | https://github.com/googlefonts/bangers |
@@ -29,6 +30,7 @@ Os textos completos das licenças estão na pasta `licencas`, na raiz do projeto
 | Modelo de tradução do inglês para o português, **modificado** a partir do Firefox Translations (Mozilla) | tradução no aparelho | MPL 2.0 | https://github.com/mozilla/firefox-translations-models |
 | Modelos do Firefox Translations (Mozilla), baixados a cada idioma | tradução no aparelho | MPL 2.0 | https://github.com/mozilla/firefox-translations-models |
 | Frequência das palavras em 12 línguas, do wordfreq 3.1 (Robyn Speer), resumida em `dados/linguas.bin` | saber em que língua está o texto | CC BY-SA 4.0 | https://github.com/rspeer/wordfreq |
+| Lista word-list 4.0.0 (Sindre Sorhus), usada para montar `dados/palavras.txt` | corrigir palavra lida errado | MIT | https://github.com/sindresorhus/word-list |
 | Letra Inter | textos da interface e legendas | SIL Open Font License 1.1 | https://github.com/rsms/inter |
 | Letra Comic Neue | legendas dos quadrinhos | SIL Open Font License 1.1 | https://github.com/crozynski/comicneue |
 | Letra Bangers | legendas dos quadrinhos | SIL Open Font License 1.1 | https://github.com/googlefonts/bangers |

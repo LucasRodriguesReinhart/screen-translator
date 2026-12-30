@@ -328,6 +328,11 @@ internal sealed partial class Brazilian : Accent
         (Rx(@"\bcall me (?-i:[A-Z]\p{L})"), null, Rx(@"(?<![\p{L}\d_])(?:(?:me cham[ae]|cham[ae]-me|chama)(?: de)?(?= \p{L}))(?![\p{L}\d_])"), "me chame de"),
         (Rx(@"\bcall me (?:the |(?-i:[A-Z]\p{L}))"), null, Rx(@"(?<![\p{L}\d_])(?:(?:me chamam|chamam-me)(?: de)?(?= \p{L}))(?![\p{L}\d_])"), "me chamam de"),
         (Rx(@"\bsunset|\bdusk\b"), null, Rx(@"(?<![\p{L}\d_])(?:pôr-do-sol)(?![\p{L}\d_])"), "pôr do sol"),
+        // O "nao" que se perdeu no caminho: "I don't think declining is an option" saia "Acho que diminuir e uma opcao".
+        (Rx(@"\bi (?:don['’]?t|do not) (?:think|believe|suppose)\b"), null, Rx(@"(?<![\p{L}\d_])(?<!não )acho que(?![\p{L}\d_])(?![^.!?]*(?<!\p{L})(?:não|nunca|jamais|nada|ninguém|nem|nenhum|nenhuma)(?!\p{L}))"), "não acho que"),
+        (Rx(@"\bi (?:don['’]?t|do not) think \p{L}+ing is\b"), null, Rx(@"(?<![\p{L}\d_])acho que não (\p{L}+[aei]r) é(?![\p{L}\d_])"), "acho que $1 não é"),
+        (Rx(@"\b(?:any|no)where\b"), null, Rx(@"(?<![\p{L}\d_])lado (nenhum|algum)(?![\p{L}\d_])"), "lugar $1"),
+        (Rx(@"(?:is|['’]s) not right\b|\b(?:is|ai)n['’]t right\b"), null, Rx(@"(?<![\p{L}\d_])não é correto(?![\p{L}\d_])"), "não está certo"),
         (Rx(@"\bhighness\b"), null, Rx(@"(?<![\p{L}\d_])(?:(?:a )?(?:sua|vossa) alta)(?![\p{L}\d_])"), "Alteza"),
         (Rx(@"\byou\b"), Rx(@"\b(?:you (?:all|two|guys|both|people|three)|(?:all|both|one|some|each|none|most) of you|everyone|everybody|guys|people|folks|boys|girls|kids|children|gentlemen|ladies|unto|ye)\b"), Rx(@"(?<![\p{L}\d_])(?:(\p{L}+)-vos)(?![\p{L}\d_])"), "$1-te"),
         (Rx(@"\byou\b"), Rx(@"\b(?:you (?:all|two|guys|both|people|three)|(?:all|both|one|some|each|none|most) of you|everyone|everybody|guys|people|folks|boys|girls|kids|children|gentlemen|ladies|unto|ye)\b"), Rx(@"(?<![\p{L}\d_])(?:vos)(?![\p{L}\d_])"), "te"),

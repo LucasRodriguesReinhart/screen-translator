@@ -166,6 +166,14 @@ internal static class CaptionTests
             Assert(pages.Max(c => c.FontPx) - pages.Min(c => c.FontPx) < 0.5 && pages[1].FontPx >= 26 * 0.68f * 0.91f, "a mesma letra: " + string.Join(" ", pages.Select(c => c.FontPx)));
             Assert(pages[1].Box.H > 90 && pages[1].Box.Bottom + 6 < 400 && pages[1].Box.Y >= 245, $"mais alta, sem encostar no seguinte: {pages[1].Box}");
 
+            // Uma linha solta, medida um pouco maior, nao deixa os paragrafos com letras diferentes.
+            TextBlock Tight(int y, string translation) => Paragraph(translation, new RectI(0, y - 5, 600, 100), new RectI(40, y, 420, 26), new RectI(40, y + 30, 420, 26), new RectI(40, y + 60, 260, 26));
+            var loose = Paragraph("Volta.", new RectI(0, 540, 600, 80), new RectI(40, 550, 130, 30));
+            var article = new[] { Tight(100, Short), Tight(250, "O faroleiro ficou acordado até o amanhecer, contando os navios que passavam ao longe, e nenhum deles viu o sinal."), Tight(400, Short), loose };
+            foreach (var text in article) text.Weight = 400;
+            var mixed = LayoutEngine.Arrange(new RectI(0, 0, 1280, 720), article, measurer, new LayoutOptions()).Captions.ToList();
+            Assert(mixed.Count == 4 && mixed.Max(c => c.FontPx) - mixed.Min(c => c.FontPx) < 0.5, "com uma linha solta maior: " + string.Join(" ", mixed.Select(c => c.FontPx)));
+
             var balloon = Paragraph("Então temos de partir esta noite.", new RectI(260, 260, 240, 110), new RectI(300, 290, 160, 26), new RectI(299, 320, 162, 26));
             Equal(TextAlign.Center, LayoutEngine.Arrange(new RectI(0, 0, 1280, 720), new[] { balloon }, measurer, new LayoutOptions()).Captions.Single().Align);
         });

@@ -20,7 +20,9 @@ internal static partial class English
         ["nameis"] = "name is", ["itis"] = "it is", ["thisis"] = "this is", ["thatis"] = "that is", ["whatis"] = "what is", ["whereis"] = "where is", ["hereis"] = "here is", ["thereis"] = "there is", ["heis"] = "he is", ["sheis"] = "she is",
         ["youare"] = "you are", ["weare"] = "we are", ["theyare"] = "they are", ["ofthe"] = "of the", ["inthe"] = "in the", ["onthe"] = "on the", ["tothe"] = "to the", ["forthe"] = "for the", ["andthe"] = "and the", ["fromthe"] = "from the",
         ["withthe"] = "with the", ["atthe"] = "at the", ["isthe"] = "is the", ["isthis"] = "is this", ["isthat"] = "is that", ["myname"] = "my name", ["tobe"] = "to be", ["willbe"] = "will be", ["donot"] = "do not", ["areyou"] = "are you",
-        ["doyou"] = "do you", ["didyou"] = "did you", ["canyou"] = "can you", ["willyou"] = "will you", ["toyou"] = "to you", ["foryou"] = "for you", ["withyou"] = "with you",
+        ["doyou"] = "do you", ["didyou"] = "did you", ["canyou"] = "can you", ["willyou"] = "will you", ["toyou"] = "to you", ["foryou"] = "for you", ["withyou"] = "with you", ["forme"] = "for me", ["thankyou"] = "thank you",
+        // Pequenas demais para Spelling.
+        ["yov"] = "you", ["yuo"] = "you", ["tbe"] = "the", ["tne"] = "the", ["wbo"] = "who", ["wby"] = "why", ["hcr"] = "her",
         // O "rn" que chega como "m".
         ["mne"] = "me", ["moming"] = "morning", ["retum"] = "return", ["retumed"] = "returned", ["tum"] = "turn", ["tumed"] = "turned", ["tums"] = "turns", ["leam"] = "learn", ["leamed"] = "learned",
         ["bumed"] = "burned", ["wam"] = "warn", ["wamed"] = "warned", ["comer"] = "corner", ["etemal"] = "eternal", ["etemity"] = "eternity", ["intemet"] = "internet", ["concemed"] = "concerned", ["govemor"] = "governor",
@@ -38,6 +40,18 @@ internal static partial class English
 
     [GeneratedRegex(@"(?<![\p{L}'’-])(" + Before + @")i(?![\p{L}'’-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Glue();
+
+    /// <summary>O "I" do comeco que o contorno do balao engoliu: "TS BEEN TEN YEARS".</summary>
+    [GeneratedRegex(@"^([^\p{L}\p{N}]*)t['’]?s(?= (?:been|a|an|the|not|just|so|all|my|your|me|you|him|her|us|them|time|over|okay|ok|fine|too|no|only|really|about|like|gonna|going|almost|still|good|bad)(?!\p{L}))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Beheaded();
+
+    /// <summary>O nome grudado: "MY NAMEISSEO-JUN".</summary>
+    [GeneratedRegex(@"(?<=(?<![\p{L}'’-])name)is(?=\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Named();
+
+    /// <summary>O "a" grudado: "HOW DARE YOU LAYA HAND ON HER".</summary>
+    [GeneratedRegex(@"(?<=(?<![\p{L}'’-])lay)a(?= (?:hand|finger)(?!\p{L}))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Lay();
 
     /// <summary>Quem gagueja repete o comeco: "W-WAIT", "I-I'M", "Th-that".</summary>
     [GeneratedRegex(@"(?<![\p{L}'’-])(\p{L}{1,2})-(?:\1-)*(?=\1)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -77,6 +91,10 @@ internal static partial class English
         text = Glued().Replace(text, "I $1");
         text = Glue().Replace(text, "$1 I");
         text = Scream().Replace(text, m => Quiet().IsMatch(m.Value) ? m.Value : Again().Replace(m.Value, "$1"));
+        text = Lay().Replace(text, m => " " + m.Value);
+        text = Named().Replace(text, m => " " + m.Value + " ");
+        text = Beheaded().Replace(text, m => m.Groups[1].Value + (m.Value[^1] == 'S' ? "IT'S" : "It's"));
+        text = Spelling.Mend(text);
         return text.Contains('-') ? Rank().Replace(text, m => m.Value.ToUpperInvariant()) : text;
     }
 

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace TelaTradutor.Core.Translation.Local;
 
@@ -7,7 +8,7 @@ namespace TelaTradutor.Core.Translation.Local;
 /// pelo mesmo em ingles simples antes de traduzir. A lista fica em dados/expressoes.txt, a mesma do app de celular, onde o jeito
 /// de escrever esta explicado.
 /// </summary>
-internal static class Idioms
+internal static partial class Idioms
 {
     private sealed record Idiom(string Said, string Meant, bool First, bool Last);
 
@@ -30,8 +31,28 @@ internal static class Idioms
         return idioms.OrderByDescending(i => i.Said.Length).ThenByDescending(i => i.First).ThenByDescending(i => i.Last).GroupBy(i => string.Concat(i.Said.TakeWhile(InWord))).ToDictionary(g => g.Key, g => g.ToArray());
     }
 
+    /// <summary>
+    /// "It's been ten years since that day": o tradutor punha um "nao" onde nao ha ("Faz dez anos que nao..."), que so cabe no que se deixou de fazer
+    /// ("since I ate"). Assim ele acerta: "Ten years have passed since that day".
+    /// </summary>
+    [GeneratedRegex(@"(?<![\p{L}'’])it(?:['’]?s| has)( (?:only|just|already|almost|nearly|about|over|exactly))? been( (?:only|just|already|almost|nearly|about|around|over|exactly|more than|less than|at least|like))? ((?:(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds of|thousands of|millions of|several|many|few|countless|so many|\d[\d.,]*)(?: (?:one|two|three|four|five|six|seven|eight|nine|hundred|thousand|million|long|whole|full|few|couple of|couple))*[ -])(?:seconds?|minutes?|hours?|days?|nights?|weeks?|months?|years?|decades?|century|centuries|seasons?|generations?)|(?:years|ages|decades|centuries|months|weeks|days|hours|so long|forever|a (?:(?:very |really )?(?:long|little|short) )?(?:while|time))(?=(?: already| now)? since (?:then|th(?:at|is|e|ose)|h(?:is|er)|my|our|your|their|we met|(?:i|we|you|he|she|they) (?:last|first))(?!\p{L})))(?: already| now)? since (?!(?:i|we|you|he|she|they|any(?:one|body)|some(?:one|body))(?:['’]ve|['’]s| have| has)? (?:even |ever )?(?:touched|saw|seen|ate|eaten|slept|had|felt|used|heard|spoke|spoken|talked|played|fought|smiled|laughed|cried|drank|held|visited|cooked|wrote|read|sang|rode|wore|bothered|showered|bathed)(?!\p{L}))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Since();
+
+    [GeneratedRegex("^(?:an?|one) (?!.*(?:few|couple) ).*(?<!s)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Single();
+
+    private static string Passed(string text) => Since().Replace(text, m =>
+    {
+        var near = (m.Groups[1].Value + m.Groups[2].Value).Trim().ToLowerInvariant().Replace("just", "only").Replace("like", "about");
+        var time = m.Groups[3].Value.ToLowerInvariant() is "ages" or "so long" or "forever" or "a time" ? "a long time" : m.Groups[3].Value;
+        if (near.Length > 0) time = near + " " + char.ToLowerInvariant(time[0]) + time[1..];
+        var whole = time + (Single().IsMatch(m.Groups[3].Value) || time.EndsWith("a long time", StringComparison.Ordinal) ? " has" : " have") + " passed since ";
+        return m.Value[0] == 'I' ? char.ToUpperInvariant(whole[0]) + whole[1..] : whole;
+    });
+
     public static string Plain(string text)
     {
+        text = Passed(text);
         StringBuilder? to = null;
         int copied = 0, end;
         bool first = true;

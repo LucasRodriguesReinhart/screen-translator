@@ -169,7 +169,7 @@ object Grouper {
         val tall = max(last.h, b.h)
         val sizes = ratio(above, line)
         val starts = abs(last.x - b.x) <= h * 0.3
-        val capital = line.text.first { !it.isWhitespace() }.isUpperCase()
+        val capital = line.text.first { !it.isWhitespace() }.isUpperCase() && !Script.leans(above.text)
         // No mesmo balao, uma linha no meio da outra: e uma fala so, com quantas frases tiver.
         if (above.balloon != null && above.balloon === line.balloon && tall <= h * 1.8 && sizes <= 1.6 && gap <= h && gap >= -h * 0.5 &&
             abs(last.centerX - b.centerX) <= h * 0.9 && !(starts && capital && sizes > 1.12 && line.balloon.fill > .9f)) return true
@@ -222,7 +222,7 @@ object Grouper {
         val first = b[0].box
         val h = min(last.h, first.h)
         val gap = first.y - last.bottom
-        return !parted(a.last(), b[0]) && ratio(a.last(), b[0]) <= (if (abs(last.x - first.x) <= h * 0.3) 1.15f else 1.3f) && max(last.h, first.h) <= h * 1.3 && gap <= h * 0.7 && gap >= -h * 0.3 && aligned(last, first, h)
+        return !parted(a.last(), b[0]) && ratio(a.last(), b[0]) <= (if (abs(last.x - first.x) <= h * 0.3 && !Script.leans(a.last().text)) 1.15f else 1.3f) && max(last.h, first.h) <= h * 1.3 && gap <= h * 0.7 && gap >= -h * 0.3 && aligned(last, first, h)
     }
 
     /** Escrita vertical se le da direita para a esquerda. */

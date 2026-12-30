@@ -19,7 +19,22 @@ internal object Idioms {
         }.sortedWith(compareByDescending<Idiom> { it.said.length }.thenByDescending { it.first }.thenByDescending { it.last }).groupBy { idiom -> idiom.said.takeWhile { inWord(it) } }
     }
 
-    fun plain(text: String): String {
+    // "It's been ten years since that day": o tradutor punha um "nao" onde nao ha ("Faz dez anos que nao..."), que so cabe no que se deixou de fazer
+    // ("since I ate"). Assim ele acerta: "Ten years have passed since that day".
+    private val since = Regex("(?<![\\p{L}'’])it(?:['’]?s| has)( (?:only|just|already|almost|nearly|about|over|exactly))? been( (?:only|just|already|almost|nearly|about|around|over|exactly|more than|less than|at least|like))? ((?:(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds of|thousands of|millions of|several|many|few|countless|so many|\\d[\\d.,]*)(?: (?:one|two|three|four|five|six|seven|eight|nine|hundred|thousand|million|long|whole|full|few|couple of|couple))*[ -])(?:seconds?|minutes?|hours?|days?|nights?|weeks?|months?|years?|decades?|century|centuries|seasons?|generations?)|(?:years|ages|decades|centuries|months|weeks|days|hours|so long|forever|a (?:(?:very |really )?(?:long|little|short) )?(?:while|time))(?=(?: already| now)? since (?:then|th(?:at|is|e|ose)|h(?:is|er)|my|our|your|their|we met|(?:i|we|you|he|she|they) (?:last|first))(?!\\p{L})))(?: already| now)? since (?!(?:i|we|you|he|she|they|any(?:one|body)|some(?:one|body))(?:['’]ve|['’]s| have| has)? (?:even |ever )?(?:touched|saw|seen|ate|eaten|slept|had|felt|used|heard|spoke|spoken|talked|played|fought|smiled|laughed|cried|drank|held|visited|cooked|wrote|read|sang|rode|wore|bothered|showered|bathed)(?!\\p{L}))", RegexOption.IGNORE_CASE)
+
+    private fun passed(text: String) = since.replace(text) {
+        val near = (it.groupValues[1] + it.groupValues[2]).trim().lowercase().replace("just", "only").replace("like", "about").let { word -> if (word.isEmpty()) "" else "$word " }
+        val time = it.groupValues[3].let { said -> if (said.lowercase() in vague) "a long time" else said }
+        val one = single.matches(time)
+        val whole = near + (if (near.isEmpty()) time else time.replaceFirstChar(Char::lowercaseChar)) + (if (one) " has" else " have") + " passed since "
+        if (it.value[0] == 'I') whole.replaceFirstChar(Char::uppercaseChar) else whole
+    }
+    private val single = Regex("(?:an?|one) (?!.*(?:few|couple) ).*(?<!s)", RegexOption.IGNORE_CASE)
+    private val vague = setOf("ages", "so long", "forever", "a time")
+
+    fun plain(said: String): String {
+        val text = passed(said)
         var out: StringBuilder? = null
         var copied = 0
         var first = true

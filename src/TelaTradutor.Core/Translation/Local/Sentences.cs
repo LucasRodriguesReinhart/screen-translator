@@ -12,9 +12,12 @@ internal static class Sentences
 
     private static readonly HashSet<string> Short = new(StringComparer.OrdinalIgnoreCase)
     {
-        "mr", "mrs", "ms", "dr", "st", "sr", "jr", "prof", "capt", "gen", "lt", "col", "sgt", "rev", "hon", "vs", "etc", "eg", "ie", "no", "vol", "fig", "ch", "pp", "approx", "inc", "ltd", "co", "corp",
+        "mr", "mrs", "ms", "dr", "st", "sr", "jr", "prof", "capt", "gen", "lt", "col", "sgt", "rev", "hon", "vs", "eg", "ie", "approx", "inc", "ltd", "co", "corp",
         "sra", "srta", "dra", "ud", "uds", "mme", "mlle", "mm", "bzw", "usw", "ca", "nr", "dott", "sig", "av",
     };
+
+    /// <summary>So abreviam antes de um numero: "No. 5" e uma coisa, "No. You can't." e outra.</summary>
+    private static readonly HashSet<string> Numbered = new(StringComparer.OrdinalIgnoreCase) { "no", "nos", "vol", "fig", "ch", "pp" };
 
     public static List<Part> Split(string text)
     {
@@ -73,6 +76,6 @@ internal static class Sentences
         int word = stop;
         while (word > start && char.IsLetter(text[word - 1])) word--;
         int length = stop - word;
-        return !(length == 1 && char.IsUpper(text[word]) && text[word] != 'I') && !Short.Contains(text[word..stop]);
+        return !(length == 1 && char.IsUpper(text[word]) && text[word] != 'I') && !Short.Contains(text[word..stop]) && !(Numbered.Contains(text[word..stop]) && char.IsDigit(text[next]));
     }
 }

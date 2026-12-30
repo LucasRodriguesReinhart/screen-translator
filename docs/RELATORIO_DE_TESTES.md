@@ -14,7 +14,7 @@ Elas foram feitas em três levas (12, 8 e 6). As duas últimas foram desenhadas 
 |---|---|---|
 | Páginas certas, com o leitor de verdade | 26 de 26 | 26 de 26 |
 
-Um texto que o leitor lê com uma letra trocada conta como certo se ainda dá para reconhecer a frase. É o que acontece no celular com dois gritos por cima de desenho: "NO REGRETS" vira "NO RERETS", e a tradução sai sem sentido.
+Um texto que o leitor lê com uma letra trocada conta como certo se ainda dá para reconhecer a frase. É o que acontece no celular com alguns gritos por cima de desenho. "NO REGRETS", por exemplo, chega como "NO RERETS", e os aplicativos corrigem a palavra antes de traduzir.
 
 ### Tradução do inglês
 
@@ -52,6 +52,12 @@ Muitas frases comuns já saíam iguais na 9.0 e continuam iguais. A nota do text
 | "Nora Bell @norabell · 2h" se misturava com o post | O nome fica, o resto é traduzido |
 | "SSS-RANK" virava "S-RANK", e "World War III", "World War I" | Só letra esticada de grito é encurtada |
 | "GOOD MORNING" lido "GOOD MOMING" ou "6OOD MORNING" ficava sem sentido | As trocas comuns do leitor são desfeitas |
+| "kinq" virava "parentes", e "tomorro", "ao Morro": uma letra lida errado mudava a frase | A palavra volta a ser a comum mais parecida, antes de traduzir |
+| O leitor do celular grudava palavras ("LAYA HAND", "earlytonight") e elas saíam sem sentido | São separadas antes de traduzir |
+| "It's been a year since we started dating" saía ao contrário: "Faz um ano que não começamos a namorar" | "Um ano se passou desde que começamos a namorar" |
+| "No. The village has been cursed" perdia o "Não", como se fosse abreviação de número | O "Não." volta, e só "No. 5" é número |
+| Um parágrafo de artigo se partia quando a linha acabava em "a" ou "que" | A frase que para no meio segue na linha de baixo |
+| Parágrafos do mesmo artigo saíam com letras de tamanhos diferentes | Texto corrido da mesma página tem uma letra só |
 | Tradução branca sumia na parte clara do desenho | Ganha contorno onde o fundo tem o tom dela |
 | Num desenho escuro, um borrão cobria tudo atrás do grito | Só as letras somem, e o desenho volta |
 | Num Android lento, a tradução podia piscar logo depois de aparecer | O último passo dela não conta mais como a página mudando |
@@ -61,9 +67,9 @@ Muitas frases comuns já saíam iguais na 9.0 e continuam iguais. A nota do text
 
 | | Resultado |
 |---|---|
-| Computador, lógica | 425 de 425 |
+| Computador, lógica | 427 de 427 |
 | Computador, janelas | 126 de 126 |
-| Celular, sem aparelho | 134 de 134 |
+| Celular, sem aparelho | 137 de 137 |
 | Celular, nos três aparelhos virtuais | 4 de 4 em cada um |
 | Tamanho do aplicativo de celular | 45 MB |
 

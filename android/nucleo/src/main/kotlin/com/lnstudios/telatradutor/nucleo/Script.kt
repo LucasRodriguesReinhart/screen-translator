@@ -112,6 +112,11 @@ object Script {
         return end.isNotEmpty() && end.last() in ".!?:;…。！？：；"
     }
 
+    private val leaning = "the a an to of and or with from my your their our its into than because de del la el los las le les des du un une et und der den dem di il che do da dos das um uma que".split(' ').toSet()
+
+    /** A linha para numa palavra que pede outra ("asked her to"): a frase segue na de baixo, por mais que ela comece em maiuscula. */
+    fun leans(text: String) = ' ' in text && text.substringAfterLast(' ').lowercase() in leaning
+
     /** Junta duas linhas do mesmo paragrafo. */
     fun join(a: String, b: String): String = when {
         a.isEmpty() -> b

@@ -192,6 +192,11 @@ internal object Brazilian {
         Meant("\\bcall me (?-i:[A-Z]\\p{L})", null, "(?:me cham[ae]|cham[ae]-me|chama)(?: de)?(?= \\p{L})", "me chame de"),
         Meant("\\bcall me (?:the |(?-i:[A-Z]\\p{L}))", null, "(?:me chamam|chamam-me)(?: de)?(?= \\p{L})", "me chamam de"),
         Meant("\\bsunset|\\bdusk\\b", null, "pôr-do-sol", "pôr do sol"),
+        // O "nao" que se perdeu no caminho: "I don't think declining is an option" saia "Acho que diminuir e uma opcao".
+        Meant("\\bi (?:don['’]?t|do not) (?:think|believe|suppose)\\b", null, "(?<!não )acho que(?![^.!?]*(?<!\\p{L})(?:não|nunca|jamais|nada|ninguém|nem|nenhum|nenhuma)(?!\\p{L}))", "não acho que"),
+        Meant("\\bi (?:don['’]?t|do not) think \\p{L}+ing is\\b", null, "acho que não (\\p{L}+[aei]r) é", "acho que $1 não é"),
+        Meant("\\b(?:any|no)where\\b", null, "lado (nenhum|algum)", "lugar $1"),
+        Meant("(?:is|['’]s) not right\\b|\\b(?:is|ai)n['’]t right\\b", null, "não é correto", "não está certo"),
         Meant("\\bhighness\\b", null, "(?:a )?(?:sua|vossa) alta", "Alteza"),
         Meant("\\byou\\b", "\\b(?:you (?:all|two|guys|both|people|three)|(?:all|both|one|some|each|none|most) of you|everyone|everybody|guys|people|folks|boys|girls|kids|children|gentlemen|ladies|unto|ye)\\b", "(\\p{L}+)-vos", "$1-te"),
         Meant("\\byou\\b", "\\b(?:you (?:all|two|guys|both|people|three)|(?:all|both|one|some|each|none|most) of you|everyone|everybody|guys|people|folks|boys|girls|kids|children|gentlemen|ladies|unto|ye)\\b", "vos", "te"),

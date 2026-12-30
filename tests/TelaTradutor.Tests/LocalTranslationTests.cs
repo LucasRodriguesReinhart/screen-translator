@@ -88,6 +88,8 @@ public static class LocalTranslationTests
             Equal("Mr. Darcy bowed.|She smiled!|\"Really?\" he asked.", Cut("Mr. Darcy bowed. She smiled! \"Really?\" he asked."));
             Equal("J. K. Rowling wrote it.|So did I.", Cut("J. K. Rowling wrote it. So did I."));
             Equal("Wait... what?|No.", Cut("Wait... what? No."));
+            Equal("NO.|YOU CAN'T.", Cut("NO. YOU CAN'T."));
+            Equal("See No. 5 and Vol. 2 now.|Swords, shields, etc.|We have it all.", Cut("See No. 5 and Vol. 2 now. Swords, shields, etc. We have it all."));
             Equal("行こう！|もう遅い。", Cut("行こう！もう遅い。"));
             Equal("「はい。」と彼は言った。|そして去った。", Cut("「はい。」と彼は言った。そして去った。"));
             Equal("Chapter 1|It rained.", Cut("Chapter 1\nIt rained."));
@@ -165,6 +167,18 @@ public static class LocalTranslationTests
                 ("I like the screw you bought.", "I like the screw you bought."),
                 ("Until tomorrow", "Until tomorrow"),
                 ("The drinks are on the house's table", "The drinks are on the house's table"),
+                ("It's been ten years since that day.", "Ten years have passed since that day."),
+                ("But it's only been a week since we started", "But only a week has passed since we started"),
+                ("It has been more than a hundred years since the dragon was sealed.", "More than a hundred years have passed since the dragon was sealed."),
+                ("It's been a few days since he left", "A few days have passed since he left"),
+                ("It's been a while since we last talked.", "A while has passed since we last talked."),
+                ("It's been so long since then", "A long time has passed since then"),
+                ("It's been years since the war.", "Years have passed since the war."),
+                ("It's been ten days since I ate anything.", "It's been ten days since I ate anything."),
+                ("It's been years since anyone came here.", "It's been years since anyone came here."),
+                ("It's been ten years. Since then", "It's been ten years. Since then"),
+                ("I dunno, maybe.", "I don't know, maybe."), ("I make sure to finish my job.", "I always finish my job."), ("Make sure to lock it.", "Make sure to lock it."),
+                ("Nobody dies on my watch.", "Nobody dies while I'm here."),
                 ("", ""),
             }) Equal(to, Idioms.Plain(from));
             // Toda linha do arquivo vale: a expressao, com uma pessoa no lugar dela, e trocada.
@@ -178,6 +192,26 @@ public static class LocalTranslationTests
                 var plain = Idioms.Plain(said);
                 Program.Assert(plain != said && !plain.Contains('{') && plain.Trim().Length > 0, $"{line}: {plain}");
             }
+        });
+
+        Test("tradutor local: a palavra lida com uma letra trocada vira a que era", () =>
+        {
+            foreach (var (from, to) in new[]
+            {
+                ("The kinq is dead.", "The king is dead."), ("Every evering, tomorro and beautilul", "Every evening, tomorrow and beautiful"), ("I don't undersland, brotber.", "I don't understand, brother."),
+                ("Thls is wiong", "This is wrong"), ("HE IS HUNGRV, THE MONSTCR!", "HE IS HUNGRY, THE MONSTER!"), ("Get dowm! Belleve me, pleaso.", "Get down! Believe me, please."), ("Openod", "Opened"), ("NO RERETS.", "NO REGRETS."),
+                ("a conscius freind", "a conscious friend"),
+                ("NOBODY GOFS DOWN", "NOBODY GOES DOWN"), ("ARE YOV PICKING A FIGHT?", "ARE YOU PICKING A FIGHT?"),
+                // As grudadas se separam.
+                ("I have to go to bed earlytonight! Ofcourse.", "I have to go to bed early tonight! Of course."), ("Ifinally finished, and Ifinally slept", "I finally finished, and I finally slept"), ("WHATAREYOU doing", "WHATAREYOU doing"), ("WHATAREYOU DOING?", "WHAT ARE YOU DOING?"),
+                ("HOW DARE YOU LAYA HAND ON HER", "HOW DARE YOU LAY A HAND ON HER"), ("TS BEEN TEN YEARS", "IT'S BEEN TEN YEARS"), ("MY NAMEISSEO-JUN.", "MY NAME IS SEO-JUN."), ("he was thinkin about callin her", "he was thinking about calling her"), ("Good mornin'! WHAT'RE YOU DOIN'?", "Good morning! WHAT'RE YOU DOING?"),
+                ("'We begin again' within the 'cabin'", "'We begin again' within the 'cabin'"), ("Asher and Laya said hehe", "Asher and Laya said hehe"), ("the backdoor, moreover, a waypoint", "the backdoor, moreover, a waypoint"),
+                // Nome, sigla, giria, palavra rara, endereco e o que tem mais de uma saida ficam.
+                ("Kael and Dokja met Kinq there", "Kael and Dokja met Kinq there"), ("the NAVR file, NASA", "the NAVR file, NASA"), ("a lich, an orc and a wyvern with mana", "a lich, an orc and a wyvern with mana"),
+                ("NAVER WEBTOON", "NAVER WEBTOON"), ("an impassible, flaying gacha noob", "an impassible, flaying gacha noob"),
+                ("see kinq.com, @kinq, #kinq, kinq_1 and kinq-size", "see kinq.com, @kinq, #kinq, kinq_1 and kinq-size"), ("KRAK! THWIP! SHNK! FWOOSH!", "KRAK! THWIP! SHNK! FWOOSH!"),
+                ("tather than a bcat", "tather than a bcat"),
+            }) Equal(to, English.Mend(from));
         });
 
         Test("tradutor local: os tropecos do ingles dos quadrinhos", () =>
@@ -244,6 +278,9 @@ public static class LocalTranslationTests
                 ("[Hidden quest unlocked]", "[ Missão Secreta desbloqueada]", "[Missão Secreta desbloqueada]"),
                 ("The gate is about to close!", "O portal está quase para fechar!", "O portal está prestes a fechar!"), ("The art in this chapter is insane.", "A arte neste capítulo é louca.", "A arte neste capítulo é incrível."),
                 ("I feel sick.", "Sinto-me doente.", "Me sinto doente."), ("I'm leaving.", "Vou-me embora.", "Vou-me embora."), ("I'll handle this alone.", "Eu trato disso sozinho.", "Eu cuido disso sozinho."), ("Your HP is full.", "O seu CV está cheio.", "O seu HP está cheio."), ("Please choose your class.", "Escolha sua turma, por favor.", "Escolha sua classe, por favor."),
+                ("I ain't going nowhere.", "Não vou a lado nenhum.", "Não vou a lugar nenhum."), ("That isn't right.", "Isso não é correto.", "Isso não está certo."), ("It is not correct.", "Não é correto.", "Não é correto."),
+                ("But I don't think our friend is telling us the truth.", "Mas acho que o nosso amigo nos diz a verdade.", "Mas não acho que o nosso amigo nos diz a verdade."), ("I don't think he's coming.", "Acho que ele não vem.", "Acho que ele não vem."),
+                ("I don't think that's a good idea.", "Não acho que seja uma boa ideia.", "Não acho que seja uma boa ideia."), ("I don't think running is an option.", "Acho que não correr é uma opção.", "Acho que correr não é uma opção."),
                 ("Nobody ever forgot that night.", "Ninguém jamais esqueceu naquela noite.", "Ninguém jamais esqueceu aquela noite."), ("Nobody forgot him that night.", "Ninguém o esqueceu naquela noite.", "Ninguém o esqueceu naquela noite."), ("The wheel turned slowly.", "A roda virou lentamente.", "A roda girou lentamente."), ("The bridge collapsed.", "A ponte desmaiou.", "A ponte desabou."), ("She collapsed.", "Ela desmaiou.", "Ela desmaiou."), ("Stir until smooth.", "Mexa até ficar suave.", "Mexa até ficar homogêneo."), ("The light always answered him.", "A luz sempre o respondeu.", "A luz sempre lhe respondeu."), ("It has its own way of preparing it.", "Tem a sua maneira de o preparar.", "Tem a sua maneira de prepará-lo."), ("The best way to build them.", "A melhor maneira de os construir.", "A melhor maneira de construí-los."), ("Although the sea is calm.", "Apesar de o mar estar calmo.", "Apesar de o mar estar calmo."),
                 ("Call me Jin.", "Chama-me Jin.", "Me chame de Jin."), ("Call me tomorrow.", "Me ligue amanhã.", "Me ligue amanhã."), ("They call me the Shadow King.", "Chamam-me Rei das Sombras.", "Me chamam de Rei das Sombras."), ("Call me Ishmael.", "Chama Ishmael.", "Me chame de Ishmael."),
                 ("Someone's been following us.", "Alguém nos tem seguido.", "Alguém tem nos seguido."),

@@ -201,6 +201,19 @@ public static class UnitTests
             Equal("Press the button to open the door.", blocks[0].Text);
         });
 
+        Test("agrupamento: a frase que para no meio segue na linha de baixo, mesmo lida com maiuscula", () =>
+        {
+            OcrLine Row(string text, int y, int w, float letter)
+            {
+                var line = Line(text, 65, y, w, 48);
+                line.Letter = letter;
+                return line;
+            }
+            string Texts(params OcrLine[] lines) => string.Join('|', TextGrouper.Group(lines).Select(b => b.Text));
+            Equal("other side of the ocean, and asked her to Come back.", Texts(Row("other side of the ocean, and asked her to", 1322, 862, 38), Row("Come back.", 1386, 227, 46)));
+            Equal("The lighthouse keeper|Every evening the ships went home.", Texts(Row("The lighthouse keeper", 1322, 862, 46), Row("Every evening the ships went home.", 1386, 700, 38)), "um titulo e o texto dele");
+        });
+
         Test("kana: leitura em romaji", () =>
         {
             Equal("kimi", Kana.Romaji("キミ"));

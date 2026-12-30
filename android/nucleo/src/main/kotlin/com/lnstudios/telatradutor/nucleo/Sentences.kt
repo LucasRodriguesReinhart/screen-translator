@@ -13,8 +13,11 @@ object Sentences {
     private const val LONGEST = 420
     private const val LONGEST_ASIAN = 160
 
-    private val SHORT = ("mr mrs ms dr st sr jr prof capt gen lt col sgt rev hon vs etc eg ie no vol fig ch pp approx inc ltd co corp " +
+    private val SHORT = ("mr mrs ms dr st sr jr prof capt gen lt col sgt rev hon vs eg ie approx inc ltd co corp " +
         "sra srta dra ud uds mme mlle mm bzw usw ca nr dott sig av").split(' ').toHashSet()
+
+    /** So abreviam antes de um numero: "No. 5" e uma coisa, "No. You can't." e outra. */
+    private val NUMBERED = "no nos vol fig ch pp".split(' ').toHashSet()
 
     fun split(text: String): List<Sentence> {
         val parts = ArrayList<Sentence>()
@@ -79,6 +82,7 @@ object Sentences {
         var word = stop
         while (word > start && text[word - 1].isLetter()) word--
         val initial = stop - word == 1 && text[word].isUpperCase() && text[word] != 'I'
-        return !initial && text.substring(word, stop).lowercase() !in SHORT
+        val last = text.substring(word, stop).lowercase()
+        return !initial && last !in SHORT && !(last in NUMBERED && text[next].isDigit())
     }
 }

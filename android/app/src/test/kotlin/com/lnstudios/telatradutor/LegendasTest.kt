@@ -152,9 +152,10 @@ class LegendasTest {
             Palco.Paper(tall, page.lines)
         }
         screen.frame()
-        Palco.pass(30)
-        assertEquals(1, screen.hidden)
+        // Some antes de a pagina nova ser lida: 30 ms num computador livre, mais com outras provas rodando junto.
+        Palco.await("as legendas somem") { screen.hidden == 1 }
         assertTrue(screen.captions.isEmpty())
+        assertEquals(1, screen.reads)
         Palco.await("a pagina nova") { screen.captions.isNotEmpty() }
         assertEquals(2, screen.reads)
         assertTrue(screen.captions.any { "porto" in it.placed.caption.text })

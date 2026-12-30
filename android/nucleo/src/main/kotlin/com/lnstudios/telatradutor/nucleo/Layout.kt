@@ -187,7 +187,15 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
             while (to < sorted.size && sorted[to].weight > 400 == sorted[from].weight > 400 && sorted[to].block.letter <= sorted[from].block.letter * 1.15 + 1) to++
             if (to - from >= 2) {
                 val same = sorted.subList(from, to)
-                val largest = same.maxOf { it.fontPx }
+                var largest = same.maxOf { it.fontPx }
+                // Num texto corrido, uma linha solta, medida um pouco maior, nao diz quanto as outras podem encolher: vale a letra de quase
+                // todo ele. Nos baloes cada fala tem o seu espaco, e fica do tamanho que cabe.
+                if (same.all { it.weight <= 400 && it.block.balloon == null }) {
+                    val written = same.sumOf { it.block.translation!!.length }
+                    var counted = 0
+                    val page = same.sortedBy { wanted(it.block, it.weight) }.first { counted += it.block.translation!!.length; counted * 2 >= written }
+                    largest = min(largest, wanted(page.block, page.weight))
+                }
                 val limit = same.map { it.fontPx }.filter { it >= largest * .9f }.min()
                 for (caption in same) if (caption.fontPx > limit * 1.005f) limits[caption.block] = limit
             }
@@ -195,6 +203,9 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
         }
         return limits.isNotEmpty()
     }
+
+    /** O tamanho da letra do original, antes de saber se a traducao cabe. */
+    private fun wanted(block: Block, weight: Int) = (block.letter * options.scale * Look.growth(weight)).coerceIn(options.smallest, options.largest)
 
     private fun place(first: Set<Block>): List<Caption> {
         placed.clear()
@@ -232,7 +243,7 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
             src = around.intersect(screen)
             // Uma etiqueta justa so tem folga dos lados.
             framed = look?.room?.let { it.x < src.x && it.y <= src.y && it.right > src.right && it.bottom >= src.bottom } == true
-            usual = min((block.letter * options.scale * Look.growth(weight)).coerceIn(options.smallest, options.largest), limits[block] ?: Float.MAX_VALUE)
+            usual = min(wanted(block, weight), limits[block] ?: Float.MAX_VALUE)
         }
 
         private fun others(box: Box, slack: Int = 0) = blocks.any { it !== block && it.box.inflate(slack, slack / 2).intersects(box) }
