@@ -18,6 +18,9 @@ public sealed class OcrLine
     /// <summary>Uma casa de grade de letras (tela de digitar nome).</summary>
     public bool GridCell { get; init; }
     public OcrScript Script { get; init; } = OcrScript.Universal;
+    /// <summary>O balao em que a linha esta, e o tamanho da nossa letra que parece igual a dela (0 = nao se mediu). Ver TextGrouper.Look.</summary>
+    public Layout.Balloon? Balloon { get; set; }
+    public float Letter { get; set; }
 }
 
 public sealed record OcrOptions

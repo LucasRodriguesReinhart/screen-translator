@@ -23,7 +23,7 @@ internal abstract class Accent
     public abstract bool ComesAfterSubject(string word);
     /// <summary>Ultimo acerto, no texto pronto.</summary>
     public abstract string Fix(string text, string english = "");
-    /// <summary>Frases curtas de menus, que sozinhas nao dizem o sentido ("Save", "Level up"); null = traduzir.</summary>
+    /// <summary>Frases curtas que sozinhas nao dizem o sentido ("Save", "HUH?"); null = traduzir.</summary>
     public abstract string? Phrase(string english);
 
     public static Accent? For(string target) => target.Equals("pt-BR", StringComparison.OrdinalIgnoreCase) || target.Equals("pt", StringComparison.OrdinalIgnoreCase) ? Brazilian.Instance : null;

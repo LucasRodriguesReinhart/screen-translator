@@ -40,14 +40,17 @@ internal static class LocalText
         return capitals >= 2 ? result.ToUpper(CultureInfo.InvariantCulture) : result;
     }
 
-    /// <summary>Quantas letras tem um texto todo em maiusculas; 0 se alguma letra dele nao e maiuscula.</summary>
+    /// <summary>
+    /// Quantas letras maiusculas tem um texto escrito todo nelas; 0 se ele nao e assim. Uma ou outra minuscula e engano do
+    /// leitor de texto: "THE KlNG IS DEAD".
+    /// </summary>
     internal static int Capitals(string text)
     {
-        int upper = 0;
+        int upper = 0, lower = 0;
         foreach (char c in text)
             if (char.IsUpper(c)) upper++;
-            else if (char.IsLetter(c)) return 0;
-        return upper;
+            else if (char.IsLetter(c)) lower++;
+        return lower * 6 <= upper ? upper : 0;
     }
 
     /// <summary>Minusculas, com maiuscula no comeco das frases e no "I" do ingles.</summary>

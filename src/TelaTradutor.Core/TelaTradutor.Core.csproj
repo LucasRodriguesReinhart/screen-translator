@@ -9,6 +9,9 @@
     <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.24.4" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.9.0" />
     <PackageReference Include="Vortice.DXGI" Version="3.9.0" />
+    <!-- As mesmas listas do app de celular (dados/): os pesos que dizem em que lingua esta um texto, e as falas curtas prontas. -->
+    <EmbeddedResource Include="..\..\dados\linguas.bin" LogicalName="linguas.bin" />
+    <EmbeddedResource Include="..\..\dados\frases.txt" LogicalName="frases.txt" />
     <InternalsVisibleTo Include="TelaTradutor.Tests" />
   </ItemGroup>
 </Project>

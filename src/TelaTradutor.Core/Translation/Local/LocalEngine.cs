@@ -20,7 +20,9 @@ public sealed class LocalEngine : IDisposable
     public LocalEngine(LanguagePackStore packs) => Packs = packs;
 
     /// <summary>A lingua em que o texto esta; as que nao mudam na traducao tambem saem daqui.</summary>
-    public string LanguageOf(string text, string target) => _guess.Of(text, target, from => Packs.Missing(from, target) is { Count: 0 });
+    public string LanguageOf(string text, string target) => _guess.Of(text, target, Ready(target));
+
+    private Func<string, bool> Ready(string target) => from => Packs.Missing(from, target) is { Count: 0 };
 
     /// <summary>
     /// Traduz cada texto. source null = descobrir. Idioma que falta e baixado antes; falha vira TranslationException. Se so
@@ -28,6 +30,7 @@ public sealed class LocalEngine : IDisposable
     /// </summary>
     public async Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<string> texts, string? source, string target, CancellationToken ct = default)
     {
+        if (source == null) _guess.Page(texts, target, Ready(target));
         var languages = texts.Select(t => source ?? LanguageOf(t, target)).ToArray();
         var routes = new Dictionary<string, IReadOnlyList<LanguagePack>>(StringComparer.Ordinal);
         foreach (var language in languages.Distinct())
@@ -93,7 +96,7 @@ public sealed class LocalEngine : IDisposable
             var folder = Packs.FolderOf(pack) ?? throw new FileNotFoundException("Idioma apagado.");
             string Of(PackRole role) => Path.Combine(folder, pack.Files.First(f => f.Role == role).FileName);
             return _models[pack.Id] = new MarianTranslator(Of(PackRole.Model), Of(PackRole.Vocabulary),
-                pack.Files.Any(f => f.Role == PackRole.TargetVocabulary) ? Of(PackRole.TargetVocabulary) : null, Of(PackRole.Shortlist), Accent.For(pack.Target));
+                pack.Files.Any(f => f.Role == PackRole.TargetVocabulary) ? Of(PackRole.TargetVocabulary) : null, Of(PackRole.Shortlist), Accent.For(pack.Target), pack.Source == "en");
         }
     }
 

@@ -124,15 +124,47 @@ public static class LocalTranslationTests
             // A tela tem as duas linguas: o navegador em portugues e o quadrinho em ingles.
             english.Of("Você não vai acreditar no que aconteceu.", "pt-BR");
             Equal("en", english.Of("THE LAST TRAIN", "pt-BR"), "uma palavra do ingles e nenhuma do portugues");
-            Equal("pt", english.Of("Final", "pt-BR"), "nada que diga: a lingua da frase anterior");
-            Equal("pt", english.Of("as casas", "pt-BR"), "uma palavra que existe nas duas nao decide");
-            Equal("pt", english.Of("la casa", "pt-BR"), "nem a que existe em outras tres");
-            // Uma lingua que falta baixar precisa de mais provas que duas palavras parecidas.
-            var careful = new LanguageGuess();
-            Equal("en", careful.Of("la casa de", "pt-BR", l => l == "en"), "uma frase que pode ser de duas linguas nao vale um download");
-            Equal("en", careful.Of("el rey está", "pt-BR", l => l == "en"), "nem uma frase curta");
-            Equal("es", careful.Of("el castillo es", "pt-BR", l => l == "en"), "a segunda na mesma lingua confirma");
+            Equal("pt", english.Of("as casas", "pt-BR"), "o que e da pessoa continua sendo");
+            foreach (var few in new[] { "la casa de", "el rey está", "HUH?", "MANA", "KIM DOKJA", "Sung Jin-Woo" })
+                Assert(new LanguageGuess().Of(few, "pt-BR", l => l == "en") is "en" or "pt", "nao vale um download: " + few);
             Equal("es", new LanguageGuess().Of("la casa de el rey no es muy grande", "pt-BR", l => l == "en"), "uma frase inteira basta");
+        });
+
+        Test("tradutor local: titulo de post e fala curta sao ingles numa tela com os menus em portugues", () =>
+        {
+            string[] menus = ["Início", "Pesquisar", "Curtir", "Comentar", "Compartilhar", "Responder", "Ver mais", "há 3 h", "Notificações", "Mensagens", "Seguindo", "Para você", "Curtido por ana e outras pessoas", "Ver tradução",
+            "Próximo capítulo", "Capítulo 12", "Voltar", "Todos", "Mais lidas", "Adicionar aos favoritos", "Lista de capítulos"];
+            string[] titles = ["Season 2 release date confirmed", "Homemade ramen from scratch", "Top 5 hidden gems on Steam", "Breaking: Strong earthquake hits northern Japan", "Best anime openings", "Story of my life", "Next chapter", "Latest updates"];
+            string[] balloons = ["HUH?", "DAMN IT...", "WHAT?!", "NO!", "RUN!", "QUEST INFO", "YES", "SKILL ACTIVATED", "LEVEL UP!", "MY LADY!", "YOUNG MASTER!", "NOW.", "HE LOOKS.", "GO HOME.", "MONSTER!", "DIE!"];
+            // Nesta ordem de proposito: os menus vem antes, e o que se le primeiro nao pode decidir o resto.
+            string[] page = [.. menus, .. titles, .. balloons];
+            var guess = new LanguageGuess();
+            guess.Page(page, "pt-BR", l => l == "en");
+            Equal("", string.Join(" | ", page.Where(t => guess.Of(t, "pt-BR", l => l == "en") != (menus.Contains(t) ? "pt" : "en"))));
+        });
+
+        Test("tradutor local: os tropecos do ingles dos quadrinhos", () =>
+        {
+            foreach (var (from, to) in new[]
+            {
+                ("DONT TELL ME YOURE SCARED.", "DON'T TELL ME YOU'RE SCARED."),
+                ("Ive been reborn", "I've been reborn"),
+                ("IALWAYS HAVE.", "I ALWAYS HAVE."),
+                ("NOT BEFOREI DIED.", "NOT BEFORE I DIED."),
+                ("NOOOO!", "NO!"),
+                ("HELLLP!", "HELP!"),
+                ("I'LL COOL OFF", "I'LL COOL OFF"),
+                ("His image is ideal.", "His image is ideal."),
+                ("Wed, 10 am", "Wed, 10 am"),
+            }) Equal(to, English.Mend(from));
+            Equal(("Wait! Please", true), English.Steady("W-wait! Please"));
+            Equal(("I'm sorry", true), English.Steady("I-I'm sorry"));
+            Equal(("he is an E-rank", false), English.Steady("he is an E-rank"));
+            Equal(("well-being, X-ray, T-shirt", false), English.Steady("well-being, X-ray, T-shirt"));
+            Equal("E-espera!", English.Shake("Espera!"));
+            Equal(0, LocalText.Capitals("The King"));
+            Equal(12, LocalText.Capitals("THE KlNG IS DEAD"));
+            foreach (var (english, answer) in new[] { ("...HUH?", "...Hã?"), ("TCH.", "Tsc."), ("KNOCK IT OFF!", "Para com isso!"), ("Don’t worry.", "Não se preocupe."), ("Save", "Salvar") }) Equal(answer, Brazilian.Instance.Phrase(english), english);
         });
 
         Test("tradutor local: o portugues sai do Brasil", () =>

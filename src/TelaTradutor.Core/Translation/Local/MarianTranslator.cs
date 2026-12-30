@@ -45,6 +45,7 @@ public sealed unsafe class MarianTranslator : IDisposable
     private readonly float* _wordBias;
     private readonly float[] _ownBias;
     private readonly Accent? _accent;
+    private readonly bool _english;
     private readonly int _subject, _subjectFirst;
     private readonly (Attention Self, Feed Feed)[] _encoder;
     private readonly (Recurrence Memory, Attention Source, Feed Feed)[] _decoder;
@@ -54,8 +55,10 @@ public sealed unsafe class MarianTranslator : IDisposable
 
     /// <param name="vocabulary">O vocabulario da origem; <paramref name="targetVocabulary"/> so existe quando o destino tem outro.</param>
     /// <param name="accent">O jeito de falar de quem le; null = como o modelo aprendeu.</param>
-    internal MarianTranslator(string model, string vocabulary, string? targetVocabulary, string shortlist, Accent? accent = null)
+    /// <param name="english">A origem e o ingles: os tropecos dos quadrinhos sao acertados antes.</param>
+    internal MarianTranslator(string model, string vocabulary, string? targetVocabulary, string shortlist, Accent? accent = null, bool english = false)
     {
+        _english = english;
         _from = new SentencePieceVocab(File.ReadAllBytes(vocabulary));
         _to = targetVocabulary == null ? _from : new SentencePieceVocab(File.ReadAllBytes(targetVocabulary));
         _shortlist = new Shortlist(File.ReadAllBytes(shortlist), targetVocabulary == null);
@@ -103,6 +106,14 @@ public sealed unsafe class MarianTranslator : IDisposable
     public string Translate(string sentence, CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        if (!_english) return Answer(sentence, ct);
+        var (steady, shaken) = English.Steady(English.Mend(sentence));
+        var answer = Answer(steady, ct);
+        return shaken ? English.Shake(answer) : answer;
+    }
+
+    private string Answer(string sentence, CancellationToken ct)
+    {
         if (_accent?.Phrase(sentence) is { } phrase) return phrase;
         var ids = _from.Encode(sentence);
         if (ids.Count <= 1) return "";

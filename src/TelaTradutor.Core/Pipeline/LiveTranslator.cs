@@ -8,6 +8,7 @@ using TelaTradutor.Core.Native;
 using TelaTradutor.Core.Ocr;
 using TelaTradutor.Core.Text;
 using TelaTradutor.Core.Translation;
+using TelaTradutor.Core.Translation.Local;
 
 namespace TelaTradutor.Core.Pipeline;
 
@@ -622,7 +623,8 @@ public sealed class LiveTranslator : IAsyncDisposable
 
     private void Rebuild(PixelBuffer frame, List<TextBlock> old)
     {
-        var next = _game.Labels.Group(_lines);
+        TextGrouper.Look(frame, _lines);
+        var next = _game.Labels.Group(_lines, (a, b) => LanguageGuess.Differ(a.Text, b.Text, _settings.TargetLanguage));
         var result = new List<TextBlock>(next.Count);
         var used = new HashSet<long>();
 
@@ -638,6 +640,7 @@ public sealed class LiveTranslator : IAsyncDisposable
                 match.Bounds = block.Bounds;
                 match.Lines = block.Lines;
                 match.LineHeight = block.LineHeight;
+                match.Balloon = block.Balloon;
                 match.Recheck |= match.Speaker != block.Speaker || match.IsLabel != block.IsLabel;
                 (match.Speaker, match.IsLabel) = (block.Speaker, block.IsLabel);
                 item = match;

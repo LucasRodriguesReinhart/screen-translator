@@ -69,6 +69,8 @@ public sealed class TextBlock
     public float Letter { get; set; }
     public float Stem { get; set; }
     public RectI Room { get; set; }
+    /// <summary>O balao em que o texto esta; null = nenhum, ou escrita em pe.</summary>
+    public Layout.Balloon? Balloon { get; set; }
     public int Inset { get; set; }
     /// <summary>O fundo sem as letras, para a ultima caixa em que a traducao foi escrita.</summary>
     public (RectI Box, Layout.Backdrop Colors)? Behind { get; set; }
@@ -82,7 +84,24 @@ public static class TextGrouper
     public static bool IsCjk(char c) =>
         c is >= '぀' and <= 'ヿ' or >= '㐀' and <= '鿿' or >= '豈' and <= '﫿' or >= '＀' and <= '￯' or >= '　' and <= '〿';
 
-    public static List<TextBlock> Group(IReadOnlyList<OcrLine> lines, SpeakerLabels? labels = null)
+    /// <summary>
+    /// Olha na imagem o que as linhas sozinhas nao dizem: em que balao cada uma esta e o tamanho da letra dela. O balao e visto de novo
+    /// a cada leitura; a letra, uma vez por linha.
+    /// </summary>
+    public static void Look(PixelBuffer frame, IReadOnlyList<OcrLine> lines)
+    {
+        var found = Layout.Balloon.Find(frame, lines.Select(l => l.Bounds).ToList());
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            line.Balloon = line.Vertical || line.GridCell ? null : found[i];
+            if (line.Letter > 0 || line.Vertical || line.GridCell || line.Text.Length < 2 || line.Text.Any(IsCjk)) continue;
+            line.Letter = Layout.TextLook.Of(frame, line.Bounds, [], line.Bounds.H, texts: [line.Text]).Letter;
+        }
+    }
+
+    /// <param name="apart">Duas linhas em linguas diferentes, que nao sao do mesmo texto por mais perto que estejam.</param>
+    public static List<TextBlock> Group(IReadOnlyList<OcrLine> lines, SpeakerLabels? labels = null, Func<OcrLine, OcrLine, bool>? apart = null)
     {
         lines = WithoutReadings(lines, labels);
         // Casas de grade de letras: cada uma e um trecho proprio, nunca unido aos vizinhos.
@@ -92,12 +111,12 @@ public static class TextGrouper
         var blocks = new List<List<OcrLine>>();
         foreach (var line in horizontal.OrderBy(l => l.Bounds.Y).ThenBy(l => l.Bounds.X))
         {
-            var target = blocks.LastOrDefault(b => Continues(b, line));
+            var target = blocks.LastOrDefault(b => Continues(b, line, labels) && !(b[^1].Balloon == null && apart?.Invoke(b[^1], line) == true));
             if (target != null) target.Add(line);
             else blocks.Add(new List<OcrLine> { line });
         }
 
-        JoinSentences(blocks, labels);
+        JoinSentences(blocks, labels, apart);
         var result = blocks.Select(b => Build(b, false)).ToList();
         result.AddRange(GroupColumns(lines.Where(l => l.Vertical && l.Text.Length > 0).ToList()));
         foreach (var cell in cells)
@@ -151,7 +170,7 @@ public static class TextGrouper
                 var a = m.Bounds; var b = line.Bounds;
                 int h = Math.Min(a.H, b.H);
                 int gap = b.X - a.Right;
-                return gap < h * 0.45 && gap > -h
+                return m.Balloon == line.Balloon && gap < h * 0.45 && gap > -h
                     && Math.Abs(a.CenterY - b.CenterY) < h * 0.35
                     && Math.Max(a.H, b.H) < h * 1.35;
             });
@@ -166,6 +185,8 @@ public static class TextGrouper
                 Confidence = Math.Min(left.Confidence, line.Confidence),
                 DetectionScore = Math.Min(left.DetectionScore, line.DetectionScore),
                 Script = left.Script,
+                Balloon = left.Balloon,
+                Letter = left.Text.Length >= line.Text.Length ? left.Letter : line.Letter,
             };
         }
         return merged;
@@ -185,7 +206,7 @@ public static class TextGrouper
     /// termina a frase e o de baixo termina (ou continua em minuscula) - itens de
     /// menu, sem pontuacao, continuam separados, e o rotulo de quem fala tambem.
     /// </summary>
-    private static void JoinSentences(List<List<OcrLine>> blocks, SpeakerLabels? labels)
+    private static void JoinSentences(List<List<OcrLine>> blocks, SpeakerLabels? labels, Func<OcrLine, OcrLine, bool>? apart)
     {
         bool changed = true;
         while (changed)
@@ -204,6 +225,7 @@ public static class TextGrouper
                     bool lowercaseContinues = char.IsLower(lower[0]) && (char.IsLetter(upper[^1]) || upper[^1] == ',');
                     if (!lowerEnds && !lowercaseContinues) continue;
                     if (blocks[i].Count == 1 && SpeakerLabels.Separates(upper, lower, labels)) continue;
+                    if (apart?.Invoke(blocks[i][^1], blocks[j][0]) == true) continue;
                     blocks[i].AddRange(blocks[j]);
                     blocks.RemoveAt(j);
                     changed = true;
@@ -218,7 +240,7 @@ public static class TextGrouper
         var last = a[^1].Bounds;
         var first = b[0].Bounds;
         int h = Math.Min(last.H, first.H);
-        if (Math.Max(last.H, first.H) > h * 1.3) return false;
+        if (Math.Max(last.H, first.H) > h * 1.3 || Parted(a[^1], b[0]) || Ratio(a[^1], b[0]) > (Math.Abs(last.X - first.X) <= h * 0.3 ? 1.18f : 1.3f)) return false;
         int gap = first.Y - last.Bottom;
         if (gap > h * 0.7 || gap < -h * 0.3) return false;
         bool left = Math.Abs(last.X - first.X) <= h * 1.2;
@@ -226,14 +248,29 @@ public static class TextGrouper
         return left || center;
     }
 
-    private static bool Continues(List<OcrLine> block, OcrLine line)
+    /// <summary>Quanto a letra de uma linha e maior que a da outra; 1 se nao se mediu.</summary>
+    private static float Ratio(OcrLine a, OcrLine b) => a.Letter > 0 && b.Letter > 0 ? Math.Max(a.Letter, b.Letter) / Math.Min(a.Letter, b.Letter) : 1;
+
+    /// <summary>Cada uma num balao: sao duas falas, por mais perto que estejam.</summary>
+    private static bool Parted(OcrLine a, OcrLine b) => a.Balloon != null && b.Balloon != null && a.Balloon != b.Balloon;
+
+    private static bool Continues(List<OcrLine> block, OcrLine line, SpeakerLabels? labels)
     {
-        var last = block[^1].Bounds;
+        var above = block[^1];
+        var last = above.Bounds;
         var b = line.Bounds;
-        int h = Math.Min(last.H, b.H);
-        if (Math.Max(last.H, b.H) > h * 1.3) return false;
-        int gap = b.Y - last.Bottom;
+        if (Parted(above, line)) return false;
+        int h = Math.Min(last.H, b.H), tall = Math.Max(last.H, b.H), gap = b.Y - last.Bottom;
+        float sizes = Ratio(above, line);
+        bool starts = Math.Abs(last.X - b.X) <= h * 0.3, capital = line.Text.FirstOrDefault(c => !char.IsWhiteSpace(c)) is var first && char.IsUpper(first);
+        // No mesmo balao, uma linha no meio da outra: e uma fala so, com quantas frases tiver.
+        if (above.Balloon != null && above.Balloon == line.Balloon && tall <= h * 1.8 && sizes <= 1.6 && gap <= h && gap >= -h * 0.5 &&
+            Math.Abs(last.CenterX - b.CenterX) <= h * 0.9 && !(starts && capital && sizes > 1.12 && line.Balloon!.Fill > .9f) &&
+            (line.Balloon!.Round || !block[^1].Text.Any(IsCjk)) && !(block.Count == 1 && SpeakerLabels.Separates(above.Text, line.Text, labels))) return true;
+        if (tall > h * 1.3) return false;
         if (gap > h * 0.65 || gap < -h * 0.5) return false;
+        // O titulo e o texto embaixo dele: a letra muda, e a frase comeca.
+        if (capital && starts && sizes > 1.18) return false;
         // Itens de menu e botoes empilhados sao curtos: nao se juntam.
         int widest = block.Max(l => l.Bounds.W);
         // Em japones/chines cada letra ocupa ~1 altura: um item de menu de 7 letras
@@ -283,6 +320,7 @@ public static class TextGrouper
             Confidence = lines.Sum(l => l.Confidence * Math.Max(1, l.Text.Length)) / lines.Sum(l => Math.Max(1, l.Text.Length)),
             Vertical = vertical,
             LineHeight = (int)lines.Average(l => vertical ? l.Bounds.W : l.Bounds.H),
+            Balloon = vertical ? null : lines.Select(l => l.Balloon).FirstOrDefault(b => b != null),
         };
     }
 
@@ -293,12 +331,19 @@ public static class TextGrouper
         if (IsCjk(a[^1]) || IsCjk(b[0])) return a + b;
         // Palavra hifenizada na quebra de linha.
         if (a.Length > 1 && a[^1] == '-' && char.IsLower(a[^2]) && char.IsLower(b[0])) return a[..^1] + b;
+        // Num balao em maiusculas tambem ("I OVER-" "SLEPT"), menos quem gagueja ("W-" "WAIT").
+        if (a.Length > 2 && a[^1] == '-' && char.IsUpper(a[^2]) && char.IsLetter(a[^3]) && char.IsUpper(b[0])) return a[..^1] + b;
         return new StringBuilder(a).Append(' ').Append(b).ToString();
     }
 }
 
-public static class TextFilters
+public static partial class TextFilters
 {
+    /// <summary>"manhwalivre.net/ler/cap-12", inteiro ou partido pelo leitor de texto; "r/livros", "@ana".</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(?:(?:https?://)?[\p{L}\d-]+(?:\.[\p{L}\d-]+)*\.(?:com|net|org|br|io|app|co|me|tv|gg|xyz|info|dev|site|online|to|cc|pt|uk|us|edu|gov)(?:[/:?#]\s?\S*(?: ?/\S*)*(?: \S{1,3})?)?|[ru]/\s?[\p{L}\d_-]+|[@#][\p{L}\d_.-]+)$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex Address();
+
     /// <summary>Motivo para nao traduzir, ou null. Nada e descartado em silencio.</summary>
     public static string? RejectReason(TextBlock block, float minConfidence)
     {
@@ -322,6 +367,7 @@ public static class TextFilters
             (text.StartsWith("http", StringComparison.OrdinalIgnoreCase) || text.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ||
              text.Contains("://") || (text.Contains('@') && text.Contains('.'))))
             return "Endereço de site ou e-mail";
+        if (text.Length < 400 && Address().IsMatch(text)) return "Endereço de site ou perfil";
         return null;
     }
 

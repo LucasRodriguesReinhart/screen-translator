@@ -131,29 +131,24 @@ internal sealed partial class Brazilian : Accent
     /// <summary>Depois destas a frase recomeca, e o pronome fica onde esta.</summary>
     private static readonly HashSet<string> Restart = new(StringComparer.OrdinalIgnoreCase) { "e", "ou", "mas", "então", "depois", "agora", "hoje", "portanto", "assim", "por", "favor" };
 
-    private static readonly Dictionary<string, string> Phrases = new(StringComparer.OrdinalIgnoreCase)
+    /// <summary>Frases curtas que sozinhas nao dizem o que querem dizer; o arquivo e o mesmo do app de celular.</summary>
+    private static readonly Dictionary<string, string> Phrases = ReadPhrases();
+
+    private static Dictionary<string, string> ReadPhrases()
     {
-        ["save"] = "Salvar", ["save game"] = "Salvar jogo", ["load"] = "Carregar", ["load game"] = "Carregar jogo", ["new game"] = "Novo jogo", ["continue"] = "Continuar", ["resume"] = "Continuar",
-        ["start"] = "Começar", ["start game"] = "Começar o jogo", ["restart"] = "Recomeçar", ["retry"] = "Tentar de novo", ["try again"] = "Tentar de novo", ["quit"] = "Sair", ["exit"] = "Sair", ["quit game"] = "Sair do jogo",
-        ["no entry"] = "Entrada proibida", ["no smoking"] = "Proibido fumar", ["keep out"] = "Não entre", ["danger"] = "Perigo", ["warning"] = "Aviso", ["caution"] = "Cuidado", ["watch out"] = "Cuidado", ["look out"] = "Cuidado",
-        ["closed"] = "Fechado", ["sold out"] = "Esgotado", ["for sale"] = "À venda", ["do not disturb"] = "Não perturbe", ["prologue"] = "Prólogo", ["epilogue"] = "Epílogo", ["introduction"] = "Introdução",
-        ["oh my god"] = "Meu Deus", ["leave me alone"] = "Me deixe em paz", ["hurry up"] = "Depressa", ["of course"] = "Claro", ["no way"] = "De jeito nenhum",
-        ["back"] = "Voltar", ["next"] = "Próximo", ["previous"] = "Anterior", ["skip"] = "Pular", ["close"] = "Fechar", ["cancel"] = "Cancelar", ["confirm"] = "Confirmar", ["yes"] = "Sim", ["no"] = "Não", ["ok"] = "OK",
-        ["settings"] = "Configurações", ["options"] = "Opções", ["help"] = "Ajuda", ["about"] = "Sobre", ["home"] = "Início", ["search"] = "Buscar", ["share"] = "Compartilhar", ["delete"] = "Excluir", ["edit"] = "Editar", ["send"] = "Enviar",
-        ["sign in"] = "Entrar", ["log in"] = "Entrar", ["login"] = "Entrar", ["sign up"] = "Criar conta", ["log out"] = "Sair", ["sign out"] = "Sair", ["download"] = "Baixar", ["read more"] = "Leia mais", ["learn more"] = "Saiba mais", ["loading"] = "Carregando",
-        ["level up"] = "Subiu de nível", ["game over"] = "Fim de jogo", ["you died"] = "Você morreu", ["you win"] = "Você venceu", ["you lose"] = "Você perdeu", ["victory"] = "Vitória", ["defeat"] = "Derrota", ["paused"] = "Pausado", ["pause"] = "Pausa",
-        ["inventory"] = "Inventário", ["equipment"] = "Equipamento", ["equip"] = "Equipar", ["quest"] = "Missão", ["quests"] = "Missões", ["skills"] = "Habilidades", ["items"] = "Itens", ["map"] = "Mapa", ["use"] = "Usar", ["attack"] = "Atacar", ["defend"] = "Defender",
-        ["buy"] = "Comprar", ["sell"] = "Vender", ["shop"] = "Loja", ["do you want to save"] = "Deseja salvar", ["would you like to save"] = "Deseja salvar", ["save progress"] = "Salvar progresso", ["press start"] = "Aperte Start",
-        ["press any key"] = "Aperte qualquer tecla", ["press any key to continue"] = "Aperte qualquer tecla para continuar", ["press any button"] = "Aperte qualquer botão",
-        ["the end"] = "Fim", ["to be continued"] = "Continua", ["chapter"] = "Capítulo", ["contents"] = "Sumário", ["table of contents"] = "Sumário", ["foreword"] = "Prefácio", ["acknowledgments"] = "Agradecimentos", ["next chapter"] = "Próximo capítulo", ["previous chapter"] = "Capítulo anterior",
-        ["shut up"] = "Cale a boca", ["thank you"] = "Obrigado", ["thanks"] = "Obrigado", ["sorry"] = "Desculpe", ["hello"] = "Olá", ["hi"] = "Oi", ["goodbye"] = "Adeus", ["bye"] = "Tchau", ["good morning"] = "Bom dia", ["good night"] = "Boa noite", ["wait"] = "Espere", ["stop"] = "Pare", ["run"] = "Corra", ["damn it"] = "Droga", ["damn"] = "Droga",
-    };
+        var phrases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in System.Text.Encoding.UTF8.GetString(Tongues.Resource("frases.txt")).Split('\n'))
+            if (line.IndexOf('=') is > 0 and var at && line[0] != '#') phrases[line[..at]] = line[(at + 1)..].TrimEnd('\r');
+        return phrases;
+    }
 
     public override string? Phrase(string english)
     {
-        int end = english.Length;
-        while (end > 0 && !char.IsLetterOrDigit(english[end - 1])) end--;
-        return Phrases.TryGetValue(english[..end].Trim(), out var phrase) ? phrase + english[end..] : null;
+        int start = 0, end = english.Length;
+        while (start < end && !char.IsLetterOrDigit(english[start])) start++;
+        while (end > start && !char.IsLetterOrDigit(english[end - 1])) end--;
+        // "Hã? O quê" ja traz a sua pergunta: so a do fim vem do original.
+        return Phrases.TryGetValue(english[start..end].Replace('’', '\''), out var phrase) ? english[..start] + phrase + english[end..] : null;
     }
 
     private static readonly Regex Known = new(@"(?<![\p{L}-])(?:" + string.Join('|', Words.Keys.OrderByDescending(w => w.Length).Select(Regex.Escape)) + @")(?![\p{L}-])",
