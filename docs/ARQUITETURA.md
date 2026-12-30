@@ -1,6 +1,13 @@
 # Arquitetura
 
-C# / .NET 10, interface WPF, OCR em ONNX Runtime com DirectML.
+Dois programas com as mesmas regras e a mesma aparência, cada um escrito para o seu sistema:
+
+- **Computador** (`src/`): C# / .NET 10, interface WPF, OCR em ONNX Runtime com DirectML.
+- **Celular** (`android/`): Kotlin com as peças do próprio Android, ML Kit para ler imagens e um motor em C++. Ver [Celular](#celular-90).
+
+As regras que valem para os dois (juntar linhas em frases, português do Brasil, achar a língua, encaixar a tradução, ler livros) existem duas vezes, em C# e em Kotlin, com os mesmos testes. Quem mudar uma precisa mudar a outra.
+
+## Computador
 
 ```
 src/TelaTradutor.Core   motor, sem interface
@@ -9,15 +16,17 @@ src/TelaTradutor.Core   motor, sem interface
   Ocr/                  detector, reconhecedor, grades de kana e as sessões na placa (OnnxModel, ShapePlan)
   Text/                 agrupamento em frases, filtros com motivo, palpite de idioma
   Translation/          serviços, fila com lotes, cache, moldes de número, termos do jogo, traduções guardadas
+  Translation/Local/    o tradutor deste computador: modelos da Mozilla, idiomas baixados, português do Brasil
+  Reading/              o que o Leitor abre: EPUB, texto, página da web, foto; e a lista de leituras
   Context/              perfil do jogo, nomes aprendidos, quem fala, últimas falas
   Context/Ai/           a segunda etapa com IA: instalar, servidor local, pedidos, travas, servidor próprio
-  Layout/               LayoutEngine (posição e colisões)
+  Layout/               a aparência do original (TextLook), o fundo sem as letras (Backdrop), posição e colisões
   Pipeline/             LiveTranslator (ciclo ao vivo), OcrHost, espera de fala digitada, Snapshot
   VideoMemory.cs        quanto sobra na placa de vídeo
   Settings.cs, UserFolders.cs, Diagnostics.cs
 src/TelaTradutor.App    MainWindow, barra compacta, seletor de região, SessionController
-  Pages/                Traduzir, Histórico, Nomes e contexto, Ajustes, Diagnóstico
-  Brand/                cores, ícones, logo e movimento da LN STUDIOS
+  Pages/                Traduzir, Leitor, Histórico, Nomes e contexto, Ajustes, Diagnóstico
+  Brand/                cores, ícones e movimento do programa, e a logo da LN STUDIOS
   Controls/             peças que as páginas dividem
   Intro/                a abertura
   Overlay/              LayeredWindow (Win32) e o desenho das legendas
@@ -27,7 +36,7 @@ tools/OcrBench          compara modelos de leitura
 licencas/               textos das licenças de terceiros
 ```
 
-## Ciclo
+### Ciclo
 
 1. Captura o monitor. Com a tela quieta, espera o próximo quadro do Windows em vez de olhar de tempos em tempos.
 2. Compara com o quadro anterior. Sem mudança, não faz OCR.
@@ -41,7 +50,7 @@ licencas/               textos das licenças de terceiros
 
 Todo o estado das regiões pertence a uma única thread, o que evita condições de corrida.
 
-## Decisões
+### Decisões
 
 | Tema | Escolha | Motivo |
 |---|---|---|
@@ -51,12 +60,12 @@ Todo o estado das regiões pertence a uma única thread, o que evita condições
 | Captura | DXGI Desktop Duplication, com retorno para GDI | No Windows 10, a Windows Graphics Capture desenha uma borda amarela que não pode ser desligada. |
 | Camada | Janela Win32 com cor-chave | Ver abaixo. |
 | Pós-processamento do detector | Código próprio | Evita distribuir o OpenCV. |
-| Tradução | Google gratuito, com reserva automática MyMemory; DeepL Free opcional | Nada pode custar dinheiro. A reserva cobre as falhas do endpoint não oficial. |
+| Tradução | Modelos do Firefox Translations, executados aqui; Google gratuito (com reserva MyMemory) e DeepL Free opcionais | Na hora, sem internet, sem limite e sem mandar o texto a ninguém. A reserva cobre as falhas do endpoint não oficial do Google. |
 | Coerência | Frases quebradas em várias linhas são unidas antes de traduzir | Testado: o Google traduz cada linha isolada mesmo enviadas juntas; unir a frase é o que dá sentido. |
 | Descarte por confiança | Linhas abaixo de 0,70 não são traduzidas (ajustável) | `OcrBench --conf`: nas páginas com gabarito nenhuma linha abaixo de 0,70 saiu certa; entre 0,70 e 0,80 metade erra e a legenda leva "(?)". |
 | Japonês x chinês | Linha com kana e ideograma fora do Shift-JIS é decodificada de novo só com caracteres japoneses | O modelo lê os dois idiomas e, em imagem borrada, troca 勉強 por 勉强. A nova decodificação usa a mesma saída do modelo (sem custo de tempo). |
 | Grades de letras | `Ocr/KanaGrid.cs`: acha colunas/linhas de kana com passo regular, encaixa numa malha e relê cada casa em 3 recortes, só com kana permitido | Tela de nome de jogo: antes, colunas como "あかさたなはまやら" eram traduzidas como frases. Proteção: só vira grade se as vizinhas compartilham vogal ou consoante (tabela de kana), o que frases reais não fazem. |
-| Interface | Identidade LN STUDIOS, temas Dia e Noite, janela sem moldura padrão | Formas retas desenhadas em código; uma cor só acende por vez. |
+| Interface | Aparência de iOS em azul, branco e laranja, temas claro e escuro | Pedido de quem encomendou. A marca da LN STUDIOS fica só na abertura e no fim dos Ajustes. |
 
 ### Por que a camada não é uma janela WPF transparente
 
@@ -66,7 +75,7 @@ Todo o estado das regiões pertence a uma única thread, o que evita condições
 - Janela com "vidro" do DWM: a exclusão funcionou, mas os cliques não atravessavam.
 - Janela Win32 layered com cor-chave: exclusão e passagem de cliques funcionaram, no DXGI e no GDI.
 
-Consequência: a opacidade vale para a legenda inteira (texto incluído) e os cantos são retos.
+Consequência: a opacidade vale para a legenda inteira (texto incluído), e uma borda suave precisa ser misturada antes com o que está embaixo.
 
 ### DirectML
 
@@ -81,11 +90,37 @@ O Windows 10 traz um `DirectML.dll` antigo. Se ele for carregado, a GPU falha co
 
 `VideoMemory` usa a menor de duas medidas: o orçamento que o Windows dá ao processo e o que sobra na placa contando todos os programas.
 
-### Interface (8.0)
+### Tradutor deste computador (9.0)
 
-- **Uma janela, cinco páginas.** Cada página é um controle em `Pages/`; `MainWindow` tem o menu, o pé com Ligar e Legendas e a permissão de envio.
-- **Paletas.** `Palette.Dia.xaml` e `Palette.Noite.xaml` têm as mesmas chaves. `ThemeManager` troca o tema e a luz com o programa aberto. Nenhuma cor de tema fica escrita nas páginas.
-- **Movimento.** Tudo passa por `Motion`, que respeita "Reduzir animações" e a opção do Windows. Com o jogo na frente, a interface fica parada.
+`Translation/Local/` executa os modelos que a Mozilla treina para o Firefox (transformer pequeno, com SSRU no decodificador, em inteiros de 8 bits). O código que os executa é deste projeto: o do Firefox é C++ com dependências grandes, e aqui só se usa um tipo de modelo.
+
+- **Conta.** `Int8Matrix` usa VNNI ou AVX2 quando o processador tem, e uma versão portátil nos demais; as três dão o mesmo número. `Shortlist` limita as palavras candidatas às que o arquivo do modelo indica para cada frase.
+- **Quanto usa.** Metade dos núcleos, no máximo 4, e nunca a placa de vídeo. Os modelos abrem quando são precisos e fecham com o descanso.
+- **Caminho.** Quase todos os modelos têm o inglês em uma das pontas: do japonês para o português são dois passos (`LanguagePack.Route`). É por isso que o japonês, o chinês e o coreano saem piores do que no Google.
+- **Idiomas.** O inglês vem junto. Os outros vêm da Mozilla na primeira vez que aparecem, com tamanho e SHA-256 conferidos (`LanguagePackStore`). Baixar não envia nenhum texto.
+- **Língua do texto.** `LanguageGuess` decide pela escrita e pelas palavras pequenas. Texto curto vale a língua do que veio antes.
+- **Português do Brasil.** O modelo é treinado com português dos dois lados do Atlântico. `Brazilian` troca o que denuncia o europeu: palavras ("ecrã"), "tu" por "você", "estou a ler" por "estou lendo", a posição do pronome.
+- **Segunda opinião.** Com **Melhorar com a internet**, a do computador aparece na hora e a do Google toma o lugar dela quando chega.
+
+### Tradução no lugar do original (9.0)
+
+A legenda precisa parecer o texto da página, não uma etiqueta colada nela.
+
+- **`TextLook`** mede no original a cor da letra, a do contorno, a do fundo e o peso.
+- **`Backdrop`** refaz o fundo sem as letras: uma malha pequena de cores que o desenho liga por igual. Papel, balão, degradê e foto continuam por baixo da tradução.
+- **`LayoutEngine`** copia alinhamento, altura da primeira linha e passo entre linhas. A letra tem o tamanho da original; só diminui quando a tradução não cabe nem usando o espaço vazio em volta. Textos do mesmo tamanho na página diminuem juntos, para um parágrafo não ficar diferente do outro.
+- **Movimento.** Uma troca de tradução é uma mistura suave de 170 ms.
+
+### Leitor (9.0)
+
+`Reading/` transforma cada formato em um `Book`: capítulos com parágrafos e títulos. `ReadingFeed` traduz em volta de onde a pessoa está e um pouco adiante, nunca o livro inteiro. Página fotografada passa pelo OCR e por `PageText`, que descobre colunas, títulos e parágrafos partidos. `Shelf` guarda só o caminho do arquivo e onde a leitura parou.
+
+### Interface (9.0)
+
+
+- **Uma janela, seis páginas.** Cada página é um controle em `Pages/`; `MainWindow` tem o menu, o pé com Ligar e Legendas e a permissão de envio.
+- **Paletas.** `Palette.Dia.xaml` e `Palette.Noite.xaml` têm as mesmas chaves. `ThemeManager` troca o tema e a cor de destaque com o programa aberto. Nenhuma cor de tema fica escrita nas páginas.
+- **Movimento.** As curvas são molas, como no iOS. Tudo passa por `Motion`, que respeita "Reduzir animações" e a opção do Windows. Com o jogo na frente, a interface fica parada.
 - **A interface não custa leitura.** As janelas do programa, com as listas e dicas que elas abrem, são registradas por `OwnWindows` e não contam como mudança de tela.
 - **Legendas.** `CaptionPainter` desenha sobre a tela e também na prévia dos Ajustes: o desenho é o mesmo.
 - **Letra certa por idioma.** Japonês, chinês e coreano dividem códigos de ideograma com desenhos diferentes; `Letters` escolhe a letra pelo idioma do texto.
@@ -128,7 +163,51 @@ Desligada por padrão. A regra que manda em tudo: **a IA nunca atrasa nem derrub
 
 O modelo padrão é o Hy-MT3 1.8B. O Index-Translate 2B está no catálogo e quase empatou com ele na prova (ver o [relatório](RELATORIO_DE_TESTES.md)); o programa não tem uma tela para escolher.
 
-## Comparação de OCR
+## Celular (9.0)
+
+```
+android/motor     C++: executa os modelos de tradução e olha os pontos da imagem (cores, fundo, o que mudou)
+android/nucleo    Kotlin sem Android: frases, encaixe, português do Brasil, idiomas, livros, o vigia da tela
+android/app       o aplicativo
+  pages/          Traduzir, Leitor, Histórico, Ajustes e as folhas que sobem
+  screen/         captura, janela das legendas, botão flutuante, menu
+  ui/             as peças com aparência de iOS, a pilha de páginas e a abertura
+android/prova     usa o aplicativo em um aparelho ligado, mede e fotografa
+```
+
+O núcleo fica fora do Android para os testes dele rodarem em segundos, com o motor e o idioma de verdade.
+
+### Decisões do celular
+
+| Tema | Escolha | Motivo |
+|---|---|---|
+| Sistema | Android 8 ou mais novo; sem iPhone | O iOS não deixa um aplicativo desenhar sobre os outros nem ler a tela deles. |
+| Telas | As peças do próprio Android (`View`), sem Compose nem androidx | A aparência é toda própria, então a biblioteca só somaria peso. O aplicativo tem 16 MB, quase tudo do leitor de texto. |
+| Leitura | ML Kit, dentro do aparelho | Funciona sem internet e em qualquer aparelho com Android 8. O preço: ele não lê russo, ucraniano, árabe nem híndi, e manda ao Google estatísticas de uso, sem texto nem imagem. |
+| Tradução | Os mesmos modelos do computador, com o motor em C++ (NEON) | A conta de inteiros de 8 bits precisa das instruções próprias do processador, que o Kotlin não alcança. |
+| Tela dos outros aplicativos | `MediaProjection` | É o caminho oficial. O Android avisa e pede permissão a cada vez que se liga. |
+
+### O ciclo no celular
+
+1. `Capture` recebe um quadro só quando algo muda na tela.
+2. `Eye.sign` resume o quadro em quadradinhos de 24 pontos: claridade e aspereza de cada um.
+3. `Watcher` decide pelos resumos: ler quando a tela para, tirar as legendas quando ela muda, ler só em volta delas quando aparece algo longe.
+4. O nosso botão é apagado da cópia (`Pixels.erase`), e o ML Kit lê.
+5. `Ink.fit` acerta a caixa de cada linha: a do ML Kit é justa na tinta, e "come" sairia mais baixa que "boy".
+6. Daí em diante, as mesmas regras do computador: frases, tradução, aparência, encaixe.
+
+As legendas aparecem na própria captura. O `Watcher` guarda como a tela ficou com elas e compara com isso. Em um aparelho lento a janela demora a aparecer, então ele só guarda depois que ela avisou que terminou e que a captura já a mostra. Sem essa espera, o próprio aparecer das legendas parecia a página mudando, e elas piscavam sem parar. Foi assim na primeira prova em aparelho virtual.
+
+### Por que a página escurece um pouco
+
+Do Android 12 em diante, o toque só atravessa uma janela de outro aplicativo se ela tiver até 80% de opacidade. Um quinto da letra original sempre passa, e em cima de uma letra preta o branco mais claro possível é um cinza.
+
+- `Eye.veil` desconta o que passa: escurece ou clareia cada ponto da legenda para a soma dar a cor certa, até onde dá.
+- `Shade` escolhe um tom para a página inteira, o mínimo para a legenda poder ficar da mesma cor. O papel fica cinza-claro por igual, e a tradução não vira uma mancha.
+- **Cores exatas** (`ExactService`) é um serviço de acessibilidade, opcional. A janela dele não tem esse limite. Ele não lê o conteúdo das telas: só desenha e percebe quando algo rola.
+- No modo **Ao tocar**, a janela recebe o toque, e por isso pode ser opaca.
+
+## Comparação de OCR no computador
 
 Páginas sintéticas com gabarito (57 textos), Ryzen 5 5500 e Radeon RX 6600. Tempos médios por página. Saída completa em [comparacao-ocr.txt](evidencias/comparacao-ocr.txt).
 

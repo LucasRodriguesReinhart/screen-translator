@@ -1,26 +1,56 @@
-# TelaTradutor 8
+# Tela Tradutor
 
-Tradutor de tela para jogos no Windows. Ele lê o texto que aparece na tela, traduz e desenha a tradução por cima, na mesma hora. Gratuito, sem cadastro.
+Lê o que está na tela, traduz e põe a tradução **no lugar do texto original**, como se a página já tivesse sido escrita em português. Para quem lê livros, quadrinhos, artigos e jogos em outra língua. Funciona sem internet, sem cadastro e sem custo.
 
-| O jogo | Com o TelaTradutor |
+Há duas versões: para **computador** (Windows) e para **celular** (Android).
+
+| A página original | Com o Tela Tradutor |
 |---|---|
-| ![Cena de jogo com menu e fala em japonês](docs/evidencias/legendas-antes.png) | ![A mesma cena com as legendas em português](docs/evidencias/legendas-depois.png) |
+| ![Página de livro em inglês](docs/evidencias/leitura-antes.png) | ![A mesma página em português, com o mesmo papel e a mesma letra](docs/evidencias/leitura-depois.png) |
 
-As imagens deste documento são desenhos do próprio programa com um jogo e textos inventados.
+| O quadrinho original | Com o Tela Tradutor |
+|---|---|
+| ![Página de quadrinho em inglês](docs/evidencias/quadrinho-antes.png) | ![A mesma página com os balões em português](docs/evidencias/quadrinho-depois.png) |
 
-**O que ainda não foi testado:** a 8.0 foi testada com telas simuladas, em um PC só (Windows 10, Radeon RX 6600). Nada dela foi medido em um jogo de verdade. Também não foram testados Windows 11, placas NVIDIA ou Intel, mais de um monitor e escala do Windows acima de 100%. Detalhes no [relatório de testes](docs/RELATORIO_DE_TESTES.md).
+As imagens deste documento são desenhos do próprio programa, com textos inventados.
 
-## Usar
+**O que ainda não foi testado:** a versão de celular só rodou em aparelhos virtuais (Android 8, 12 e 16), nunca em um celular de verdade. A de computador foi testada com telas simuladas; nada foi medido em um jogo de verdade. Detalhes no [relatório de testes](docs/RELATORIO_DE_TESTES.md).
 
-1. Feche a versão anterior. A 7.0 e as versões 8 não funcionam ao mesmo tempo. Suas preferências continuam valendo.
-2. Abra `TelaTradutor.exe`. Não precisa instalar. O arquivo não fica neste repositório, porque passa do limite de tamanho do GitHub: veja [Compilar](#compilar). Na primeira vez ele grava os modelos de leitura (cerca de 190 MB) em `%LOCALAPPDATA%\TelaTradutor`.
-3. Em **Traduzir**, escolha o que ler: a **Tela** inteira, uma **Janela** ou uma **Região** marcada com o mouse.
-4. Escolha os idiomas. O destino padrão é português do Brasil.
-5. Clique em **Ligar** ou aperte `Ctrl+Alt+T`. Na primeira vez ele pede permissão para enviar os textos ao tradutor.
+## O que as duas versões fazem
+
+- **Tradução na hora, no próprio aparelho.** Os modelos são os do tradutor do Firefox, da Mozilla. Nenhum texto sai do aparelho.
+- **No lugar do original.** A tradução copia o fundo, a cor, o contorno, o peso, o alinhamento e o tamanho da letra do texto que substitui.
+- **Leitor.** Abre livros (EPUB), textos, páginas da web salvas e fotos de página, e mostra tudo traduzido como um livro: letra e folha ajustáveis, capítulos, voz, o original ao tocar no parágrafo, e continua de onde você parou.
+- **Português do Brasil.** "Você" e não "tu", "tela" e não "ecrã".
+- **18 idiomas:** português, inglês, espanhol, francês, alemão, italiano, holandês, polonês, turco, vietnamita, indonésio, russo, ucraniano, árabe, híndi, japonês, chinês e coreano. Cada um é baixado uma vez, na primeira vez que aparece (de 13 a 60 MB).
+- **Tema claro e escuro.**
+
+O que ler na tela depende da escrita: a versão de computador não lê híndi na tela, e a de celular lê as letras latinas, o japonês, o chinês e o coreano. No Leitor, textos e livros funcionam em todos.
+
+## No celular
+
+![Traduzir, Leitor, um livro aberto e o menu do botão](docs/evidencias/celular.png)
+
+1. Abra a última execução aprovada de [Android](../../actions/workflows/android.yml), já conectado à sua conta do GitHub, e baixe `TelaTradutor-celular.apk` no fim da página (16 MB). Abra o arquivo no aparelho e permita a instalação quando o Android perguntar. Precisa do Android 8 ou mais novo. Se o aparelho recusar, use `TelaTradutor-qualquer-aparelho.apk`.
+2. Em **Traduzir**, toque em **Ligar**. Na primeira vez ele explica as duas permissões que o Android pede: aparecer sobre os outros aplicativos e ler a tela.
+3. Abra o que quiser ler. Quando a tela para, a tradução entra no lugar do texto. Ao rolar, ela sai na hora e volta no lugar novo.
+
+- **O botão flutuante:** um toque mostra o original e, no seguinte, volta a tradução. Segure para abrir o menu. Arraste para mudar de lugar.
+- **Ao tocar:** se preferir, ele só traduz quando você toca no botão.
+- **Outras formas:** tirar ou escolher uma foto, escrever, compartilhar um texto ou livro com o aplicativo, ou selecionar um trecho em qualquer aplicativo e tocar em **Traduzir**.
+- **Atalho:** dá para pôr o botão **Tradução da tela** na barra que desce do alto.
+
+**A página escurece um pouco.** Do Android 12 em diante, uma janela que deixa o toque passar não pode ser opaca. Por isso o aplicativo iguala o tom da página inteira, e a tradução não aparece como uma mancha. Para ter a cor exata, ligue **Cores exatas** nos Ajustes: é um serviço de acessibilidade que só desenha a tradução e percebe quando algo rola.
+
+**Não há versão para iPhone.** O iOS não deixa um aplicativo desenhar sobre os outros.
+
+## No computador
+
+1. Abra `TelaTradutor.exe`. Não precisa instalar. O arquivo não fica neste repositório, porque passa do limite de tamanho do GitHub: veja [Compilar](#compilar). Na primeira vez ele grava os modelos em `%LOCALAPPDATA%\TelaTradutor`.
+2. Em **Traduzir**, escolha o que ler: a **Tela** inteira, uma **Janela** ou uma **Região** marcada com o mouse.
+3. Clique em **Ligar** ou aperte `Ctrl+Alt+T`.
 
 ![Página Traduzir](docs/evidencias/interface-traduzir.png)
-
-### Durante o jogo
 
 | Atalho | O que faz |
 |---|---|
@@ -28,50 +58,38 @@ As imagens deste documento são desenhos do próprio programa com um jogo e text
 | `Ctrl+Alt+H` | Esconde ou mostra as legendas, para conferir o original |
 | `Ctrl+Alt+M` | Troca a janela pela barra compacta e volta |
 
-A barra compacta fica por cima do jogo e não tira o foco dele.
+A barra compacta fica por cima e não tira o foco do que você está usando. Em jogos, use **janela sem bordas**: tela cheia exclusiva e vídeos protegidos podem aparecer pretos para o programa.
 
 ![Barra compacta](docs/evidencias/interface-compacta.png)
 
-Use o jogo em **janela sem bordas**. Tela cheia exclusiva e vídeos protegidos podem aparecer pretos para o programa.
+O **Leitor** tem uma página própria:
 
-## O que há de novo na 8.1
+![Um livro aberto no Leitor](docs/evidencias/interface-leitor.png)
 
-**Legenda rápida**, para quem usa a [IA local](#ia-local-experimental): na maioria das falas, a legenda aparece sem esperar a internet. Sem a IA, o tempo é o da 8.0.
+### O que há de novo na 9.0
 
-## O que há de novo na 8.0
+- **Tradutor no próprio computador**, ligado de fábrica. Uma página de livro de 10 parágrafos leva cerca de 0,1 segundo. Google e DeepL continuam disponíveis, só se você escolher.
+- **No lugar do original:** antes, a tradução era uma legenda por cima.
+- **Leitor** de livros, textos e fotos.
+- **Visual novo**, em azul, branco e laranja, com tema claro e escuro, e animações com mola.
+- **Menos memória** na leitura da tela.
 
-- **Legenda mais rápida.** Veja a tabela abaixo.
-- **Fala digitada letra a letra** não é mais traduzida pela metade: nos testes, os pedidos de fala incompleta caíram de 2 a 3 por rodada para zero.
-- **Nomes e contexto.** Você diz como cada nome deve ficar e se é ele ou ela. O programa guarda isso por jogo e também sugere nomes que viu várias vezes.
-- **Quem fala.** O nome acima da fala é separado dela e, se você marcar "ela", o programa ajusta frases como "Estou cansado" para "Estou cansada".
-- **Corrigir no Histórico.** A correção passa a valer sempre que a mesma fala aparecer naquele jogo.
-- **IA local, experimental.** Desligada por padrão. Veja [abaixo](#ia-local-experimental).
-- **Interface nova**, com os temas Dia e Noite.
+![Tema escuro](docs/evidencias/interface-noite.png)
 
-![Tema Noite](docs/evidencias/interface-noite.png)
-
-| Medida (mediana) | 7.0 | 8.0 |
-|---|---|---|
-| Fala nova com a tela parada, até a legenda | 178 ms | 52 ms |
-| Fala nova com o fundo em movimento, até a legenda | 647 ms | 504 ms |
-| Processador com o fundo em movimento, idioma fixo em inglês | 12,7% de um núcleo | 7,0% |
-
-Medido em telas simuladas, com um tradutor de mentira que responde em 0 ms na primeira linha e em 250 ms na segunda. **No uso real, some o tempo da internet.** Ryzen 5 5500 e Radeon RX 6600.
-
-**O que piorou:** no fim do teste, a 8.0 ocupava mais memória que a 7.0: 2,1 GB de memória comum (+12%) e 1,3 GB da placa de vídeo (+17%). Com a tradução desligada há mais de 5 minutos, devolve parte: fica em cerca de 1,5 GB e 0,5 GB.
-
-## Nomes e contexto
+### Nomes e contexto
 
 ![Página Nomes e contexto](docs/evidencias/interface-nomes.png)
 
-- **No jogo / Na tradução:** o nome como aparece na tela e como você quer ler.
+- **No original / Na tradução:** o nome como aparece na tela e como você quer ler.
 - **Quem é:** ele ou ela. Pode mudar, por exemplo, "obrigado" e "obrigada".
 - **Também é palavra comum:** marque nomes como Hikari, que também quer dizer luz.
 - **Sugestões:** nomes que apareceram várias vezes. Guarde ou dispense.
 
-O programa tenta manter os nomes iguais, mas o tradutor às vezes perde um deles. Dentro de uma frase, os nomes valem com o Google. Com DeepL e MyMemory, o programa só acerta o nome quando ele é o texto inteiro ou quando reconhece a grafia na resposta.
+O programa tenta manter os nomes iguais, mas o tradutor às vezes perde um deles. Dentro de uma frase, os nomes valem com o tradutor do computador e com o Google. Com DeepL e MyMemory, o programa só acerta o nome quando ele é o texto inteiro ou quando reconhece a grafia na resposta.
 
-## IA local, experimental
+### IA local, experimental
+
+É outra coisa: um modelo de conversa, opcional, que você instala à parte. O tradutor que vem ligado não precisa dela. As medidas desta seção são da versão 8, com o Google como tradutor; com o do computador, que responde quase na hora, a IA só entra depois, para corrigir falas que dependem da conversa.
 
 **O que faz.** A IA lê a fala junto com as duas anteriores para acertar quem fala, ele ou ela, você ou vocês, palavras de dois sentidos. Se responde antes do serviço de tradução, a legenda já aparece com o texto dela. Se responde até 1,5 segundo depois e há uma fala anterior ou "ele" ou "ela" marcado, entra no lugar da que estava, uma vez só. Se demorar mais, falhar ou faltar memória, fica a do serviço.
 
@@ -105,28 +123,39 @@ O programa tenta manter os nomes iguais, mas o tradutor às vezes perde um deles
 
 **Servidor próprio (avançado).** Em **Ajustes > Tradução** você pode indicar um servidor seu, compatível com a API da OpenAI, no lugar da IA local. Esse caminho só foi testado com um servidor de mentira.
 
-## Serviços de tradução
+### Serviços de tradução
 
 | Serviço | Chave | Observação |
 |---|---|---|
-| Google gratuito (padrão) | não | Não é uma API oficial: pode limitar ou falhar. |
+| **Neste computador** (padrão) | não | Sem internet e sem limite. Ligando **Melhorar com a internet**, a tradução aparece na hora e logo depois é trocada pela do Google. |
+| Google gratuito | não | Não é uma API oficial: pode limitar ou falhar. Costuma acertar mais em japonês, chinês e coreano. |
 | MyMemory (reserva do Google) | não | Gratuito, com limite diário. Entra quando o Google falha ou em **Traduzir de novo**. |
-| DeepL API Free (opcional) | sim, do plano Free | Só aceita chaves gratuitas (terminam em `:fx`). Se falhar, se a cota acabar ou em **Traduzir de novo**, os textos vão para o Google. |
+| DeepL API Free | sim, do plano Free | Só aceita chaves gratuitas (terminam em `:fx`). Se falhar, se a cota acabar ou em **Traduzir de novo**, os textos vão para o Google. |
+
+O celular usa só o tradutor do próprio aparelho.
 
 ## Privacidade
 
-As imagens da tela são lidas no seu computador. Elas não são salvas nem enviadas.
+As imagens da tela são lidas no seu aparelho. Elas não são salvas nem enviadas. De fábrica, o texto também não sai.
+
+**O que sai do celular**
+
+| Para onde | O que recebe | Quando |
+|---|---|---|
+| Servidor de modelos da Mozilla, no Google Cloud | Só o pedido de download | Na primeira vez de cada idioma |
+| Google, pelo leitor de imagens (ML Kit) | Modelo do aparelho, tempos e erros da leitura. Nunca a imagem nem o texto | O próprio ML Kit envia, e não há como desligar |
 
 **O que sai do computador**
 
 | Para onde | O que recebe | Quando |
 |---|---|---|
-| Google gratuito | O texto lido. Os nomes que você fixou, e os aprendidos na sessão, vão dentro da frase em que aparecem | É o serviço padrão, ou a reserva do DeepL |
-| MyMemory ou DeepL | Só o texto lido | Quando está em uso |
-| Servidor próprio de IA | A fala, as duas anteriores com as legendas, quem fala, os nomes da sua lista que aparecem na conversa e o que você escreveu em **Sobre o jogo** | Só se você indicar um. Com a **Legenda rápida**, que ali começa desligada, vão quase todas as falas; sem ela, só as que têm fala anterior ou quem fala com "ele" ou "ela" marcado |
+| Servidor de modelos da Mozilla, no Google Cloud | Só o pedido de download | Na primeira vez de cada idioma. O inglês já vem junto |
+| Google gratuito | O texto lido. Os nomes que você fixou, e os aprendidos na sessão, vão dentro da frase em que aparecem | Só se você escolher o Google ou o DeepL, ou ligar **Melhorar com a internet** |
+| MyMemory ou DeepL | Só o texto lido | Só se você escolher o Google ou o DeepL |
+| Servidor próprio de IA | A fala, as duas anteriores com as legendas, quem fala, os nomes da sua lista que aparecem na conversa e o que você escreveu em **Sobre a obra** | Só se você indicar um. Com a **Legenda rápida**, que ali começa desligada, vão quase todas as falas; sem ela, só as que têm fala anterior ou quem fala com "ele" ou "ela" marcado |
 | GitHub e Hugging Face | Só o pedido de download | Só ao instalar a IA local |
 
-A IA local não envia nada: ela roda no seu computador e só o próprio programa fala com ela. O texto continua indo também ao serviço de tradução, mesmo quando a legenda que aparece é a da IA.
+O programa pergunta antes de enviar qualquer texto pela primeira vez. A IA local não envia nada: ela roda no seu computador e só o próprio programa fala com ela.
 
 Programas da lista **Programas que nunca são traduzidos** ficam de fora, e a tradução pausa quando o título da janela da frente tem palavras como "senha" ou "banco". As duas listas ficam em **Ajustes > Privacidade**.
 
@@ -138,21 +167,27 @@ Programas da lista **Programas que nunca são traduzidos** ficam de fora, e a tr
 | `%APPDATA%\TelaTradutor\perfis` | Um arquivo de texto por jogo: nomes, correções, sugestões dispensadas e **Sobre o jogo**. Não é criptografado. Uma correção guarda também a fala original |
 | `%LOCALAPPDATA%\TelaTradutor\traducoes.dat` | Traduções guardadas, criptografadas. Só existe se você ligar **Lembrar traduções entre sessões**. **Apagar traduções guardadas** remove |
 | `%LOCALAPPDATA%\TelaTradutor\logs` | Registro de erros e horários, sem os textos lidos, e `ia-servidor.log`, da IA local. **Desligado de fábrica**: só existe se você ligar **Guardar um registro neste computador** em **Ajustes > Privacidade** |
-| `%LOCALAPPDATA%\TelaTradutor\models-6.0.0` | Modelos de leitura |
+| `%LOCALAPPDATA%\TelaTradutor\models-6.0.0` | Modelos de leitura e o inglês do tradutor |
+| `%LOCALAPPDATA%\TelaTradutor\idiomas` | Os outros idiomas baixados |
+| `%LOCALAPPDATA%\TelaTradutor\leituras.json` | Os livros abertos no Leitor e onde você parou em cada um |
 | `%LOCALAPPDATA%\TelaTradutor\ia` | A IA local, se você instalar. **Remover** apaga |
 
 O Histórico, os nomes aprendidos sozinhos, as últimas falas e, com o registro desligado, a lista de erros do Diagnóstico ficam só na memória e somem ao fechar o programa. Desligar o registro não apaga o que já estava gravado, e no modo **Janela** você escolhe o jogo de novo a cada vez que abre o programa.
 
+No celular, os livros abertos, o ponto de leitura, o histórico e os idiomas ficam na área do aplicativo, que nenhum outro lê, e somem se você o desinstalar. O histórico pode ser apagado ou desligado.
+
 ## Requisitos e limites
 
-- Windows 10 versão 2004 ou mais novo, 64 bits, e internet para traduzir.
-- Placa de vídeo com DirectX 12 é recomendada. Sem ela, a leitura usa o processador e um modelo menor.
-- Lê japonês, chinês, coreano, inglês e outras línguas de alfabeto latino, russo, ucraniano e árabe. Não lê híndi, tailandês e outras escritas.
+- **Celular:** Android 8 ou mais novo. Aplicativos de banco e vídeos protegidos não deixam ler a tela.
+- **Computador:** Windows 10 versão 2004 ou mais novo, 64 bits. Internet só para baixar outros idiomas além do inglês.
+- No computador, uma placa de vídeo com DirectX 12 é recomendada. Sem ela, a leitura usa o processador e um modelo menor.
+- Na tela, o computador lê japonês, chinês, coreano, alfabeto latino, russo, ucraniano e árabe. O celular lê japonês, chinês, coreano e alfabeto latino.
+- O tradutor do aparelho é bom entre línguas europeias. Em japonês, chinês e coreano ele erra mais, porque passa pelo inglês.
 - Letras muito estilizadas, borradas ou pequenas ainda saem erradas.
 - Na primeira caixa de fala, um nome desconhecido e sem aspas ou colchetes pode sair colado na frase.
-- Jogos dentro do mesmo emulador dividem a mesma lista de nomes.
+- No computador, jogos dentro do mesmo emulador dividem a mesma lista de nomes.
 
-## Se algo não funcionar
+## Se algo não funcionar no computador
 
 - **Diagnóstico** mostra cada texto lido, a tradução ou o motivo de não aparecer, e quanto tempo cada etapa leva.
 
@@ -168,13 +203,16 @@ O Histórico, os nomes aprendidos sozinhos, as últimas falas e, com o registro 
 
 # Para quem programa
 
-C# / .NET 10, WPF, PaddleOCR em ONNX Runtime com DirectML.
+- **Computador:** C# / .NET 10, WPF, PaddleOCR em ONNX Runtime com DirectML, e um motor próprio em C# para os modelos da Mozilla.
+- **Celular** (`android/`): Kotlin com as peças do próprio Android, ML Kit para ler imagens e um motor próprio em C++ para os mesmos modelos.
 
 - [Arquitetura e decisões](docs/ARQUITETURA.md)
 - [Relatório de testes](docs/RELATORIO_DE_TESTES.md)
 - [Componentes de terceiros](docs/AVISOS_DE_TERCEIROS.md)
 
 ## Compilar
+
+### Computador
 
 Precisa do SDK do .NET 10 (usado aqui: 10.0.404) e de acesso ao nuget.org. Baixe antes os modelos de leitura, cerca de 200 MB:
 
@@ -190,7 +228,19 @@ O script confere a soma SHA-256 de cada arquivo e recusa os que forem diferentes
 
 O resultado fica em `dist`: o `TelaTradutor.exe`, com os modelos dentro, e a pasta `licencas`, que precisa ir junto se você passar o programa adiante.
 
+### Celular
+
+Precisa do JDK 21 e do SDK do Android com o NDK 27.3. Na pasta `android`:
+
+```
+./gradlew :app:assembleRelease
+```
+
+Os aplicativos ficam em `app/build/outputs/apk/release`, um por tipo de processador e um que serve para todos. Sem uma chave própria eles saem com a de testes, que serve para instalar à mão, mas não para uma loja. Para usar a sua, defina `CHAVE_ANDROID` (o caminho do arquivo), `CHAVE_ANDROID_SENHA` e `CHAVE_ANDROID_NOME`.
+
 ## Testar
+
+### Computador
 
 | Comando | O que faz |
 |---|---|
@@ -207,6 +257,16 @@ O programa de testes, `TelaTradutor.Tests.exe`, aceita também:
 | `--jogo` | Abre um jogo de mentira, para testar à mão |
 
 `tools\MotorBench` compara a velocidade de duas versões do motor, e `tools\OcrBench` compara modelos de leitura.
+
+### Celular
+
+| Comando, em `android` | O que faz |
+|---|---|
+| `./gradlew :nucleo:test` | Tradutor, montagem das frases, livros e histórico, sem Android |
+| `./gradlew :app:testDebugUnitTest` | Todas as telas, claras e escuras, e fotos de cada uma em `app/build/telas` |
+| `python3 prova/aparelho.py PASTA_DOS_APKS PASTA_DAS_FOTOS` | Em um aparelho ligado: traduz por cima de outro aplicativo, mede o tempo e fotografa |
+
+O GitHub roda tudo isso a cada envio: os testes do computador em Windows, e os do celular também em aparelhos virtuais com Android 8, 12 e 16.
 
 ## Licenças e marca
 

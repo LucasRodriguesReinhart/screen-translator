@@ -71,3 +71,45 @@ jobs:
           & $exe --memory cpu
       - name: Ciclo ao vivo com telas simuladas
         run: .\tests\TelaTradutor.Tests\bin\Release\net10.0-windows\TelaTradutor.Tests.exe --offline legenda,paginas,precarga,pagina,parado,quieta,cursor
+
+  # O programa pronto, com os modelos dentro: fica para baixar na pagina da execucao. Antes, e usado numa area de trabalho de verdade.
+  aplicativo:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/cache@v4
+        with:
+          path: models
+          key: modelos-${{ hashFiles('tools/baixar-modelos.ps1') }}
+      - name: Baixar os modelos
+        run: .\tools\baixar-modelos.ps1
+      - name: Gerar o programa
+        run: .\build.ps1 -Publish
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TelaTradutor-computador
+          path: dist
+          compression-level: 3
+      - name: Compilar os testes
+        run: dotnet build tests/TelaTradutor.Tests -c Release
+      - name: Usar o programa na tela
+        if: ${{ !cancelled() }}
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Start-Sleep 3
+          .\tools\provar-programa.ps1 dist\TelaTradutor.exe fotos
+      - name: Cenarios na tela, com o tradutor do computador
+        if: ${{ !cancelled() }}
+        run: |
+          $prova = Start-Process .\tests\TelaTradutor.Tests\bin\Release\net10.0-windows\TelaTradutor.Tests.exe '--integration', '--only', 'captura,camada,navegador,leitura,video,trocas,estabilidade' -Wait -PassThru -WindowStyle Hidden
+          Get-ChildItem docs\evidencias\resultado-integracao-*.txt | Get-Content -Encoding UTF8
+          exit $prova.ExitCode
+      - name: Fotos no registro
+        if: ${{ !cancelled() }}
+        run: |
+          .\tools\fotos-no-registro.ps1 fotos
+          .\tools\fotos-no-registro.ps1 docs\evidencias 'tela-*.png'

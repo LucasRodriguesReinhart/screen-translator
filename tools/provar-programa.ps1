@@ -1,0 +1,97 @@
+# Prova o programa publicado numa area de trabalho do Windows, como a pessoa o usa: abre, ve a abertura, liga pelo
+# atalho por cima de um navegador e confere. Feito para a maquina do GitHub (muda a resolucao da tela dela).
+#   provar-programa.ps1 CAMINHO_DO_EXE PASTA_DAS_FOTOS
+param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Fotos)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+New-Item -ItemType Directory -Force $Fotos | Out-Null
+$falhas = @()
+
+function Confere([bool]$certo, [string]$que) {
+    Write-Host ($(if ($certo) { 'ok      ' } else { 'FALHOU  ' }) + $que)
+    if (-not $certo) { $script:falhas += $que }
+}
+function Foto([string]$nome) {
+    $tela = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $imagem = New-Object System.Drawing.Bitmap $tela.Width, $tela.Height
+    $lapis = [System.Drawing.Graphics]::FromImage($imagem)
+    $lapis.CopyFromScreen($tela.Location, [System.Drawing.Point]::Empty, $tela.Size)
+    $lapis.Dispose()
+    $imagem.Save((Join-Path $Fotos "$nome.png"))
+    $imagem.Dispose()
+}
+# O que esta escrito na janela do programa, como um leitor de tela o le.
+function Textos($processo) {
+    $processo.Refresh()
+    if ($processo.MainWindowHandle -eq 0) { return @() }
+    $janela = [System.Windows.Automation.AutomationElement]::FromHandle($processo.MainWindowHandle)
+    $janela.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }
+}
+function Aperta($processo, [string]$nome) {
+    $janela = [System.Windows.Automation.AutomationElement]::FromHandle($processo.MainWindowHandle)
+    $condicao = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), $nome
+    foreach ($peca in $janela.FindAll('Descendants', $condicao)) {
+        foreach ($jeito in [System.Windows.Automation.SelectionItemPattern]::Pattern, [System.Windows.Automation.InvokePattern]::Pattern, [System.Windows.Automation.TogglePattern]::Pattern) {
+            $forma = $null
+            if ($peca.TryGetCurrentPattern($jeito, [ref]$forma)) {
+                if ($forma -is [System.Windows.Automation.SelectionItemPattern]) { $forma.Select() } elseif ($forma -is [System.Windows.Automation.InvokePattern]) { $forma.Invoke() } else { $forma.Toggle() }
+                return $true
+            }
+        }
+    }
+    return $false
+}
+
+Write-Host "tela: $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
+$pagina = Join-Path $env:TEMP 'pagina.html'
+@'
+<!doctype html><meta charset="utf-8"><title>The lighthouse keeper</title>
+<body style="margin:60px 80px;background:#fbf8f1;color:#24211c;font:21px/1.6 Georgia,serif;max-width:620px">
+<h1 style="font:700 36px/1.3 Arial">The lighthouse keeper</h1>
+<p>Every evening, when the last ships had gone home, the keeper climbed the stairs with a lamp in his hand and looked out at the sea.</p>
+<p>He had lived there for thirty years. The village thought he was a lonely man, but he had never felt alone, because the light always answered him.</p>
+<p>One night the wind broke the window, and the lamp went out. For the first time, the whole coast was dark.</p>
+<p>He waited until morning. Then he wrote a letter to his daughter, who lived on the other side of the ocean, and asked her to come back.</p>
+'@ | Set-Content -Encoding utf8 $pagina
+$perfil = Join-Path $env:TEMP 'navegador-de-prova'
+$edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+Start-Process $edge "--no-first-run --no-default-browser-check --user-data-dir=`"$perfil`" --window-position=960,0 --window-size=940,1000 --app=file:///$($pagina -replace '\\', '/')"
+Start-Sleep 6
+
+$relogio = [Diagnostics.Stopwatch]::StartNew()
+$programa = Start-Process $Exe -PassThru
+while ($programa.MainWindowHandle -eq 0 -and $relogio.Elapsed.TotalSeconds -lt 60) { Start-Sleep -Milliseconds 50; $programa.Refresh() }
+Write-Host "a primeira janela apareceu em $($relogio.ElapsedMilliseconds) ms"
+Start-Sleep -Milliseconds 1400
+Foto 'programa-abertura'
+Start-Sleep 12
+Foto 'programa-inicio'
+$escrito = Textos $programa
+Confere ($escrito -contains 'Leitor') 'a janela principal aparece depois da abertura'
+
+[System.Windows.Forms.SendKeys]::SendWait('^%t')
+$fim = (Get-Date).AddSeconds(90)
+$traduzido = $false
+while (-not $traduzido -and (Get-Date) -lt $fim) {
+    Start-Sleep 2
+    $traduzido = [bool](Textos $programa | Where-Object { $_ -match 'farol|escada|aldeia|vila' })
+}
+Confere $traduzido 'o atalho liga, e a pagina do navegador e traduzida'
+Start-Sleep 3
+Foto 'programa-traduzindo'
+foreach ($lugar in 'Leitor', 'Histórico', 'Nomes e contexto', 'Ajustes', 'Diagnóstico') {
+    Confere (Aperta $programa $lugar) "abre $lugar"
+    Start-Sleep 2
+    Foto ('programa-' + ($lugar -replace ' .*', '').ToLowerInvariant().Normalize('FormD') -replace '\p{M}', '')
+}
+$programa.Refresh()
+Write-Host "memoria: $([int]($programa.PrivateMemorySize64 / 1MB)) MB privada, $([int]($programa.WorkingSet64 / 1MB)) MB em uso"
+Confere (-not $programa.HasExited) 'o programa continua aberto'
+$erros = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2; StartTime = (Get-Date).AddMinutes(-10) } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'TelaTradutor' }
+Confere (-not $erros) 'nenhum erro registrado no Windows'
+$erros | Select-Object -First 2 | ForEach-Object { Write-Host $_.Message }
+$programa.CloseMainWindow() | Out-Null
+Confere ($programa.WaitForExit(15000)) 'fechar a janela encerra o programa'
+
+Write-Host "`nfalhas: $(if ($falhas) { $falhas -join '; ' } else { 'nenhuma' })"
+exit $falhas.Count
