@@ -123,6 +123,7 @@ class ReadingPage(stage: Stage, private val book: Book, private var reading: Rea
         }
     }
 
+    internal val atStart get() = list.firstVisiblePosition == 0 && list.getChildAt(0).top == list.paddingTop
     internal fun translated(count: Int) = (0 until minOf(count, book.pieces.size)).all { book.pieces[it].kind == PieceKind.Break || feed[it] != null }
 
     private fun tap(i: Int) {
@@ -314,14 +315,17 @@ class ReadingPage(stage: Stage, private val book: Book, private var reading: Rea
     override fun hidden() { stopVoice(); save(); bars(!context.isDark) }
     override fun closed() { feed.close(); window(false) }
 
+    /** O paragrafo no alto da pagina, e quanto dele ja passou. */
+    private var high = reading.place.coerceIn(0, book.pieces.lastIndex) to 0
+
     override fun insets(edges: Rect, keyboard: Int) {
         host.insets(edges)
         val side = maxOf(context.dp(22), (context.resources.displayMetrics.widthPixels - context.dp(620)) / 2)
-        // A linha que estava no alto continua no alto, embaixo da barra.
-        val first = list.firstVisiblePosition
-        val top = (list.getChildAt(0)?.top ?: list.paddingTop) - list.paddingTop
+        // A linha que estava no alto continua no alto, embaixo da barra. Dois avisos seguidos chegam antes de a lista se arrumar: as
+        // linhas ainda estao onde o primeiro as achou, e vale o que ele viu.
+        if (!list.isLayoutRequested && list.childCount > 0) high = list.firstVisiblePosition to list.getChildAt(0).top - list.paddingTop
         list.setPadding(edges.left + side - context.dp(10), edges.top + context.dp(56), edges.right + side - context.dp(10), edges.bottom + context.dp(56))
-        list.setSelectionFromTop(if (list.childCount == 0) reading.place.coerceIn(0, book.pieces.lastIndex) else first, top)
+        list.setSelectionFromTop(high.first, high.second)
         (progress.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin = edges.bottom + context.dp(10)
         progress.requestLayout()
     }

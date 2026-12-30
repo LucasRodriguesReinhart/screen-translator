@@ -93,7 +93,7 @@ public static class LocalTranslationTests
         {
             foreach (var (from, to) in new[]
             {
-                ("Ele está a fazer o jantar.", "Ele está fazendo o jantar."), ("O meu pai deu-me um livro.", "O meu pai me deu um livro."), ("Amo-te.", "Te amo."), ("Chama-me amanhã.", "Chama-me amanhã."),
+                ("Ele está a fazer o jantar.", "Ele está fazendo o jantar."), ("O meu pai deu-me um livro.", "O meu pai me deu um livro."), ("Amo-te.", "Te amo."), ("Onde esteve? Procurei-te a noite toda!", "Onde esteve? Te procurei a noite toda!"), ("Senta-te.", "Senta-te."), ("Vou-te mostrar o mapa.", "Vou te mostrar o mapa."), ("Ela quer-me ver.", "Ela quer me ver."), ("Chama-me amanhã.", "Chama-me amanhã."),
                 ("O telemóvel caiu no autocarro.", "O celular caiu no ônibus."), ("É um fenómeno económico.", "É um fenômeno econômico."), ("Porque você veio?", "Por que você veio?"), ("Vim porque quis.", "Vim porque quis."),
                 ("O FACTO É ESSE", "O FATO É ESSE"), ("Começou a chover.", "Começou a chover."),
             }) Equal(to, Brazilian.Instance.Fix(from));

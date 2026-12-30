@@ -11,6 +11,7 @@ import com.lnstudios.telatradutor.pages.ReadingPage
 import com.lnstudios.telatradutor.pages.Starter
 import com.lnstudios.telatradutor.pages.TextPage
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
@@ -85,6 +86,7 @@ class TelasTest(private val tone: String) {
         val page = window.stage.top as ReadingPage
         Palco.await("a traducao do livro") { page.translated(8) }
         Palco.pass()
+        assertTrue("o comeco do livro aparece inteiro, embaixo da barra", page.atStart)
         shot("8-lendo")
         page.looks()
         Palco.pass()

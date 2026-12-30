@@ -62,5 +62,8 @@ internal object BrazilianWords {
         save progress=Salvar progresso|press start=Aperte Start|press any key=Aperte qualquer tecla|press any key to continue=Aperte qualquer tecla para continuar|
         press any button=Aperte qualquer botão|the end=Fim|to be continued=Continua|chapter=Capítulo|contents=Sumário|table of contents=Sumário|foreword=Prefácio|
         acknowledgments=Agradecimentos|next chapter=Próximo capítulo|previous chapter=Capítulo anterior|shut up=Cale a boca|thank you=Obrigado|thanks=Obrigado|sorry=Desculpe|
+        no entry=Entrada proibida|no smoking=Proibido fumar|keep out=Não entre|danger=Perigo|warning=Aviso|caution=Cuidado|watch out=Cuidado|look out=Cuidado|
+        closed=Fechado|sold out=Esgotado|for sale=À venda|do not disturb=Não perturbe|prologue=Prólogo|epilogue=Epílogo|introduction=Introdução|
+        oh my god=Meu Deus|leave me alone=Me deixe em paz|hurry up=Depressa|of course=Claro|no way=De jeito nenhum|
         hello=Olá|hi=Oi|goodbye=Adeus|bye=Tchau|good morning=Bom dia|good night=Boa noite|wait=Espere|stop=Pare|run=Corra|damn it=Droga|damn=Droga""")
 }

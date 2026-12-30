@@ -18,12 +18,7 @@ android {
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } }
     }
 
-    externalNativeBuild {
-        cmake {
-            path = file("../motor/CMakeLists.txt")
-            version = "3.31.6"
-        }
-    }
+    externalNativeBuild { cmake { path = file("../motor/CMakeLists.txt") } }
 
     // As letras (Inter) sao as mesmas do programa de computador.
     sourceSets["main"].assets.srcDir("../../src/TelaTradutor.App/Fonts")

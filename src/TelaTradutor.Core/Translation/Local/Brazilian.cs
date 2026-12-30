@@ -117,8 +117,15 @@ internal sealed partial class Brazilian : Accent
     [GeneratedRegex(@"\b(estou|está|estás|estamos|estão|estava|estavam|estávamos|esteve|estiveram|estive|estar|estaria|estariam|estará|estarão|esteja|estejam|estivesse|estivessem|estiver|estiverem)( não| ainda| sempre| só| já| apenas| agora| também)? a ([\p{L}]+)(ar|er|ir|or|ôr)(-se|-me|-lo|-la|-los|-las|-lhe|-nos)?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Doing();
 
-    /// <summary>"o meu pai deu-me" -> "o meu pai me deu". No comeco da frase o portugues escrito mantem ("Chama-me"), menos em "Amo-te".</summary>
-    [GeneratedRegex(@"(?<=(?<before>[\p{L}]+) )(?<verb>[\p{L}]{2,})-(?<who>me|te|se|lhe|lhes|nos)\b|(?<![\p{L}\-])(?<verb>[\p{L}]+o)-(?<who>te)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    /// <summary>"vou-te mostrar" -> "vou te mostrar": o pronome fica junto do segundo verbo.</summary>
+    [GeneratedRegex(@"\b(vou|vai|vamos|vão|ia|iam|quero|quer|queremos|querem|queria|queriam|posso|pode|podemos|podem|podia|podiam|poderia|poderiam|devo|deve|devemos|devem|devia|deveria|deveriam|tento|tentou|tentei|estou|está|estamos|estão|estava|estavam|venho|veio|vim)-(me|te|se|lhe|lhes|nos)(?= \p{L}+(?:ar|er|ir|or|ôr|ndo)\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Helped();
+
+    /// <summary>
+    /// "o meu pai deu-me" -> "o meu pai me deu". No comeco da frase o portugues escrito mantem ("Chama-me"), menos com "te":
+    /// "Amo-te", "Procurei-te". As ordens ("Senta-te") ficam.
+    /// </summary>
+    [GeneratedRegex(@"(?<=(?<before>[\p{L}]+) )(?<verb>[\p{L}]{2,})-(?<who>me|te|se|lhe|lhes|nos)\b|(?<![\p{L}\-])(?<verb>[\p{L}]+(?:o|i|u|am|em|ia|ava|amos|emos|imos))-(?<who>te)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex After();
 
     /// <summary>Depois destas a frase recomeca, e o pronome fica onde esta.</summary>
@@ -128,6 +135,9 @@ internal sealed partial class Brazilian : Accent
     {
         ["save"] = "Salvar", ["save game"] = "Salvar jogo", ["load"] = "Carregar", ["load game"] = "Carregar jogo", ["new game"] = "Novo jogo", ["continue"] = "Continuar", ["resume"] = "Continuar",
         ["start"] = "Começar", ["start game"] = "Começar o jogo", ["restart"] = "Recomeçar", ["retry"] = "Tentar de novo", ["try again"] = "Tentar de novo", ["quit"] = "Sair", ["exit"] = "Sair", ["quit game"] = "Sair do jogo",
+        ["no entry"] = "Entrada proibida", ["no smoking"] = "Proibido fumar", ["keep out"] = "Não entre", ["danger"] = "Perigo", ["warning"] = "Aviso", ["caution"] = "Cuidado", ["watch out"] = "Cuidado", ["look out"] = "Cuidado",
+        ["closed"] = "Fechado", ["sold out"] = "Esgotado", ["for sale"] = "À venda", ["do not disturb"] = "Não perturbe", ["prologue"] = "Prólogo", ["epilogue"] = "Epílogo", ["introduction"] = "Introdução",
+        ["oh my god"] = "Meu Deus", ["leave me alone"] = "Me deixe em paz", ["hurry up"] = "Depressa", ["of course"] = "Claro", ["no way"] = "De jeito nenhum",
         ["back"] = "Voltar", ["next"] = "Próximo", ["previous"] = "Anterior", ["skip"] = "Pular", ["close"] = "Fechar", ["cancel"] = "Cancelar", ["confirm"] = "Confirmar", ["yes"] = "Sim", ["no"] = "Não", ["ok"] = "OK",
         ["settings"] = "Configurações", ["options"] = "Opções", ["help"] = "Ajuda", ["about"] = "Sobre", ["home"] = "Início", ["search"] = "Buscar", ["share"] = "Compartilhar", ["delete"] = "Excluir", ["edit"] = "Editar", ["send"] = "Enviar",
         ["sign in"] = "Entrar", ["log in"] = "Entrar", ["login"] = "Entrar", ["sign up"] = "Criar conta", ["log out"] = "Sair", ["sign out"] = "Sair", ["download"] = "Baixar", ["read more"] = "Leia mais", ["learn more"] = "Saiba mais", ["loading"] = "Carregando",
@@ -167,6 +177,7 @@ internal sealed partial class Brazilian : Accent
             var before = pronoun is "-se" or "-me" or "-lhe" or "-nos" ? pronoun[1..] + " " : "";
             return m.Groups[1].Value + m.Groups[2].Value + " " + before + verb + (char.IsUpper(verb[^1]) ? gerund.ToUpperInvariant() : gerund) + (before.Length > 0 ? "" : pronoun);
         });
+        text = Helped().Replace(text, "$1 $2");
         return After().Replace(text, m =>
         {
             if (Restart.Contains(m.Groups["before"].Value)) return m.Value;

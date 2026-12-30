@@ -56,8 +56,15 @@ internal object Brazilian {
             "( não| ainda| sempre| só| já| apenas| agora| também)? a (\\p{L}+)(ar|er|ir|or|ôr)(-se|-me|-lo|-la|-los|-las|-lhe|-nos)?(?![\\p{L}\\d_])",
         RegexOption.IGNORE_CASE)
 
-    // "o meu pai deu-me" -> "o meu pai me deu". No comeco da frase o portugues escrito mantem ("Chama-me"), menos em "Amo-te".
-    private val after = Regex("(\\p{L}+) (\\p{L}{2,})-(me|te|se|lhe|lhes|nos)(?![\\p{L}\\d_])|(?<![\\p{L}\\-])(\\p{L}+o)-(te)(?![\\p{L}\\d_])", RegexOption.IGNORE_CASE)
+    // "vou-te mostrar" -> "vou te mostrar": o pronome fica junto do segundo verbo.
+    private val helped = Regex(
+        "(?<![\\p{L}\\d_])(vou|vai|vamos|vão|ia|iam|quero|quer|queremos|querem|queria|queriam|posso|pode|podemos|podem|podia|podiam|poderia|poderiam|devo|deve|devemos|devem|devia|deveria|deveriam|tento|tentou|tentei|estou|está|estamos|estão|estava|estavam|venho|veio|vim)" +
+            "-(me|te|se|lhe|lhes|nos)(?= \\p{L}+(?:ar|er|ir|or|ôr|ndo)(?![\\p{L}\\d_]))",
+        RegexOption.IGNORE_CASE)
+
+    // "o meu pai deu-me" -> "o meu pai me deu". No comeco da frase o portugues escrito mantem ("Chama-me"), menos com "te":
+    // "Amo-te", "Procurei-te". As ordens ("Senta-te") ficam.
+    private val after = Regex("(\\p{L}+) (\\p{L}{2,})-(me|te|se|lhe|lhes|nos)(?![\\p{L}\\d_])|(?<![\\p{L}\\-])(\\p{L}+(?:o|i|u|am|em|ia|ava|amos|emos|imos))-(te)(?![\\p{L}\\d_])", RegexOption.IGNORE_CASE)
 
     private val known = Regex("(?<![\\p{L}-])(?:" + BrazilianWords.words.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) } + ")(?![\\p{L}-])", RegexOption.IGNORE_CASE)
 
@@ -75,6 +82,7 @@ internal object Brazilian {
             val before = if (pronoun.lowercase() in setOf("-se", "-me", "-lhe", "-nos")) pronoun.drop(1) + " " else ""
             be + adverb + " " + before + verb + (if (verb.last().isUpperCase()) gerund.uppercase() else gerund) + (if (before.isEmpty()) pronoun else "")
         }
+        text = helped.replace(text, "$1 $2")
         return after.replace(text) {
             val previous = it.groupValues[1]
             if (previous.lowercase() in BrazilianWords.restart) return@replace it.value
