@@ -48,6 +48,12 @@ class LegendasTest {
         var shade = Shade.None
         var hidden = 0
         var reads = 0
+
+        /** Num aparelho lento, as legendas chegam na captura aos poucos: quanto delas ja chegou. */
+        var share = 1f
+        var slow = false
+        private var before = Shade.None
+        private var old = emptySet<Picture>()
         var nothing = 0
         var book: Book? = null
         // Aqui a thread das telas faz tambem o papel da que olha: o relogio do teste e um so.
@@ -59,7 +65,15 @@ class LegendasTest {
             follower.resize(paper.picture.width, paper.picture.height, 1f, 3f)
         }
 
-        override fun show(captions: List<Picture>, shade: Shade, touchable: Boolean, drawn: () -> Unit) { this.captions = captions; this.shade = shade; frame(); drawn() }
+        override fun show(captions: List<Picture>, shade: Shade, touchable: Boolean, drawn: () -> Unit) {
+            before = this.shade
+            old = this.captions.toSet()
+            this.captions = captions
+            this.shade = shade
+            if (slow) share = 0f
+            frame()
+            drawn()
+        }
         override fun hide(all: Boolean, done: () -> Unit) { captions = emptyList(); if (all) shade = Shade.None; hidden++; frame(); done() }
         override fun busy(on: Boolean) {}
         override fun empty() { nothing++ }
@@ -74,8 +88,8 @@ class LegendasTest {
             val whole = paper.picture.copy(Bitmap.Config.ARGB_8888, true)
             val window = Bitmap.createBitmap(whole.width, whole.height, Bitmap.Config.ARGB_8888)
             Canvas(window).apply {
-                drawColor(Color.argb(Math.round(shade.alpha * 255), shade.color, shade.color, shade.color))
-                captions.forEach { drawBitmap(it.image, it.x.toFloat(), it.y.toFloat(), null) }
+                drawColor(Color.argb(Math.round((before.alpha + (shade.alpha - before.alpha) * share) * 255), shade.color, shade.color, shade.color))
+                captions.forEach { drawBitmap(it.image, it.x.toFloat(), it.y.toFloat(), android.graphics.Paint().apply { alpha = if (it in old) 255 else (share * 255).toInt() }) }
             }
             Canvas(whole).drawBitmap(window, 0f, 0f, android.graphics.Paint().apply { alpha = Math.round(opacity * 255) })
             return whole
@@ -143,6 +157,28 @@ class LegendasTest {
             repeat(5) { Palco.pass(400); screen.frame() }
             assertEquals("uma leitura para cada pagina", 2, screen.reads)
             assertEquals(1, screen.hidden)
+        }
+    }
+
+    @Test fun `num aparelho lento as legendas chegam aos poucos e nao piscam`() {
+        for (opacity in listOf(.8f, .92f, .96f)) for (dark in listOf(false, true)) for (gap in listOf(50L, 90L)) {
+            val screen = Screen(Palco.article(dark), opacity)
+            screen.slow = true
+            fun arrive() = listOf(.25f, .5f, .7f, .85f, .94f, .98f, 1f).forEach { Palco.pass(gap); screen.share = it; screen.frame() }
+            screen.frame()
+            Palco.await("as legendas") { screen.captions.isNotEmpty() }
+            arrive()
+            repeat(5) { Palco.pass(400); screen.frame() }
+            assertEquals("$opacity $dark, um quadro a cada $gap ms", 0, screen.hidden)
+            assertEquals(1, screen.reads)
+            // Outra pagina, com o tom ja na tela.
+            screen.paper = Palco.article(dark, turned = true)
+            screen.frame()
+            Palco.await("a pagina nova") { screen.captions.any { "capitão" in it.placed.caption.text.lowercase() } }
+            arrive()
+            repeat(5) { Palco.pass(400); screen.frame() }
+            assertEquals("a pagina nova, $opacity $dark, um quadro a cada $gap ms", 1, screen.hidden)
+            assertEquals(2, screen.reads)
         }
     }
 

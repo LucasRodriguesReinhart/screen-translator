@@ -51,6 +51,10 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
     /** O ultimo quadro em que a parte coberta ainda mudava: a captura chega um pouco depois da janela. */
     private var fadedAt = 0L
 
+    /** O maior intervalo entre dois quadros em que ela mudava; e quando, pela primeira vez, as legendas pareceram inteiras. */
+    private var lull = 0L
+    private var wholeSince = Long.MAX_VALUE
+
     /** Como a tela devia ficar com as legendas novas, se embaixo delas nada mudou. [promised]: alguem ainda esta fazendo a conta. */
     private var expected: ByteArray? = null
     private var promised = false
@@ -62,6 +66,17 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
     private var readAt = 0L
     private var around = false
     private var pause = AROUND
+
+    /** O maior intervalo que se viu entre dois quadros de um mesmo movimento, esquecido aos poucos; e quanto durou a ultima leitura. */
+    private var rhythm = 0L
+    private var took = 0L
+
+    /**
+     * Parada por este tempo, a tela esta parada. Num aparelho lento os quadros de uma passagem de pagina chegam tao separados que ela
+     * parece ter acabado: a leitura comecaria no meio, seria largada, e a certa esperaria por ela, porque uma leitura nao se interrompe.
+     * Onde ler e rapido, o engano custa menos do que a espera.
+     */
+    private val still get() = (rhythm * 3 / 2).coerceIn(SETTLE, (took / 2).coerceIn(SETTLE, STEADY))
 
     /** O que levou a ultima ordem, para as provas. */
     var why = ""
@@ -95,8 +110,11 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
         last = null
         reference = null
         pause = AROUND
-        wakeAt = now + SETTLE
+        wakeAt = now + still
     }
+
+    /** Mais um quadro do mesmo movimento. */
+    private fun step(now: Long) { if (now - movedAt in rhythm + 1..HASTE) rhythm = now - movedAt }
 
     /** Chegou um quadro. O resumo passa a ser do Watcher. */
     fun frame(signature: ByteArray, now: Long): Order {
@@ -105,16 +123,26 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
         when (state) {
             State.Moving -> {
                 val moved = if (before == null) total else changed(before, signature)
-                if (moved > QUIET) movedAt = now
+                if (moved > QUIET) {
+                    if (before != null) step(now)
+                    movedAt = now
+                }
                 if (moved > total * MOST) wholeAt = now
                 return tick(now)
             }
-            State.Reading -> return if (changed(reference!!, signature) > most) hide(now, "mudou durante a leitura") else Order.Nothing
+            State.Reading -> {
+                if (changed(reference!!, signature) <= most) return Order.Nothing
+                step(now)
+                return hide(now, "mudou durante a leitura")
+            }
             State.Showing -> {
                 if (!coversSettled) {
-                    if (before != null && fading(before, signature)) fadedAt = now
+                    if (before != null && fading(before, signature)) {
+                        if (fadedAt > shownAt) lull = max(lull, now - fadedAt)
+                        fadedAt = now
+                    }
                     if (shift == null && (changed(reference!!, signature) > most || kept(signature))) return hide(now, "mudou enquanto as legendas apareciam")
-                    if (now < settledAt(signature)) return tick(now)
+                    if (now < settledAt(signature, now)) return tick(now)
                     settle(signature)?.let { return hide(now, it) }
                 }
                 var under = 0
@@ -141,21 +169,21 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
             State.Moving -> {
                 if (last == null) return Order.Nothing
                 // Rolando, a tela inteira muda: espera mais do que por um desenho que se mexe num canto.
-                val at = minOf(movedAt + SETTLE, began + if (wholeAt >= began && now - wholeAt < SETTLE) PATIENCE_WHOLE else PATIENCE)
+                val at = minOf(movedAt + still, began + if (wholeAt >= began && now - wholeAt < still) PATIENCE_WHOLE else PATIENCE)
                 if (now < at) { wakeAt = at; return Order.Nothing }
-                restless = now < movedAt + SETTLE
+                restless = now < movedAt + still
                 begin(now, State.Reading)
                 return Order.Read
             }
             State.Reading -> return Order.Nothing
             State.Showing -> {
                 if (!coversSettled) {
-                    val at = settledAt(last!!)
+                    val at = settledAt(last!!, now)
                     if (now < at) { wakeAt = at; return Order.Nothing }
                     settle(last!!)?.let { return hide(now, it) }
                 }
                 if (!around) return Order.Nothing
-                val at = max(readAt + pause, minOf(movedAt + SETTLE, readAt + pause + PATIENCE))
+                val at = max(readAt + pause, minOf(movedAt + still, readAt + pause + PATIENCE))
                 if (now < at) { wakeAt = at; return Order.Nothing }
                 around = false
                 readAt = now
@@ -171,7 +199,7 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
 
     /** Alguem de fora viu a tela se mexer. Logo depois de as legendas aparecerem, pode ser um resto do movimento que as trouxe. */
     fun moved(now: Long): Order {
-        if (state == State.Moving) { movedAt = now; wakeAt = minOf(now + SETTLE, began + PATIENCE_WHOLE); return Order.Nothing }
+        if (state == State.Moving) { movedAt = now; wakeAt = minOf(now + still, began + PATIENCE_WHOLE); return Order.Nothing }
         return if (now - readAt < SETTLE) Order.Nothing else hide(now, "aviso de que rolou")
     }
 
@@ -190,7 +218,7 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
         began = now
         pause = AROUND
         around = false
-        wakeAt = now + SETTLE
+        wakeAt = now + still
         return Order.Hide
     }
 
@@ -200,6 +228,7 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
      */
     fun shown(boxes: List<Box>, news: Boolean, now: Long, shift: Shift? = null, promised: Boolean = false) {
         if (state == State.Moving) return
+        if (state == State.Reading) { took = now - readAt; rhythm -= rhythm / 4 }
         expected = null
         this.promised = promised
         this.shift = shift
@@ -213,6 +242,8 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
         shownAt = now
         drawnAt = Long.MAX_VALUE
         fadedAt = now
+        lull = 0
+        wholeSince = Long.MAX_VALUE
         // Um pedaco da tela que se mexe sem trazer texto (um video, um anuncio) e conferido cada vez mais de longe em longe.
         if (news) pause = AROUND
         wakeAt = if (coversSettled) Long.MAX_VALUE else now + LATE
@@ -252,7 +283,7 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
             if (light > LIGHT || rough > ROUGH) far++
         }
         measured?.invoke("$far de $due longe do esperado; brilho ${gaps.take(GAPS)}, textura ${gaps.drop(GAPS)}")
-        if (far <= max(2, due / 12) || waiting(signature)) return false
+        if (far <= max(2, due / 12) || waiting(signature) || arriving(signature)) return false
         if (mistakes >= MISTAKES) return false
         // A mesma tela de novo, e de novo a conta nao fecha: errada esta a conta neste aparelho, e nao a tela.
         val before = doubted
@@ -274,10 +305,13 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
      * Quando da para guardar como a tela ficou com as legendas. Num aparelho lento a janela demora a aparecer, e a captura mais ainda:
      * cedo demais, o proprio aparecer delas pareceria a pagina mudando, e elas sairiam e voltariam sem parar.
      */
-    private fun settledAt(signature: ByteArray): Long {
+    private fun settledAt(signature: ByteArray, now: Long): Long {
         val late = shownAt + LATE
-        if (promised || drawnAt == Long.MAX_VALUE || waiting(signature)) return late
-        return minOf(late, max(drawnAt + CATCH, minOf(fadedAt + STILL, drawnAt + FADING)))
+        if (promised || drawnAt == Long.MAX_VALUE || waiting(signature) || arriving(signature)) return late
+        // O ultimo passo tambem pode demorar a chegar: guardar a tela antes dele faria dele uma mudanca da pagina.
+        if (wholeSince == Long.MAX_VALUE) wholeSince = now
+        val still = max(STILL, max(lull * 2, rhythm))
+        return minOf(late, max(drawnAt + CATCH, minOf(fadedAt + still, max(drawnAt, wholeSince) + max(FADING, still))))
     }
 
     /** As legendas ou o tom novo ainda nao chegaram na captura: quase tudo o que deviam mudar continua igual. */
@@ -298,6 +332,49 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
             if (abs((signature[i * 2].toInt() and 255) - light) < 3) same++
         }
         return same * 2 > due
+    }
+
+    /**
+     * As legendas estao chegando na captura: o que se ve esta no caminho entre a tela como foi lida e como ela deve ficar, e todos os
+     * quadradinhos no mesmo ponto dele. Numa pagina nova cada um estaria num lugar diferente, quase todos fora do caminho.
+     */
+    private fun arriving(signature: ByteArray): Boolean {
+        val wanted = expected ?: return false
+        val old = reference!!
+        val shift = shift
+        fun was(i: Int) = old[i * 2].toInt() and 255
+        fun due(i: Int) = wanted[i * 2].toInt() and 255
+        fun seen(i: Int) = signature[i * 2].toInt() and 255
+        // O tom chega junto com a legenda, que vai encobrindo o que ja mudou de tom: no meio do caminho sobra isto dele, e menos na beira
+        // dela, que e transparente.
+        fun bend(i: Int) = if (shift == null) 0f else shift.light(was(i)) - was(i)
+        fun line(i: Int, share: Float) = was(i) + (due(i) - was(i)) * share
+        fun far(share: Float, room: Int): Boolean {
+            var n = 0
+            var cells = 0
+            for (i in 0 until total) if (fresh[i] && !ignored[i]) {
+                cells++
+                val gap = seen(i) - line(i, share)
+                val more = bend(i) * share * (1 - share)
+                if (abs(gap - gap.coerceIn(minOf(0f, more), max(0f, more))) > room) n++
+            }
+            return n > max(2, cells / 12)
+        }
+        if (!far(1f, 1)) return false
+        // Em que ponto do caminho a tela fica mais perto do que se ve.
+        var share = .5f
+        repeat(if (shift == null) 1 else 4) {
+            var top = 0f
+            var bottom = 0f
+            for (i in 0 until total) if (fresh[i] && !ignored[i]) {
+                val slope = due(i) - was(i) + bend(i) * (1 - 2 * share)
+                top += (seen(i) - line(i, share) - bend(i) * share * (1 - share)) * slope
+                bottom += slope * slope
+            }
+            if (bottom < 1) return false
+            share = (share + top / bottom).coerceIn(0f, 1f)
+        }
+        return share < ARRIVED && !far(share, LIGHT + 2)
     }
 
     private fun fading(a: ByteArray, b: ByteArray): Boolean {
@@ -344,6 +421,12 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
         /** A tela esta parada quando nada muda por este tempo. */
         const val SETTLE = 90L
 
+        /** Num aparelho lento, ate isto. */
+        const val STEADY = 250L
+
+        /** Dois quadros mais separados do que isto ja nao sao o mesmo movimento. */
+        const val HASTE = 300L
+
         /** Numa tela que nunca para (um jogo, um video), le assim mesmo depois disto. */
         const val PATIENCE = 700L
         const val PATIENCE_WHOLE = 1500L
@@ -351,7 +434,7 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
         /** Da janela pronta ate ela sair na captura: uns quadros. */
         const val CATCH = 60L
 
-        /** Embaixo das legendas nada mudou por este tempo: elas acabaram de aparecer. */
+        /** Embaixo das legendas nada mudou por este tempo, ou mais num aparelho lento: elas acabaram de aparecer. */
         const val STILL = 50L
 
         /** Num video, o que ha embaixo delas nunca para: nao espera mais do que isto. */
@@ -368,6 +451,9 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
         const val LIGHT = 2
         const val ROUGH = 3
         private const val GAPS = 8
+
+        /** A parte das legendas que ja chegou na captura, quando se pode dizer que chegaram. */
+        private const val ARRIVED = .98f
 
         /** Depois de tantos alarmes falsos, a conta deixa de valer. */
         const val MISTAKES = 2

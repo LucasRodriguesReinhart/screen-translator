@@ -183,6 +183,72 @@ class WatcherTest {
         assertEquals("rolar continua valendo", Order.Hide, frame(screen(2)))
     }
 
+    /** A pagina [seed] com a legenda so em parte na tela: de 0, ainda nao chegou, a 1, inteira. */
+    private fun arriving(seed: Int, share: Float): ByteArray {
+        val page = screen(seed)
+        return ByteArray(page.size) { i -> (page[i].toInt() and 255).let { if (i / 2 / columns in 60..69) it * (1 - .8f * share) + 80 * share else it.toFloat() }.toInt().toByte() }
+    }
+
+    /** Le a pagina 1, e as legendas dela chegam aos poucos, um quadro a cada [gap]; [under] e a pagina que esta embaixo. */
+    private fun slowly(gap: Long, under: Int): List<Order> {
+        watcher.reset(now)
+        frame(screen(1))
+        assertEquals(listOf(Order.Read), pass(300))
+        watcher.shown(listOf(caption), true, now, promised = true)
+        val orders = ArrayList<Order>()
+        orders += pass(130)
+        watcher.drawn(now)
+        watcher.expect(arriving(1, 1f), now)
+        // Fora da legenda nada muda: so o que passa por ela diz que a pagina e outra.
+        for (share in listOf(0f, .3f, .55f, .8f, .93f, .97f, .99f, 1f)) {
+            val page = arriving(under, share)
+            val first = screen(1)
+            orders += frame(ByteArray(page.size) { i -> if (i / 2 / columns in 60..69) page[i] else first[i] })
+            orders += pass(gap)
+            if (Order.Hide in orders) return orders
+        }
+        orders += pass(4000)
+        return orders.filter { it != Order.Nothing }
+    }
+
+    @Test fun `legendas que chegam aos poucos na captura nao sao a pagina mudando`() {
+        for (gap in listOf(16L, 45L, 70L, 120L, 250L)) {
+            assertEquals("um quadro a cada $gap ms", emptyList<Order>(), slowly(gap, 1))
+            assertEquals("rolou", Order.Hide, frame(screen(2)))
+            assertTrue("virou a pagina, um quadro a cada $gap ms", Order.Hide in slowly(gap, 4))
+        }
+    }
+
+    /** Uma troca de pagina com um quadro a cada [gap], seguida de uma leitura que dura [reading]. Devolve as leituras que comecaram a toa e a espera depois do ultimo quadro. */
+    private fun turn(page: Int, gap: Long, reading: Long): Pair<Int, Long> {
+        var wasted = 0
+        for (step in 0 until 5) {
+            frame(screen(page * 10 + step))
+            if (step < 4 && Order.Read in pass(gap)) wasted++
+        }
+        val still = now
+        while (pass(1).isEmpty()) assertTrue(now < still + 1000)
+        val waited = now - still
+        assertTrue(pass(reading).isEmpty())
+        watcher.shown(listOf(caption), true, now)
+        watcher.drawn(now)
+        pass(3000)
+        return wasted to waited
+    }
+
+    @Test fun `num aparelho lento aprende a nao ler no meio da passagem de uma pagina`() {
+        watcher.reset(now)
+        val slow = (1..6).map { turn(it, 130, 1200) }
+        assertTrue("so a primeira engana: $slow", slow.first().first > 0 && slow.drop(1).all { it.first == 0 })
+        assertTrue("sem demorar demais: $slow", slow.all { it.second <= 250 })
+    }
+
+    @Test fun `num aparelho rapido a espera nao cresce`() {
+        watcher.reset(now)
+        val fast = (1..6).map { turn(it, if (it == 2) 130 else 16, 160) }
+        assertTrue("$fast", fast.all { it.second <= 100 })
+    }
+
     @Test fun `ler em volta nao esquece o que as legendas de antes encobriam`() {
         readAndShow(screen(1), covered(1))
         fun message(value: Int, under: Int = 100) = screen(1) { x, y -> if (y in 60..69) under else if (y in 5..7 && x < 20) value else null }

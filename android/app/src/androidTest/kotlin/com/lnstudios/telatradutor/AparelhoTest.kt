@@ -151,10 +151,32 @@ class AparelhoTest {
         context.startActivity(Intent(context, AskActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         until("ligar", 20) { Live.on }
         Follower.timed = { seen += it }
-        Follower.trace = { say("vigia ${SystemClock.uptimeMillis()}: $it") }
+        Follower.trace = { if (it.startsWith("Hide")) gone += SystemClock.uptimeMillis() to it; say("vigia ${SystemClock.uptimeMillis()}: $it") }
+    }
+
+    /** As vezes em que a traducao saiu da tela, e por que; e quando a ultima que se viu apareceu. */
+    private val gone = LinkedBlockingQueue<Pair<Long, String>>()
+    private var shownAt = 0L
+
+    /**
+     * A traducao acabou de aparecer e a pagina esta parada: ela tem de ficar. Depois de rolar ou de abrir outra pagina, um resto do
+     * movimento ainda pode tira-la uma vez ([allowed]); mais do que isso e ela piscando.
+     */
+    private fun stays(what: String, allowed: Int = 0) {
+        var times = 0
+        while (true) {
+            SystemClock.sleep(1300)
+            val why = gone.filter { it.first > shownAt }.map { it.second }
+            if (why.isEmpty()) break
+            times++
+            assertTrue("a traducao piscou, $what: $why", times <= allowed)
+            next("$what, de novo")
+        }
+        say("a traducao ficou na tela, $what, depois de sair $times vezes")
     }
 
     private fun next(what: String, seconds: Long = 60) = checkNotNull(seen.poll(seconds, TimeUnit.SECONDS)) { "nenhuma traducao: $what" }.also { t ->
+        shownAt = t.at
         say("$what: ler ${t.read} ms, traduzir e encaixar ${t.place} ms, desenhar ${t.draw} ms, ${t.texts.size} textos")
         t.texts.forEach { say("   ${it.first} => ${it.second}") }
     }
@@ -168,7 +190,7 @@ class AparelhoTest {
         // A primeira vez inclui baixar o idioma e ligar os motores.
         var first = next("artigo, primeira vez", 180)
         while (first.texts.none { "farol" in it.second.lowercase() }) first = next("artigo, de novo")
-        SystemClock.sleep(900)
+        stays("artigo")
         val before = shot("artigo")
         assertTrue("a pagina devia estar em portugues: ${first.texts}", first.texts.any { "noite" in it.second })
         costing("parado com as legendas") { SystemClock.sleep(5000) }
@@ -191,7 +213,7 @@ class AparelhoTest {
             ours += shown.place + shown.draw
             say("da pagina nova ate a traducao: ${shown.at - at} ms")
         }
-        SystemClock.sleep(900)
+        stays("artigo trocado", 1)
         shot("artigo-trocado")
 
         // Rolar: as legendas saem, e voltam no lugar novo.
@@ -199,20 +221,20 @@ class AparelhoTest {
         shell("input swipe ${before.width / 2} ${before.height * 3 / 4} ${before.width / 2} ${before.height / 3} 250")
         shot("rolando")
         next("depois de rolar")
-        SystemClock.sleep(900)
+        stays("rolado", 1)
         shot("rolado")
 
         // No escuro.
         seen.clear()
         open("escuro" to true)
         next("artigo no escuro")
-        SystemClock.sleep(900)
+        stays("artigo no escuro", 1)
         shot("artigo-escuro")
 
         seen.clear()
         open("quadrinho" to true)
         next("quadrinho")
-        SystemClock.sleep(900)
+        stays("quadrinho", 1)
         shot("quadrinho")
         val memory = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }
         say("memoria com tudo ligado: ${memory.totalPss / 1024} MB")
