@@ -80,6 +80,18 @@ object Palco {
     fun save(name: String, picture: Bitmap) = File(folder, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
     fun shot(name: String, window: Activity) = save(name, picture(window.window.decorView))
 
+    /** Toca no que tem este texto. */
+    fun press(root: View, text: String): Boolean {
+        fun find(view: View): View? = when {
+            view is android.widget.TextView && view.isShown && view.text.toString() == text -> view
+            view is android.view.ViewGroup -> (view.childCount - 1 downTo 0).firstNotNullOfOrNull { find(view.getChildAt(it)) }
+            else -> null
+        }
+        var view: View? = find(root) ?: return false
+        while (view != null && !view.isClickable) view = view.parent as? View
+        return view?.performClick() ?: false
+    }
+
     /** Um texto numa pagina, e as linhas que o leitor de texto devolveria. */
     class Paper(val picture: Bitmap, val lines: List<Line>)
 

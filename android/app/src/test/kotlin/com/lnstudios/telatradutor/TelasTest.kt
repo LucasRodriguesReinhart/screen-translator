@@ -3,6 +3,7 @@ package com.lnstudios.telatradutor
 import android.content.Intent
 import android.net.Uri
 import com.lnstudios.telatradutor.nucleo.Book
+import com.lnstudios.telatradutor.ui.Intro
 import com.lnstudios.telatradutor.pages.HomePage
 import com.lnstudios.telatradutor.pages.LanguageSheet
 import com.lnstudios.telatradutor.pages.Opener
@@ -57,6 +58,19 @@ class TelasTest(private val tone: String) {
         val home = window.stage.home as HomePage
         shot("1-traduzir")
         for ((i, name) in listOf("2-leitor", "3-historico", "4-ajustes").withIndex()) { home.go(i + 1); Palco.pass(1500); shot(name) }
+    }
+
+    @Test fun `a abertura da empresa, e as cores exatas explicadas`() {
+        val intro = Intro(window, first = true) {}
+        window.stage.addView(intro)
+        Palco.pass(20)
+        for ((i, at) in listOf(.25, .8, 1.4, 2.0).withIndex()) { intro.seek(at); Palco.shot("13-abertura-$i-$tone", window) }
+        window.stage.removeView(intro)
+        (window.stage.home as HomePage).go(3)
+        Palco.pass()
+        assertTrue(Palco.press(window.stage, "Cores exatas"))
+        Palco.pass()
+        shot("14-cores-exatas")
     }
 
     @Test fun `escrever, idiomas e o aviso antes de ligar`() {
