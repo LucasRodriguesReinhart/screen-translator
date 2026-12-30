@@ -6,15 +6,19 @@ public enum PackRole { Model, Vocabulary, TargetVocabulary, Shortlist }
 public sealed record PackFile(PackRole Role, string Name, long Packed, long Bytes, string Sha256)
 {
     /// <summary>O nome no disco: o publicado, sem o ".gz".</summary>
-    public string FileName => Name[..^3];
+    public string FileName => Name.EndsWith(".gz", StringComparison.Ordinal) ? Name[..^3] : Name;
 }
 
-/// <summary>Um par de linguas que se traduz no computador. Um dos lados e sempre o ingles: os outros pares passam por ele.</summary>
+/// <summary>
+/// Um par de linguas que se traduz no computador. Um dos lados e sempre o ingles: os outros pares passam por ele. Sem endereco
+/// (Path vazio), o pacote e nosso e vem com o programa: nunca e baixado.
+/// </summary>
 public sealed record LanguagePack(string Source, string Target, string Path, IReadOnlyList<PackFile> Files)
 {
     private const string Site = "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/";
 
     public string Id => Source + "-" + Target;
+    public bool Own => Path.Length == 0;
     /// <summary>A lingua do par que nao e o ingles: e por ela que a pessoa conhece o pacote.</summary>
     public string Foreign => Source == "en" ? Target : Source;
     public long DownloadBytes => Files.Sum(f => f.Packed);
@@ -35,13 +39,14 @@ public sealed record LanguagePack(string Source, string Target, string Path, IRe
     private static LanguagePack? Find(string from, string to) => All.FirstOrDefault(p => p.Source == from && p.Target == to);
 
     /// <summary>
-    /// Modelos que a Mozilla publica para o Firefox (licenca MPL 2.0), na versao que ela usa em aparelhos com pouca memoria.
+    /// Os modelos que a Mozilla publica para o Firefox (licenca MPL 2.0), na versao que ela usa em aparelhos com pouca memoria.
     /// Lista gerada do registro oficial (db/models.json) em 30/12/2026; cada soma foi calculada sobre o arquivo baixado.
     /// </summary>
     public static readonly IReadOnlyList<LanguagePack> All =
     [
         new("pt", "en", "pt-en/retrain_hr_drxrs5bGSsOWvfK9lyZISw/exported", [new(PackRole.Model, "model.pten.intgemm.alphas.bin.gz", 22_700_409, 31_561_787, "7b854f1ec5a485dd33efd7c1bc01dd7d5a57f566957c5e47722af333f0ce9157"), new(PackRole.Vocabulary, "vocab.pten.spm.gz", 408_686, 816_726, "d9f46182823d5bbc84201252b2dfcac28f63e561f0ec827ed858f241864c9def"), new(PackRole.Shortlist, "lex.50.50.pten.s2t.bin.gz", 2_487_847, 4_634_492, "2685d8b6530be92a4db4cc61f15a097eb114552be15cb6c1699e9d2d99d24470")]),
-        new("en", "pt", "en-pt/retrain_hr_fix_names_Vnb0RUXTTd67hR-oLHM3eg/exported", [new(PackRole.Model, "model.enpt.intgemm.alphas.bin.gz", 23_340_019, 31_561_787, "07892fd2544ee79dcb643615d8f2debb9793fae16842e87c328e27a3dd26a770"), new(PackRole.Vocabulary, "vocab.enpt.spm.gz", 408_686, 816_726, "d9f46182823d5bbc84201252b2dfcac28f63e561f0ec827ed858f241864c9def"), new(PackRole.Shortlist, "lex.50.50.enpt.s2t.bin.gz", 2_117_608, 3_970_340, "ccb4c31c9e1899d77a200e71a86958e6ef6c8649627d0bbf3f873b57d9f236bd")]),
+        // O nosso: parte do modelo da Mozilla e segue treinando em falas de quadrinhos, manchetes e portugues do Brasil (tools/tradutor).
+        new("en", "pt", "", [new(PackRole.Model, "model.enpt.1.bin", 31_561_787, 31_561_787, "14d7843eed43cbb50507470b51b324e15a6fbbbdb809a8be6398b4dbcbbef6e8"), new(PackRole.Vocabulary, "vocab.enpt.spm", 816_726, 816_726, "d9f46182823d5bbc84201252b2dfcac28f63e561f0ec827ed858f241864c9def"), new(PackRole.Shortlist, "lex.enpt.1.bin", 4_145_560, 4_145_560, "79c28bd9fce9234f73efa2328229b3509ca75cebfff687e3a78775c77fd045fb")]),
         new("es", "en", "es-en/retrain_hr_HbNjJ60BTwmVTbhfFxuduA/exported", [new(PackRole.Model, "model.esen.intgemm.alphas.bin.gz", 23_288_494, 31_561_787, "4aed7734152ae0045d1a69ae49c86cfda18f53c61f90e95e1d1de1c7c7c3b033"), new(PackRole.Vocabulary, "vocab.esen.spm.gz", 409_312, 816_054, "5ae254fa9b15aa182e70fd2a6186b1333c63a29a48043a9224c6aa4fcac058ad"), new(PackRole.Shortlist, "lex.50.50.esen.s2t.bin.gz", 2_543_246, 4_636_248, "e2610211d3b9577d012638fe7e7e74ed7b4b708ce96b9e792e67c282a6492daa")]),
         new("en", "es", "en-es/retrain_hr_fix_names_CUAEXUHoQum_cFqh-ZAryw/exported", [new(PackRole.Model, "model.enes.intgemm.alphas.bin.gz", 22_698_792, 31_561_787, "3b1c399511c01c84c36fae5c0524df44096288efdc8236e182b5c97d7ad2244c"), new(PackRole.Vocabulary, "vocab.enes.spm.gz", 409_312, 816_054, "5ae254fa9b15aa182e70fd2a6186b1333c63a29a48043a9224c6aa4fcac058ad"), new(PackRole.Shortlist, "lex.50.50.enes.s2t.bin.gz", 2_265_250, 4_198_436, "7d51237c0a07027dcd61643cfbbb0f8c48597d19907ef53d2cae9d6bec2cf25c")]),
         new("ja", "en", "ja-en/cjk_retrain_base-memory_NLRJLD_pQFyrvgKtbie2nA/exported", [new(PackRole.Model, "model.jaen.intgemm.alphas.bin.gz", 32_577_435, 43_977_787, "3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302"), new(PackRole.Vocabulary, "vocab.jaen.spm.gz", 746_616, 1_443_222, "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919"), new(PackRole.Shortlist, "lex.50.50.jaen.s2t.bin.gz", 4_819_610, 9_348_172, "525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4")]),

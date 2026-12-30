@@ -97,6 +97,9 @@ O Windows 10 traz um `DirectML.dll` antigo. Se ele for carregado, a GPU falha co
 - **Conta.** `Int8Matrix` usa VNNI ou AVX2 quando o processador tem, e uma versão portátil nos demais; as três dão o mesmo número. `Shortlist` limita as palavras candidatas às que o arquivo do modelo indica para cada frase, mais as 8 mil mais usadas. O arquivo manda deixar só as 50 mais usadas; com tão poucas, a certa às vezes ficava de fora e saía uma palavra que não existe ("a lâmpada aaatou"). Em 80 frases de livro, com as 8 mil, 79 saem iguais às do vocabulário inteiro (com as 50, 71), e cada frase leva 19,5 ms em vez de 29,9 ms (com as 50, 15,8 ms), num núcleo do computador de teste.
 - **Quanto usa.** Metade dos núcleos, no máximo 4, e nunca a placa de vídeo. Os modelos abrem quando são precisos e fecham com o descanso.
 - **Caminho.** Quase todos os modelos têm o inglês em uma das pontas: do japonês para o português são dois passos (`LanguagePack.Route`). É por isso que o japonês, o chinês e o coreano saem piores do que no Google.
+- **O inglês para o português é nosso.** O modelo da Mozilla traduzia fala de quadrinho ao pé da letra e em português de Portugal. O nosso parte dele e treinou mais, em falas de legenda escritas no Brasil, manchetes e 1.700 pares escritos à mão; o caminho todo está em [`tools/tradutor`](../tools/tradutor/LEIA.md). Ele vem dentro dos dois aplicativos (`dados/idiomas/en-pt`), e o número no nome do arquivo é o que faz um aparelho com a versão anterior trocar.
+- **Expressões.** "Out of your league" ao pé da letra não quer dizer nada, e um modelo deste tamanho não guarda todas. `dados/expressoes.txt` tem mais de 500, cada uma com o mesmo sentido em inglês simples, e `Idioms` troca uma pela outra antes de traduzir. É a mesma lista nas duas versões; a primeira linha dela explica como acrescentar.
+- **Tropeços do leitor.** `English` desfaz o que o leitor de texto costuma errar em letra de quadrinho ("To0", "6OOD", "moming", "IALWAYS"), os gritos esticados e a gagueira, que volta no português ("E-espera!").
 - **Idiomas.** O inglês vem junto. Os outros vêm da Mozilla na primeira vez que aparecem, com tamanho e SHA-256 conferidos (`LanguagePackStore`). Baixar não envia nenhum texto.
 - **Língua do texto.** `LanguageGuess` decide pela escrita e pelas palavras pequenas. Texto curto vale a língua do que veio antes.
 - **Português do Brasil.** O modelo é treinado com português dos dois lados do Atlântico. `Brazilian` troca o que denuncia o europeu: palavras ("ecrã"), "tu" por "você", "estou a ler" por "estou lendo", a posição do pronome.
@@ -110,6 +113,15 @@ A legenda precisa parecer o texto da página, não uma etiqueta colada nela.
 - **`Backdrop`** refaz o fundo sem as letras: uma malha pequena de cores que o desenho liga por igual. Papel, balão, degradê e foto continuam por baixo da tradução. Quando o texto está por cima de um desenho com bordas, a malha borraria tudo: aí só os pontos das letras, do contorno e da sombra delas são refeitos com as cores em volta, e o resto continua sendo a própria tela. No computador, esses pontos que continuam ficam transparentes na legenda, e uma cena em movimento segue viva entre as letras.
 - **`LayoutEngine`** copia alinhamento, altura da primeira linha e passo entre linhas. A letra tem o tamanho da original; só diminui quando a tradução não cabe nem usando o espaço vazio em volta. Um parágrafo que precisa de mais uma linha cresce para baixo, com o mesmo passo. Num botão ou numa placa, a letra diminui antes de o texto passar da borda. Textos do mesmo tamanho na página diminuem juntos, e um texto curto fica com o peso do texto corrido parecido, para um parágrafo não ficar diferente do outro.
 - **Movimento.** Uma troca de tradução é uma mistura suave de 170 ms.
+
+### Quadrinhos e posts (9.1)
+
+- **Balão.** `Balloon` acha o papel de cada fala a partir da linha lida, até a borda dele, redonda, reta, pontuda ou macia. As linhas do mesmo papel são uma fala só, e `Lettering` escreve a tradução na forma dele, como um letrista: linhas curtas em cima e embaixo, compridas no meio.
+- **Letra.** Numa página que tem balões, a fala sai em Comic Neue e o grito em Bangers, com a cor, o contorno e o tamanho do original. Um grito inclinado é medido endireitado.
+- **Título e texto corrido.** O peso de um texto curto segue o do texto corrido parecido, menos quando a letra é maior ou bem mais grossa: aí é título ou destaque.
+- **Quem escreveu.** Em "Nora Bell @norabell · 2h", o nome e o endereço ficam como estão. "45K views · 3 weeks ago" é traduzido por regra, sem passar pelo modelo.
+- **Legível em qualquer fundo.** Se o desenho atrás tem, em algum ponto, o tom da letra, ela ganha um contorno, mesmo que o original não tivesse (`Backdrop.Rim`, `Mesh.rim`).
+- **Provas.** `android/app/src/androidTest/assets/paginas` tem 26 páginas inventadas com o texto, o lugar e o tipo de cada fala. No GitHub, os dois leitores de verdade leem todas; fora dele, os testes usam o que eles leram da última vez (`linhas.txt`, `leituras.txt`).
 
 ### Leitor (9.0)
 
@@ -182,7 +194,7 @@ O núcleo fica fora do Android para os testes dele rodarem em segundos, com o mo
 | Tema | Escolha | Motivo |
 |---|---|---|
 | Sistema | Android 8 ou mais novo; sem iPhone | O iOS não deixa um aplicativo desenhar sobre os outros nem ler a tela deles. |
-| Telas | As peças do próprio Android (`View`), sem Compose nem androidx | A aparência é toda própria, então a biblioteca só somaria peso. O aplicativo tem 16 MB, quase tudo do leitor de texto. |
+| Telas | As peças do próprio Android (`View`), sem Compose nem androidx | A aparência é toda própria, então a biblioteca só somaria peso. O aplicativo tem 40 MB: o tradutor do inglês e o leitor de texto. |
 | Leitura | ML Kit, dentro do aparelho | Funciona sem internet e em qualquer aparelho com Android 8. O preço: ele não lê russo, ucraniano, árabe nem híndi, e manda ao Google estatísticas de uso, sem texto nem imagem. |
 | Tradução | Os mesmos modelos do computador, com o motor em C++ (NEON) | A conta de inteiros de 8 bits precisa das instruções próprias do processador, que o Kotlin não alcança. |
 | Tela dos outros aplicativos | `MediaProjection` | É o caminho oficial. O Android avisa e pede permissão a cada vez que se liga. |

@@ -2,7 +2,7 @@ package com.lnstudios.telatradutor.nucleo
 
 /**
  * O que o leitor de texto erra no ingles dos quadrinhos, e o jeito de escrever deles que confunde o tradutor: apostrofo perdido
- * ("DONT"), o "I" colado na palavra ("IALWAYS"), quem gagueja ("W-WAIT") e quem grita ("NOOOO"). As mesmas regras do programa de PC.
+ * ("DONT"), o "O" que virou zero ("TO0"), o "I" colado na palavra ("IALWAYS"), quem gagueja ("W-WAIT") e quem grita ("NOOOO"). As mesmas regras do programa de PC.
  */
 internal object English {
     private val lost = mapOf(
@@ -10,6 +10,15 @@ internal object English {
         "theres" to "there's", "wheres" to "where's", "whos" to "who's", "didnt" to "didn't", "doesnt" to "doesn't", "isnt" to "isn't", "wasnt" to "wasn't", "werent" to "weren't", "wouldnt" to "wouldn't", "couldnt" to "couldn't",
         "shouldnt" to "shouldn't", "havent" to "haven't", "hasnt" to "hasn't", "hadnt" to "hadn't", "arent" to "aren't", "aint" to "ain't", "youve" to "you've", "weve" to "we've", "theyve" to "they've", "youll" to "you'll",
         "theyll" to "they'll", "itll" to "it'll", "youd" to "you'd", "theyd" to "they'd", "lets" to "let's",
+        // Duas palavras que chegam numa so.
+        "nameis" to "name is", "itis" to "it is", "thisis" to "this is", "thatis" to "that is", "whatis" to "what is", "whereis" to "where is", "hereis" to "here is", "thereis" to "there is", "heis" to "he is", "sheis" to "she is", "youare" to "you are", "weare" to "we are",
+        "theyare" to "they are", "ofthe" to "of the", "inthe" to "in the", "onthe" to "on the", "tothe" to "to the", "forthe" to "for the", "andthe" to "and the", "fromthe" to "from the", "withthe" to "with the", "atthe" to "at the", "isthe" to "is the", "isthis" to "is this",
+        "isthat" to "is that", "myname" to "my name", "tobe" to "to be", "willbe" to "will be", "donot" to "do not", "areyou" to "are you", "doyou" to "do you", "didyou" to "did you", "canyou" to "can you", "willyou" to "will you", "toyou" to "to you", "foryou" to "for you",
+        "withyou" to "with you",
+        // O "rn" que chega como "m".
+        "mne" to "me", "moming" to "morning", "retum" to "return", "retumed" to "returned", "tum" to "turn", "tumed" to "turned", "tums" to "turns", "leam" to "learn", "leamed" to "learned",
+        "bumed" to "burned", "wam" to "warn", "wamed" to "warned", "comer" to "corner", "etemal" to "eternal", "etemity" to "eternity", "intemet" to "internet", "concemed" to "concerned", "govemor" to "governor",
+        "northem" to "northern", "southem" to "southern", "eastem" to "eastern", "westem" to "western", "pattem" to "pattern", "lantem" to "lantern", "tavem" to "tavern",
     )
     private val word = Regex("(?<![\\p{L}'’-])\\p{L}{2,8}(?![\\p{L}'’-])")
 
@@ -20,13 +29,26 @@ internal object English {
 
     // Quem gagueja repete o comeco: "W-WAIT", "I-I'M", "Th-that".
     private val stutter = Regex("(?<![\\p{L}'’-])(\\p{L}{1,2})-(?:\\1-)*(?=\\1)", RegexOption.IGNORE_CASE)
-    private val scream = Regex("(\\p{L})\\1{2,}", RegexOption.IGNORE_CASE)
+    // O "O" lido como zero: "TO0 LATE", "N0BODY", "S0 WHAT". "0KB" e "H20" ficam.
+    private val zero = Regex("(?<=\\p{L})0(?=\\p{L})|(?<=o)0(?!\\d)|(?<![\\p{L}\\d])0(?=(?:ne|nly|ut|ver|kay|urs?|thers?|pen)(?!\\p{L}))|(?<=(?<![\\p{L}\\d])[tnsgd])0(?= \\p{L})", RegexOption.IGNORE_CASE)
+    // "6OOD MORNING", "5TOP", "1T'S": so nas palavras em que o numero nao pode ser numero.
+    private val digit = Regex("(?<![\\p{L}\\d.,:-])(?:6(?=(?:ood|et|o|reat|ive|irls?|uys?|one|ot|od|onna|otta|uess)(?!\\p{L}))|5(?=(?:top|o|ee|he|he's|till|hould|orry|ome|omeone|omething|ure)(?!\\p{L}))|8(?=(?:oss|ut|ack|ecause|rother|efore|oth)(?!\\p{L}))|1(?=(?:['’](?:m|ll|ve|d)|t['’]s|sn['’]t)(?!\\p{L})))", RegexOption.IGNORE_CASE)
+    private val letters = mapOf('6' to "G", '5' to "S", '8' to "B", '1' to "I")
+    private val scream = Regex("\\p{L}*?(\\p{L})\\1{2,}\\p{L}*", RegexOption.IGNORE_CASE)
+    private val again = Regex("(\\p{L})\\1{2,}", RegexOption.IGNORE_CASE)
+    // "SSS-RANK", "World War III" e "AAA" nao sao gritos.
+    private val quiet = Regex("[IVXLCDM]+|(\\p{L})\\1\\1", RegexOption.IGNORE_CASE)
+    // O posto dos cacadores e uma letra maiuscula; em minuscula, "e-rank" virava "rank eletronico".
+    private val rank = Regex("(?<![\\p{L}\\d'’-])([a-f]|s{1,3})-(?=(?:rank|class|grade|tier|level)(?:s|ed|er|ers)?(?!\\p{L}))", RegexOption.IGNORE_CASE)
 
     fun mend(text: String): String {
-        var t = word.replace(text) { found -> lost[found.value.lowercase()]?.let { like(found.value, it) } ?: found.value }
+        val round = if ('0' in text) zero.replace(text) { val at = it.range.first; if (at > 0 && (text[at - 1].isLowerCase() || at + 1 < text.length && text[at + 1].isLowerCase())) "o" else "O" } else text
+        val whole = if (round.any(letters::containsKey)) digit.replace(round) { letters.getValue(it.value[0]) } else round
+        var t = word.replace(whole) { found -> lost[found.value.lowercase()]?.let { like(found.value, it) } ?: found.value }
         t = glued.replace(t) { "I " + it.groupValues[1] }
         t = glue.replace(t) { it.groupValues[1] + " I" }
-        return scream.replace(t) { it.groupValues[1] }
+        t = scream.replace(t) { if (quiet.matches(it.value)) it.value else again.replace(it.value) { letter -> letter.groupValues[1] } }
+        return if ('-' in t) rank.replace(t) { it.value.uppercase() } else t
     }
 
     /** O texto sem gaguejar, e se a primeira palavra gaguejava. */

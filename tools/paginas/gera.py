@@ -31,7 +31,7 @@ class Page:
                 y=cy-hh/2+n*lh+lh/2
                 if align=='c': s.d.text((cx,y),l,font=f,fill=fill,anchor='mm',stroke_width=stroke,stroke_fill=sf)
                 else: s.d.text((x0,y),l,font=f,fill=fill,anchor='lm',stroke_width=stroke,stroke_fill=sf)
-        b=(cx-ww/2 if align=='c' else x0,cy-hh/2,ww,hh)
+        tall=hh-max(0,lh-int(f.size*1.25)); b=(cx-ww/2 if align=='c' else x0,cy-tall/2,ww,tall)
         if note: s.t.append(dict(text=text.replace('-\n','').replace('\n',' '),lines=len(ls),box=[int(v) for v in b],kind=kind))
         return b
     def balloon(s,cx,cy,text,f,fill=(255,255,255),ink=(0,0,0),line=(0,0,0),shape='oval',tail=None,gap=1.12,pad=None,**k):

@@ -214,7 +214,7 @@ class AparelhoTest {
         SystemClock.sleep(1500)
         rawPage("artigo", shot("artigo-original"))
         turnOn()
-        // A primeira vez inclui baixar o idioma e ligar os motores.
+        // A primeira vez inclui tirar o idioma do aplicativo e ligar os motores.
         var first = next("artigo, primeira vez", 180)
         while (first.texts.none { "farol" in it.second.lowercase() }) first = next("artigo, de novo")
         stays("artigo")

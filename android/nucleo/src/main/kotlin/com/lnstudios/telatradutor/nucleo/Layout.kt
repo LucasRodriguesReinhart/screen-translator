@@ -222,10 +222,16 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
 
         init {
             // Letra grande tem borda suave maior: a caixa passa um pouco mais do original, se nao encostar em ninguem.
-            var around = block.whole.inflate(max(3, block.lineHeight * 2 / 25), max(2, block.lineHeight / 20))
-            if (blocks.any { it !== block && it.box.intersects(around) } || !free(around)) around = block.box.inflate(2, 1)
+            // Com contorno em cima de um desenho nao da para conferir onde a tinta comeca, e o leitor deixa uma letra fina de fora: ali so a
+            // cor da letra e a do contorno somem, e a caixa pode ir alem.
+            fun taken(box: Box) = blocks.any { it !== block && it.box.intersects(box) } || !free(box)
+            val high = max(2, block.lineHeight / 20)
+            var around = block.whole.inflate(if ((look?.outline ?: -1) >= 0) block.lineHeight * 2 / 5 else max(3, block.lineHeight * 2 / 25), high)
+            if (taken(around)) around = block.whole.inflate(max(3, block.lineHeight * 2 / 25), high)
+            if (taken(around)) around = block.box.inflate(2, 1)
             src = around.intersect(screen)
-            framed = look?.room?.let { it.x < src.x && it.y < src.y && it.right > src.right && it.bottom > src.bottom } == true
+            // Uma etiqueta justa so tem folga dos lados.
+            framed = look?.room?.let { it.x < src.x && it.y <= src.y && it.right > src.right && it.bottom >= src.bottom } == true
             usual = min((block.letter * options.scale * Look.growth(weight)).coerceIn(options.smallest, options.largest), limits[block] ?: Float.MAX_VALUE)
         }
 
@@ -328,7 +334,7 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
                 ?: (if (rows.size > 2 && !level) largest(usual, max(min, usual * .88f), ::inside) else null)
                 ?: largest(usual, little) { inside(it) ?: within(it) }
                 // Um botao, um balao, uma placa: passar da borda chama mais atencao que uma letra menor.
-                ?: (if (framed) largest(little, max(min, usual * .68f)) { within(it) } else null)
+                ?: (if (framed) largest(little, max(min * .85f, usual * .54f)) { within(it) } else null)
                 ?: largest(usual, min) { inside(it) ?: within(it) ?: around(it, true) }
                 ?: largest(little, min) { around(it, false) }
                 ?: largest(min, min * .7f) { inside(it) ?: around(it, false) ?: anywhere(it) }
@@ -385,6 +391,8 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
                 val w = max(src.w, ceil(wrapped.width).toInt() + 2 * PAD)
                 val h = max(src.h, height(wrapped, size) + 2)
                 if (w > room.w || h > room.h) continue
+                // Quem comeca numa margem continua nela, e deixa do outro lado o mesmo tanto livre: antes de sair dela, a letra encolhe um pouco.
+                if (align == Align.Start && size > max(options.smallest, usual * .85f) && src.x + w > min(room.right, screen.right - min(src.x - screen.x, size.toInt()))) continue
                 val x = when (align) { Align.Center -> src.centerX - w / 2; Align.End -> src.right - w; else -> src.x }
                 val y = if (align == Align.Start && rows.size > 1) src.y else src.centerY - h / 2
                 val box = Box(x, y, w, h).inside(room)
@@ -395,8 +403,11 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
 
         /** Por cima do que houver em volta, menos outra legenda e, com [apart], menos outro texto. */
         private fun around(size: Float, apart: Boolean): Caption? {
-            for (width in intArrayOf(src.w, src.w * 135 / 100, max(src.w, options.comfortable * 2 / 3), max(src.w, options.comfortable))) {
+            // O que era uma linha so continua numa linha so, se ela nao fica muito mais comprida.
+            for ((step, width) in intArrayOf(src.w * 8 / 5, src.w, src.w * 135 / 100, max(src.w, options.comfortable * 2 / 3), max(src.w, options.comfortable)).withIndex()) {
+                if (step == 0 && (rows.size > 1 || block.vertical)) continue
                 val wrapped = wrap(size, min(width, screen.w) - 2 * PAD)
+                if (step == 0 && wrapped.lines.size > 1) continue
                 val w = max(src.w, ceil(wrapped.width).toInt() + 2 * PAD)
                 val h = max(src.h, height(wrapped, size) + 2)
                 if (w > screen.w || h > screen.h) continue

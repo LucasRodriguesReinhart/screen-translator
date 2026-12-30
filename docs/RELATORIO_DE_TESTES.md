@@ -1,5 +1,77 @@
 # Relatório de testes
 
+## Versão 9.1 — 30/12/2026
+
+Feita a partir do que se viu ao usar a 9.0: balões sem tradução ou fora do lugar, títulos de post ignorados, manhwa em inglês mal lido no celular e tradução fraca. As máquinas são as mesmas da 9.0: um **Windows Server** e **aparelhos virtuais** com Android 8, 12 e 16. **Nenhum celular de verdade e nenhuma pessoa** participaram destas provas.
+
+### Páginas de prova
+
+São 26 páginas inventadas, com 287 textos: manhwa, mangá, tirinha, posts, fórum, vídeos, livro, conversa, notícia, jogo e história de rede social. De cada texto se sabe o que está escrito, onde e em que tipo de letra. A prova passa quando o texto foi lido inteiro, traduzido, não se misturou com outro e a tradução ficou em cima do original.
+
+Elas foram feitas em três levas (12, 8 e 6). As duas últimas foram desenhadas depois de os erros da anterior estarem corrigidos, para o programa ver cada uma pela primeira vez.
+
+| | Computador (PaddleOCR) | Celular (ML Kit) |
+|---|---|---|
+| Páginas certas, com o leitor de verdade | @PC@ | @CEL@ |
+
+Um texto que o leitor lê com uma letra trocada conta como certo se ainda dá para reconhecer a frase. É o que acontece no celular com dois gritos por cima de desenho: "NO REGRETS" vira "NO RERETS", e a tradução sai sem sentido.
+
+### Tradução do inglês
+
+O modelo parte do da Mozilla e treinou mais quatro horas em falas de legenda do Brasil, manchetes e 1.700 pares escritos à mão. A nota (chrF, de 0 a 100) mede quanto a resposta se parece com a de uma pessoa, em frases que não entraram no treino.
+
+| | Mozilla | 9.1 |
+|---|---|---|
+| Fala de filme e série, como se diz no Brasil | 64,0 | 81,8 |
+| Texto geral: notícia, manual, página | 84,4 | 82,4 |
+
+A nota não diz tudo, então 184 frases de quadrinho, post e jogo também foram lidas uma a uma, por um agente de IA.
+
+| Original | Antes | Agora |
+|---|---|---|
+| I'VE GOT YOUR BACK. | EU TE TENHO DE VOLTA. | EU VOU PROTEGER VOCÊ. |
+| Breaking: Strong earthquake hits northern Japan | Quebra: Forte terremoto atinge o norte do Japão | Urgente: Terremoto forte atinge norte do Japão |
+| EVERYONE, GET DOWN! THE WHOLE BUILDING IS COMING APART! | TODOS, DESÇAM! TODO O EDIFÍCIO ESTÁ SE DESFAZENDO! | PESSOAL, NO CHÃO! TODO O PRÉDIO ESTÁ DESMORONANDO! |
+| LONG TIME NO SEE, OLD FRIEND. | MUITO TEMPO SEM VER, VELHO AMIGO. | QUANTO TEMPO, VELHO AMIGO. |
+| WHAT THE HELL ARE YOU DOING? | O QUE RAIO VOCÊ ESTÁ FAZENDO? | QUE DIABOS VOCÊ ESTÁ FAZENDO? |
+| [Hidden quest unlocked: Survive for ten minutes.] | [Hidden quest desbloqueado: Sobreviva por dez minutos.] | [Missão Secreta desbloqueada: Sobreviva por dez minutos.] |
+| I made you a sandwich. | Fiz-te uma sanduíche. | Fiz um sanduíche para você. |
+
+Muitas frases comuns já saíam iguais na 9.0 e continuam iguais. A nota do texto geral caiu um pouco: foi o preço de falar como no Brasil.
+
+### Erros que as páginas novas acharam
+
+| O que acontecia | Agora |
+|---|---|
+| Cada linha de um balão virava uma fala, e a tradução saía em pedaços | As linhas do mesmo papel são uma fala só |
+| Um texto curto em maiúsculas, como um título ou um botão, era tido como nome e ficava sem tradução | Só fica de fora o que é mesmo nome, endereço ou número |
+| Balão de borda macia, transparente ou preta não era visto como balão | É achado pela mudança de tom até a borda |
+| Grito inclinado saía cortado, e parte do original aparecia por baixo | É medido endireitado, e coberto por inteiro |
+| Narração com contorno por cima do desenho voltava num borrão | Só as letras somem, e o desenho atrás volta |
+| Título de várias linhas saía fino, como texto comum | A letra maior ou mais grossa que a da página fica com o peso dela |
+| "Nora Bell @norabell · 2h" se misturava com o post | O nome fica, o resto é traduzido |
+| "SSS-RANK" virava "S-RANK", e "World War III", "World War I" | Só letra esticada de grito é encurtada |
+| "GOOD MORNING" lido "GOOD MOMING" ou "6OOD MORNING" ficava sem sentido | As trocas comuns do leitor são desfeitas |
+| Tradução branca sumia na parte clara do desenho | Ganha contorno onde o fundo tem o tom dela |
+| Tradução mais comprida que o original invadia a margem da página | A letra diminui um pouco antes de sair da margem |
+
+### Testes
+
+| | Resultado |
+|---|---|
+| Computador, lógica | @L@ |
+| Computador, janelas | @J@ |
+| Celular, sem aparelho | @S@ |
+| Celular, nos três aparelhos virtuais | @A@ |
+| Tamanho do aplicativo de celular | @T@ |
+
+### Não testado na 9.1
+
+- Celular de verdade e PC com placa de vídeo, como na 9.0.
+- Páginas de manhwa de verdade: as de prova imitam o estilo, com fotos no lugar dos desenhos, porque as de verdade têm dono.
+- Inglês escrito à mão com letra muito enfeitada, e texto que faz curva.
+- Os termos de uso e a política de privacidade foram escritos por um agente de IA. Precisam de um advogado antes de o aplicativo ir para uma loja.
+
 ## Versão 9.0 — 30/12/2026
 
 A primeira com celular, com o tradutor no próprio aparelho e com a tradução no lugar do original. Tudo abaixo foi medido em máquinas do GitHub: um **Windows Server de verdade**, com 4 threads e sem placa de vídeo, e **aparelhos virtuais** com Android 8, 12 e 16. **Nenhum celular de verdade, nenhum jogo, nenhuma placa de vídeo e nenhuma pessoa** participaram. Os textos são inventados, e quem leu as traduções foi um agente de IA.

@@ -20,17 +20,18 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
 
     /// <summary>
     /// Num quadrinho a fala sai com letra de quadrinho, e o grito com a de grito. E um quadrinho a pagina que tem balao redondo; nela
-    /// valem tambem as caixas de narracao e o que esta escrito em cima do desenho, em maiusculas.
+    /// valem tambem as caixas de narracao e o que esta escrito em cima do desenho, em maiusculas ou num fundo de cor.
     /// </summary>
     internal static void Draw(IReadOnlyList<Text.TextBlock> blocks)
     {
         foreach (var block in blocks) block.Face = 0;
         var speech = blocks.Where(b => Looked(b) && b.Balloon is { Round: true } && b.Text.Count(char.IsLetter) >= 2).ToList();
-        if (speech.All(b => b.Lines.Count < 2) && speech.Count(Capitals) < 2) return;
-        var drawn = blocks.Where(b => Looked(b) && !b.Vertical && (b.Balloon != null || Capitals(b))).ToList();
+        if (speech.All(b => b.Lines.Count < 2) && speech.Count(Capitals) < 2 || speech.Sum(b => b.Text.Count(char.IsLetter)) < 10) return;
+        var drawn = blocks.Where(b => Looked(b) && !b.Vertical && (b.Balloon != null || Capitals(b) || Colored(b.Background))).ToList();
         float usual = drawn.Select(LetterOf).Order().ElementAt(drawn.Count / 2);
         foreach (var block in drawn) block.Face = Capitals(block) && LetterOf(block) > usual * 1.45f && block.Weight >= 600 ? Shout : Comic;
 
+        static bool Colored(int rgb) => Math.Max(rgb >> 16 & 255, Math.Max(rgb >> 8 & 255, rgb & 255)) - Math.Min(rgb >> 16 & 255, Math.Min(rgb >> 8 & 255, rgb & 255)) > 40;
         static bool Looked(Text.TextBlock b) => !b.Room.IsEmpty && !b.ReadingOnly;
         static bool Capitals(Text.TextBlock b) => b.Text.Count(char.IsLetter) is >= 2 and var all && b.Text.Count(char.IsUpper) >= all * .8;
     }
@@ -67,6 +68,7 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
             var each = picked.Select(line => PaintOf(frame, [line], lineHeight, loose: true)).Where(one => one.Outline >= 0).ToList();
             if (each.Count * 2 >= picked.Count) paint = each.MaxBy(one => one.Sure) is var best ? best with { First = Math.Min(best.First, paint.First) } : paint;
         }
+        if (paint.Outline < 0 && paint.Color >= 0 && Backdrop.RimOf(frame, picked[0].Box, picked[0].Back, lineHeight, paint.Color) is var (seen, rim)) paint = paint with { Color = seen, Outline = rim };
         int outline = paint.Outline, first = Math.Min(paint.First, bounds.Right), color = paint.Color >= 0 ? paint.Color : Plain(back);
         // Letra apagada demais no fundo lido: a traducao precisa ser lida sem esforco.
         if (outline < 0 && Math.Abs(Luma(color) - Luma(back)) < 48) color = Plain(back);
@@ -171,14 +173,83 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
             bool mostly = loose && inner.Share(inner.Inside) > 0.65f && inner.Share(inner.Beside) > 0.85f && outer.Share(outer.Inside) < inner.Share(inner.Inside) * 0.75f && outer.Share(outer.Beside) > 0.72f;
             if (mostly || inner.Share(inner.Inside) > 0.8f && outer.Share(outer.Beside) > 0.8f) (main, other) = (inner, outer);
             if (mostly && other.Strong > main.Strong * 0.25f) outline = other.Color;
-            else if (main.Share(main.Beside) > 0.62f && other.Share(other.Beside) > 0.8f && other.Strong > main.Strong * 0.25f) outline = other.Color;
+            else if (main.Share(main.Beside) > 0.62f && other.Share(other.Beside) > 0.8f && other.Strong > main.Strong * 0.25f)
+            {
+                // Num traco fino ha mais contorno que letra: quem esta sempre no meio do outro, sem ter o outro no meio, e a letra.
+                if (other.Share(other.Inside) > 0.8f && main.Share(main.Inside) < 0.35f) (main, other) = (other, main);
+                outline = other.Color;
+            }
         }
+        if (outline < 0 && main.Solid > 0 && Inside(frame, lines, main.Color, widest) is >= 0 and var fill) return new(fill, main.Color, main.First, 1);
         return new(main.Solid > 0 ? main.Color : -1, outline, Math.Min(main.Solid > 0 ? main.First : int.MaxValue, outline >= 0 ? other.First : int.MaxValue), main.Share(main.Inside)) { Two = Math.Min(light.Top, dark.Top) > Ink * 1.6 };
     }
 
-    private static int Plain(int back) => Luma(back) > 128 ? 0x101214 : 0xFFFFFF;
+    /// <summary>
+    /// Letra vermelha com contorno creme num fundo escuro: as duas tintas estao do mesmo lado do papel, e a mais forte e a do contorno.
+    /// Ele tem a cor da letra sempre de um lado, e nas pontas de cada altura, do lado de fora, nao. Volta a cor da letra, ou -1.
+    /// </summary>
+    private static int Inside(PixelBuffer frame, IReadOnlyList<(RectI Box, int Back, string Text)> lines, int shell, int widest)
+    {
+        var gaps = new List<(int Color, int After)>();
+        var outer = new List<int>();
+        int strokes = 0, plain = 0;
+        foreach (var (box, paper, _) in lines)
+            foreach (int y in Scan(box))
+            {
+                int last = -1, here = 0;
+                for (int x = 0; x < box.W; x++)
+                {
+                    if (!Shell(x)) continue;
+                    int to = x;
+                    while (to + 1 < box.W && Shell(to + 1)) to++;
+                    int from = last + 1, wide = x - from, skip = wide > 8 ? 2 : wide > 4 ? 1 : 0;
+                    if (here++ == 0) outer.Add(Mean(box.X + x - 3, box.X + x - 1, y));
+                    else if (wide <= widest)
+                    {
+                        int color = Mean(box.X + from + skip, box.X + x - skip, y);
+                        gaps.Add((color, strokes));
+                        if (Backdrop.Alike(color, paper)) plain++;
+                    }
+                    strokes++;
+                    last = x = to;
+                }
+                if (here > 0) outer.Add(Mean(box.X + last + 2, box.X + last + 4, y));
 
-    private static int Luma(int rgb) => ((rgb >> 16 & 255) * 77 + (rgb >> 8 & 255) * 150 + (rgb & 255) * 29) >> 8;
+                bool Shell(int x) => Backdrop.Near(frame.Data, (y * frame.Width + box.X + x) * 4, shell);
+            }
+        // Entre os tracos ha papel: e letra comum.
+        if (strokes < 12 || plain * 3 > gaps.Count) return -1;
+        int most = 0, fill = -1;
+        for (int i = 0; i < gaps.Count; i += 1 + gaps.Count / 100)
+        {
+            int one = gaps[i].Color, count = gaps.Count(other => Backdrop.Alike(one, other.Color));
+            if (count > most) (most, fill) = (count, one);
+        }
+        if (fill < 0 || Backdrop.Alike(fill, shell)) return -1;
+        int touched = 0, before = -1;
+        foreach (var (color, after) in gaps)
+        {
+            if (!Backdrop.Alike(color, fill)) continue;
+            touched += before == after - 1 ? 1 : 2;
+            before = after;
+        }
+        return touched * 5 > strokes * 4 && outer.Count(rgb => !Backdrop.Alike(rgb, fill)) * 5 > outer.Count * 4 ? fill : -1;
+
+        int Mean(int from, int to, int y)
+        {
+            int r = 0, g = 0, b = 0, n = Math.Max(1, to - from);
+            for (int x = from; x < to; x++)
+            {
+                int i = (y * frame.Width + Math.Clamp(x, 0, frame.Width - 1)) * 4;
+                (r, g, b) = (r + frame.Data[i + 2], g + frame.Data[i + 1], b + frame.Data[i]);
+            }
+            return r / n << 16 | g / n << 8 | b / n;
+        }
+    }
+
+    internal static int Plain(int back) => Luma(back) > 128 ? 0x101214 : 0xFFFFFF;
+
+    internal static int Luma(int rgb) => ((rgb >> 16 & 255) * 77 + (rgb >> 8 & 255) * 150 + (rgb & 255) * 29) >> 8;
 
     /// <summary>As alturas que se le de uma linha: o miolo dela, onde passam as hastes das letras.</summary>
     private static IEnumerable<int> Scan(RectI line)
@@ -288,6 +359,8 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
         int left = area.X, right = area.Right, top = area.Y, bottom = area.Bottom;
         int side = Math.Max(lineHeight * 3, area.W / 2), rise = Math.Max(4, lineHeight * 3 / 2);
         bool l = true, r = true, t = true, b = true;
+        // Um titulo de uma linha cresce para o lado: a ponta de um texto la de baixo tira um pouco da altura, uma vez, e nao a largura.
+        bool above = area.H < lineHeight * 3 / 2, below = above;
         var data = frame.Data;
         for (int step = 1; step <= Math.Max(side, rise) && (l || r || t || b); step++)
         {
@@ -302,7 +375,16 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
 
         bool Upright(int x)
         {
-            for (int y = top; y < bottom; y += 3) if (!Paper((y * frame.Width + x) * 4)) return false;
+            int high = top, low = bottom;
+            for (int y = top; y < low; y += 3)
+            {
+                if (Paper((y * frame.Width + x) * 4)) continue;
+                if (above && y < area.Y - 2) high = y + 3;
+                else if (below && y > area.Bottom + 1) low = y - 2;
+                else return false;
+            }
+            if (high != top) { top = Math.Min(high, area.Y); above = t = false; }
+            if (low != bottom) { bottom = Math.Max(low, area.Bottom); below = b = false; }
             return true;
         }
         bool Level(int y)

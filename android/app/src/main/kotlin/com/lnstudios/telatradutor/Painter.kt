@@ -31,7 +31,10 @@ import java.nio.ByteBuffer
 import kotlin.math.max
 
 /** Uma legenda pronta para desenhar: onde fica, o que diz, e o fundo do original sem as letras. */
-class Placed(val caption: Caption, val mesh: Mesh, val language: String)
+class Placed(val caption: Caption, val mesh: Mesh, val language: String) {
+    /** O contorno do original ou, sem ele e fora de um balao, o que a letra precisa para se ler neste fundo; -1 = nenhum. */
+    val outline = caption.block.look?.let { if (it.outline >= 0 || caption.block.balloon != null) it.outline else mesh.rim(it.foreground) } ?: -1
+}
 
 /**
  * O caminho inteiro de uma imagem ate as legendas dela, o mesmo para a tela e para uma foto: linhas viram frases, a aparencia sai dos
@@ -115,8 +118,8 @@ class Painter(private val context: Context) {
         val metrics = pen.fontMetrics
         // O meio das minusculas altas no meio da linha, como o original.
         val base = (c.leading - (metrics.descent + metrics.ascent)) / 2
-        for (pass in if (look != null && look.outline >= 0) 0..1 else 1..1) {
-            if (pass == 0) { pen.style = Paint.Style.STROKE; pen.strokeWidth = c.fontPx * .16f; pen.color = look!!.outline or OPAQUE }
+        for (pass in if (placed.outline >= 0) 0..1 else 1..1) {
+            if (pass == 0) { pen.style = Paint.Style.STROKE; pen.strokeWidth = c.fontPx * .16f; pen.color = placed.outline or OPAQUE }
             else { pen.style = Paint.Style.FILL; pen.color = (look?.foreground ?: 0) or OPAQUE }
             for ((i, line) in c.lines.withIndex()) {
                 val x = when (c.align) {

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Reflection;
 using TelaTradutor.Core;
+using TelaTradutor.Core.Translation.Local;
 
 namespace TelaTradutor.App;
 
@@ -23,12 +24,26 @@ public static class ModelStore
     /// <param name="local">Onde fica o que e so deste computador.</param>
     public static string? ResolveLanguages(string local)
     {
-        var beside = Path.Combine(AppContext.BaseDirectory, "models", "idiomas");
-        if (Directory.Exists(beside)) return beside;
         var root = Path.Combine(local, "idiomas-do-programa");
-        try { return Extract("idiomas/", root) ? root : null; }
+        try
+        {
+            if (!Extract("idiomas/", root)) return null;
+            foreach (var pack in LanguagePack.All.Where(p => p.Own)) Tidy(Path.Combine(root, pack.Id), pack);
+            return root;
+        }
         // Sem lugar para gravar: o download explica o problema a pessoa.
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>O modelo da versao anterior tem outro nome: ficar com os dois seria guardar 35 MB a toa.</summary>
+    private static void Tidy(string folder, LanguagePack pack)
+    {
+        foreach (var file in Directory.EnumerateFiles(folder))
+        {
+            if (pack.Files.Any(f => f.FileName == Path.GetFileName(file))) continue;
+            // Aberto por outra janela do programa que ainda e a versao antiga: sai na proxima vez.
+            try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     /// <summary>Copia para a pasta o que o executavel traz com este prefixo e ainda nao esta la. False = ele nao traz nada.</summary>

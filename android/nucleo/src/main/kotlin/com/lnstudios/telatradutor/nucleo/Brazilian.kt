@@ -23,7 +23,8 @@ internal object Brazilian {
         // "te" tambem se usa aqui ("eu te amo"), mas puxa o resto da frase para o "tu" ("nao te preocupes").
         ("te" to 2f)
 
-    private val past = Regex("^\\p{L}{2,}(?:a|e|i|í)stes?$", RegexOption.IGNORE_CASE)
+    // "comeste", "encontraras" (com acento), "pensavas": terminacoes que quase so o "tu" tem.
+    private val past = Regex("^(?:\\p{L}{2,}(?:[aeií]stes?|[aei]rás)|\\p{L}{3,}avas)$", RegexOption.IGNORE_CASE)
 
     private fun letters(word: String) = word.trim { !it.isLetter() }
 
@@ -32,8 +33,8 @@ internal object Brazilian {
         val before = letters(previous).lowercase()
         val hyphen = word.indexOf('-')
         val verb = if (hyphen > 0) word.substring(0, hyphen) else word
-        // Depois de "me" ou "te" so vem verbo: "nunca me derrotas", "o livro que me deste".
-        if ((before == "me" || before == "te") && verb.length > 3 && (verb.endsWith("as") || verb.endsWith("es") || verb.endsWith("este"))) return Fault.Person
+        // Depois de "me", "te" ou "lhe" so vem verbo: "nunca me derrotas", "o livro que me deste".
+        if ((before == "me" || before == "te" || before == "lhe") && verb.length > 3 && (verb.endsWith("as") || verb.endsWith("es") || verb.endsWith("este"))) return Fault.Person
         return if (verb in BrazilianWords.present || verb !in BrazilianWords.notPast && past.matches(verb)) Fault.Person else Fault.None
     }
 
@@ -42,6 +43,7 @@ internal object Brazilian {
 
     /** Frases curtas que sozinhas nao dizem o sentido ("Save", "HUH?"); null = traduzir. */
     fun phrase(english: String): String? {
+        tally(english)?.let { return it }
         val start = english.indexOfFirst { it.isLetterOrDigit() }
         if (start < 0) return null
         val end = english.indexOfLast { it.isLetterOrDigit() } + 1
@@ -51,13 +53,53 @@ internal object Brazilian {
         return english.substring(0, start) + found + close
     }
 
-    // Antes de m e n o Brasil fecha a vogal: "-ónico", "-émico".
+    private val counted = mapOf(
+        "view" to "visualização visualizações", "subscriber" to "inscrito inscritos", "follower" to "seguidor seguidores", "like" to "curtida curtidas", "comment" to "comentário comentários",
+        "post" to "publicação publicações", "share" to "compartilhamento compartilhamentos", "review" to "avaliação avaliações", "rating" to "avaliação avaliações", "member" to "membro membros",
+        "vote" to "voto votos", "upvote" to "voto votos", "chapter" to "capítulo capítulos", "episode" to "episódio episódios", "read" to "leitura leituras", "repost" to "republicação republicações", "download" to "download downloads",
+    )
+    private val times = mapOf("second" to "segundo segundos", "minute" to "minuto minutos", "hour" to "hora horas", "day" to "dia dias", "week" to "semana semanas", "month" to "mês meses", "year" to "ano anos")
+    private const val DOT = "\\s*[·•|]\\s*|\\s+"
+
+    // "Max Rivera · 3.2M views · 2 days ago": o canal, quanta gente viu e quando. O leitor de texto as vezes perde os pontos do meio.
+    private val tally = Regex("(?:(.{1,40}?)($DOT))??(?:(\\d[\\d.,]*)\\s?([KMB])?\\s(${counted.keys.joinToString("|")})s?)?(?:($DOT)?(\\d{1,3}|an?|one)\\s(${times.keys.joinToString("|")})s?\\sago)?", RegexOption.IGNORE_CASE)
+
+    private fun tally(english: String): String? {
+        if (english.length > 90 || english.none { it.isDigit() } && !english.endsWith("ago", ignoreCase = true)) return null
+        val (name, first, number, scale, noun, second, age, unit) = tally.matchEntire(english)?.destructured ?: return null
+        if (noun.isEmpty() && unit.isEmpty()) return null
+        fun dotted(gap: String) = gap.isNotBlank()
+        // "I have 3 comments" e uma frase: um nome sem ponto depois precisa parecer nome, e vir com as duas contas.
+        if (name.isNotEmpty() && !dotted(first) && (noun.isEmpty() || unit.isEmpty() || name.split(' ').any { it.isNotEmpty() && it[0].isLowerCase() })) return null
+        val out = StringBuilder(name)
+        // O leitor de texto as vezes perde o espaco em volta deles tambem.
+        fun between(gap: String) = " ${gap.trim().ifEmpty { "·" }} "
+        if (name.isNotEmpty()) out.append(between(first))
+        fun form(pair: String, one: Boolean) = pair.split(' ')[if (one) 0 else 1]
+        if (noun.isNotEmpty()) {
+            // Em ingles a virgula separa os milhares, e o ponto a parte menor que um.
+            out.append(number.map { if (it == ',') '.' else if (it == '.') ',' else it }.joinToString(""))
+            out.append(when (scale.uppercase()) { "K" -> " mil "; "M" -> " mi de "; "B" -> " bi de "; else -> " " })
+            out.append(form(counted.getValue(noun.lowercase()), number == "1" && scale.isEmpty()))
+            if (unit.isNotEmpty()) out.append(between(second))
+        }
+        if (unit.isNotEmpty()) {
+            val one = age == "1" || !age[0].isDigit()
+            val feminine = unit.lowercase() in setOf("hour", "week")
+            out.append("há ").append(if (age[0].isDigit()) age else if (feminine) "uma" else "um").append(' ').append(form(times.getValue(unit.lowercase()), one))
+        }
+        return out.toString()
+    }
+
+    // "Escapámos": aqui, sem o acento. E antes de m e n o Brasil fecha a vogal: "-ónico", "-émico".
+    private val spoken = Regex("(?<=\\p{L})ámos(?![\\p{L}\\d_-])", RegexOption.IGNORE_CASE)
     private val open = Regex("(?<=\\p{L})[óé](?=(?:mi|ni)(?:c[oa]s?|cas?mente|o|a|os|as)(?![\\p{L}\\d_]))", RegexOption.IGNORE_CASE)
 
-    // "esta a fazer" -> "esta fazendo". So depois de "estar": "comecou a fazer" e igual nos dois lugares.
+    // "esta a fazer" -> "esta fazendo". So depois de "estar" e dos parecidos: "comecou a fazer" e igual nos dois lugares, e em "esta a
+    // mulher" nao ha verbo.
     private val doing = Regex(
-        "(?<![\\p{L}\\d_])(estou|está|estás|estamos|estão|estava|estavam|estávamos|esteve|estiveram|estive|estar|estaria|estariam|estará|estarão|esteja|estejam|estivesse|estivessem|estiver|estiverem)" +
-            "( não| ainda| sempre| só| já| apenas| agora| também)? a (\\p{L}+)(ar|er|ir|or|ôr)(-se|-me|-lo|-la|-los|-las|-lhe|-nos)?(?![\\p{L}\\d_])",
+        "(?<![\\p{L}\\d_])(estou|está|estás|estamos|estão|estava|estavam|estávamos|esteve|estiveram|estive|estar|estaria|estariam|estará|estarão|esteja|estejam|estivesse|estivessem|estiver|estiverem|fico|fica|ficam|ficamos|ficou|ficaram|fiquei|ficava|ficavam|ficar|ficará|fique|morreu|morreram|anda|andam|andei|andou|andava|andavam)" +
+            "( não| ainda| sempre| só| já| apenas| agora| também)? a (?!(?:mulher|colher|par|líder|repórter|qualquer|caráter|militar|titular|popular|familiar|suéter|chanceler|pôster|bar)(?![\\p{L}\\d_]))(?=\\p{L}+(?:[aei]r|p[oô]r)(?![\\p{L}\\d_]))(\\p{L}+)(ar|er|ir|or|ôr)(-se|-me|-lo|-la|-los|-las|-lhe|-nos)?(?![\\p{L}\\d_])",
         RegexOption.IGNORE_CASE)
 
     // "vou-te mostrar" -> "vou te mostrar": o pronome fica junto do segundo verbo.
@@ -80,14 +122,123 @@ internal object Brazilian {
 
     // Com uma destas na frase, vale a escolha do tradutor.
     private val writing = Regex(
-        "\\b(?:alphabet|capitals?|uppercase|lowercase|small|block|big|huge|tall|first|last|initials?|spell\\w*|words?|lyrics?|fonts?|print\\w*|typ(?:e|ed|es|ing)|characters?|vowels?|consonants?|handwriting|numbers?|digits?|passwords?|codes?|names?|symbols?|carved|engraved|gold|golden|neon|signs?)\\b|(?-i:etters? [\"“'‘]?[A-HJ-Z]\\b)",
+        "\\b(?:alphabet|capitals?|uppercase|lowercase|small|block|big|huge|tall|first|last|initials?|spell\\w*|words?|lyrics?|fonts?|print\\w*|typ(?:e|ed|es|ing)|characters?|vowels?|consonants?|handwriting|numbers?|digits?|passwords?|codes?|names?|symbols?|carved|engraved|gold|golden|neon|signs?)\\b|to the letter|(?-i:etters? [\"“'‘]?[A-HJ-Z]\\b)",
         RegexOption.IGNORE_CASE)
     private val letra = Regex("(?<![\\p{L}\\d_])letra(s?)(?![\\p{L}\\d_])", RegexOption.IGNORE_CASE)
 
+    /**
+     * Palavras que so o ingles diz se servem: o que ele tem de ter, o que nao pode ter, e a troca. "This guy" vira "este tipo" em Portugal,
+     * e "behind you", "atras de si".
+     */
+    private class Meant(has: String, not: String?, from: String, val to: String) {
+        val has = Regex(has, RegexOption.IGNORE_CASE)
+        val not = not?.let { Regex(it, RegexOption.IGNORE_CASE) }
+        val from = Regex("(?<![\\p{L}\\d_])(?:$from)(?![\\p{L}\\d_])", RegexOption.IGNORE_CASE)
+    }
+    private val meant = listOf(
+        Meant("\\bguys?\\b", "\\b(?:types?|kinds?|sorts?)\\b", "tipo(s?)", "cara$1"),
+        Meant("\\b(?:behind|for|to|by|about|with|near|against|from|of|on|in|before|around|at|without|than) you\\b", "sel(?:f|ves)\\b", "(atrás de|diante de|perto de|longe de|em volta de|dentro de|para|por|contra|sobre|em|de|entre|sem) (?:si|ti)", "$1 você"),
+        Meant("\\byours?\\b", null, "t(eus?|uas?)", "s$1"),
+        Meant("\\b(?:places?|spots?|sites?|\\w*where)\\b", "\\b(?:farms?|ranch|country)\\b", "sítio", "lugar"),
+        Meant("\\blaptops?\\b", null, "(?:computador )?portátil", "notebook"),
+        Meant("\\bwith you\\b", "\\b(?:can|could|manage|able)\\b", "consigo", "com você"),
+        Meant("\\byou", null, "é melhor (\\p{L}+[aeiô]r)es", "é melhor você $1"),
+        Meant("\\b(?:god)?damn", "fuck", "porra", "droga"),
+        Meant("\\byou\\b", "\\byou(?:'re| are)\\b", "(?<=^|[.!?…] |, )você (idiota|imbecil|estúpido|bastardo|desgraçado|maldito|canalha|covarde|tolo|monstro|verme|miserável|cretino|otário|babaca|traidor|mentiroso|pirralho|demônio|lixo|patife|inútil)(?=\\s*[!.…,?]|$)", "seu $1"),
+        Meant("\\bsongs?\\b", null, "canção", "música"),
+        Meant("\\bsongs?\\b", null, "canções", "músicas"),
+        Meant("\\bconcerts?\\b", "\\b(?:orchestra|symphon\\w*|classical|philharmonic|piano|violin|opera|compos\\w*|conduct\\w*)\\b", "concerto(s?)", "show$1"),
+        Meant("\\bcute", null, "gir([oa]s?)", "fof$1"),
+        Meant("\\b(?:screwed|doomed|trouble)\\b", null, "tramad([oa]s?)", "ferrad$1"),
+        Meant("\\bdark fantas", null, "fantasia(s?) escuras?", "fantasia$1 sombria$1"),
+        Meant("\\b(?:catch|catching|caught|got|get|took|picked)\\b", "\\b(?:beat|beaten|hit|slap\\w*|punch\\w*)\\b", "apanh(ei|e|em|es|emos)", "pegu$1"),
+        Meant("\\b(?:catch|catching|caught|got|get|took|picked)\\b", "\\b(?:beat|beaten|hit|slap\\w*|punch\\w*)\\b", "apanh(ou|ar|aram|a|am|o|ando|ava|avam|amos)", "peg$1"),
+        Meant("\\b(?:catch|catching|caught|got|get|took|picked)\\b", "\\b(?:beat|beaten|hit|slap\\w*|punch\\w*)\\b", "apanhad([oa]s?)", "peg$1"),
+        Meant("\\bold times", null, "para (?:o bem d)?os velhos tempos", "pelos velhos tempos"),
+        Meant("\\battributes\\b", null, "estatutos", "atributos"),
+        Meant("(?-i:\\bGOAT\\b)", null, "(?:bode|cabra)", "melhor de todos"),
+        Meant("\\bas far as i know\\b", null, "tanto quanto (?:eu )?sei,?", "até onde eu sei,"),
+        Meant("^\\W*come on\\b", null, "(?<=^|[.!?…] )vá lá(?=[,!.])", "vamos"),
+        Meant("\\bi(?:'ve| have| was)(?: been)? reborn\\b", null, "(?:eu )?renascido", "renasci"),
+        Meant("^\\W*apologi[sz]e\\b", null, "peço desculpas", "peça desculpas"),
+        Meant("\\bsunset|\\bdusk\\b", null, "pôr-do-sol", "pôr do sol"),
+        Meant("\\bhighness\\b", null, "(?:a )?(?:sua|vossa) alta", "Alteza"),
+        Meant("\\byou\\b", "\\b(?:you (?:all|two|guys|both|people|three)|(?:all|both|one|some|each|none|most) of you|everyone|everybody|guys|people|folks|boys|girls|kids|children|gentlemen|ladies|unto|ye)\\b", "(\\p{L}+)-vos", "$1-te"),
+        Meant("\\byou\\b", "\\b(?:you (?:all|two|guys|both|people|three)|(?:all|both|one|some|each|none|most) of you|everyone|everybody|guys|people|folks|boys|girls|kids|children|gentlemen|ladies|unto|ye)\\b", "vos", "te"),
+    )
+
+    // "proteger-te-ei" -> "vou te proteger", "encontra-lo-emos" -> "vamos encontra-lo", "dar-lhe-ia" -> "lhe daria".
+    private val middle = Regex("(?<![\\p{L}\\d_])(\\p{L}+)-(me|te|se|lhe|lhes|nos|lo|la|los|las)-(ei|ás|á|emos|ão|ia|ias|íamos|iam)(?![\\p{L}-])", RegexOption.IGNORE_CASE)
+
+    private fun straight(verb: String, who: String, end: String): String {
+        val direct = who in setOf("lo", "la", "los", "las")
+        if (end[0] == 'i' || end[0] == 'í') return when {
+            // "encontra-lo-ia": sem o verbo inteiro, fica "ia encontra-lo".
+            direct -> (if (end == "íamos" || end == "iam") end else "ia") + " $verb-$who"
+            else -> "$who $verb" + if (end == "ias") "ia" else end
+        }
+        val will = when (end) { "ei" -> "vou"; "emos" -> "vamos"; "ão" -> "vão"; else -> "vai" }
+        return if (direct) "$will $verb-$who" else "$will $who $verb"
+    }
+
+    // "nao me consigo dar bem" -> "nao consigo me dar bem", "que me estou apaixonando" -> "que estou me apaixonando".
+    private val early = Regex(
+        "(?<![\\p{L}\\d_-])(me|te|lhe|nos) (?:(estou|está|estamos|estão|estava|estavam|estive|esteve)(?= \\p{L}+ndo(?![\\p{L}\\d_]))|(vou|vai|vamos|vão|consigo|consegue|conseguimos|conseguem|conseguia|conseguiu|consegui|quero|quer|queremos|querem|queria)(?= \\p{L}+[aeiô]r(?![\\p{L}\\d_])))|(?<![\\p{L}\\d_-])(me|te|lhe|nos) (posso|pode|podemos|podem|podia|podiam|poderia|devo|deve|devemos|devem|devia|deveria)(?= \\p{L}+[aeiô]r(?![\\p{L}\\d_]))",
+        RegexOption.IGNORE_CASE)
+
+    // "Nao me deixes!" -> "Nao me deixe!", "Nao te mexas" -> "Nao se mexa". So quando o ingles tambem e uma ordem.
+    private val forbidding = Regex("^\\W*(?:\\w+, |(?:please|hey|no|oh|now|so|and|but|well|then|just|or),? )*(?:don['’]?t|do not|never)(?! (?:i|we|you|they|he|she)\\b)\\b", RegexOption.IGNORE_CASE)
+    private val forbidden = Regex("(?<![\\p{L}\\d_])((?:não|nunca)(?: mais)?) (?:(me|te|se|lhe|nos|o|a) )?(?!(?:apenas|antes|mas|nas|das|as|elas|essas|estas|outras|todas|pessoas|coisas|minhas|suas|nossas|esses|estes|eles)(?![\\p{L}\\d_]))(\\p{L}*[aeáê])s(?![\\p{L}\\d_-])", RegexOption.IGNORE_CASE)
+
+    fun forbids(english: String) = forbidding.containsMatchIn(english)
+    fun isForbidding(answer: String) = forbidden.containsMatchIn(answer)
+    private fun politely(match: MatchResult): String {
+        val (no, who, verb) = match.destructured
+        val self = if (who.equals("te", ignoreCase = true)) cased(who, "se") else who
+        return no + " " + (if (self.isEmpty()) "" else "$self ") + verb
+    }
+
+    // "tenho de ir" -> "tenho que ir"; "preciso de lhe dizer" -> "preciso lhe dizer".
+    private val must = Regex(
+        "(?<![\\p{L}\\d_])(tenho|tens|tem|temos|têm|tinha|tinham|tínhamos|tive|teve|tiveram|terei|terá|teremos|terão|teria|teriam|tenha|tenham) de (?=(?:(?:me|te|se|lhe|lhes|nos|o|a) )?\\p{L}+[aeiô]r(?:-\\p{L}+)?(?![\\p{L}\\d_]))",
+        RegexOption.IGNORE_CASE)
+    private val need = Regex(
+        "(?<![\\p{L}\\d_])(precis(?:o|a|amos|am|ava|avam|ei|ou|aria|ariam|ar)) de (?=(?:(?:me|te|se|lhe|lhes|nos|o|a) )?\\p{L}{2,}[aeiô]r(?:-\\p{L}+)?(?![\\p{L}\\d_]))(?!\\p{L}*(?:lugar|mulher|colher|dólar|açúcar|celular|lazer|prazer|poder|líder|par|lar|ar|bar|mar)(?![\\p{L}\\d_]))",
+        RegexOption.IGNORE_CASE)
+
+    // "um cacador de S-rank": aqui se diz "de rank S".
+    private val rank = Regex("(?<![\\p{L}\\d-])([A-FS]{1,3}\\+?)-(rank|class)(?![\\p{L}\\d-])", RegexOption.IGNORE_CASE)
+
+    // "O herói mais fraca": as duas palavras ficam longe demais para o modelo pequeno.
+    private const val ADJECTIVES = "frac|rápid|lent|bonit|lind|fei|ric|poderos|perigos|famos|corajos|velh|nov|antig|temid|odiad|procurad|sortud|estranh|patétic"
+    private val weakest = Regex("(?<!\\p{L})((?:herói|homem|rapaz|menino|garoto|rei|príncipe|caçador|jogador|mago|guerreiro|cavaleiro|lutador|soldado|mestre|aluno|vilão|monstro|demônio|dragão|personagem|cara|filho|irmão) mais (?:$ADJECTIVES))a(?!\\p{L})", RegexOption.IGNORE_CASE)
+    private val weakestShe = Regex("(?<!\\p{L})((?:heroína|mulher|moça|menina|garota|rainha|princesa|caçadora|jogadora|maga|guerreira|lutadora|mestra|aluna|vilã|filha|irmã) mais (?:$ADJECTIVES))o(?!\\p{L})", RegexOption.IGNORE_CASE)
+
+    // Em Portugal, "a sanduíche"; no Brasil, "o".
+    private val sandwich = Regex("(?<!\\p{L})(uma|a|da|na|pela|esta|essa|aquela|desta|dessa|nesta|nessa|minha|sua|nossa|outra|umas|as|das|nas|minhas|suas)((?: (?:minha|sua|nossa|outra|boa|bela|pequena|nova|última|primeira))*) (sanduíches?)(?!\\p{L})", RegexOption.IGNORE_CASE)
+    private val masculine = mapOf(
+        "uma" to "um", "a" to "o", "da" to "do", "na" to "no", "pela" to "pelo", "esta" to "este", "essa" to "esse", "aquela" to "aquele", "desta" to "deste", "dessa" to "desse",
+        "nesta" to "neste", "nessa" to "nesse", "minha" to "meu", "sua" to "seu", "nossa" to "nosso", "outra" to "outro", "umas" to "uns", "as" to "os", "das" to "dos", "nas" to "nos",
+        "minhas" to "meus", "suas" to "seus", "boa" to "bom", "bela" to "belo", "pequena" to "pequeno", "nova" to "novo", "última" to "último", "primeira" to "primeiro",
+    )
+
+    // O vocabulario do tradutor nao tem "ª" nem "º": "2a temporada".
+    private val ordinal = Regex("(?<![\\p{L}\\d.,:-])(\\d{1,3})([aoAO])(?= \\p{Ll})")
+
+    // "the best decision ever": em Portugal, "a melhor de sempre".
+    private val ever = Regex("\\bever\\b", RegexOption.IGNORE_CASE)
+    private val always = Regex("(?<![\\p{L}\\d_])de sempre(?![\\p{L}\\d_])", RegexOption.IGNORE_CASE)
+
     fun fix(answer: String, english: String = ""): String {
-        val meant = if (mail.containsMatchIn(english) && !writing.containsMatchIn(english)) letra.replace(answer) { cased(it.value, "carta" + it.groupValues[1].lowercase()) } else answer
-        var text = why.replace(meant) { it.groupValues[1] + when (it.groupValues[2]) { "PORQUE" -> "POR QUE"; "Porque" -> "Por que"; else -> "por que" } }
+        var said = if (mail.containsMatchIn(english) && !writing.containsMatchIn(english)) letra.replace(answer) { cased(it.value, "carta" + it.groupValues[1].lowercase()) } else answer
+        for (word in meant) if (word.has.containsMatchIn(english) && word.not?.containsMatchIn(english) != true) said = word.from.replace(said) { cased(it.value, word.to.replace("$1", it.groupValues.getOrElse(1) { "" })) }
+        said = middle.replace(said) { cased(it.value, straight(it.groupValues[1].lowercase(), it.groupValues[2].lowercase(), it.groupValues[3].lowercase())) }
+        if (forbids(english)) said = forbidden.replace(said, ::politely)
+        var text = why.replace(said) { it.groupValues[1] + when (it.groupValues[2]) { "PORQUE" -> "POR QUE"; "Porque" -> "Por que"; else -> "por que" } }
         text = known.replace(text) { cased(it.value, BrazilianWords.words.getValue(it.value.lowercase())) }
+        text = rank.replace(text) { cased(it.groupValues[2], if (it.groupValues[2].equals("class", ignoreCase = true)) "classe" else "rank") + " " + it.groupValues[1] }
+        if (ever.containsMatchIn(english)) text = always.replace(text) { cased(it.value, "de todos os tempos") }
+        text = spoken.replace(text) { cased(it.value, "amos") }
         text = open.replace(text) { when (it.value) { "ó" -> "ô"; "é" -> "ê"; "Ó" -> "Ô"; else -> "Ê" } }
         text = doing.replace(text) {
             val (be, adverb, verb, end, pronoun) = it.destructured
@@ -97,6 +248,14 @@ internal object Brazilian {
             be + adverb + " " + before + verb + (if (verb.last().isUpperCase()) gerund.uppercase() else gerund) + (if (before.isEmpty()) pronoun else "")
         }
         text = helped.replace(text, "$1 $2")
+        text = early.replace(text) { it.value.split(' ').let { (who, verb) -> cased(it.value, "$verb $who".lowercase()) } }
+        text = must.replace(text) { it.groupValues[1] + if (it.groupValues[1].any { letter -> letter.isLowerCase() }) " que " else " QUE " }
+        text = weakest.replace(text) { it.groupValues[1] + if (it.groupValues[1].last().isUpperCase()) "O" else "o" }
+        text = weakestShe.replace(text) { it.groupValues[1] + if (it.groupValues[1].last().isUpperCase()) "A" else "a" }
+        text = sandwich.replace(text) { m -> (m.groupValues[1] + m.groupValues[2]).split(' ').joinToString(" ") { word -> masculine[word.lowercase()]?.let { cased(word, it) } ?: word } + " " + m.groupValues[3] }
+        text = need.replace(text, "$1 ").replace("US $ ", "US$ ")
+        if ("[ " in text && "[ " !in english) text = text.replace("[ ", "[")
+        text = ordinal.replace(text) { it.groupValues[1] + if (it.groupValues[2].equals("a", ignoreCase = true)) "ª" else "º" }
         return after.replace(text) {
             val previous = it.groupValues[1]
             if (previous.lowercase() in BrazilianWords.restart) return@replace it.value

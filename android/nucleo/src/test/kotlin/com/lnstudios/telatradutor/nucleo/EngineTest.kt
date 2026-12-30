@@ -3,22 +3,21 @@ package com.lnstudios.telatradutor.nucleo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
-import org.junit.Assume.assumeTrue
+import org.junit.Rule
 import org.junit.Test
-import java.io.File
+import org.junit.rules.TemporaryFolder
 
-/** O motor de verdade, com o pacote ingles-portugues de verdade. Sem ele no computador, o teste nao roda (o GitHub sempre tem). */
+/** O motor de verdade, com o tradutor do ingles que vai dentro do aplicativo. */
 class EngineTest {
-    private val languages = File(System.getProperty("idiomas") ?: "")
-    private fun engine() = Engine(PackStore(languages) { throw java.io.IOException("sem rede") })
+    @get:Rule val folder = TemporaryFolder()
+    private fun engine() = Engine(PackStore(folder.root) { throw java.io.IOException("sem rede") })
 
     @Test fun `traduz de verdade, rapido e no portugues do Brasil`() {
-        assumeTrue(File(languages, "en-pt").isDirectory)
         val engine = engine()
         fun one(text: String, source: String? = null) = engine.translate(listOf(text), source, "pt-BR")[0].text
         engine.warmUp("en", "pt-BR")
         assertEquals("Onde está o livro?", one("Where is the book?"))
-        assertEquals("quadrinhos em maiusculas", "O REI ESTÁ MORTO.", one("THE KING IS DEAD."))
+        assertEquals("quadrinhos em maiusculas", "O REI MORREU.", one("THE KING IS DEAD."))
         assertEquals("e os botoes tambem", "INÍCIO", engine.translate(listOf("HOME"), "en", "pt-BR")[0].text)
         assertEquals("Novo jogo", one("New Game"))
         assertEquals("o que ja esta na lingua fica como esta", "Já está em português.", one("Já está em português."))
@@ -53,7 +52,6 @@ class EngineTest {
     }
 
     @Test fun `uma frase numa lingua que falta nao segura as outras`() {
-        assumeTrue(File(languages, "en-pt").isDirectory)
         val engine = engine()
         engine.mayDownload = { throw TranslationException("sem internet") }
         val page = listOf("She opened the letter and read it twice before she sat down.", "Je ne sais pas ce que tu as fait.", "Then she put it in the fire.")

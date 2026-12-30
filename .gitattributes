@@ -1,0 +1,2 @@
+# O tradutor que vai dentro dos aplicativos: a soma de cada arquivo e conferida, entao nenhum byte pode mudar.
+dados/idiomas/** binary

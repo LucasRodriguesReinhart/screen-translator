@@ -132,14 +132,27 @@ public static class LayoutEngine
     {
         var prose = blocks.Where(b => b.Stem > 0 && b.Letter > 0 && b.Bounds.W * Math.Max(1, b.Lines.Count) > b.LineHeight * TextLook.Prose).ToList();
         if (prose.Count == 0) return;
+        // A letra e a haste do texto comum da pagina: a maior parte das linhas.
+        float letter = Usual(b => b.Letter), stem = Usual(b => b.Stem);
         foreach (var block in blocks)
         {
             if (block.Stem <= 0 || block.Letter <= 0) continue;
+            // Um titulo de varias linhas, ou um destaque, nao e texto corrido, por mais comprido que seja.
+            if (block.Outline < 0 && (block.Letter > letter * 1.25f || block.Letter > letter * 0.95f && block.Stem > stem * 1.3f))
+            {
+                block.Weight = TextLook.Heft(block.Stem, prose: false);
+                continue;
+            }
             var stems = prose.Where(p => Math.Max(p.Letter, block.Letter) < Math.Min(p.Letter, block.Letter) * 1.2f && Math.Abs(p.Stem - block.Stem) < 0.026f && Near(p.Foreground, block.Foreground))
                 .Select(p => p.Stem).Order().ToList();
             if (stems.Count > 0) block.Weight = TextLook.Heft(stems[stems.Count / 2], prose: true);
         }
 
+        float Usual(Func<TextBlock, float> of)
+        {
+            var all = prose.SelectMany(b => Enumerable.Repeat(of(b), Math.Max(1, b.Lines.Count))).Order().ToList();
+            return all[all.Count / 2];
+        }
         static bool Near(int a, int b) => Math.Abs((a >> 16 & 255) - (b >> 16 & 255)) + Math.Abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.Abs((a & 255) - (b & 255)) < 120;
     }
 
@@ -275,7 +288,8 @@ public static class LayoutEngine
     private static float BaseFont(TextBlock block, LayoutOptions o)
     {
         float size = o.FixedFontPx > 0 ? o.FixedFontPx * (float)o.DpiScale : LetterOf(block, o);
-        float min = o.MinFontPx * (float)o.DpiScale, max = o.MaxFontPx * (float)o.DpiScale;
+        // Letra com contorno e titulo de capa ou grito de quadrinho: grande de verdade, e nao uma medida errada.
+        float min = o.MinFontPx * (float)o.DpiScale, max = o.MaxFontPx * (float)o.DpiScale * (o.MatchLook && block.Outline >= 0 ? 3 : 1);
         return Math.Clamp(size * o.FontScale * (o.MatchLook ? TextLook.Growth(block.Face) : 1), min, Math.Max(min, max));
     }
 
@@ -395,12 +409,15 @@ public static class LayoutEngine
         // De uma linha do original ate a seguinte.
         float pitch = rows.Count > 1 && !block.Vertical ? (rows[^1].CenterY - rows[0].CenterY) / (rows.Count - 1f) : 0;
         // Ha fundo liso, com fim, dos quatro lados: um botao, um balao, uma placa.
-        bool framed = block.Room.X < src.X && block.Room.Y < src.Y && block.Room.Right > src.Right && block.Room.Bottom > src.Bottom;
+        // Uma etiqueta justa so tem folga dos lados.
+        bool framed = block.Room.X < src.X && block.Room.Y <= src.Y && block.Room.Right > src.Right && block.Room.Bottom >= src.Bottom;
 
         // As letras tem um respiro proprio dos lados; o original comeca na tinta, que o leitor de texto deixa um pouco para dentro.
         bool seen = block.Inset > 0 || o.MatchLook && block.Letter > 0;
         int StartAt(float size) => (int)Math.Round(block.Bounds.X + block.Inset - (seen ? 0.06f * size : 0));
-        int Side(float size) => align == TextAlign.Start && seen ? Math.Clamp(StartAt(size) - src.X, PadX, Math.Max(PadX, Math.Min(block.LineHeight / 2, src.W / 8))) : PadX;
+        int Side(float size) => Math.Max(Rim(size), align == TextAlign.Start && seen ? Math.Clamp(StartAt(size) - src.X, PadX, Math.Max(PadX, Math.Min(block.LineHeight / 2, src.W / 8))) : PadX);
+        // O contorno passa da letra para fora, e a de grito e inclinada: a ponta de cima sai da largura dela.
+        int Rim(float size) => (int)MathF.Ceiling(size * ((block.Outline >= 0 ? 0.09f : 0) + (block.Face == TextLook.Shout ? 0.14f : 0)));
 
         // 1) Dentro da area do original e 2) crescendo o minimo necessario para o espaco livre ao redor, sempre com
         //    a maior letra que couber. Quem pediu letra maior (ou de tamanho fixo) quer a letra: a caixa cresce
@@ -408,14 +425,14 @@ public static class LayoutEngine
         //    sempre, ou se nem assim ela ganha nada, a legenda so passa do original quando nao ha outro jeito.
         //    Antes de encolher muito, ela usa o fundo liso em volta (o resto do balao, do botao, da pagina).
         float usual = Math.Max(min, font / Math.Max(1, o.FontScale));
+        // Antes de a letra encolher demais, a caixa cobre tambem o desenho em volta, se nao houver outro texto nele.
+        float little = Math.Max(min, usual * 0.85f);
         float inside = block.Vertical ? Math.Max(min, src.W * 0.55f) : font;
         var caption = o.FontScale > 1 || o.FixedFontPx > 0
             ? Largest(font, min, size => Inside(size) ?? Within(size) ?? Around(size, apart: true)) : null;
         if (caption == null || caption.FontPx < usual * 0.85f)
         {
-            // Num paragrafo, a letra um pouco menor incomoda menos que uma linha mais comprida que as dos vizinhos. Antes de
-            // a letra encolher demais, a caixa cobre tambem o desenho em volta, se nao houver outro texto nele.
-            float little = Math.Max(min, usual * 0.85f);
+            // Num paragrafo, a letra um pouco menor incomoda menos que uma linha mais comprida que as dos vizinhos.
             float near = Math.Max(min, usual * (level ? 0.995f : 0.94f));
             Caption? plain = null;
             if (pitch > 0)
@@ -435,7 +452,7 @@ public static class LayoutEngine
                 ?? (rows.Count > 2 && !level ? Largest(usual, Math.Max(min, usual * 0.88f), Inside) : null)
                 ?? Largest(usual, little, size => Inside(size) ?? Within(size))
                 // Um botao, um balao, uma placa: passar da borda chama mais atencao que uma letra menor.
-                ?? (framed ? Largest(little, Math.Max(min, usual * 0.68f), size => Within(size)) : null)
+                ?? (framed ? Largest(little, Math.Max(min * 0.85f, usual * 0.54f), size => Within(size)) : null)
                 ?? Largest(usual, min, size => Inside(size) ?? Within(size) ?? (extra ? null : Around(size, apart: true)))
                 ?? Largest(little, min, size => Around(size, apart: false));
             if (caption == null || plain?.FontPx > caption.FontPx) caption = plain;
@@ -482,6 +499,8 @@ public static class LayoutEngine
                 if (single && h > LineOf(size)) continue;
                 int bw = Math.Max(src.W, w + 2 * Side(size)), bh = Math.Max(src.H, h + 2 * PadY);
                 if (bw > room.W || bh > room.H) continue;
+                // Quem comeca numa margem continua nela, e deixa do outro lado o mesmo tanto livre: antes de sair dela, a letra encolhe um pouco.
+                if (align == TextAlign.Start && size > little && src.X + bw > Math.Min(room.Right, screen.Right - Math.Min(src.X - screen.X, (int)size))) continue;
                 int x = align switch { TextAlign.Center => src.CenterX - bw / 2, TextAlign.End => src.Right - bw, _ => src.X };
                 int y = align == TextAlign.Start && rows.Count > 1 ? src.Y : src.CenterY - bh / 2;
                 var box = Clamp(new RectI(x, y, bw, bh), room);
@@ -503,9 +522,12 @@ public static class LayoutEngine
 
         Caption? Around(float size, bool apart)
         {
-            foreach (var width in new[] { src.W, (int)(src.W * 1.35), Math.Max(src.W, (int)(220 * o.DpiScale)), Math.Max(src.W, (int)(340 * o.DpiScale)) })
+            // O que era uma linha so continua numa linha so, se ela nao fica muito mais comprida.
+            foreach (var (width, single) in new[] { (src.W * 8 / 5, true), (src.W, false), ((int)(src.W * 1.35), false), (Math.Max(src.W, (int)(220 * o.DpiScale)), false), (Math.Max(src.W, (int)(340 * o.DpiScale)), false) })
             {
+                if (single && (rows.Count > 1 || block.Vertical)) continue;
                 var (w, h) = measurer.Measure(text, size, Math.Max(8, Math.Min(width, screen.W) - 2 * Side(size)), weight: weight);
+                if (single && h > LineOf(size)) continue;
                 int bw = Math.Max(src.W, w + 2 * Side(size)), bh = Math.Max(src.H, h + 2 * PadY);
                 if (bw > screen.W || bh > screen.H) continue; // sairia cortada
                 if (extra)

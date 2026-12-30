@@ -38,8 +38,6 @@ val motorCompila by tasks.registering(Exec::class) {
 tasks.test {
     dependsOn(motorCompila)
     systemProperty("java.library.path", aqui.get().asFile.path)
-    // A pasta dos idiomas ja baixados, para a prova que traduz de verdade.
-    systemProperty("idiomas", providers.gradleProperty("idiomas").getOrElse(System.getenv("IDIOMAS") ?: ""))
     testLogging {
         events("failed", "skipped")
         showStandardStreams = true

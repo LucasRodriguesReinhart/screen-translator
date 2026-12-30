@@ -71,7 +71,7 @@ class SettingsPage(stage: Stage) : TabPage(stage) {
 
     private fun licences() = stage.sheet("Licenças") {
         fun text(title: String, body: String) = add(context.column(4) { setPadding(context.dp(6), 0, context.dp(6), 0); addView(context.label(title, 17f, 600)); addView(context.label(body, 15f, color = palette.dim)) })
-        text("Modelos de tradução", "Firefox Translations, da Mozilla. Mozilla Public License 2.0.\ngithub.com/mozilla/translations")
+        text("Modelos de tradução", "Firefox Translations, da Mozilla. O do inglês para o português parte do deles e foi treinado por nós. Mozilla Public License 2.0.\ngithub.com/mozilla/translations")
         text("Leitura de imagens", "ML Kit Text Recognition, do Google, dentro do aparelho.\ndevelopers.google.com/ml-kit/terms")
         text("Kotlin", "JetBrains e colaboradores. Apache License 2.0.\nkotlinlang.org")
         text("Letra Inter", "The Inter Project Authors. SIL Open Font License 1.1.\nrsms.me/inter")
@@ -127,7 +127,7 @@ class PacksPage(stage: Stage) : Page(stage) {
 
     init {
         screen.add(context.column(8) {
-            addView(context.note("Para traduzir para ${Languages.name(target)}. Cada idioma é baixado uma vez, e depois funciona sem internet."))
+            addView(context.note("Para traduzir para ${Languages.name(target)}. " + if (LanguagePack.code(target) == "pt") "O inglês já vem com o aplicativo. Os outros são baixados uma vez e depois funcionam sem internet." else "Cada idioma é baixado uma vez, e depois funciona sem internet."))
             addView(Group(context).apply { Languages.all.filter { LanguagePack.code(it.first) != LanguagePack.code(target) }.forEach { addView(line(it.first)) } })
         })
         screen.add(others)
@@ -140,6 +140,7 @@ class PacksPage(stage: Stage) : Page(stage) {
         // O que e so deste idioma: o caminho do ingles para o portugues serve a todos.
         val own = route.first()
         lateinit var row: Row
+        if (own.own) return Row(context, Languages.name(code), "Vem com o aplicativo").apply { detail.setTextColor(context.palette.blueText) }
         row = Row(context, Languages.name(code), "", end = ring) {
             val absent = route.filterNot { packs.has(it) }
             when {

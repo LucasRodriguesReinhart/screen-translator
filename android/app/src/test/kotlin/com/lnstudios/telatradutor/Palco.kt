@@ -30,13 +30,6 @@ object Palco {
     private val folder = File(System.getProperty("telas") ?: "build/telas").apply { mkdirs() }
     val app get() = RuntimeEnvironment.getApplication() as App
 
-    /** O par ingles-portugues de verdade, se o teste o recebeu. */
-    val hasPack get() = File(System.getProperty("idiomas") ?: "-", "en-pt").isDirectory
-    fun install() {
-        val from = File(System.getProperty("idiomas") ?: return, "en-pt")
-        if (from.isDirectory) from.copyRecursively(File(app.filesDir, "idiomas/en-pt"), overwrite = true)
-    }
-
     fun pass(ms: Long = 1000) = shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     /** Espera o trabalho das outras threads, sem parar o relogio da tela. */
@@ -92,6 +85,9 @@ object Palco {
         while (view != null && !view.isClickable) view = view.parent as? View
         return view?.performClick() ?: false
     }
+
+    fun shows(root: View, text: String): Boolean = root is android.widget.TextView && root.isShown && root.text.toString() == text ||
+        root is android.view.ViewGroup && (0 until root.childCount).any { shows(root.getChildAt(it), text) }
 
     /** Um texto numa pagina, e as linhas que o leitor de texto devolveria. */
     class Paper(val picture: Bitmap, val lines: List<Line>)

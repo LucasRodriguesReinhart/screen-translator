@@ -112,9 +112,10 @@ public sealed unsafe class MarianTranslator : IDisposable
         return shaken ? English.Shake(answer) : answer;
     }
 
-    private string Answer(string sentence, CancellationToken ct)
+    private string Answer(string said, CancellationToken ct)
     {
-        if (_accent?.Phrase(sentence) is { } phrase) return phrase;
+        if (_accent?.Phrase(said) is { } phrase) return phrase;
+        var sentence = _english && _accent != null ? Idioms.Plain(said) : said;
         var ids = _from.Encode(sentence);
         if (ids.Count <= 1) return "";
         if (ids.Count > MaxSource)
@@ -126,11 +127,12 @@ public sealed unsafe class MarianTranslator : IDisposable
         try
         {
             if (_accent == null) return _to.Decode(Run(ids, null, work, ct));
+            bool order = _english && _accent.Forbids(sentence);
             List<Correction>? corrections = null;
             for (int round = 0; ; round++)
             {
                 var output = Run(ids, corrections, work, ct);
-                if (round == Rounds || Correct(output, _accent) is not { } correction) return _accent.Fix(_to.Decode(output), sentence);
+                if (round == Rounds || Correct(output, _accent, order) is not { } correction) return _accent.Fix(_to.Decode(output), sentence);
                 (corrections ??= new()).Add(correction);
             }
         }
@@ -148,7 +150,7 @@ public sealed unsafe class MarianTranslator : IDisposable
     private readonly record struct Correction(int Step, int Id, bool Force);
 
     /// <summary>Procura a primeira palavra errada da resposta e diz como refaze-la.</summary>
-    private Correction? Correct(List<int> output, Accent accent)
+    private Correction? Correct(List<int> output, Accent accent, bool order)
     {
         var words = new List<(int Start, string Text)>();
         for (int start = 0, end; start < output.Count; start = end)
@@ -157,6 +159,8 @@ public sealed unsafe class MarianTranslator : IDisposable
             words.Add((start, _to.Decode(output[start..end])));
             var fault = accent.Judge(words[^1].Text, words.Count > 1 ? words[^2].Text : "");
             if (fault == Fault.None) continue;
+            // "Nao me deixes!": numa ordem nao ha sujeito a por, e a palavra se acerta depois.
+            if (order && accent.IsForbidding(string.Join(' ', words.Skip(Math.Max(0, words.Count - 3)).Select(w => w.Text.Trim())))) continue;
             if (fault == Fault.Person)
             {
                 int first = words.Count - 1;

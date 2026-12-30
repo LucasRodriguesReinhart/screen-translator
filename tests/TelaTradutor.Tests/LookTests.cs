@@ -107,6 +107,19 @@ internal static class LookTests
                     }
         });
 
+        Test("aparencia: a letra ganha contorno so onde o fundo tem o tom dela", () =>
+        {
+            int Rim(string from, string to, int ink)
+            {
+                var (frame, bounds, line) = Page(new LinearGradientBrush((Color)ColorConverter.ConvertFromString(from), (Color)ColorConverter.ConvertFromString(to), 90), Brushes.White, 24, 700);
+                return Backdrop.Behind(frame, bounds.Inflate(2, 60), line, 0xFFFFFF).Rim(ink);
+            }
+            Equal(-1, Rim("#2F7BF2", "#C99260", 0xFFFFFF));
+            Equal(0x101214, Rim("#F0EEE8", "#401000", 0xFFFFFF));
+            Equal(0xFFFFFF, Rim("#401000", "#F0EEE8", 0x301010));
+            Equal(-1, Backdrop.Flat(0xEEEEEE).Rim(0xFFFFFF), "fundo liso fica como o original");
+        });
+
         Test("aparencia: dois fundos iguais sao o mesmo, para a legenda nao ser desenhada de novo", () =>
         {
             var sky = new LinearGradientBrush(Color.FromRgb(0x2F, 0x7B, 0xF2), Color.FromRgb(0xC9, 0x92, 0x60), 35);
@@ -221,6 +234,13 @@ internal static class LookTests
             var room = TextLook.Of(frame, bounds, [], line).Room;
             Assert(room.Contains(bounds) && room.X >= 60 && room.Y >= 70 && room.Right <= 700 && room.Bottom <= 190, $"dentro do balao: {room}");
             Assert(room.W > bounds.W + 40 && room.H > bounds.H + 20, $"usa o espaco: {room}, texto {bounds}");
+        });
+
+        Test("aparencia: a ponta de um texto la de baixo nao tira o lugar de um titulo ao lado", () =>
+        {
+            var (frame, bounds, line) = Page(Brushes.White, Brushes.Black, 24, 700, text: "Season 2 release date confirmed", extra: dc => dc.DrawRectangle(Brushes.Black, null, new Rect(560, 148, 12, 60)));
+            var room = TextLook.Of(frame, bounds, [], line).Room;
+            Assert(room.Right > bounds.Right + 180 && room.Bottom >= bounds.Bottom && room.Bottom <= 148, $"{room}, texto {bounds}");
         });
 
         Test("aparencia: ler uma pagina cheia custa pouco", () =>

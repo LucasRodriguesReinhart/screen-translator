@@ -1100,7 +1100,8 @@ public sealed class LiveTranslator : IAsyncDisposable
             bool paper = caption.Paper != null;
             if (block.Behind is not { } known || known.Box != caption.Box || known.Paper != paper)
                 block.Behind = (caption.Box, paper, Backdrop.Behind(frame, caption.Box, block.LineHeight, block.Foreground, block.Outline, paper ? block.Balloon : null));
-            captions[i] = caption with { Behind = block.Behind!.Value.Colors };
+            var colors = block.Behind!.Value.Colors;
+            captions[i] = caption with { Behind = colors, Outline = caption.Outline >= 0 || paper ? caption.Outline : colors.Rim(block.Foreground) };
         }
     }
 

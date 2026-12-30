@@ -32,9 +32,9 @@ public static class PageTests
             var wrong = new List<string>();
             var languages = LocalTranslationTests.RealLanguages();
             using var http = new HttpClient();
-            using var engine = languages == null ? null : new LocalEngine(new LanguagePackStore(Path.Combine(Path.GetTempPath(), "TelaTradutor-paginas"), http, () => languages));
+            using var engine = new LocalEngine(new LanguagePackStore(Path.Combine(Path.GetTempPath(), "TelaTradutor-paginas"), http, () => languages));
             foreach (var group in lines)
-                wrong.AddRange(Check(group.Key, Read(Load(group.Key), group.ToList(), texts => engine?.TranslateAsync(texts, null, "pt-BR").Result.Select(r => r.Text).ToList() ?? texts)));
+                wrong.AddRange(Check(group.Key, Read(Load(group.Key), group.ToList(), texts => engine.TranslateAsync(texts, null, "pt-BR").Result.Select(r => r.Text).ToList())));
             Assert(wrong.Count == 0, wrong.Count + ":\n" + string.Join("\n", wrong));
         });
 
@@ -125,10 +125,22 @@ public static class PageTests
         encoder.Save(stream);
     }
 
+    /// <summary>Letra por cima de desenho: a cor dela e a do contorno.</summary>
+    private static readonly Dictionary<string, (int Letter, int Edge)> Inks = new()
+    {
+        ["RUN!"] = (0xFB4628, 0xFDF0C8), ["DAY 5"] = (0xFCEA40, 0x030101), ["BOOM!"] = (0xFEDA3D, 0xA31503), ["The door behind us had never been there."] = (0xEEE8FB, 0x0A021A),
+        ["HOW DARE YOU LAY A HAND ON THE YOUNG MASTER!"] = (0xF63636, 0xFCFAF9), ["ARE YOU PICKING A FIGHT WITH ME?!"] = (0xFCFAFA, 0xB5001C),
+    };
+
     /// <summary>O que falta ou saiu errado numa das paginas conhecidas (verdade.json).</summary>
     internal static List<string> Check(string name, Page page)
     {
-        if (Environment.GetEnvironmentVariable("FOTOS") is { Length: > 0 } folder) Save(page, $"{folder}\\pagina-{name}.png");
+        if (Environment.GetEnvironmentVariable("FOTOS") is { Length: > 0 } folder)
+        {
+            Save(page, $"{folder}\\pagina-{name}.png");
+            foreach (var b in page.Blocks.Where(b => b.State == BlockState.Translated))
+                Console.WriteLine($"OLHAR {name} letra {b.Letter:F1} haste {b.Stem:F3} peso {b.Weight} face {b.Face} cor {b.Foreground:X6} contorno {b.Outline:X6} fundo {b.Background:X6} desenho {b.Behind?.Colors.IsDrawing} | {b.Text}");
+        }
         var wrong = new List<string>();
         using var truth = JsonDocument.Parse(File.ReadAllText(Path.Combine(Folder, "verdade.json")));
         foreach (var item in truth.RootElement.GetProperty(name).EnumerateArray())
@@ -136,13 +148,17 @@ public static class PageTests
             var b = item.GetProperty("box").EnumerateArray().Select(x => x.GetInt32()).ToArray();
             var box = new RectI(b[0], b[1], b[2], b[3]);
             string kind = item.GetProperty("kind").GetString()!, text = item.GetProperty("text").GetString()!;
-            if (text == "BOOM!")
+            if (Inks.TryGetValue(text, out var ink) && page.Blocks.FirstOrDefault(x => x.Text.Replace('-', ' ') == text) is { } drawn)
             {
-                var shout = page.Blocks.FirstOrDefault(x => x.Text == text);
-                if (shout is not { Face: TextLook.Shout, Foreground: > 0xDCB400 } || (shout.Foreground & 255) > 110) wrong.Add($"{name} [{kind}] {text}: cor {shout?.Foreground:X6}, letra {shout?.Face}");
+                if (!Alike(drawn.Foreground, ink.Letter) || drawn.Outline < 0 || !Alike(drawn.Outline, ink.Edge)) wrong.Add($"{name} [{kind}] {text}: cor {drawn.Foreground:X6}, contorno {drawn.Outline:X6}");
+                if (drawn.Behind is not { Colors.IsDrawing: true }) wrong.Add($"{name} [{kind}] {text}: o desenho atras dele nao volta inteiro");
+                if (text is "BOOM!" or "RUN!" && drawn.Face != TextLook.Shout) wrong.Add($"{name} [{kind}] {text}: letra {drawn.Face}");
             }
-            if (kind is "menu" or "url" or "som") continue;
-            var block = page.Blocks.Where(x => x.State == BlockState.Translated).MaxBy(x => Near(x.Text, text));
+            if (kind is "menu" or "url" or "som" or "nome") continue;
+            // O mesmo texto pode aparecer varias vezes ("Reply"): vale o que esta mais perto do lugar.
+            var block = page.Blocks.Where(x => x.State == BlockState.Translated).OrderBy(x => Math.Abs(x.Bounds.CenterX - box.CenterX) + Math.Abs(x.Bounds.CenterY - box.CenterY)).MaxBy(x => Near(x.Text, text));
+            // Duas frases, cada uma na sua legenda, dizem o mesmo que juntas.
+            if (block != null && TextGrouper.EndsSentence(block.Text) && page.Blocks.Any(x => x != block && x.State == BlockState.Translated && Near(block.Text + " " + x.Text, text) >= .95)) continue;
             var caption = block == null ? null : page.Layout.Captions.FirstOrDefault(c => c.BlockId == block.Id);
             string? why = block == null || Near(block.Text, text) <= .3 ? "sem traducao"
                 : Near(block.Text, text) < (kind == "aparte" ? .7 : .8) ? "partido ou misturado: " + block.Text
@@ -152,9 +168,10 @@ public static class PageTests
         }
         return wrong;
 
+        static bool Alike(int a, int b) => Math.Abs((a >> 16 & 255) - (b >> 16 & 255)) + Math.Abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.Abs((a & 255) - (b & 255)) < 90;
         static double Near(string a, string b)
         {
-            static string Letters(string s) => string.Concat(s.ToLowerInvariant().Where(char.IsLetterOrDigit));
+            static string Letters(string s) => string.Concat(s.ToLowerInvariant().Replace('0', 'o').Where(char.IsLetterOrDigit));
             static HashSet<string> Grams(string s) => Enumerable.Range(0, Math.Max(0, s.Length - 2)).Select(i => s.Substring(i, 3)).ToHashSet();
             var (x, y) = (Letters(a), Letters(b));
             if (x == y) return 1;

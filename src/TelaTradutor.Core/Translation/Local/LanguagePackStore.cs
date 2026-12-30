@@ -71,6 +71,8 @@ public sealed class LanguagePackStore
     public Task EnsureAsync(LanguagePack pack, CancellationToken ct = default)
     {
         if (Has(pack)) return Task.CompletedTask;
+        // Veio com o programa e mesmo assim nao esta aqui: nao coube no disco, ou alguem apagou.
+        if (pack.Own) return Task.FromException(new TranslationException("O tradutor que vem com o programa não pôde ser aberto. Veja se há 40 MB livres no disco e abra o programa de novo.") { JustThese = true });
         lock (_gate)
         {
             if (!_running.TryGetValue(pack.Id, out var task))

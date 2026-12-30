@@ -327,8 +327,11 @@ public static class UnitTests
         {
             Assert(TextFilters.RejectReason(Block("12:45 / 100%", new(0, 0, 90, 20)), 0.5f) != null, "numeros");
             Assert(TextFilters.RejectReason(Block("https://exemplo.com/a", new(0, 0, 90, 20)), 0.5f) != null, "url");
+            foreach (var line in new[] { "Nora Bell @norabell 2h", "Daily Science @dailysci · 4h", "Theo @theo _draws 6h", "u/ana · 3 h", "Mira Lee @mira.reads", "Daily Science@dailysci·4h" }) Assert(TextFilters.RejectReason(Block(line, new(0, 0, 300, 20)), 0.5f) != null, line);
+            foreach (var text in new[] { "and/or", "Thanks @ana", "I love this @ana", "w/ milk and sugar" }) Assert(TextFilters.RejectReason(Block(text, new(0, 0, 300, 20)), 0.5f) == null, text);
             Assert(TextFilters.RejectReason(Block("出", new(0, 0, 20, 20)), 0.5f) == null, "kanji unico e traduzivel");
-            Equal("Número ou medida", TextFilters.RejectReason(Block("200m", new(0, 0, 40, 20)), 0.5f));
+            foreach (var time in new[] { "200m", "3:47 A.M.", "3:47 A.M,", "11 pm", "7.30pm" }) Equal("Número ou medida", TextFilters.RejectReason(Block(time, new(0, 0, 40, 20)), 0.5f), time);
+            foreach (var text in new[] { "I am", "3:47 A.M. again", "2 AM club" }) Assert(TextFilters.RejectReason(Block(text, new(0, 0, 300, 20)), 0.5f) == null, text);
             Assert(TextFilters.IsUncertain(Block("出", new(0, 0, 20, 20))), "kanji unico e incerto");
             var weak = Block("abc", new(0, 0, 20, 20));
             weak.Confidence = 0.3f;

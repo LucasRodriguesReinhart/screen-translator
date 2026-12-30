@@ -260,10 +260,35 @@ class Follower(private val context: Context, private val reader: Reader, private
         private val began = now()
 
         fun run() {
+            if (dark()) refuse()
             // So aparece se demorar: na maioria das telas a resposta chega antes.
             val slow = Runnable { if (!stop.stopped) busy(true) }
             eyes.postDelayed(slow, 450)
             try { read() } finally { eyes.removeCallbacks(slow) }
+        }
+
+        /**
+         * Um aplicativo que proibe a captura chega preto, com as barras do Android por cima. Preto de verdade, sem um ponto aceso: ate a
+         * pagina mais escura tem uma letra.
+         */
+        private fun dark(): Boolean {
+            val data = page.pixels.data
+            val hidden = bars + button
+            var seen = 0
+            var lit = 0
+            for (y in DARK_STEP / 2 until page.height step DARK_STEP) for (x in DARK_STEP / 2 until page.width step DARK_STEP) {
+                if (hidden.any { x >= it.x && x < it.right && y >= it.y && y < it.bottom }) continue
+                seen++
+                val at = y * page.pixels.stride + x * 4
+                if (data.get(at).toInt() or data.get(at + 1).toInt() or data.get(at + 2).toInt() != 0) lit++
+            }
+            return lit * 500 < seen
+        }
+
+        private fun refuse(): Nothing {
+            // Um aplicativo que esta abrindo tambem fica preto um instante. Se a tela mudar, esta leitura para aqui.
+            if (!asked) repeat(30) { Thread.sleep(50); stop.check() }
+            throw TranslationException("Este aplicativo não deixa a tela dele ser lida. Abra a mesma página no navegador e eu traduzo por lá.")
         }
 
         private fun read() {
@@ -371,6 +396,7 @@ class Follower(private val context: Context, private val reader: Reader, private
 
     companion object {
         private const val PACE = 30L
+        private const val DARK_STEP = 9
 
         /** Para medir. Fora das provas ninguem ouve. */
         @Volatile var timed: ((Times) -> Unit)? = null

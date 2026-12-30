@@ -130,7 +130,7 @@ class Engine(val packs: PackStore, hands: Int = (Runtime.getRuntime().availableP
         val route = LanguagePack.route(source ?: guess.latest ?: "en", target) ?: return
         if (route.any { !packs.has(it) }) return
         enter()
-        try { route.forEach { model(it).translate("Hello, how are you?") } } catch (_: IOException) { } finally { leave() }
+        try { route.forEach { model(it).translate("Hello, how are you?") } } catch (_: IOException) { } catch (_: TranslationException) { } finally { leave() }
     }
 
     private fun model(pack: LanguagePack): PairTranslator = synchronized(lock) { models.getOrPut(pack.id) { PairTranslator(packs.folderOf(pack), pack) } }

@@ -8,21 +8,26 @@ Há duas versões: para **computador** (Windows) e para **celular** (Android).
 |---|---|
 | ![Página de livro em inglês](docs/evidencias/leitura-antes.png) | ![A mesma página em português, com o mesmo papel e a mesma letra](docs/evidencias/leitura-depois.png) |
 
-| O quadrinho original | Com o Tela Tradutor |
+| O manhwa original | Com o Tela Tradutor |
 |---|---|
-| ![Página de quadrinho em inglês](docs/evidencias/quadrinho-antes.png) | ![A mesma página com os balões em português](docs/evidencias/quadrinho-depois.png) |
+| ![Página com balões rosa, azul e branco e um grito vermelho, em inglês](docs/evidencias/manhwa-antes.jpg) | ![A mesma página em português, com as cores e o tipo de letra de cada balão](docs/evidencias/manhwa-depois.jpg) |
 
-As imagens deste documento são desenhos do próprio programa, com textos inventados.
+| Os posts originais | Com o Tela Tradutor |
+|---|---|
+| ![Lista de posts com títulos em inglês](docs/evidencias/post-antes.jpg) | ![A mesma lista em português](docs/evidencias/post-depois.jpg) |
+
+As páginas destas imagens foram feitas para testar o programa, com textos inventados.
 
 **O que ainda não foi testado:** a versão de celular só rodou em aparelhos virtuais (Android 8, 12 e 16), nunca em um celular de verdade. A de computador foi usada em um Windows de verdade, sem placa de vídeo, com um livro, um quadrinho, uma página da internet e um vídeo; nada foi medido em um jogo. Detalhes no [relatório de testes](docs/RELATORIO_DE_TESTES.md).
 
 ## O que as duas versões fazem
 
-- **Tradução na hora, no próprio aparelho.** Os modelos são os do tradutor do Firefox, da Mozilla. Nenhum texto sai do aparelho.
+- **Tradução na hora, no próprio aparelho.** Nenhum texto sai dele. O tradutor do inglês para o português é nosso: parte do modelo do Firefox, da Mozilla, e seguiu treinando em falas de quadrinhos, manchetes e português do Brasil. Os outros idiomas usam os modelos da Mozilla.
 - **No lugar do original.** A tradução copia o fundo, a cor, o contorno, o peso, o alinhamento e o tamanho da letra do texto que substitui.
 - **Leitor.** Abre livros (EPUB), textos, páginas da web salvas e fotos de página, e mostra tudo traduzido como um livro: letra e folha ajustáveis, capítulos, voz, o original ao tocar no parágrafo, e continua de onde você parou.
 - **Português do Brasil.** "Você" e não "tu", "tela" e não "ecrã".
-- **18 idiomas:** português, inglês, espanhol, francês, alemão, italiano, holandês, polonês, turco, vietnamita, indonésio, russo, ucraniano, árabe, híndi, japonês, chinês e coreano. Cada um é baixado uma vez, na primeira vez que aparece (de 13 a 60 MB).
+- **Aprende com você.** Corrija uma tradução ruim, e o mesmo texto passa a sair do seu jeito. Se você permitir, o aparelho guarda também um caderno de treino, que só sai dele se você mesmo enviar o arquivo.
+- **18 idiomas:** português, inglês, espanhol, francês, alemão, italiano, holandês, polonês, turco, vietnamita, indonésio, russo, ucraniano, árabe, híndi, japonês, chinês e coreano. O inglês já vem junto. Cada um dos outros é baixado uma vez, na primeira vez que aparece (de 13 a 60 MB).
 - **Tema claro e escuro.**
 
 O que ler na tela depende da escrita: a versão de computador não lê híndi na tela, e a de celular lê as letras latinas, o japonês, o chinês e o coreano. No Leitor, textos e livros funcionam em todos.
@@ -31,13 +36,14 @@ O que ler na tela depende da escrita: a versão de computador não lê híndi na
 
 ![Traduzir, Leitor, um livro aberto e o menu do botão](docs/evidencias/celular.png)
 
-1. Abra a última execução aprovada de [Android](../../actions/workflows/android.yml), já conectado à sua conta do GitHub, e baixe `TelaTradutor-celular.apk` no fim da página (16 MB). Abra o arquivo no aparelho e permita a instalação quando o Android perguntar. Precisa do Android 8 ou mais novo. Se o aparelho recusar, use `TelaTradutor-qualquer-aparelho.apk`. Para atualizar, instale por cima. Se o Android disser que há um conflito, desinstale a versão antiga antes: isso apaga o histórico e as leituras guardadas.
+1. Abra a última execução aprovada de [Android](../../actions/workflows/android.yml), já conectado à sua conta do GitHub, e baixe `TelaTradutor-celular.apk` no fim da página (40 MB). Abra o arquivo no aparelho e permita a instalação quando o Android perguntar. Precisa do Android 8 ou mais novo. Se o aparelho recusar, use `TelaTradutor-qualquer-aparelho.apk`. Para atualizar, instale por cima. Se o Android disser que há um conflito, desinstale a versão antiga antes: isso apaga o histórico e as leituras guardadas.
 2. Em **Traduzir**, toque em **Ligar**. Na primeira vez ele explica as duas permissões que o Android pede: aparecer sobre os outros aplicativos e ler a tela.
 3. Abra o que quiser ler. Quando a tela para, a tradução entra no lugar do texto. Ao rolar, ela sai na hora e volta no lugar novo.
 
 - **O botão flutuante:** um toque mostra o original e, no seguinte, volta a tradução. Segure para abrir o menu. Arraste para mudar de lugar.
 - **Ao tocar:** se preferir, ele só traduz quando você toca no botão.
 - **Outras formas:** tirar ou escolher uma foto, escrever, compartilhar um texto ou livro com o aplicativo, ou selecionar um trecho em qualquer aplicativo e tocar em **Traduzir**.
+- **Corrigir:** no Histórico, toque na tradução e em **Corrigir**; no Leitor, segure o parágrafo.
 - **Atalho:** dá para pôr o botão **Tradução da tela** na barra que desce do alto.
 
 **A página escurece um pouco.** Do Android 12 em diante, uma janela que deixa o toque passar não pode ser opaca. Por isso o aplicativo iguala o tom da página inteira, e a tradução não aparece como uma mancha. Para ter a cor exata, ligue **Cores exatas** nos Ajustes: é um serviço de acessibilidade que só desenha a tradução e percebe quando algo rola.
@@ -65,6 +71,16 @@ A barra compacta fica por cima e não tira o foco do que você está usando. Em 
 O **Leitor** tem uma página própria:
 
 ![Um livro aberto no Leitor](docs/evidencias/interface-leitor.png)
+
+### O que há de novo na 9.1
+
+- **Tradução melhor do inglês**, com um tradutor treinado para fala de quadrinho, manchete e título de post.
+- **Balões inteiros e no lugar certo:** as linhas de um balão viram uma fala só, os gritos inclinados saem inteiros, e a letra imita a de quadrinho.
+- **Títulos, botões e textos curtos** em outra língua não ficam mais de fora.
+- **Corrigir ensina o programa**, e o caderno de treino é opcional.
+- **Termos de uso e política de privacidade**, curtos e em português comum.
+- **Ícone novo.**
+- **Aviso** quando o programa da frente proíbe a captura.
 
 ### O que há de novo na 9.0
 
@@ -136,13 +152,15 @@ O celular usa só o tradutor do próprio aparelho.
 
 ## Privacidade
 
+Na primeira vez, as duas versões mostram os [termos de uso](dados/termos.md) e a [política de privacidade](dados/privacidade.md), e perguntam se podem guardar o caderno de treino. Dizer não não muda nada no uso, e a resposta pode ser trocada em **Ajustes > Aprender com você**.
+
 As imagens da tela são lidas no seu aparelho. Elas não são salvas nem enviadas. De fábrica, o texto também não sai.
 
 **O que sai do celular**
 
 | Para onde | O que recebe | Quando |
 |---|---|---|
-| Servidor de modelos da Mozilla, no Google Cloud | Só o pedido de download | Na primeira vez de cada idioma |
+| Servidor de modelos da Mozilla, no Google Cloud | Só o pedido de download | Na primeira vez de cada idioma. O inglês já vem junto |
 | Google, pelo leitor de imagens (ML Kit) | Modelo do aparelho, tempos e erros da leitura. Nunca a imagem nem o texto | O próprio ML Kit envia, e não há como desligar |
 
 **O que sai do computador**
@@ -167,7 +185,8 @@ Programas da lista **Programas que nunca são traduzidos** ficam de fora, e a tr
 | `%APPDATA%\TelaTradutor\perfis` | Um arquivo de texto por jogo: nomes, correções, sugestões dispensadas e **Sobre o jogo**. Não é criptografado. Uma correção guarda também a fala original |
 | `%LOCALAPPDATA%\TelaTradutor\traducoes.dat` | Traduções guardadas, criptografadas. Só existe se você ligar **Lembrar traduções entre sessões**. **Apagar traduções guardadas** remove |
 | `%LOCALAPPDATA%\TelaTradutor\logs` | Registro de erros e horários, sem os textos lidos, e `ia-servidor.log`, da IA local. **Desligado de fábrica**: só existe se você ligar **Guardar um registro neste computador** em **Ajustes > Privacidade** |
-| `%LOCALAPPDATA%\TelaTradutor\models-6.0.0` | Modelos de leitura e o inglês do tradutor |
+| `%LOCALAPPDATA%\TelaTradutor\models-6.0.0` | Modelos de leitura |
+| `%LOCALAPPDATA%\TelaTradutor\idiomas-do-programa` | O tradutor do inglês, que vem com o programa |
 | `%LOCALAPPDATA%\TelaTradutor\idiomas` | Os outros idiomas baixados |
 | `%LOCALAPPDATA%\TelaTradutor\leituras.json` | Os livros abertos no Leitor e onde você parou em cada um |
 | `%LOCALAPPDATA%\TelaTradutor\ia` | A IA local, se você instalar. **Remover** apaga |
@@ -178,11 +197,12 @@ No celular, os livros abertos, o ponto de leitura, o histórico e os idiomas fic
 
 ## Requisitos e limites
 
-- **Celular:** Android 8 ou mais novo. Aplicativos de banco e vídeos protegidos não deixam ler a tela.
+- **Celular:** Android 8 ou mais novo. Alguns aplicativos proíbem que a tela deles seja lida: os de banco, os de vídeo e vários dos oficiais de manhwa. O Tela Tradutor avisa quando é o caso; abrir a mesma página no navegador costuma resolver.
 - **Computador:** Windows 10 versão 2004 ou mais novo, 64 bits. Internet só para baixar outros idiomas além do inglês.
 - No computador, uma placa de vídeo com DirectX 12 é recomendada. Sem ela, a leitura usa o processador e um modelo menor.
 - Na tela, o computador lê japonês, chinês, coreano, alfabeto latino, russo, ucraniano e árabe. O celular lê japonês, chinês, coreano e alfabeto latino.
 - O tradutor do aparelho é bom entre línguas europeias. Em japonês, chinês e coreano ele erra mais, porque passa pelo inglês.
+- Alguns programas proíbem a captura da janela deles, como certos leitores de livro com proteção. A página **Traduzir** avisa quando é o caso.
 - Letras muito estilizadas, borradas ou pequenas ainda saem erradas.
 - Na primeira caixa de fala, um nome desconhecido e sem aspas ou colchetes pode sair colado na frase.
 - No computador, jogos dentro do mesmo emulador dividem a mesma lista de nomes.
@@ -203,11 +223,12 @@ No celular, os livros abertos, o ponto de leitura, o histórico e os idiomas fic
 
 # Para quem programa
 
-- **Computador:** C# / .NET 10, WPF, PaddleOCR em ONNX Runtime com DirectML, e um motor próprio em C# para os modelos da Mozilla.
+- **Computador:** C# / .NET 10, WPF, PaddleOCR em ONNX Runtime com DirectML, e um motor próprio em C# para os modelos de tradução.
 - **Celular** (`android/`): Kotlin com as peças do próprio Android, ML Kit para ler imagens e um motor próprio em C++ para os mesmos modelos.
 
 - [Arquitetura e decisões](docs/ARQUITETURA.md)
 - [Relatório de testes](docs/RELATORIO_DE_TESTES.md)
+- [Como o tradutor do inglês foi treinado, e como treinar de novo](tools/tradutor/LEIA.md)
 - [Componentes de terceiros](docs/AVISOS_DE_TERCEIROS.md)
 
 ## Compilar
@@ -220,7 +241,7 @@ Precisa do SDK do .NET 10 (usado aqui: 10.0.404) e de acesso ao nuget.org. Baixe
 .\tools\baixar-modelos.ps1
 ```
 
-O script confere a soma SHA-256 de cada arquivo e recusa os que forem diferentes dos testados. Depois:
+O tradutor do inglês já está no repositório, em `dados/idiomas`. O script confere a soma SHA-256 de cada arquivo e recusa os que forem diferentes dos testados. Depois:
 
 ```powershell
 .\build.ps1 -Publish

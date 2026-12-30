@@ -154,6 +154,10 @@ internal static class TranslateScenarios
             Equal(usual + "|Nenhum texto agora", Sentence() + "|" + Named<TextBlock>(page, "PreviewText").Text, "acabou de comecar");
             Pump(5300);
             Equal("Nenhum texto achado ainda. Confira se ele está à vista. Se é um jogo em tela cheia, use o modo janela sem bordas.", Sentence());
+            TranslatePage.Protected = _ => true;
+            page.Update(nothing with { });
+            Equal("Este programa não deixa a tela dele ser lida. Se der, abra a mesma página no navegador.", Sentence(), "a janela que cobre a area proibe a captura");
+            TranslatePage.Protected = DesktopInfo.Protected;
             page.Update(found);
             Equal(usual, Sentence(), "achou");
             page.Update(nothing);

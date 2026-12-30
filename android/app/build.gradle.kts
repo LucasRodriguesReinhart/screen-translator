@@ -12,8 +12,8 @@ android {
         applicationId = "com.lnstudios.telatradutor"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } }
     }
@@ -72,10 +72,9 @@ android {
             isIncludeAndroidResources = true
             all { task ->
                 task.maxHeapSize = "2g"
-                // O motor em C++ compilado para este computador, e a pasta dos idiomas ja baixados.
+                // O motor em C++ compilado para este computador.
                 task.dependsOn(":nucleo:motorCompila")
                 task.systemProperty("java.library.path", rootDir.resolve("nucleo/build/motor").path)
-                task.systemProperty("idiomas", System.getenv("IDIOMAS") ?: "")
                 task.systemProperty("paginas", file("src/androidTest/assets/paginas").path)
                 task.systemProperty("telas", layout.buildDirectory.dir("telas").get().asFile.path)
                 task.systemProperty("robolectric.graphicsMode", "NATIVE")

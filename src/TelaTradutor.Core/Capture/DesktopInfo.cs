@@ -51,6 +51,23 @@ public static class DesktopInfo
         return list;
     }
 
+    /// <summary>O programa que ocupa esta area proibe a captura da janela dele (leitores de livro com protecao, por exemplo): ela chega preta.</summary>
+    public static bool Protected(RectI area)
+    {
+        bool hidden = false;
+        // Da janela da frente para a de tras: decide a primeira, fora as nossas, que cobre a maior parte da area.
+        Win32.EnumWindows((hwnd, _) =>
+        {
+            if (!Win32.IsWindowVisible(hwnd) || Win32.IsIconic(hwnd)) return true;
+            if (Win32.DwmGetWindowAttribute(hwnd, 14, out int cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
+            Win32.GetWindowThreadProcessId(hwnd, out uint pid);
+            if (pid == Environment.ProcessId || area.CoveredBy(Win32.VisibleBounds(hwnd)) < .5) return true;
+            hidden = Win32.GetWindowDisplayAffinity(hwnd, out uint affinity) && affinity != 0;
+            return false;
+        }, IntPtr.Zero);
+        return hidden;
+    }
+
     /// <summary>A janela escolhida pela pessoa, se esta aberta: a do titulo guardado ou, com outro titulo, a unica do programa.</summary>
     public static WindowInfo? Find(string process, string title)
     {

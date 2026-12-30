@@ -22,7 +22,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -99,8 +98,6 @@ class LegendasTest {
     }
 
     @Before fun start() {
-        assumeTrue(Palco.hasPack)
-        Palco.install()
     }
 
     private fun follow(name: String, paper: Palco.Paper, opacity: Float): Screen {
@@ -123,6 +120,26 @@ class LegendasTest {
             assertEquals(1, screen.reads)
             assertEquals(0, screen.hidden)
         }
+    }
+
+    @Test fun `aplicativo que nao deixa ler a tela - diz isso, em vez de ficar calado`() {
+        val black = Bitmap.createBitmap(1080, 2340, Bitmap.Config.ARGB_8888).also { Canvas(it).drawColor(Color.BLACK) }
+        // As barras do Android continuam aparecendo por cima do preto.
+        Canvas(black).drawRect(30f, 20f, 300f, 60f, android.graphics.Paint().apply { color = Color.WHITE })
+        val screen = Screen(Palco.Paper(black, emptyList()), .8f)
+        screen.follower.ignore(listOf(Box(0, 0, 1080, 80)), Box(0, 0, 0, 0))
+        screen.frame()
+        Palco.await("o aviso") { screen.failure != null }
+        assertTrue(screen.failure!!.message!!, "navegador" in screen.failure!!.message!!)
+        assertEquals("nem tenta ler", 0, screen.reads)
+        // Um aplicativo que so estava abrindo nao leva o aviso.
+        val opening = Screen(Palco.Paper(black, emptyList()), .8f)
+        opening.frame()
+        Palco.pass(700)
+        opening.paper = Palco.article(dark = true)
+        opening.frame()
+        Palco.await("as legendas") { opening.captions.isNotEmpty() }
+        assertEquals(null, opening.failure)
     }
 
     @Test fun `um quadrinho`() { follow("quadrinho-80", Palco.comic(), .8f) }

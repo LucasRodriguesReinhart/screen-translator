@@ -14,6 +14,7 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.Collections
 import java.util.Random
+import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlin.concurrent.thread
 
@@ -21,6 +22,7 @@ class PackStoreTest {
     @get:Rule val folder = TemporaryFolder()
 
     private val site = HashMap<String, ByteArray>()
+    private val inside = HashMap<String, ByteArray>()
     private val asked: MutableList<String> = Collections.synchronizedList(ArrayList())
     @Volatile private var failures = 0
 
@@ -37,7 +39,7 @@ class PackStoreTest {
 
     private val pack = LanguagePack("xx", "en", "xx-en", listOf(publish(PackRole.Model, "modelo", noise(300_000)), publish(PackRole.Vocabulary, "vocabulario", noise(5_000)), publish(PackRole.Shortlist, "lista", noise(20_000))))
 
-    private fun store() = PackStore(folder.root) { url ->
+    private fun store() = PackStore(folder.root, { inside[it]?.inputStream() }) { url ->
         asked += url
         if (failures > 0) { failures--; throw IOException("caiu") }
         site.getValue(url.substringAfterLast('/')).inputStream()
@@ -59,6 +61,34 @@ class PackStoreTest {
         store.ensure(pack)
         assertEquals("ja esta aqui: nada e pedido", 4, asked.size)
         assertTrue(store.remove(pack) && !store.has(pack))
+    }
+
+    @Test fun `o nosso idioma sai de dentro do aplicativo, sem internet, e toma o lugar do antigo`() {
+        val model = noise(200_000)
+        val own = LanguagePack("en", "xx", "idiomas/en-xx", listOf(publish(PackRole.Model, "modelo.2", model).copy(name = "modelo.2"), publish(PackRole.Vocabulary, "vocabulario", noise(500)).copy(name = "vocabulario")), own = true)
+        val place = File(folder.root, "en-xx").apply { mkdirs() }
+        File(place, "modelo.1").writeBytes(model)
+        val store = store()
+        assertTrue("pronto antes mesmo de abrir", store.has(own))
+        fun fails(): String = try { store.folderOf(own); "abriu" } catch (e: TranslationException) { e.message!! }
+        assertTrue("faltando no aplicativo", "Instale" in fails())
+        inside["idiomas/en-xx/modelo.2"] = noise(200_000)
+        assertTrue("estragado", "Instale" in fails())
+        inside["idiomas/en-xx/modelo.2"] = model
+        inside["idiomas/en-xx/vocabulario"] = GZIPInputStream(site.getValue("vocabulario.gz").inputStream()).readBytes()
+        assertEquals(listOf("modelo.2", "vocabulario"), store.folderOf(own).list()!!.sorted())
+        assertTrue(File(place, "modelo.2").readBytes().contentEquals(model))
+        val made = File(place, "modelo.2").apply { setLastModified(1_000_000) }.lastModified()
+        store.folderOf(own)
+        assertEquals("a segunda vez nao refaz nada", made, File(place, "modelo.2").lastModified())
+        assertFalse("nao se apaga", store.remove(own))
+        assertEquals(0, asked.size)
+    }
+
+    @Test fun `o modelo que vai no aplicativo e o do catalogo`() {
+        val own = LanguagePack.all.single { it.own }
+        assertEquals("en-pt", own.id)
+        assertEquals(own.files.map { it.fileName }.sorted(), PackStore(folder.root) { throw IOException("sem rede") }.folderOf(own).list()!!.sorted())
     }
 
     @Test fun `conteudo trocado no caminho nao entra`() {

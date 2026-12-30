@@ -23,10 +23,10 @@ data class PackProgress(val pack: LanguagePack, val done: Long, val total: Long)
 }
 
 /**
- * Os idiomas guardados neste aparelho. Cada um e baixado uma vez, do site da Mozilla, na primeira vez em que e preciso. Baixar
- * nao envia nenhum texto. Nada entra em uso sem conferir tamanho e SHA-256.
+ * Os idiomas guardados neste aparelho. O nosso vem dentro do aplicativo; os outros sao baixados uma vez, do site da Mozilla, na
+ * primeira vez em que sao precisos. Baixar nao envia nenhum texto. Nada entra em uso sem conferir tamanho e SHA-256.
  */
-class PackStore(private val folder: File, private val open: (String) -> InputStream = ::fetch) {
+class PackStore(private val folder: File, private val carried: (String) -> InputStream? = ::inside, private val open: (String) -> InputStream = ::fetch) {
     private class Download(val pack: LanguagePack) {
         var done = 0L
         var failure: TranslationException? = null
@@ -58,9 +58,40 @@ class PackStore(private val folder: File, private val open: (String) -> InputStr
 
     private fun changed() = watchers.forEach { it() }
 
-    fun folderOf(pack: LanguagePack) = File(folder, pack.id)
+    private fun place(pack: LanguagePack) = File(folder, pack.id)
 
-    fun has(pack: LanguagePack) = pack.files.all { File(folderOf(pack), it.fileName).length() == it.bytes }
+    private fun whole(pack: LanguagePack) = pack.files.all { File(place(pack), it.fileName).length() == it.bytes }
+
+    /** A pasta com os arquivos do idioma, prontos para abrir. O que vem no aplicativo sai do pacote na primeira vez: menos de um segundo. */
+    fun folderOf(pack: LanguagePack): File {
+        if (pack.own) synchronized(carried) { if (!whole(pack)) unpack(pack) }
+        return place(pack)
+    }
+
+    private fun unpack(pack: LanguagePack) {
+        val target = place(pack)
+        try {
+            if (!target.isDirectory && !target.mkdirs()) throw FullDisk()
+            // O que ficou de uma versao anterior sai antes: sao 30 MB que podem fazer falta agora.
+            target.listFiles()?.filter { old -> pack.files.none { it.fileName == old.name } }?.forEach { it.delete() }
+            for (file in pack.files) {
+                val path = File(target, file.fileName)
+                if (path.length() == file.bytes) continue
+                val partial = File(path.path + ".parcial")
+                try {
+                    (carried("${pack.path}/${file.name}") ?: throw IOException("falta ${file.name}")).use { input -> pour(input, file, partial, { false }) { } }
+                    if (!partial.renameTo(path)) throw FullDisk()
+                } finally { partial.delete() }
+            }
+        } catch (e: FullDisk) {
+            throw TranslationException("Falta espaço no aparelho para abrir o tradutor. Libere uns 40 MB e tente de novo.", e)
+        } catch (e: IOException) {
+            throw TranslationException("O tradutor que vem no aplicativo não abriu. Instale o aplicativo de novo.", e)
+        }
+    }
+
+    /** Esta no aparelho, ou dentro do aplicativo. */
+    fun has(pack: LanguagePack) = pack.own || whole(pack)
 
     /** O que falta baixar para traduzir de uma lingua a outra; null se nao ha caminho. */
     fun missing(source: String, target: String) = LanguagePack.route(source, target)?.filterNot { has(it) }
@@ -95,7 +126,7 @@ class PackStore(private val folder: File, private val open: (String) -> InputStr
         val pack = download.pack
         changed()
         try {
-            val target = folderOf(pack)
+            val target = place(pack)
             if (!target.isDirectory && !target.mkdirs()) throw FullDisk()
             var before = 0L
             for (file in pack.files) {
@@ -139,32 +170,34 @@ class PackStore(private val folder: File, private val open: (String) -> InputStr
     }
 
     private fun copy(download: Download, file: PackFile, partial: File, before: Long) {
-        val digest = MessageDigest.getInstance("SHA-256")
-        var total = 0L
         var passed = 0L
         val counted = object : FilterInputStream(open(download.pack.url(file))) {
             override fun read(b: ByteArray, off: Int, len: Int) = super.read(b, off, len).also { if (it > 0) passed += it }
         }
-        GZIPInputStream(counted, 1 shl 16).use { input ->
-            val output = try { partial.outputStream() } catch (e: IOException) { throw FullDisk(e) }
-            output.use {
-                val buffer = ByteArray(1 shl 16)
-                while (true) {
-                    if (download.cancelled) throw Stopped()
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    total += n
-                    // Arquivo que se abre em mais do que o publicado nao e o nosso: para antes de encher o disco.
-                    if (total > file.bytes) throw IOException("veio mais do que o publicado")
-                    digest.update(buffer, 0, n)
-                    try { output.write(buffer, 0, n) } catch (e: IOException) { throw FullDisk(e) }
-                    report(download, before + passed)
-                }
+        GZIPInputStream(counted, 1 shl 16).use { input -> pour(input, file, partial, { download.cancelled }) { report(download, before + passed) } }
+    }
+
+    /** Grava em [partial] o que chega e so aceita se for o arquivo publicado, inteiro. */
+    private fun pour(input: InputStream, file: PackFile, partial: File, cancelled: () -> Boolean, moved: () -> Unit) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        var total = 0L
+        val output = try { partial.outputStream() } catch (e: IOException) { throw FullDisk(e) }
+        output.use {
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                if (cancelled()) throw Stopped()
+                val n = input.read(buffer)
+                if (n < 0) break
+                total += n
+                // Arquivo que se abre em mais do que o publicado nao e o nosso: para antes de encher o disco.
+                if (total > file.bytes) throw IOException("veio mais do que o publicado")
+                digest.update(buffer, 0, n)
+                try { output.write(buffer, 0, n) } catch (e: IOException) { throw FullDisk(e) }
+                moved()
             }
         }
         if (total != file.bytes) throw IOException("veio menos do que o publicado")
-        val sum = digest.digest().joinToString("") { "%02x".format(it) }
-        if (sum != file.sha256) throw IOException("a soma SHA-256 nao confere")
+        if (digest.digest().joinToString("") { "%02x".format(it) } != file.sha256) throw IOException("a soma SHA-256 nao confere")
     }
 
     private fun report(download: Download, done: Long) {
@@ -177,17 +210,21 @@ class PackStore(private val folder: File, private val open: (String) -> InputStr
         changed()
     }
 
-    /** Apaga um idioma baixado. Falso se ele esta sendo baixado. */
+    /** Apaga um idioma baixado. Falso se ele esta sendo baixado ou se vem no aplicativo. */
     fun remove(pack: LanguagePack): Boolean {
+        if (pack.own) return false
         synchronized(lock) { if (pack.id in running) return false }
-        folderOf(pack).deleteRecursively()
+        place(pack).deleteRecursively()
         changed()
         return !has(pack)
     }
 
-    val downloaded get() = LanguagePack.all.filter { has(it) }
+    val downloaded get() = LanguagePack.all.filter { !it.own && whole(it) }
 
     companion object {
+        /** O que vem dentro do proprio aplicativo. */
+        private fun inside(path: String): InputStream? = PackStore::class.java.getResourceAsStream("/$path")
+
         private fun fetch(url: String): InputStream {
             val connection = URI(url).toURL().openConnection() as HttpURLConnection
             connection.connectTimeout = 15_000

@@ -59,14 +59,60 @@ class LanguageTest {
         val wrong = page.filter { guess.of(it, "pt-BR", ready) != if (it in menus) "pt" else "en" }
         assertEquals("$wrong", 0, wrong.size)
         for (address in listOf("manhwalivre.net/ler/cap-12", "manhwalivre.net/ ler/cap-12", "https://a.com/b", "r/manhwa", "@ana.lima")) assertFalse(address, Script.hasWords(address))
-        for (text in listOf("Wait...what", "He said no.Then", "and/or")) assertTrue(text, Script.hasWords(text))
+        for (line in listOf("Nora Bell @norabell 2h", "Daily Science @dailysci · 4h", "Theo @theo _draws 6h", "u/ana · 3 h", "Mira Lee @mira.reads", "Daily Science@dailysci·4h")) assertFalse(line, Script.hasWords(line))
+        for (text in listOf("Wait...what", "He said no.Then", "and/or", "Thanks @ana", "I love this @ana", "w/ milk and sugar")) assertTrue(text, Script.hasWords(text))
+    }
+
+    @Test fun `expressoes viram ingles simples antes de traduzir`() {
+        for ((from, to) in listOf(
+            "She's way out of your league." to "She's too good for you.",
+            "You owe me big time." to "You owe me a lot.",
+            "Don't look down on us!" to "Don't despise us!",
+            "I won't let you lay a finger on her." to "I won't let you touch her.",
+            "No one has ever cleared this floor alone." to "No one has ever completed this level alone.",
+            "He's going to kick your ass!" to "He's going to beat you up!",
+            "Hey, knock it off, you two!" to "Hey, stop that, you two!",
+            "AITA for leaving?" to "Am I wrong for leaving?",
+            "IDK what to do" to "I don't know what to do",
+            "This is the best one IMO." to "This is the best one, in my opinion.",
+            "TL;DR my dog did it" to "In short: my dog did it",
+            "I’m so tired rn" to "I’m so tired right now",
+            "Are you hitting  on me?" to "Are you flirting with me?",
+            "Now the tables have turned." to "Now the situation has changed.",
+            "I fell for her." to "I fell in love with her.",
+            "We can beat it together." to "We can beat it together.",
+            "He fell for the trap." to "He fell for the trap.",
+            "Is my bad grade there?" to "Is my bad grade there?",
+            "Turn the page on the left." to "Turn the page on the left.",
+            "The stage clearly shook." to "The stage clearly shook.",
+            "I like the screw you bought." to "I like the screw you bought.",
+            "Until tomorrow" to "Until tomorrow",
+            "The drinks are on the house's table" to "The drinks are on the house's table",
+            "" to "",
+        )) assertEquals(to, Idioms.plain(from))
+        // Toda linha do arquivo vale: a expressao, com uma pessoa no lugar dela, e trocada.
+        val lines = Idioms::class.java.getResourceAsStream("/expressoes.txt")!!.bufferedReader().readLines().filter { '=' in it && !it.startsWith("#") }
+        assertTrue("${lines.size}", lines.size > 300)
+        for (line in lines) {
+            val said = line.substringBefore('=').removePrefix("^").removeSuffix("$").replace("{me}", "them").replace("{my}", "their")
+            val plain = Idioms.plain(said)
+            assertTrue("$line: $plain", plain != said && '{' !in plain && plain.isNotBlank())
+        }
     }
 
     @Test fun `os tropecos do ingles dos quadrinhos`() {
         for ((from, to) in listOf(
+            "To0 late." to "Too late.", "N0BODY MOVES" to "NOBODY MOVES", "S0 WHAT, B0SS?" to "SO WHAT, BOSS?", "0kay, 200 km" to "Okay, 200 km", "H20 has 0KB" to "H20 has 0KB",
             "DONT TELL ME YOURE SCARED." to "DON'T TELL ME YOU'RE SCARED.", "Ive been reborn" to "I've been reborn", "IALWAYS HAVE." to "I ALWAYS HAVE.", "NOT BEFOREI DIED." to "NOT BEFORE I DIED.",
+            "WORLD WAR III" to "WORLD WAR III", "An SSS-RANK gate" to "An SSS-RANK gate", "AAA games" to "AAA games", "Louis XIII" to "Louis XIII", "NOOOOOBODY" to "NOBODY",
+            "still an e-rank, an s-class hunter" to "still an E-rank, an S-class hunter", "Pre-class and re-level" to "Pre-class and re-level",
             "NOOOO!" to "NO!", "HELLLP!" to "HELP!", "I'LL COOL OFF" to "I'LL COOL OFF", "His image is ideal." to "His image is ideal.", "Wed, 10 am" to "Wed, 10 am",
+            "6OOD MORNING" to "GOOD MORNING", "5TOP! 1T'S A TRAP" to "STOP! IT'S A TRAP", "8OSS" to "BOSS", "6 o'clock, 5 to 8" to "6 o'clock, 5 to 8", "1-6et" to "1-6et",
+            "MY NAMEIS SEO-JUN." to "MY NAME IS SEO-JUN.", "Itis in the inbox" to "It is in the inbox",
+            "GOOD MOMING!" to "GOOD MORNING!", "Retum the lantem" to "Return the lantern", "It is time." to "It is time.",
         )) assertEquals(to, English.mend(from))
+        for (time in listOf("3:47 A.M.", "3:47 A.M,", "11 pm", "7.30pm")) assertFalse(time, Script.hasWords(time))
+        for (text in listOf("I am", "3:47 A.M. again", "2 AM club")) assertTrue(text, Script.hasWords(text))
         assertEquals("Wait! Please" to true, English.steady("W-wait! Please"))
         assertEquals("I'm sorry" to true, English.steady("I-I'm sorry"))
         assertEquals("he is an E-rank" to false, English.steady("he is an E-rank"))
@@ -88,11 +134,36 @@ class LanguageTest {
             Triple("Where is the letter?", "Onde está a letra?", "Onde está a carta?"), Triple("The letters were lost.", "As letras foram perdidas.", "As cartas foram perdidas."), Triple("THE LETTER", "A LETRA", "A CARTA"),
             Triple("The letter I wrote was short.", "A letra que escrevi era curta.", "A carta que escrevi era curta."), Triple("The letter B is missing.", "Falta a letra B.", "Falta a letra B."),
             Triple("Write it in capital letters.", "Escreva em letras maiúsculas.", "Escreva em letras maiúsculas."), Triple("Her handwriting is bad.", "A letra dela é ruim.", "A letra dela é ruim."),
+            Triple("An S-rank hunter!", "Um caçador de S-rank!", "Um caçador de rank S!"), Triple("E-CLASS", "UM E-CLASS", "UM CLASSE E"), Triple("Bring me his head.", "Traz-me a cabeça dele.", "Me traga a cabeça dele."),
+            Triple("I'll protect you.", "Eu proteger-te-ei.", "Eu vou te proteger."), Triple("We will find him.", "Encontrá-lo-emos.", "Vamos encontrá-lo."), Triple("I would give her everything.", "Dar-lhe-ia tudo.", "Lhe daria tudo."), Triple("This guy is strong.", "Este tipo é forte.", "Este cara é forte."), Triple("What type of guy is he?", "Que tipo de homem é ele?", "Que tipo de homem é ele?"), Triple("Watch out, behind you!", "Cuidado, atrás de si!", "Cuidado, atrás de você!"),
+            Triple("He looked behind himself.", "Ele olhou para trás de si.", "Ele olhou para trás de si."), Triple("I want to go with you.", "Quero ir consigo.", "Quero ir com você."), Triple("You idiot!", "Você idiota!", "Seu idiota!"), Triple("YOU FOOL!", "VOCÊ TOLO!", "SEU TOLO!"), Triple("Hold on tight!", "Segura-te com força!", "Segure-se com força!"), Triple("What is going on?", "O que se passa?", "O que está acontecendo?"),
+            Triple("I have to get stronger.", "Tenho de ficar mais forte.", "Tenho que ficar mais forte."), Triple("There is something I need to tell you.", "Há uma coisa que preciso de lhe dizer.", "Há uma coisa que preciso lhe dizer."), Triple("I need sugar and a woman's touch.", "Preciso de açúcar.", "Preciso de açúcar."), Triple("I need air.", "Preciso de ar.", "Preciso de ar."),
+            Triple("Stay away from this place.", "Fique longe deste sítio.", "Fique longe deste lugar."), Triple("I did it for you.", "Fiz por ti.", "Fiz por você."), Triple("YOUR SWORD", "A TUA ESPADA", "A SUA ESPADA"), Triple("Orders over \$50", "Pedidos acima de US \$ 50", "Pedidos acima de US\$ 50"),
+            Triple("They died trying.", "Morreram a tentar.", "Morreram tentando."), Triple("I can't get along with them.", "Não me consigo dar bem com eles.", "Não consigo me dar bem com eles."), Triple("I think I'm falling for you.", "Acho que me estou apaixonando.", "Acho que estou me apaixonando."), Triple("As you can see.", "Como se pode ver.", "Como se pode ver."), Triple("If I am dreaming, let me.", "Se estou sonhando, me deixe.", "Se estou sonhando, me deixe."), Triple("He will kill you.", "Ele te vai matar.", "Ele vai te matar."),
+            Triple("Where is the woman?", "Onde está a mulher?", "Onde está a mulher?"), Triple("Where is the spoon?", "Onde fica a colher?", "Onde fica a colher?"), Triple("Keep me informed.", "Fique a par de tudo.", "Fique a par de tudo."), Triple("Where is the flower?", "Onde está a flor?", "Onde está a flor?"),
+            Triple("I need to go to the bathroom.", "Preciso ir à casa de banho.", "Preciso ir ao banheiro."), Triple("Look at the screen.", "Olhe para o ecrã.", "Olhe para a tela."), Triple("Follow it to the letter.", "Siga ao pé da letra.", "Siga ao pé da letra."),
+            Triple("Don't leave me!", "Não me deixes!", "Não me deixe!"), Triple("Hey, don't move!", "Ei, não te mexas!", "Ei, não se mexa!"), Triple("DON'T DO IT", "NÃO FAÇAS ISSO", "NÃO FAÇA ISSO"), Triple("Don't just stand there.", "Não apenas fique aí.", "Não apenas fique aí."), Triple("I don't have more.", "Não as tenho mais.", "Não as tenho mais."),
+            Triple("I love this song.", "Eu adoro esta canção.", "Eu adoro esta música."), Triple("Sad songs", "Canções tristes", "Músicas tristes"), Triple("The concert is sold out.", "O concerto está esgotado.", "O show está esgotado."),
+            Triple("A piano concert", "Um concerto de piano", "Um concerto de piano"), Triple("Oh my god, this is so cute!", "Meu Deus, isso é tão giro!", "Meu Deus, isso é tão fofo!"),
+            Triple("We're doomed.", "Estamos tramados.", "Estamos ferrados."), Triple("I caught him red-handed.", "Apanhei-o em flagrante.", "Peguei-o em flagrante."), Triple("I got beaten.", "Apanhei.", "Apanhei."),
+            Triple("We escaped.", "Escapámos por pouco.", "Escapamos por pouco."), Triple("All attributes have increased.", "Todos os estatutos aumentaram.", "Todos os atributos aumentaram."),
+            Triple("He is the GOAT of football.", "Ele é o BODE do futebol.", "Ele é o MELHOR DE TODOS do futebol."), Triple("The goat ran.", "O bode correu.", "O bode correu."), Triple("Come on, calm down!", "Vá lá, calma!", "Vamos, calma!"),
+            Triple("Your Highness, run!", "Sua Alta, fuja!", "Alteza, fuja!"), Triple("Marry me, and I'll give you the north.", "Casa comigo e eu dou-vos o norte.", "Casa comigo e eu te dou o norte."),
+            Triple("I owe you one.", "Devo-vos uma.", "Te devo uma."), Triple("I give all of you my word.", "Dou-vos a minha palavra.", "Dou-vos a minha palavra."),
+            Triple("I've been reborn as a slime.", "Renascido como um lodo.", "Renasci como um lodo."), Triple("If you sell drugs, you will be caught.", "Se vender drogas, será apanhado.", "Se vender drogas, será pego."), Triple("Season 2 is out", "A 2a temporada saiu", "A 2ª temporada saiu"), Triple("Third floor", "3o andar", "3º andar"), Triple("From 2 a day to 10", "De 2 a 10", "De 2 a 10"),
+            Triple("The Weakest Hero", "O herói mais fraca", "O herói mais fraco"), Triple("THE RICHEST GIRL", "A GAROTA MAIS RICO", "A GAROTA MAIS RICA"), Triple("It was a good sandwich.", "Foi uma boa sanduíche.", "Foi um bom sanduíche."), Triple("Eat your sandwich", "Come a sua sanduíche", "Come o seu sanduíche"), Triple("At sunset", "Ao pôr-do-sol", "Ao pôr do sol"),
+            Triple("[Hidden quest unlocked]", "[ Missão Secreta desbloqueada]", "[Missão Secreta desbloqueada]"),
+            Triple("Best decision ever.", "Melhor decisão de sempre.", "Melhor decisão de todos os tempos."), Triple("The usual place.", "O lugar de sempre.", "O lugar de sempre."), Triple("You both had an idea.", "Vocês os dois tiveram uma idéia.", "Vocês dois tiveram uma ideia."),
         )) assertEquals(to, Brazilian.fix(from, english))
-        assertEquals(Fault.Person, Brazilian.judge("comeste", "não"))
-        assertEquals(Fault.None, Brazilian.judge("teste", "o"))
+        for (word in listOf("comeste", "Carregas", "encontrarás", "achavas")) assertEquals(word, Fault.Person, Brazilian.judge(word, "não"))
+        for (word in listOf("teste", "atrás", "aliás", "escravas", "travas", "palavras", "contas", "partes")) assertEquals(word, Fault.None, Brazilian.judge(word, "o"))
         assertEquals("Salvar jogo?", Brazilian.phrase("Save game?"))
         assertNull(Brazilian.phrase("Save the king"))
+        for ((english, answer) in listOf(
+            "Max Rivera · 3.2M views · 2 days ago" to "Max Rivera · 3,2 mi de visualizações · há 2 dias", "Lost Places 890K views 1 year ago" to "Lost Places · 890 mil visualizações · há 1 ano",
+            "Home Basics·45K views·3 weeks ago" to "Home Basics · 45 mil visualizações · há 3 semanas", "1,204 comments" to "1.204 comentários", "1 like" to "1 curtida", "an hour ago" to "há uma hora", "Ana · 3 months ago" to "Ana · há 3 meses", "12K views • 5 hours ago" to "12 mil visualizações • há 5 horas",
+        )) assertEquals(answer, Brazilian.phrase(english))
+        for (sentence in listOf("I have 3 comments", "I met him 2 days ago", "He left an hour ago", "Read 3 chapters", "Chapter 12", "2 days")) assertNull(sentence, Brazilian.phrase(sentence))
         assertTrue(Brazilian.appliesTo("pt-BR") && !Brazilian.appliesTo("es"))
     }
 
@@ -105,7 +176,7 @@ class LanguageTest {
         assertEquals("?", path("ja", "xx"))
         val all = LanguagePack.all.flatMap { listOf(it.source, it.target) }.toSet()
         for (from in all) for (to in all) assertNotNull("$from para $to", LanguagePack.route(from, to))
-        assertTrue(LanguagePack.all.all { p -> p.files.size in 3..4 && p.files.all { it.sha256.length == 64 && it.bytes > it.packed } })
+        assertTrue(LanguagePack.all.all { p -> p.files.size in 3..4 && p.files.all { it.sha256.length == 64 && (if (p.own) it.bytes == it.packed else it.bytes > it.packed) } })
     }
 
     @Test fun `o que nao tem palavras nao vai ao tradutor`() {

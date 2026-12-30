@@ -41,16 +41,30 @@ object Script {
             if (c.isLetter()) letters++
             if (c in '\u3041'..'\u9FFF' || c in '\uAC00'..'\uD7A3') asian++
         }
-        if (letters == 0 || letters == 1 && asian == 0) return false
+        if (letters == 0 || letters == 1 && asian == 0 || letters == 2 && CLOCK.matches(clean)) return false
         if (clean.length >= 400) return true
         val low = clean.lowercase()
-        if (ADDRESS.matches(low)) return false
+        if (ADDRESS.matches(low) || isByline(clean)) return false
         if (' ' in clean) return true
         return !(low.startsWith("http") || low.startsWith("www.") || "://" in low || '@' in low && '.' in low)
     }
 
+    // "3:47 A.M."
+    private val CLOCK = Regex("\\d{1,2}(?:[:.]\\d{2})?\\s?[ap]\\.?\\s?m[.,]?", RegexOption.IGNORE_CASE)
+
     // "manhwalivre.net/ler/cap-12", inteiro ou partido pelo leitor de texto; "r/livros", "@ana".
     private val ADDRESS = Regex("(?:https?://)?[\\p{L}\\d-]+(?:\\.[\\p{L}\\d-]+)*\\.(?:com|net|org|br|io|app|co|me|tv|gg|xyz|info|dev|site|online|to|cc|pt|uk|us|edu|gov)(?:[/:?#]\\s?\\S*(?: ?/\\S*)*(?: \\S{1,3})?)?|[ru]/\\s?[\\p{L}\\d_-]+|[@#][\\p{L}\\d_.-]+")
+
+    // "Nora Bell @norabell · 2h", "u/ana 3h": quem escreveu a postagem e ha quanto tempo.
+    private val SIGNED = Regex("(?:([\\p{L}\\d][^@!?]{0,38}?)(?: |(?=@)))?(?:@|[ru]/)[\\p{L}\\d_.-]{2,30}(?: ?_\\w{1,15})?(\\s?[·•.|-]?\\s?(?:\\d{1,3}\\s?(?:s|sec|m|min|h|hr|hrs|d|w|wk|mo|y|yr)|now|agora))?", RegexOption.IGNORE_CASE)
+
+    /** A linha de quem escreveu uma postagem: nomes nao se traduzem, e ela nao faz parte do texto embaixo. "Obrigada @ana" e texto. */
+    fun isByline(text: String): Boolean {
+        if ('@' !in text && '/' !in text) return false
+        val found = SIGNED.matchEntire(text.trim()) ?: return false
+        val name = found.groupValues[1]
+        return name.isEmpty() || found.groupValues[2].isNotEmpty() || ' ' in name && name.split(' ').all { !it[0].isLowerCase() }
+    }
 
     private const val OPENERS = "「『（(【［[〈《“‘"
     private const val CLOSERS = "」』）)】］]〉》”’"

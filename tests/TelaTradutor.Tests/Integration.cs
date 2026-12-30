@@ -381,7 +381,7 @@ public static class Integration
     }
 
     /// <summary>O tradutor que vem ligado, com o idioma que vai com o programa.</summary>
-    private static LocalProvider Local => _local ??= new(new LocalEngine(new LanguagePackStore(Path.Combine(_root, ".tools", "idiomas"), Http, () => Path.Combine(_root, "models", "idiomas"))), null, "pt-BR");
+    private static LocalProvider Local => _local ??= new(new LocalEngine(new LanguagePackStore(Path.Combine(_root, ".tools", "idiomas"), Http, LocalTranslationTests.RealLanguages)), null, "pt-BR");
     private static LocalProvider? _local;
 
     private static void ReadingScenario()

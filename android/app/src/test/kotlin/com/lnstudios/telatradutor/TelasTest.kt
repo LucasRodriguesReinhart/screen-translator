@@ -18,7 +18,6 @@ import com.lnstudios.telatradutor.pages.TextPage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,7 +49,6 @@ class TelasTest(private val tone: String) {
         app.prefs.theme = if (tone == "claro") 1 else 2
         app.prefs.intro = false
         app.prefs.agreed = com.lnstudios.telatradutor.nucleo.Legal.VERSION
-        Palco.install()
     }
     @After fun end() { PhotoPage.make = ::MlKitReader }
 
@@ -104,7 +102,6 @@ class TelasTest(private val tone: String) {
     }
 
     @Test fun `escrever, idiomas e o aviso antes de ligar`() {
-        assumeTrue(Palco.hasPack)
         val page = TextPage(window.stage)
         window.stage.push(page)
         Palco.pass()
@@ -119,13 +116,17 @@ class TelasTest(private val tone: String) {
         shot("6-idiomas")
         window.stage.back()
         Palco.pass()
+        window.stage.push(com.lnstudios.telatradutor.pages.PacksPage(window.stage))
+        Palco.pass()
+        shot("6-idiomas-guardados")
+        window.stage.pop()
+        Palco.pass()
         Starter.start(window)
         Palco.pass()
         shot("7-antes-de-ligar")
     }
 
     @Test fun `o Leitor com um livro aberto`() {
-        assumeTrue(Palco.hasPack)
         Opener.text(window, STORY, "The Lighthouse Keeper's Daughter")
         val page = window.stage.top as ReadingPage
         Palco.await("a traducao do livro") { page.translated(8) }
@@ -143,7 +144,6 @@ class TelasTest(private val tone: String) {
     }
 
     @Test fun `uma foto traduzida no lugar`() {
-        assumeTrue(Palco.hasPack)
         val paper = Palco.comic()
         val file = File(app.cacheDir, "quadrinho.png")
         file.outputStream().use { paper.picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
@@ -157,7 +157,6 @@ class TelasTest(private val tone: String) {
     }
 
     @Test fun `a folha de um texto selecionado`() {
-        assumeTrue(Palco.hasPack)
         val sheet = Robolectric.buildActivity(SelectionActivity::class.java, Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain").putExtra(Intent.EXTRA_PROCESS_TEXT, "She never complained. The sea was her library.")).setup().get()
         val content = sheet.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)
         Palco.bars(content)

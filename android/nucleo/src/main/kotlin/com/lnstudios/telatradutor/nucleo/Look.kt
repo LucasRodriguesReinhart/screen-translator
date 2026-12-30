@@ -1,6 +1,7 @@
 package com.lnstudios.telatradutor.nucleo
 
 import java.nio.ByteBuffer
+import kotlin.math.max
 
 /**
  * A aparencia do texto original, para a traducao sair igual. As cores sao 0xRRGGBB.
@@ -33,9 +34,18 @@ class Look(val background: Int, val foreground: Int, val outline: Int, val stem:
         fun agree(blocks: List<Block>) {
             val prose = blocks.filter { it.prose && (it.look?.stem ?: 0f) > 0 }
             if (prose.isEmpty()) return
+            // A letra e a haste do texto comum da pagina: a maior parte das linhas.
+            fun usual(of: (Block) -> Float) = prose.flatMap { block -> List(max(1, block.lines.size)) { of(block) } }.sorted().let { it[it.size / 2] }
+            val letter = usual { it.letter }
+            val stem = usual { it.look!!.stem }
             for (block in blocks) {
                 val look = block.look ?: continue
                 if (look.stem <= 0) continue
+                // Um titulo de varias linhas, ou um destaque, nao e texto corrido, por mais comprido que seja.
+                if (look.outline < 0 && (block.letter > letter * 1.25f || block.letter > letter * .95f && look.stem > stem * 1.3f)) {
+                    look.weight = heft(look.stem, false)
+                    continue
+                }
                 val stems = prose.filter { maxOf(it.letter, block.letter) < minOf(it.letter, block.letter) * 1.2f && Math.abs(it.look!!.stem - look.stem) < .026f && near(it.look!!.foreground, look.foreground) }
                     .map { it.look!!.stem }.sorted()
                 if (stems.isNotEmpty()) look.weight = heft(stems[stems.size / 2], true)
@@ -51,14 +61,15 @@ class Look(val background: Int, val foreground: Int, val outline: Int, val stem:
 
         /**
          * Num quadrinho a fala sai com letra de quadrinho, e o grito com a de grito. E um quadrinho a pagina que tem balao redondo; nela
-         * valem tambem as caixas de narracao e o que esta escrito em cima do desenho, em maiusculas.
+         * valem tambem as caixas de narracao e o que esta escrito em cima do desenho, em maiusculas ou num fundo de cor.
          */
         fun letter(blocks: List<Block>) {
             fun capitals(block: Block) = block.text.count { it.isLetter() }.let { all -> all >= 2 && block.text.count { it.isUpperCase() } >= all * .8 }
+            fun colored(rgb: Int) = maxOf(rgb shr 16 and 255, rgb shr 8 and 255, rgb and 255) - minOf(rgb shr 16 and 255, rgb shr 8 and 255, rgb and 255) > 40
             fun spoken(block: Block) = block.balloon != null && block.balloon.fill < .88f && block.text.count { it.isLetter() } >= 2
             val speech = blocks.filter { it.look != null && spoken(it) }
             if (speech.none { it.lines.size > 1 } && speech.count(::capitals) < 2) return
-            val drawn = blocks.filter { it.look != null && !it.vertical && (it.balloon != null || capitals(it)) }
+            val drawn = blocks.filter { it.look != null && !it.vertical && (it.balloon != null || capitals(it) || colored(it.look!!.background)) }
             val usual = drawn.map { it.letter }.sorted()[drawn.size / 2]
             for (block in drawn) block.look!!.weight = if (capitals(block) && block.letter > usual * 1.45f && block.look!!.weight >= 600) SHOUT else COMIC
         }
@@ -68,7 +79,22 @@ class Look(val background: Int, val foreground: Int, val outline: Int, val stem:
 }
 
 /** O fundo de um pedaco da tela sem as letras que estao nele: uma malha pequena de cores, que o desenho liga por igual. */
-class Mesh(val columns: Int, val rows: Int, val colors: IntArray)
+class Mesh(val columns: Int, val rows: Int, val colors: IntArray) {
+    /**
+     * O contorno de que uma letra da cor [ink] precisa aqui: -1 se ela se le no fundo todo. Em cima de um desenho, parte dele pode ter o
+     * tom da letra, e a traducao nao cai nos mesmos pontos do original.
+     */
+    fun rim(ink: Int): Int {
+        if (colors.size == 1) return -1
+        fun luma(rgb: Int) = ((rgb shr 16 and 255) * 77 + (rgb shr 8 and 255) * 150 + (rgb and 255) * 29) shr 8
+        val own = luma(ink)
+        val step = max(1, colors.size / 2000) or 1
+        var all = 0
+        var lost = 0
+        for (i in colors.indices step step) { all++; if (Math.abs(luma(colors[i]) - own) < 56) lost++ }
+        return if (lost * 14 < all) -1 else if (own > 128) 0x101214 else 0xFFFFFF
+    }
+}
 
 /** Uma imagem RGBA na memoria do sistema (a da captura, sem copia, ou a de uma foto). */
 class Pixels(val data: ByteBuffer, val width: Int, val height: Int, val stride: Int) {

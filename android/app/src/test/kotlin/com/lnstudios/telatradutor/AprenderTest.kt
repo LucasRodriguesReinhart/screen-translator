@@ -8,6 +8,7 @@ import com.lnstudios.telatradutor.pages.HomePage
 import com.lnstudios.telatradutor.pages.LearningPage
 import com.lnstudios.telatradutor.pages.LegalPage
 import com.lnstudios.telatradutor.pages.LessonsPage
+import com.lnstudios.telatradutor.pages.Opener
 import com.lnstudios.telatradutor.pages.ReadingPage
 import com.lnstudios.telatradutor.pages.correct
 import com.lnstudios.telatradutor.ui.Stage
@@ -16,7 +17,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,7 +50,6 @@ class AprenderTest(private val tone: String) {
     @Before fun start() {
         app.prefs.theme = if (tone == "claro") 1 else 2
         app.prefs.intro = false
-        Palco.install()
     }
 
     @Test fun `sem concordar o aplicativo nao comeca, e o treino vem desligado`() {
@@ -93,7 +92,6 @@ class AprenderTest(private val tone: String) {
     }
 
     @Test fun `corrigir no historico ensina o aplicativo, e desfazer volta atras`() {
-        assumeTrue(Palco.hasPack)
         app.prefs.agreed = Legal.VERSION
         val text = "THE KING IS DEAD."
         fun now() = app.engine.translate(listOf(text), "en", "pt-BR")[0].text
@@ -124,6 +122,32 @@ class AprenderTest(private val tone: String) {
         app.engine.learned()
         assertEquals(before, now())
         assertNull(Lessons(app.filesDir).known(text, "pt-BR"))
+    }
+
+    @Test fun `corrigir um paragrafo do livro muda a pagina na hora, e continua ao abrir de novo`() {
+        app.prefs.agreed = Legal.VERSION
+        val story = "The Lamp\n\nShe never complained.\n\nThe sea was her library."
+        fun open(): ReadingPage {
+            Opener.text(window, story, "The Lamp")
+            val page = window.stage.top as ReadingPage
+            Palco.await("a traducao") { page.translated(3) }
+            Palco.pass()
+            return page
+        }
+        val page = open()
+        page.menu(1)
+        Palco.pass()
+        shot("23-paragrafo")
+        assertTrue(Palco.press(window.stage, "Corrigir a tradução"))
+        Palco.pass()
+        write(window.stage, "Ela nunca reclamava de nada.")
+        assertTrue(Palco.press(window.stage, "Guardar a correção"))
+        disk(); disk()
+        assertTrue("na pagina", Palco.shows(page.root, "Ela nunca reclamava de nada."))
+        assertEquals("Ela nunca reclamava de nada.", app.engine.translate(listOf("She never complained."), "en", "pt-BR")[0].text)
+        window.stage.pop()
+        disk()
+        assertTrue("na proxima leitura", Palco.shows(open().root, "Ela nunca reclamava de nada."))
     }
 
     @Test fun `o caderno so guarda o que serve, e desligar apaga`() {

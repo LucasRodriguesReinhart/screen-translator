@@ -69,7 +69,7 @@ class LearningPage(stage: Stage) : Page(stage) {
     init {
         screen.add(context.column(8) {
             addView(Group(context).apply { addView(corrections) })
-            addView(context.note("Achou uma tradução ruim? Abra o Histórico, toque nela e escolha Corrigir. O mesmo texto passa a sair do seu jeito, e isso funciona sem internet."))
+            addView(context.note("Achou uma tradução ruim? No Histórico, toque nela e escolha Corrigir. No Leitor, segure o parágrafo. O mesmo texto passa a sair do seu jeito, e isso funciona sem internet."))
         })
         screen.add(context.column(8) {
             addView(context.heading("Treino da IA"))

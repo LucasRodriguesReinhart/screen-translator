@@ -15,6 +15,7 @@ import android.widget.AbsListView
 import android.widget.BaseAdapter
 import android.widget.ListView
 import android.widget.TextView
+import com.lnstudios.telatradutor.Entry
 import com.lnstudios.telatradutor.Languages
 import com.lnstudios.telatradutor.app
 import com.lnstudios.telatradutor.nucleo.Book
@@ -146,7 +147,7 @@ class ReadingPage(stage: Stage, private val book: Book, private var reading: Rea
         (list.getChildAt(i - list.firstVisiblePosition) as? Paragraph)?.toggle(i)
     }
 
-    private fun menu(i: Int) {
+    internal fun menu(i: Int) {
         val piece = book.pieces[i]
         if (piece.kind == PieceKind.Break) return
         stage.sheet(null) {
@@ -155,10 +156,18 @@ class ReadingPage(stage: Stage, private val book: Book, private var reading: Rea
             add(context.label(piece.text, 16f, color = context.palette.dim) { setTextIsSelectable(true); setLineSpacing(0f, 1.2f); setPadding(context.dp(6), 0, context.dp(6), 0) })
             add(Group(context, true).apply {
                 addView(Row(context, "Ouvir a partir daqui", null, IconView(context, "som", 22f, palette.blueText)) { close(); speakFrom(i) })
+                if (answer != null && answer != piece.text) addView(Row(context, "Corrigir a tradução", null, IconView(context, "lapis", 22f, palette.blueText)) { close(); fix(i, piece.text, answer) })
                 if (answer != null) addView(Row(context, "Copiar a tradução", null, IconView(context, "copiar", 22f, palette.blueText)) { close(); context.copy(answer); stage.notice("Tradução copiada.", "confirmar") })
                 addView(Row(context, "Copiar o original", null, IconView(context, "copiar", 22f, palette.blueText)) { close(); context.copy(piece.text); stage.notice("Original copiado.", "confirmar") })
             })
         }
+    }
+
+    private fun fix(i: Int, original: String, answer: String) = correct(stage, Entry(System.currentTimeMillis(), original, answer, reading.language ?: guessed ?: "", target)) {
+        feed.restore(i, it.translation)
+        fresh[i] = it.translation
+        save()
+        adapter.notifyDataSetChanged()
     }
 
     // ---- voz ----

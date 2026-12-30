@@ -225,7 +225,7 @@ public static class TextGrouper
                     if (i == j || !Stacked(blocks[i], blocks[j])) continue;
                     var upper = string.Concat(blocks[i].Select(l => l.Text)).TrimEnd();
                     var lower = string.Concat(blocks[j].Select(l => l.Text)).TrimStart();
-                    if (upper.Length == 0 || lower.Length == 0 || EndsSentence(upper)) continue;
+                    if (upper.Length == 0 || lower.Length == 0 || EndsSentence(upper) || TextFilters.IsByline(upper) || TextFilters.IsByline(lower)) continue;
                     bool lowerEnds = EndsSentence(lower);
                     bool lowercaseContinues = char.IsLower(lower[0]) && (char.IsLetter(upper[^1]) || upper[^1] == ',');
                     if (!lowerEnds && !lowercaseContinues) continue;
@@ -264,7 +264,7 @@ public static class TextGrouper
         var above = block[^1];
         var last = above.Bounds;
         var b = line.Bounds;
-        if (Parted(above, line)) return false;
+        if (Parted(above, line) || TextFilters.IsByline(above.Text) || TextFilters.IsByline(line.Text)) return false;
         if (above.Leans && line.Leans) return Follows(above, line);
         int h = Math.Min(last.H, b.H), tall = Math.Max(last.H, b.H), gap = b.Y - last.Bottom;
         float sizes = Ratio(above, line);
@@ -284,8 +284,11 @@ public static class TextGrouper
         bool cjk = block[^1].Text.Any(IsCjk) || line.Text.Any(IsCjk);
         if (widest < h * (cjk ? 12 : 7)) return false;
         // Frase encerrada no fim da linha: separar nunca muda o sentido, e evita
-        // fundir avisos independentes numa legenda enorme.
-        if (EndsSentence(block[^1].Text)) return false;
+        // fundir avisos independentes numa legenda enorme. So no meio de um paragrafo, com linhas
+        // cheias e no mesmo passo, a frase seguinte continua nele.
+        if (EndsSentence(above.Text) && !(block.Count > 1 && starts && sizes <= 1.12 && !cjk && last.W >= widest * 0.85 && !EndsSentence(block[^2].Text)
+            && line.Text.TrimStart('"', '“', '\'', '‘') is { Length: > 0 } next && char.IsLetter(next[0])
+            && Math.Abs(b.CenterY - last.CenterY - (last.CenterY - block[^2].Bounds.CenterY)) <= h * 0.2 && line.Text.IndexOf(':') is not (> 0 and < 22))) return false;
         // Linha curta seguida de maiuscula: quebra intencional, nao continuacao.
         if (line.Text.Length > 0 && char.IsUpper(line.Text[0]) && last.W < widest * 0.9) return false;
         if (last.W < widest * 0.6) return false;
@@ -359,10 +362,30 @@ public static class TextGrouper
 
 public static partial class TextFilters
 {
+    /// <summary>"3:47 A.M."</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\d{1,2}(?:[:.]\d{2})?\s?[ap]\.?\s?m[.,]?$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex Clock();
+
     /// <summary>"manhwalivre.net/ler/cap-12", inteiro ou partido pelo leitor de texto; "r/livros", "@ana".</summary>
     [System.Text.RegularExpressions.GeneratedRegex(@"^(?:(?:https?://)?[\p{L}\d-]+(?:\.[\p{L}\d-]+)*\.(?:com|net|org|br|io|app|co|me|tv|gg|xyz|info|dev|site|online|to|cc|pt|uk|us|edu|gov)(?:[/:?#]\s?\S*(?: ?/\S*)*(?: \S{1,3})?)?|[ru]/\s?[\p{L}\d_-]+|[@#][\p{L}\d_.-]+)$",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
     private static partial System.Text.RegularExpressions.Regex Address();
+
+    /// <summary>"Nora Bell @norabell · 2h", "u/ana 3h": quem escreveu a postagem e ha quanto tempo.</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(?:([\p{L}\d][^@!?]{0,38}?)(?: |(?=@)))?(?:@|[ru]/)[\p{L}\d_.-]{2,30}(?: ?_\w{1,15})?(\s?[·•.|-]?\s?(?:\d{1,3}\s?(?:s|sec|m|min|h|hr|hrs|d|w|wk|mo|y|yr)|now|agora))?$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex Signed();
+
+    /// <summary>A linha de quem escreveu uma postagem: nomes nao se traduzem, e ela nao faz parte do texto embaixo. "Obrigada @ana" e texto.</summary>
+    public static bool IsByline(string text)
+    {
+        if (!text.Contains('@') && !text.Contains('/')) return false;
+        var found = Signed().Match(text.Trim());
+        if (!found.Success) return false;
+        var name = found.Groups[1].Value;
+        return name.Length == 0 || found.Groups[2].Length > 0 || name.Contains(' ') && name.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => !char.IsLower(w[0]));
+    }
 
     /// <summary>Motivo para nao traduzir, ou null. Nada e descartado em silencio.</summary>
     public static string? RejectReason(TextBlock block, float minConfidence)
@@ -382,12 +405,13 @@ public static partial class TextFilters
             if (c is >= '぀' and <= 'ヿ' or >= '가' and <= '힣') hangulKana++;
         }
         if (letters == 0) return "Somente números ou símbolos";
+        if (letters == 2 && Clock().IsMatch(text)) return "Número ou medida";
         if (letters == 1 && cjk + hangulKana == 0) return text.Any(char.IsDigit) ? "Número ou medida" : "Uma única letra";
         if (text.Length < 400 && !text.Contains(' ') &&
             (text.StartsWith("http", StringComparison.OrdinalIgnoreCase) || text.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ||
              text.Contains("://") || (text.Contains('@') && text.Contains('.'))))
             return "Endereço de site ou e-mail";
-        if (text.Length < 400 && Address().IsMatch(text)) return "Endereço de site ou perfil";
+        if (text.Length < 400 && (Address().IsMatch(text) || IsByline(text))) return "Endereço de site ou perfil";
         return null;
     }
 

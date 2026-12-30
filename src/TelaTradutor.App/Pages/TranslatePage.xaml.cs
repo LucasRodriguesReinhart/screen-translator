@@ -31,6 +31,7 @@ public partial class TranslatePage : UserControl, IShellPage
     internal static Func<List<WindowInfo>> Windows = DesktopInfo.Windows;
     /// <summary>A janela que o motor vai ler com esta escolha: a pagina nunca mostra como aberta uma que ele nao acha.</summary>
     internal static Func<string, string, WindowInfo?> FindWindow = DesktopInfo.Find;
+    internal static Func<RectI, bool> Protected = DesktopInfo.Protected;
     /// <summary>Tira a janela da frente e pede a area; nulo = desistiu.</summary>
     internal static Func<MonitorInfo, Window, RectI?> AskArea = (monitor, window) =>
     {
@@ -348,6 +349,7 @@ public partial class TranslatePage : UserControl, IShellPage
             MainWindow.VisualMode.Paused => Pause(s.Message),
             MainWindow.VisualMode.Problem => reading.TranslatorDown ? Outage(s) : Failure(s.Message),
             _ when hidden => "Legendas escondidas. " + (CaptionKeysWork ? "Ctrl+Alt+H mostra de novo." : "O botão Legendas mostra de novo."),
+            _ when s.Blocks == 0 && (_waited || _found) && Closed(s) => "Este programa não deixa a tela dele ser lida. Se der, abra a mesma página no navegador.",
             _ when _waited => "Nenhum texto achado ainda. Confira se ele está à vista. Se é um jogo em tela cheia, use o modo janela sem bordas.",
             _ => "Cada texto que aparecer é trocado pela tradução.",
         }).ReplaceLineEndings(" ");
@@ -437,6 +439,14 @@ public partial class TranslatePage : UserControl, IShellPage
             if (!window.IsEmpty && s.Regions.All(text => window.Contains(text.Bounds))) return window;
         }
         return new RectI(0, 0, monitor.W, monitor.H);
+    }
+
+    /// <summary>O programa que esta na area lida proibe a captura: por isso nenhum texto aparece.</summary>
+    private bool Closed(Snapshot s)
+    {
+        var area = Area(s);
+        var monitor = s.Monitor?.Bounds ?? default;
+        return Protected(area with { X = area.X + monitor.X, Y = area.Y + monitor.Y });
     }
 
     /// <summary>As ultimas traducoes: o original apagado em cima, a traducao embaixo. So as que cabem inteiras aparecem.</summary>

@@ -6,11 +6,14 @@ enum class PackRole { Model, Vocabulary, TargetVocabulary, Shortlist }
 /** Um arquivo do pacote. Vem comprimido ([packed] bytes) e so vale com o tamanho e a soma SHA-256 que tem depois de aberto. */
 data class PackFile(val role: PackRole, val name: String, val packed: Long, val bytes: Long, val sha256: String) {
     /** O nome no disco: o publicado, sem o ".gz". */
-    val fileName get() = name.dropLast(3)
+    val fileName get() = name.removeSuffix(".gz")
 }
 
-/** Um par de linguas que se traduz no aparelho. Um dos lados e sempre o ingles: os outros pares passam por ele. */
-class LanguagePack internal constructor(val source: String, val target: String, val path: String, val files: List<PackFile>) {
+/**
+ * Um par de linguas que se traduz no aparelho. Um dos lados e sempre o ingles: os outros pares passam por ele. Um pacote [own] e
+ * nosso e vem dentro do aplicativo, em [path]: nunca e baixado nem apagado.
+ */
+class LanguagePack internal constructor(val source: String, val target: String, val path: String, val files: List<PackFile>, val own: Boolean = false) {
     val id get() = "$source-$target"
 
     /** A lingua do par que nao e o ingles: e por ela que a pessoa conhece o pacote. */
@@ -42,21 +45,23 @@ class LanguagePack internal constructor(val source: String, val target: String, 
         private fun find(from: String, to: String) = all.firstOrNull { it.source == from && it.target == to }
 
         private fun pack(source: String, target: String, path: String, vararg files: PackFile) = LanguagePack(source, target, path, files.asList())
+        private fun own(source: String, target: String, vararg files: PackFile) = LanguagePack(source, target, "idiomas/$source-$target", files.asList(), own = true)
         private fun model(name: String, packed: Long, bytes: Long, sum: String) = PackFile(PackRole.Model, name, packed, bytes, sum)
         private fun vocab(name: String, packed: Long, bytes: Long, sum: String) = PackFile(PackRole.Vocabulary, name, packed, bytes, sum)
         private fun other(name: String, packed: Long, bytes: Long, sum: String) = PackFile(PackRole.TargetVocabulary, name, packed, bytes, sum)
         private fun list(name: String, packed: Long, bytes: Long, sum: String) = PackFile(PackRole.Shortlist, name, packed, bytes, sum)
 
-        /** Os mesmos modelos do programa de PC, que a Mozilla publica para o Firefox (licenca MPL 2.0). Ver LanguagePacks.cs. */
+        /** Os mesmos modelos do programa de PC: os que a Mozilla publica para o Firefox (licenca MPL 2.0), e o nosso. Ver LanguagePacks.cs. */
         val all: List<LanguagePack> = listOf(
             pack("pt", "en", "pt-en/retrain_hr_drxrs5bGSsOWvfK9lyZISw/exported",
                 model("model.pten.intgemm.alphas.bin.gz", 22_700_409, 31_561_787, "7b854f1ec5a485dd33efd7c1bc01dd7d5a57f566957c5e47722af333f0ce9157"),
                 vocab("vocab.pten.spm.gz", 408_686, 816_726, "d9f46182823d5bbc84201252b2dfcac28f63e561f0ec827ed858f241864c9def"),
                 list("lex.50.50.pten.s2t.bin.gz", 2_487_847, 4_634_492, "2685d8b6530be92a4db4cc61f15a097eb114552be15cb6c1699e9d2d99d24470")),
-            pack("en", "pt", "en-pt/retrain_hr_fix_names_Vnb0RUXTTd67hR-oLHM3eg/exported",
-                model("model.enpt.intgemm.alphas.bin.gz", 23_340_019, 31_561_787, "07892fd2544ee79dcb643615d8f2debb9793fae16842e87c328e27a3dd26a770"),
-                vocab("vocab.enpt.spm.gz", 408_686, 816_726, "d9f46182823d5bbc84201252b2dfcac28f63e561f0ec827ed858f241864c9def"),
-                list("lex.50.50.enpt.s2t.bin.gz", 2_117_608, 3_970_340, "ccb4c31c9e1899d77a200e71a86958e6ef6c8649627d0bbf3f873b57d9f236bd")),
+            // O nosso: parte do modelo da Mozilla e segue treinando em falas de quadrinhos, manchetes e portugues do Brasil (tools/tradutor).
+            own("en", "pt",
+                model("model.enpt.1.bin", 31_561_787, 31_561_787, "14d7843eed43cbb50507470b51b324e15a6fbbbdb809a8be6398b4dbcbbef6e8"),
+                vocab("vocab.enpt.spm", 816_726, 816_726, "d9f46182823d5bbc84201252b2dfcac28f63e561f0ec827ed858f241864c9def"),
+                list("lex.enpt.1.bin", 4_145_560, 4_145_560, "79c28bd9fce9234f73efa2328229b3509ca75cebfff687e3a78775c77fd045fb")),
             pack("es", "en", "es-en/retrain_hr_HbNjJ60BTwmVTbhfFxuduA/exported",
                 model("model.esen.intgemm.alphas.bin.gz", 23_288_494, 31_561_787, "4aed7734152ae0045d1a69ae49c86cfda18f53c61f90e95e1d1de1c7c7c3b033"),
                 vocab("vocab.esen.spm.gz", 409_312, 816_054, "5ae254fa9b15aa182e70fd2a6186b1333c63a29a48043a9224c6aa4fcac058ad"),

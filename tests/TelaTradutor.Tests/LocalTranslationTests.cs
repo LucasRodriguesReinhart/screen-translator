@@ -14,13 +14,8 @@ namespace TelaTradutor.Tests;
 /// <summary>O tradutor que roda no proprio computador: contas, frases, lingua, portugues do Brasil, download e a segunda opiniao.</summary>
 public static class LocalTranslationTests
 {
-    /// <summary>O idioma de verdade, se esta por perto: o que vai com o programa ou o que tools\baixar-modelos.ps1 -SoIdioma baixou.</summary>
-    internal static string? RealLanguages()
-    {
-        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder != null; folder = folder.Parent)
-            if (Directory.Exists(Path.Combine(folder.FullName, "models", "idiomas", "en-pt"))) return Path.Combine(folder.FullName, "models", "idiomas");
-        return Environment.GetEnvironmentVariable("TELATRADUTOR_IDIOMAS");
-    }
+    /// <summary>O tradutor do ingles que vai com o programa.</summary>
+    internal static string RealLanguages() => Path.Combine(AppContext.BaseDirectory, "idiomas");
 
     /// <summary>Entrega os arquivos pedidos (o fim do endereco) e pode falhar nas primeiras vezes. Nada sai para a internet.</summary>
     private sealed class Files(Dictionary<string, byte[]> files) : HttpMessageHandler
@@ -143,19 +138,65 @@ public static class LocalTranslationTests
             Equal("", string.Join(" | ", page.Where(t => guess.Of(t, "pt-BR", l => l == "en") != (menus.Contains(t) ? "pt" : "en"))));
         });
 
+        Test("tradutor local: expressoes viram ingles simples antes de traduzir", () =>
+        {
+            foreach (var (from, to) in new[]
+            {
+                ("She's way out of your league.", "She's too good for you."),
+                ("You owe me big time.", "You owe me a lot."),
+                ("Don't look down on us!", "Don't despise us!"),
+                ("I won't let you lay a finger on her.", "I won't let you touch her."),
+                ("No one has ever cleared this floor alone.", "No one has ever completed this level alone."),
+                ("He's going to kick your ass!", "He's going to beat you up!"),
+                ("Hey, knock it off, you two!", "Hey, stop that, you two!"),
+                ("AITA for leaving?", "Am I wrong for leaving?"),
+                ("IDK what to do", "I don't know what to do"),
+                ("This is the best one IMO.", "This is the best one, in my opinion."),
+                ("TL;DR my dog did it", "In short: my dog did it"),
+                ("I’m so tired rn", "I’m so tired right now"),
+                ("Are you hitting  on me?", "Are you flirting with me?"),
+                ("Now the tables have turned.", "Now the situation has changed."),
+                ("I fell for her.", "I fell in love with her."),
+                ("We can beat it together.", "We can beat it together."),
+                ("He fell for the trap.", "He fell for the trap."),
+                ("Is my bad grade there?", "Is my bad grade there?"),
+                ("Turn the page on the left.", "Turn the page on the left."),
+                ("The stage clearly shook.", "The stage clearly shook."),
+                ("I like the screw you bought.", "I like the screw you bought."),
+                ("Until tomorrow", "Until tomorrow"),
+                ("The drinks are on the house's table", "The drinks are on the house's table"),
+                ("", ""),
+            }) Equal(to, Idioms.Plain(from));
+            // Toda linha do arquivo vale: a expressao, com uma pessoa no lugar dela, e trocada.
+            var lines = System.Text.Encoding.UTF8.GetString(Tongues.Resource("expressoes.txt")).Split('\n').Where(l => l.Contains('=') && l[0] != '#').ToArray();
+            Program.Assert(lines.Length > 300, $"{lines.Length}");
+            foreach (var line in lines)
+            {
+                var said = line[..line.IndexOf('=')].TrimStart('^').TrimEnd('$').Replace("{me}", "them").Replace("{my}", "their");
+                var plain = Idioms.Plain(said);
+                Program.Assert(plain != said && !plain.Contains('{') && plain.Trim().Length > 0, $"{line}: {plain}");
+            }
+        });
+
         Test("tradutor local: os tropecos do ingles dos quadrinhos", () =>
         {
             foreach (var (from, to) in new[]
             {
+                ("To0 late.", "Too late."), ("N0BODY MOVES", "NOBODY MOVES"), ("S0 WHAT, B0SS?", "SO WHAT, BOSS?"), ("0kay, 200 km", "Okay, 200 km"), ("H20 has 0KB", "H20 has 0KB"),
                 ("DONT TELL ME YOURE SCARED.", "DON'T TELL ME YOU'RE SCARED."),
                 ("Ive been reborn", "I've been reborn"),
                 ("IALWAYS HAVE.", "I ALWAYS HAVE."),
                 ("NOT BEFOREI DIED.", "NOT BEFORE I DIED."),
+                ("WORLD WAR III", "WORLD WAR III"), ("An SSS-RANK gate", "An SSS-RANK gate"), ("AAA games", "AAA games"), ("Louis XIII", "Louis XIII"), ("NOOOOOBODY", "NOBODY"),
+                ("still an e-rank, an s-class hunter", "still an E-rank, an S-class hunter"), ("Pre-class and re-level", "Pre-class and re-level"),
                 ("NOOOO!", "NO!"),
                 ("HELLLP!", "HELP!"),
                 ("I'LL COOL OFF", "I'LL COOL OFF"),
                 ("His image is ideal.", "His image is ideal."),
                 ("Wed, 10 am", "Wed, 10 am"),
+                ("6OOD MORNING", "GOOD MORNING"), ("5TOP! 1T'S A TRAP", "STOP! IT'S A TRAP"), ("8OSS", "BOSS"), ("6 o'clock, 5 to 8", "6 o'clock, 5 to 8"), ("1-6et", "1-6et"),
+                ("MY NAMEIS SEO-JUN.", "MY NAME IS SEO-JUN."), ("Itis in the inbox", "It is in the inbox"),
+                ("GOOD MOMING!", "GOOD MORNING!"), ("Retum the lantem", "Return the lantern"), ("It is time.", "It is time."),
             }) Equal(to, English.Mend(from));
             Equal(("Wait! Please", true), English.Steady("W-wait! Please"));
             Equal(("I'm sorry", true), English.Steady("I-I'm sorry"));
@@ -180,11 +221,38 @@ public static class LocalTranslationTests
                 ("Where is the letter?", "Onde está a letra?", "Onde está a carta?"), ("The letters were lost.", "As letras foram perdidas.", "As cartas foram perdidas."), ("THE LETTER", "A LETRA", "A CARTA"),
                 ("The letter I wrote was short.", "A letra que escrevi era curta.", "A carta que escrevi era curta."), ("The letter B is missing.", "Falta a letra B.", "Falta a letra B."),
                 ("Write it in capital letters.", "Escreva em letras maiúsculas.", "Escreva em letras maiúsculas."), ("Her handwriting is bad.", "A letra dela é ruim.", "A letra dela é ruim."),
+                ("An S-rank hunter!", "Um caçador de S-rank!", "Um caçador de rank S!"), ("E-CLASS", "UM E-CLASS", "UM CLASSE E"), ("Bring me his head.", "Traz-me a cabeça dele.", "Me traga a cabeça dele."),
+                ("I'll protect you.", "Eu proteger-te-ei.", "Eu vou te proteger."), ("We will find him.", "Encontrá-lo-emos.", "Vamos encontrá-lo."), ("I would give her everything.", "Dar-lhe-ia tudo.", "Lhe daria tudo."), ("This guy is strong.", "Este tipo é forte.", "Este cara é forte."), ("What type of guy is he?", "Que tipo de homem é ele?", "Que tipo de homem é ele?"), ("Watch out, behind you!", "Cuidado, atrás de si!", "Cuidado, atrás de você!"),
+                ("He looked behind himself.", "Ele olhou para trás de si.", "Ele olhou para trás de si."), ("I want to go with you.", "Quero ir consigo.", "Quero ir com você."), ("You idiot!", "Você idiota!", "Seu idiota!"), ("YOU FOOL!", "VOCÊ TOLO!", "SEU TOLO!"), ("Hold on tight!", "Segura-te com força!", "Segure-se com força!"), ("What is going on?", "O que se passa?", "O que está acontecendo?"),
+                ("I have to get stronger.", "Tenho de ficar mais forte.", "Tenho que ficar mais forte."), ("There is something I need to tell you.", "Há uma coisa que preciso de lhe dizer.", "Há uma coisa que preciso lhe dizer."), ("I need sugar and a woman's touch.", "Preciso de açúcar.", "Preciso de açúcar."), ("I need air.", "Preciso de ar.", "Preciso de ar."),
+                ("Stay away from this place.", "Fique longe deste sítio.", "Fique longe deste lugar."), ("I did it for you.", "Fiz por ti.", "Fiz por você."), ("YOUR SWORD", "A TUA ESPADA", "A SUA ESPADA"), ("Orders over $50", "Pedidos acima de US $ 50", "Pedidos acima de US$ 50"),
+                ("They died trying.", "Morreram a tentar.", "Morreram tentando."), ("I can't get along with them.", "Não me consigo dar bem com eles.", "Não consigo me dar bem com eles."), ("I think I'm falling for you.", "Acho que me estou apaixonando.", "Acho que estou me apaixonando."), ("As you can see.", "Como se pode ver.", "Como se pode ver."), ("If I am dreaming, let me.", "Se estou sonhando, me deixe.", "Se estou sonhando, me deixe."), ("He will kill you.", "Ele te vai matar.", "Ele vai te matar."),
+                ("Where is the woman?", "Onde está a mulher?", "Onde está a mulher?"), ("Where is the spoon?", "Onde fica a colher?", "Onde fica a colher?"), ("Keep me informed.", "Fique a par de tudo.", "Fique a par de tudo."), ("Where is the flower?", "Onde está a flor?", "Onde está a flor?"),
+                ("I need to go to the bathroom.", "Preciso ir à casa de banho.", "Preciso ir ao banheiro."), ("Look at the screen.", "Olhe para o ecrã.", "Olhe para a tela."), ("Follow it to the letter.", "Siga ao pé da letra.", "Siga ao pé da letra."),
+                ("Don't leave me!", "Não me deixes!", "Não me deixe!"), ("Hey, don't move!", "Ei, não te mexas!", "Ei, não se mexa!"), ("DON'T DO IT", "NÃO FAÇAS ISSO", "NÃO FAÇA ISSO"), ("Don't just stand there.", "Não apenas fique aí.", "Não apenas fique aí."), ("I don't have more.", "Não as tenho mais.", "Não as tenho mais."),
+                ("I love this song.", "Eu adoro esta canção.", "Eu adoro esta música."), ("Sad songs", "Canções tristes", "Músicas tristes"), ("The concert is sold out.", "O concerto está esgotado.", "O show está esgotado."),
+                ("A piano concert", "Um concerto de piano", "Um concerto de piano"), ("Oh my god, this is so cute!", "Meu Deus, isso é tão giro!", "Meu Deus, isso é tão fofo!"), ("We're doomed.", "Estamos tramados.", "Estamos ferrados."),
+                ("I caught him red-handed.", "Apanhei-o em flagrante.", "Peguei-o em flagrante."), ("I got beaten.", "Apanhei.", "Apanhei."), ("We escaped.", "Escapámos por pouco.", "Escapamos por pouco."),
+                ("All attributes have increased.", "Todos os estatutos aumentaram.", "Todos os atributos aumentaram."), ("He is the GOAT of football.", "Ele é o BODE do futebol.", "Ele é o MELHOR DE TODOS do futebol."),
+                ("The goat ran.", "O bode correu.", "O bode correu."), ("Come on, calm down!", "Vá lá, calma!", "Vamos, calma!"), ("Your Highness, run!", "Sua Alta, fuja!", "Alteza, fuja!"),
+                ("Marry me, and I'll give you the north.", "Casa comigo e eu dou-vos o norte.", "Casa comigo e eu te dou o norte."), ("I owe you one.", "Devo-vos uma.", "Te devo uma."),
+                ("I give all of you my word.", "Dou-vos a minha palavra.", "Dou-vos a minha palavra."),
+                ("I've been reborn as a slime.", "Renascido como um lodo.", "Renasci como um lodo."), ("If you sell drugs, you will be caught.", "Se vender drogas, será apanhado.", "Se vender drogas, será pego."), ("Season 2 is out", "A 2a temporada saiu", "A 2ª temporada saiu"), ("Third floor", "3o andar", "3º andar"), ("From 2 a day to 10", "De 2 a 10", "De 2 a 10"),
+                ("The Weakest Hero", "O herói mais fraca", "O herói mais fraco"), ("THE RICHEST GIRL", "A GAROTA MAIS RICO", "A GAROTA MAIS RICA"), ("It was a good sandwich.", "Foi uma boa sanduíche.", "Foi um bom sanduíche."), ("Eat your sandwich", "Come a sua sanduíche", "Come o seu sanduíche"), ("At sunset", "Ao pôr-do-sol", "Ao pôr do sol"),
+                ("[Hidden quest unlocked]", "[ Missão Secreta desbloqueada]", "[Missão Secreta desbloqueada]"),
+                ("Best decision ever.", "Melhor decisão de sempre.", "Melhor decisão de todos os tempos."), ("The usual place.", "O lugar de sempre.", "O lugar de sempre."),
+                ("You both had an idea.", "Vocês os dois tiveram uma idéia.", "Vocês dois tiveram uma ideia."),
             }) Equal(to, Brazilian.Instance.Fix(from, english));
-            Equal(Fault.Person, Brazilian.Instance.Judge("comeste", "não"));
-            Equal(Fault.None, Brazilian.Instance.Judge("teste", "o"));
+            foreach (var word in new[] { "comeste", "Carregas", "encontrarás", "achavas" }) Equal(Fault.Person, Brazilian.Instance.Judge(word, "não"), word);
+            foreach (var word in new[] { "teste", "atrás", "aliás", "escravas", "travas", "palavras", "contas", "partes" }) Equal(Fault.None, Brazilian.Instance.Judge(word, "o"), word);
             Equal("Salvar jogo?", Brazilian.Instance.Phrase("Save game?"));
             Equal(null, Brazilian.Instance.Phrase("Save the king"));
+            foreach (var (english, answer) in new[]
+            {
+                ("Max Rivera · 3.2M views · 2 days ago", "Max Rivera · 3,2 mi de visualizações · há 2 dias"), ("Lost Places 890K views 1 year ago", "Lost Places · 890 mil visualizações · há 1 ano"),
+                ("Home Basics·45K views·3 weeks ago", "Home Basics · 45 mil visualizações · há 3 semanas"), ("1,204 comments", "1.204 comentários"), ("1 like", "1 curtida"), ("an hour ago", "há uma hora"), ("Ana · 3 months ago", "Ana · há 3 meses"), ("12K views • 5 hours ago", "12 mil visualizações • há 5 horas"),
+            }) Equal(answer, Brazilian.Instance.Phrase(english));
+            foreach (var sentence in new[] { "I have 3 comments", "I met him 2 days ago", "He left an hour ago", "Read 3 chapters", "Chapter 12", "2 days" }) Equal(null, Brazilian.Instance.Phrase(sentence), sentence);
             Assert(Accent.For("pt-BR") != null && Accent.For("es") == null, "so para quem le em portugues");
         });
 
@@ -199,7 +267,7 @@ public static class LocalTranslationTests
             foreach (var from in TelaTradutor.App.LangOption.Sources.Where(l => l.Code != "auto"))
                 foreach (var to in TelaTradutor.App.LangOption.Targets)
                     Assert(LanguagePack.Route(from.Code, to.Code) != null, $"{from.Code} para {to.Code}");
-            Assert(LanguagePack.All.All(p => p.Files.Count is 3 or 4 && p.Files.All(f => f.Sha256.Length == 64 && f.Bytes > f.Packed)), "toda soma e todo tamanho estao na lista");
+            Assert(LanguagePack.All.All(p => p.Files.Count is 3 or 4 && p.Files.All(f => f.Sha256.Length == 64 && (p.Own ? f.Bytes == f.Packed : f.Bytes > f.Packed))), "toda soma e todo tamanho estao na lista");
         });
 
         Test("tradutor local: um idioma so entra em uso inteiro e conferido", () =>
@@ -319,12 +387,21 @@ public static class LocalTranslationTests
             Assert(!new AppSettings().NeedsConsent && new AppSettings { OnlineRefine = true }.NeedsConsent && new AppSettings { Provider = ProviderKind.GoogleWeb }.NeedsConsent, "a pergunta so aparece se algo sai");
         });
 
-        if (RealLanguages() is not { } languages)
+        Test("tradutor local: o nosso modelo vem com o programa, inteiro, e nunca e pedido a internet", () =>
         {
-            Console.WriteLine("       (o idioma de verdade nao esta aqui: tools\\baixar-modelos.ps1 -SoIdioma)");
-            return;
-        }
+            var own = LanguagePack.All.Single(p => p.Own);
+            Equal("en-pt", own.Id);
+            foreach (var file in own.Files)
+                Equal(file.Sha256, Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(RealLanguages(), own.Id, file.FileName)))), file.FileName);
+            var site = new Files(new());
+            using var http = new HttpClient(site);
+            Assert(new LanguagePackStore(Folder(), http, RealLanguages).EnsureAsync(own).IsCompletedSuccessfully, "esta aqui");
+            try { new LanguagePackStore(Folder(), http).EnsureAsync(own).Wait(); throw new Exception("sem os arquivos, devia avisar"); }
+            catch (AggregateException ex) { Assert(ex.InnerException is TranslationException e && e.Message.Contains("40 MB"), ex.InnerException!.Message); }
+            Equal(0, site.Asked.Count);
+        });
 
+        var languages = RealLanguages();
         Test("tradutor local: traduz de verdade, rapido e no portugues do Brasil", () =>
         {
             using var http = new HttpClient(new Files(new()));
@@ -332,7 +409,7 @@ public static class LocalTranslationTests
             string One(string text, string? source = null) => engine.TranslateAsync([text], source, "pt-BR").Result[0].Text;
             engine.WarmUpAsync("en", "pt-BR", default).Wait();
             Equal("Onde está o livro?", One("Where is the book?"));
-            Equal("O REI ESTÁ MORTO.", One("THE KING IS DEAD."), "quadrinhos em maiusculas");
+            Equal("O REI MORREU.", One("THE KING IS DEAD."), "quadrinhos em maiusculas");
             Equal("INÍCIO", One("HOME", "en"), "e os botoes tambem");
             Equal("Novo jogo", One("New Game"));
             Equal("Já está em português.", One("Já está em português."), "o que ja esta na lingua fica como esta");

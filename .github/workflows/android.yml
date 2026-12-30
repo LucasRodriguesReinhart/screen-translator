@@ -3,7 +3,7 @@ name: Android
 on:
   push:
     branches: [main, 'claude/**']
-    paths: ['android/**', 'src/TelaTradutor.App/Fonts/**', 'tools/baixar-modelos.ps1', '.github/workflows/android.yml']
+    paths: ['android/**', 'src/TelaTradutor.App/Fonts/**', 'dados/**', '.github/workflows/android.yml']
   workflow_dispatch:
 
 permissions:
@@ -29,17 +29,8 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
-      - uses: actions/cache@v4
-        with:
-          path: models/idiomas
-          key: idiomas-en-pt-${{ hashFiles('tools/baixar-modelos.ps1') }}
-      - name: Baixar o idioma dos testes
-        shell: pwsh
-        run: ../tools/baixar-modelos.ps1 -SoIdioma
       - name: Testes do nucleo e das telas
         run: ./gradlew :nucleo:test :app:testDebugUnitTest --continue
-        env:
-          IDIOMAS: ${{ github.workspace }}/models/idiomas
       - name: Conferir com o analisador do Android
         if: ${{ !cancelled() }}
         run: |

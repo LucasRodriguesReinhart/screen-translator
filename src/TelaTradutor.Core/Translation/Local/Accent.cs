@@ -22,6 +22,10 @@ internal abstract class Accent
     /// <summary>Palavras que ficam entre o sujeito e o verbo ("voce [ja nao me] ligou").</summary>
     public abstract bool ComesAfterSubject(string word);
     /// <summary>Ultimo acerto, no texto pronto.</summary>
+    /// <summary>O ingles manda nao fazer: na resposta nao ha sujeito a por.</summary>
+    public virtual bool Forbids(string english) => false;
+    public virtual bool IsForbidding(string answer) => false;
+
     public abstract string Fix(string text, string english = "");
     /// <summary>Frases curtas que sozinhas nao dizem o sentido ("Save", "HUH?"); null = traduzir.</summary>
     public abstract string? Phrase(string english);

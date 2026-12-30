@@ -178,7 +178,7 @@ internal static class CaptionPainter
         dc.PushClip(new RectangleGeometry(box));
         if (sampled && c.Outline >= 0)
         {
-            var pen = new Pen(Solid(c.Outline), Math.Clamp(c.FontPx * 0.17, 2, 9)) { LineJoin = PenLineJoin.Round };
+            var pen = new Pen(Solid(c.Outline), Math.Max(2, c.FontPx * 0.17)) { LineJoin = PenLineJoin.Round };
             dc.DrawGeometry(null, pen, text.BuildGeometry(at));
         }
         dc.DrawText(text, at);

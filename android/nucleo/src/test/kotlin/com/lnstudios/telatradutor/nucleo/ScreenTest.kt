@@ -21,6 +21,11 @@ internal object Inter {
 /** As linhas lidas na tela viram frases, e cada traducao encontra o lugar dela. */
 class ScreenTest {
     private fun line(text: String, x: Int, y: Int, w: Int, h: Int, vertical: Boolean = false) = Line(Box(x, y, w, h), text, .95f, vertical)
+    @Test fun `quem escreveu a postagem nao se mistura com ela`() {
+        assertEquals("Nora Bell @norabell 2h|Reading a novel in your second language is like walking through a city", texts(
+            line("Nora Bell @norabell 2h", 167, 175, 405, 36), line("Reading a novel in your second", 167, 219, 640, 38), line("language is like walking through a city", 167, 267, 660, 38)))
+    }
+
     private fun texts(vararg lines: Line) = Grouper.group(lines.toList()).joinToString("|") { it.text }
 
     @Test fun `linhas da mesma frase se juntam`() {
@@ -108,6 +113,9 @@ class ScreenTest {
         val sign = Box(260, 280, 300, 88)
         val inside = arrange(block("KEEP OUT", "ENTRADA PROIBIDA", Box(300, 298, 220, 52), look = look(sign))).single()
         assertTrue("numa placa, a letra encolhe em vez de passar da borda: $inside", sign.contains(inside.box) && inside.fontPx in 52 * .8f * .67f..52 * .8f)
+        val tag = Box(284, 769, 473, 66)
+        val tight = arrange(block("Best decision ever.", "Melhor decisão de todos os tempos.", Box(318, 776, 405, 52), look = look(tag))).single()
+        assertTrue("numa etiqueta estreita, menor ainda, e nunca para fora dela: $tight", tag.contains(tight.box) && tight.fontPx > 52 * .8f * .5f)
         val items = listOf("Mapa", "Itens", "Equipamentos e acessórios", "Sair", "Configurações gerais")
         val sizes = arrange(*items.mapIndexed { i, text -> block("Menu", text, Box(40, 100 + i * 64, 300, 44)) }.toTypedArray(), screen = Box(0, 0, 420, 900)).map { it.fontPx }
         assertEquals(items.size, sizes.size)
@@ -150,6 +158,31 @@ class ScreenTest {
         assertEquals("negrito de verdade fica", 700, title.look!!.weight)
         assertEquals("de outra cor, fica o que se mediu", 600, other.look!!.weight)
         assertTrue(body.all { it.look!!.weight == 400 })
+
+        // O titulo de varias linhas de uma noticia e corrido no comprimento, e nao na letra.
+        fun lines(stem: Float, h: Int, count: Int) = Block(List(count) { Line(Box(60, 100 + it * h * 3 / 2, 900, h), "words that go on for the whole line") }, false).also { it.look = Look(0xFFFFFF, 0x202020, -1, stem, it.box, 0, it.prose) }
+        val page = lines(.1f, 40, 6)
+        val headline = lines(.128f, 66, 3)
+        val key = lines(.134f, 40, 2)
+        assertTrue(headline.prose && key.prose)
+        Look.agree(listOf(page, headline, key))
+        assertEquals(listOf(400, 600, 600), listOf(page, headline, key).map { it.look!!.weight })
+    }
+
+    @Test fun `quem comeca numa margem continua nela, e uma linha so continua uma`() {
+        val page = look(Box(0, 0, 1080, 900))
+        val margin = arrange(block("He did not run. He was too tired.", "O Kai não fugiu. Ele estava cansado demais para correr dali.", Box(70, 300, 720, 44), look = page)).single()
+        assertTrue("na margem, e longe da borda: ${margin.box}", margin.box.x + margin.pad in 68..71 && margin.box.right <= 1080)
+        val drawn = arrange(block("CRITICAL HIT!", "ACERTO CRÍTICO!", Box(420, 600, 300, 60), look = Look(0x304050, 0xFFD83A, 0x401000, .2f, Box(420, 600, 300, 60), 0))).single()
+        assertEquals("uma linha so em cima do desenho", 1, drawn.lines.size)
+    }
+
+    @Test fun `a letra ganha contorno so onde o fundo tem o tom dela`() {
+        fun mesh(light: Int) = Mesh(10, 10, IntArray(100) { if (it < light) 0xF0EEE8 else 0x401000 })
+        assertEquals(-1, mesh(5).rim(0xFFFFFF))
+        assertEquals(0x101214, mesh(20).rim(0xFFFFFF))
+        assertEquals(0xFFFFFF, mesh(20).rim(0x301010))
+        assertEquals("fundo liso fica como o original", -1, Mesh(1, 1, intArrayOf(0xEEEEEE)).rim(0xFFFFFF))
     }
 
     @Test fun `pedir letra maior nunca da letra menor, e nenhuma legenda encobre outra`() {

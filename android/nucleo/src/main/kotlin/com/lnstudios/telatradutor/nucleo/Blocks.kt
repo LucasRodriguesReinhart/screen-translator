@@ -163,7 +163,7 @@ object Grouper {
         val above = block.last()
         val last = above.box
         val b = line.box
-        if (parted(above, line)) return false
+        if (parted(above, line) || Script.isByline(above.text) || Script.isByline(line.text)) return false
         val h = min(last.h, b.h)
         val gap = b.y - last.bottom
         val tall = max(last.h, b.h)
@@ -205,7 +205,7 @@ object Grouper {
                 if (i == j || !stacked(blocks[i], blocks[j])) continue
                 val upper = blocks[i].joinToString("") { it.text }.trimEnd()
                 val lower = blocks[j].joinToString("") { it.text }.trimStart()
-                if (Script.endsSentence(upper)) continue
+                if (Script.endsSentence(upper) || Script.isByline(upper) || Script.isByline(lower)) continue
                 val flows = lower[0].isLowerCase() && (upper.last().isLetter() || upper.last() == ',')
                 if (!flows && !Script.endsSentence(lower)) continue
                 if (apart(blocks[i].last(), blocks[j][0])) continue

@@ -138,6 +138,11 @@ internal static class CaptionTests
             alone.Bounds = new RectI(300, 300, 80, 24);
             Equal(TextAlign.Start, Place(alone).Align, "solta");
 
+            var tag = Block("Best decision ever.", new RectI(318, 272, 405, 60), "Melhor decisão de todos os tempos.");
+            tag.Room = new RectI(284, 269, 473, 66);
+            var tight = Place(tag);
+            Assert(tag.Room.Contains(tight.Box) && tight.FontPx > 60 * .68f * .5f, $"numa etiqueta estreita, a letra encolhe e nunca sai dela: {tight}");
+
             // Contorno: em volta das letras, da cor dele, e nao no resto da caixa.
             var outlined = OverlayWindow.Rasterize(new Caption(1, new RectI(0, 0, 200, 50), "Ola", 30, true, default, 0x808080, White, false) { Outline = 0x000000 }, new CaptionStyle(1));
             Assert(outlined.Contains(0) && outlined.Contains(White) && outlined[0] == 0x808080, "letra branca de contorno preto");

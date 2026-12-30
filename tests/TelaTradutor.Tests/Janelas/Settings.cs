@@ -321,7 +321,7 @@ internal static class SettingsScenarios
         {
             var folder = Path.Combine(bench.Temp, "idiomas");
             using var http = new HttpClient(new Refusing(System.Net.HttpStatusCode.ServiceUnavailable));
-            var store = new LanguagePackStore(folder, http) { RetryWaits = [] };
+            var store = new LanguagePackStore(folder, http, LocalTranslationTests.RealLanguages) { RetryWaits = [] };
             var list = new LanguageList();
             (int Ready, int All) counted = (0, 0);
             list.Counted += (ready, all) => counted = (ready, all);
@@ -330,30 +330,32 @@ internal static class SettingsScenarios
             window.Show();
             Pump(60);
             var rows = list.Children.OfType<Border>().ToList();
-            Assert(rows.Count > 10 && counted == (0, rows.Count), $"{rows.Count} linguas, {counted}");
+            Assert(rows.Count > 10 && counted == (1, rows.Count), $"{rows.Count} linguas, {counted}");
+            int Row(string code) => LangOption.Sources.Where(l => l.Code is not ("auto" or "pt" or "pt-BR")).Select(l => l.Code).ToList().IndexOf(code);
+            int english = Row("en"), spanish = Row("es");
             string Said(int row) => string.Join("|", Find<TextBlock>(rows[row]).Where(t => t.IsVisible).Select(t => t.Text));
             Button Of(int row, string text) => Find<Button>(rows[row]).Single(b => (string)b.Content == text);
-            Assert(Said(0).Contains(" MB") && Of(0, "Baixar").IsVisible, Said(0));
+            Assert(Said(english).Contains("Já vem com o programa") && !Of(english, "Apagar").IsVisible, Said(english));
+            Assert(Said(spanish).Contains(" MB") && Of(spanish, "Baixar").IsVisible, Said(spanish));
             // Sem internet: diz na linha e deixa tentar de novo, sem derrubar nada.
-            Click(Of(0, "Baixar"));
-            for (int i = 0; i < 40 && !Find<Button>(rows[0]).Any(b => (string)b.Content == "Tentar de novo"); i++) Pump(50);
-            Assert(Of(0, "Tentar de novo").IsVisible, Said(0));
+            Click(Of(spanish, "Baixar"));
+            for (int i = 0; i < 40 && !Find<Button>(rows[spanish]).Any(b => (string)b.Content == "Tentar de novo"); i++) Pump(50);
+            Assert(Of(spanish, "Tentar de novo").IsVisible, Said(spanish));
             // O idioma chega (aqui, posto na pasta) e a linha acompanha.
-            int english = LangOption.Sources.Where(l => l.Code != "auto").Select(l => l.Code).ToList().IndexOf("en");
-            foreach (var file in LanguagePack.Route("en", "pt-BR")!.Single().Files)
+            foreach (var file in LanguagePack.Route("es", "en")!.Single().Files)
             {
-                Directory.CreateDirectory(Path.Combine(folder, "en-pt"));
-                using var made = File.Create(Path.Combine(folder, "en-pt", file.FileName));
+                Directory.CreateDirectory(Path.Combine(folder, "es-en"));
+                using var made = File.Create(Path.Combine(folder, "es-en", file.FileName));
                 made.SetLength(file.Bytes);
             }
-            list.Show(store, "es");
+            list.Show(store, "fr");
             list.Show(store, "pt-BR");
             Pump(60);
             rows = list.Children.OfType<Border>().ToList();
-            Assert(Said(english).Contains("Pronto") && counted.Ready == 1, Said(english));
-            Click(Of(english, "Apagar"));
+            Assert(Said(spanish).Contains("Pronto") && counted.Ready == 2, Said(spanish));
+            Click(Of(spanish, "Apagar"));
             Pump(60);
-            Assert(counted.Ready == 0 && Of(english, "Baixar").IsVisible, "apagado");
+            Assert(counted.Ready == 1 && Of(spanish, "Baixar").IsVisible, "apagado");
             window.Close();
             bench.NoErrors();
         });

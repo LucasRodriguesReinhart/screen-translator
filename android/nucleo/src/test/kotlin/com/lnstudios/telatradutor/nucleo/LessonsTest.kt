@@ -4,12 +4,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
+import org.junit.Rule
 import org.junit.Test
-import java.io.File
+import org.junit.rules.TemporaryFolder
 
 /** O que o aplicativo aprende com as correcoes, o que nao pode entrar no caderno de treino, e os textos dos termos. */
 class LessonsTest {
+    @get:Rule val folder = TemporaryFolder()
+
     @Test fun `a mesma fala e reconhecida mesmo com outra pontuacao e outra quebra de linha`() {
         val key = Corrected.key("I NEVER SAID\nTHAT!", "pt-BR")
         assertEquals(key, Corrected.key("I never said that.", "pt"))
@@ -44,9 +46,7 @@ class LessonsTest {
     }
 
     @Test fun `uma correcao vale na hora, na fala inteira e no meio de outra`() {
-        val languages = File(System.getProperty("idiomas") ?: "")
-        assumeTrue(File(languages, "en-pt").isDirectory)
-        val engine = Engine(PackStore(languages) { throw java.io.IOException("sem rede") })
+        val engine = Engine(PackStore(folder.root) { throw java.io.IOException("sem rede") })
         fun one(text: String) = engine.translate(listOf(text), "en", "pt-BR")[0].text
         val before = one("THE KING IS DEAD.")
         val learned = HashMap<String, String>()

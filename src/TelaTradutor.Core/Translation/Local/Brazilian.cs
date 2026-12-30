@@ -33,8 +33,8 @@ internal sealed partial class Brazilian : Accent
         // "te" tambem se usa aqui ("eu te amo"), mas puxa o resto da frase para o "tu" ("nao te preocupes").
         : piece.Equals("\u2581te", StringComparison.OrdinalIgnoreCase) ? Loss / 2 : 0;
 
-    /// <summary>"comeste", "traiste", "contaste": o passado do "tu".</summary>
-    [GeneratedRegex(@"^\p{L}{2,}(?:a|e|i|í)stes?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    /// <summary>"comeste", "encontraras" (com acento), "pensavas": terminacoes que quase so o "tu" tem.</summary>
+    [GeneratedRegex(@"^(?:\p{L}{2,}(?:[aeií]stes?|[aei]rás)|\p{L}{3,}avas)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Past();
 
     /// <summary>As outras palavras que acabam assim.</summary>
@@ -44,6 +44,7 @@ internal sealed partial class Brazilian : Accent
         "insiste", "consiste", "resiste", "persiste", "desiste", "assiste", "subsiste", "reveste", "contraste", "desgaste", "haste", "traste", "campestre", "alpiste", "chiste", "riste", "despiste",
         "preste", "empreste", "conteste", "proteste", "ateste", "manifeste", "gaste", "afaste", "arraste", "baste", "desgaste", "deteste", "infeste", "moleste", "liste", "aliste", "conquiste", "reste",
         "destes", "nestes", "testes", "pestes", "vestes", "celestes", "tristes", "contrastes", "desgastes", "hastes", "trastes", "prestes", "registe", "visite", "agrestes", "cipreste", "ciprestes",
+        "oitavas", "escravas", "eslavas", "iugoslavas", "moldavas", "escandinavas", "côncavas", "balaclavas", "conclavas",
     };
 
     /// <summary>Outros tempos do "tu", das palavras mais usadas: a terminacao sozinha tambem e de plural ("precisas", "eras").</summary>
@@ -54,6 +55,11 @@ internal sealed partial class Brazilian : Accent
         "devias", "podias", "querias", "sabias", "tinhas", "estavas", "farias", "serias", "irias", "terias", "estarias", "gostarias", "deverias", "poderias", "ias",
         "serás", "terás", "irás", "farás", "poderás", "verás", "estarás", "dirás", "saberás", "morrerás", "deverás", "conseguirás",
         "fores", "tiveres", "quiseres", "puderes", "fizeres", "estiveres", "vieres", "disseres", "souberes", "vires", "sejas", "estejas", "tenhas", "possas", "queiras", "saibas", "faças", "vás", "digas", "deixes", "preocupes",
+        "carregas", "ganhas", "pareces", "mereces", "perdes", "encontras", "recebes", "procuras", "trabalhas", "jogas", "usas", "deixas", "sofres", "choras", "cheiras", "amas",
+        "odeias", "finges", "confias", "duvidas", "atreves", "aguentas", "pedes", "vendes", "acabas", "começas", "continuas", "paras", "corres", "dormes", "acordas", "entras",
+        "estudas", "pretendes", "prometes", "desejas", "escolhes", "possuis", "brincas", "convences", "sonhas", "vences", "enganas", "importas", "suportas", "resolves", "mandas", "cuidas",
+        "aprendes", "apareces", "desapareces", "esqueces", "ofereces", "segues", "escondes", "mexes", "insistes", "existes", "respondes", "explicas", "proteges", "amavas", "ficavas", "davas",
+        "usavas", "dirias", "verias", "ficarias", "dizias", "fazias", "sentias", "pareças", "percas", "penses", "esqueças", "sintas", "ficares", "fazeres", "saíres", "morreres", "venceres", "perderes", "ajudares", "falares", "voltares",
     };
 
     private static string Letters(string word)
@@ -70,8 +76,8 @@ internal sealed partial class Brazilian : Accent
         before = Letters(before);
         int hyphen = word.IndexOf('-');
         var verb = hyphen > 0 ? word[..hyphen] : word;
-        // Depois de "me" ou "te" so vem verbo: "nunca me derrotas", "o livro que me deste".
-        if (before.Equals("me", StringComparison.OrdinalIgnoreCase) || before.Equals("te", StringComparison.OrdinalIgnoreCase))
+        // Depois de "me", "te" ou "lhe" so vem verbo: "nunca me derrotas", "o livro que me deste".
+        if (before.ToLowerInvariant() is "me" or "te" or "lhe")
         {
             if (verb.Length > 3 && (verb.EndsWith("as", StringComparison.OrdinalIgnoreCase) || verb.EndsWith("es", StringComparison.OrdinalIgnoreCase) || verb.EndsWith("este", StringComparison.OrdinalIgnoreCase))) return Fault.Person;
         }
@@ -107,14 +113,56 @@ internal sealed partial class Brazilian : Accent
         ["apressa-te"] = "apresse-se", ["prepara-te"] = "prepare-se", ["mexe-te"] = "mexa-se", ["diverte-te"] = "divirta-se", ["afasta-te"] = "afaste-se", ["rende-te"] = "renda-se", ["cuida-te"] = "cuide-se",
         ["estás"] = "está", ["fizeste"] = "você fez", ["foste"] = "você foi", ["disseste"] = "você disse", ["tiveste"] = "você teve", ["estiveste"] = "você esteve", ["és"] = "você é",
         ["tens"] = "você tem", ["podes"] = "você pode", ["queres"] = "você quer", ["vais"] = "você vai", ["sabes"] = "você sabe", ["fazes"] = "você faz",
+        // A escrita de antes do acordo de 2009, que as legendas antigas do treino tem.
+        ["idéia"] = "ideia", ["idéias"] = "ideias", ["jóia"] = "joia", ["jóias"] = "joias", ["platéia"] = "plateia", ["assembléia"] = "assembleia",
+        ["européia"] = "europeia", ["coréia"] = "coreia", ["geléia"] = "geleia", ["paranóia"] = "paranoia", ["heróico"] = "heroico", ["heróica"] = "heroica",
+        ["vôo"] = "voo", ["vôos"] = "voos", ["enjôo"] = "enjoo", ["tranqüilo"] = "tranquilo", ["tranqüila"] = "tranquila", ["freqüência"] = "frequência",
+        ["freqüente"] = "frequente", ["freqüentemente"] = "frequentemente", ["conseqüência"] = "consequência", ["conseqüências"] = "consequências", ["agüentar"] = "aguentar", ["agüenta"] = "aguenta",
+        ["agüento"] = "aguento", ["cinqüenta"] = "cinquenta", ["seqüestro"] = "sequestro", ["seqüestrado"] = "sequestrado", ["seqüência"] = "sequência", ["vêem"] = "veem",
+        ["lêem"] = "leem", ["crêem"] = "creem", ["vocês os dois"] = "vocês dois", ["vocês as duas"] = "vocês duas",
+        ["traz-me"] = "me traga", ["dá-me"] = "me dê", ["diz-me"] = "me diga", ["deixa-me"] = "me deixe", ["ajuda-me"] = "me ajude", ["perdoa-me"] = "me perdoe",
+        ["mostra-me"] = "me mostre", ["conta-me"] = "me conte", ["segue-me"] = "me siga", ["espera-me"] = "me espere", ["ouve-me"] = "me ouça", ["escuta-me"] = "me escute",
+        ["solta-me"] = "me solte", ["larga-me"] = "me largue", ["responde-me"] = "me responda", ["desculpa-me"] = "me desculpe", ["salva-me"] = "me salve", ["mata-me"] = "me mate",
+        ["beija-me"] = "me beije", ["leva-me"] = "me leve", ["abraça-me"] = "me abrace", ["promete-me"] = "me prometa", ["empresta-me"] = "me empreste", ["deixa-nos"] = "nos deixe",
+        ["ajuda-nos"] = "nos ajude", ["diz-nos"] = "nos diga", ["dá-nos"] = "nos dê",
+        ["segura-te"] = "segure-se", ["concentra-te"] = "concentre-se", ["esconde-te"] = "esconda-se", ["controla-te"] = "controle-se", ["esforça-te"] = "esforce-se", ["deita-te"] = "deite-se",
+        ["veste-te"] = "vista-se", ["casa-te"] = "case-se", ["mantém-te"] = "mantenha-se", ["junta-te"] = "junte-se", ["aproxima-te"] = "aproxime-se", ["vira-te"] = "vire-se",
+        ["defende-te"] = "defenda-se", ["põe-te"] = "ponha-se", ["comporta-te"] = "comporte-se", ["decide-te"] = "decida-se", ["acostuma-te"] = "acostume-se", ["liberta-te"] = "liberte-se",
+        ["livra-te"] = "livre-se", ["recompõe-te"] = "recomponha-se", ["aguenta-te"] = "aguente firme", ["ajoelha-te"] = "ajoelhe-se", ["curva-te"] = "curve-se", ["entrega-te"] = "entregue-se",
+        ["arrepende-te"] = "arrependa-se", ["alegra-te"] = "alegre-se", ["baixa-te"] = "abaixe-se", ["abaixa-te"] = "abaixe-se", ["agacha-te"] = "agache-se", ["desculpa-te"] = "peça desculpas",
+        ["agarra-te"] = "segure-se", ["vai-te embora"] = "vá embora", ["vai-te"] = "vá", ["o que raio se passa"] = "que diabos está acontecendo", ["o que raio"] = "que diabos", ["que raio"] = "que diabos",
+        ["o que se passa"] = "o que está acontecendo",
+        ["falhado"] = "fracassado", ["falhada"] = "fracassada", ["falhados"] = "fracassados", ["falhadas"] = "fracassadas", ["inicia sessão"] = "faça login", ["inicie sessão"] = "faça login", ["iniciar sessão"] = "fazer login", ["pára"] = "para",
+        // Estas trocam de genero, e levam junto a palavra de antes.
+        ["o ecrã"] = "a tela", ["no ecrã"] = "na tela", ["do ecrã"] = "da tela", ["ao ecrã"] = "à tela", ["um ecrã"] = "uma tela",
+        ["num ecrã"] = "numa tela", ["pelo ecrã"] = "pela tela", ["este ecrã"] = "esta tela", ["esse ecrã"] = "essa tela", ["deste ecrã"] = "desta tela",
+        ["neste ecrã"] = "nesta tela", ["meu ecrã"] = "minha tela", ["seu ecrã"] = "sua tela", ["o frigorífico"] = "a geladeira", ["no frigorífico"] = "na geladeira",
+        ["do frigorífico"] = "da geladeira", ["ao frigorífico"] = "à geladeira", ["um frigorífico"] = "uma geladeira", ["num frigorífico"] = "numa geladeira", ["pelo frigorífico"] = "pela geladeira",
+        ["este frigorífico"] = "esta geladeira", ["esse frigorífico"] = "essa geladeira", ["deste frigorífico"] = "desta geladeira", ["neste frigorífico"] = "nesta geladeira", ["meu frigorífico"] = "minha geladeira",
+        ["seu frigorífico"] = "sua geladeira", ["o autoclismo"] = "a descarga", ["no autoclismo"] = "na descarga", ["do autoclismo"] = "da descarga", ["ao autoclismo"] = "à descarga",
+        ["um autoclismo"] = "uma descarga", ["num autoclismo"] = "numa descarga", ["pelo autoclismo"] = "pela descarga", ["este autoclismo"] = "esta descarga", ["esse autoclismo"] = "essa descarga",
+        ["deste autoclismo"] = "desta descarga", ["neste autoclismo"] = "nesta descarga", ["meu autoclismo"] = "minha descarga", ["seu autoclismo"] = "sua descarga", ["a casa de banho"] = "o banheiro",
+        ["na casa de banho"] = "no banheiro", ["da casa de banho"] = "do banheiro", ["à casa de banho"] = "ao banheiro", ["uma casa de banho"] = "um banheiro", ["numa casa de banho"] = "num banheiro",
+        ["pela casa de banho"] = "pelo banheiro", ["esta casa de banho"] = "este banheiro", ["essa casa de banho"] = "esse banheiro", ["desta casa de banho"] = "deste banheiro", ["nesta casa de banho"] = "neste banheiro",
+        ["minha casa de banho"] = "meu banheiro", ["sua casa de banho"] = "seu banheiro", ["a portagem"] = "o pedágio", ["na portagem"] = "no pedágio", ["da portagem"] = "do pedágio",
+        ["à portagem"] = "ao pedágio", ["uma portagem"] = "um pedágio", ["numa portagem"] = "num pedágio", ["pela portagem"] = "pelo pedágio", ["esta portagem"] = "este pedágio",
+        ["essa portagem"] = "esse pedágio", ["desta portagem"] = "deste pedágio", ["nesta portagem"] = "neste pedágio", ["minha portagem"] = "meu pedágio", ["sua portagem"] = "seu pedágio",
+        ["a ementa"] = "o cardápio", ["na ementa"] = "no cardápio", ["da ementa"] = "do cardápio", ["à ementa"] = "ao cardápio", ["uma ementa"] = "um cardápio",
+        ["numa ementa"] = "num cardápio", ["pela ementa"] = "pelo cardápio", ["esta ementa"] = "este cardápio", ["essa ementa"] = "esse cardápio", ["desta ementa"] = "deste cardápio",
+        ["nesta ementa"] = "neste cardápio", ["minha ementa"] = "meu cardápio", ["sua ementa"] = "seu cardápio", ["casas de banho"] = "banheiros", ["as casas de banho"] = "os banheiros",
+        ["nas casas de banho"] = "nos banheiros", ["os ecrãs"] = "as telas", ["nos ecrãs"] = "nas telas", ["dos ecrãs"] = "das telas",
     };
 
     /// <summary>"-ónico", "-émico"...: antes de m e n o Brasil fecha a vogal.</summary>
     [GeneratedRegex(@"(?<=\p{L})(ó|é)(?=(?:mi|ni)(?:c[oa]s?|cas?mente|o|a|os|as)\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Open();
 
+    /// <summary>"Escapámos": aqui, sem o acento.</summary>
+    [GeneratedRegex(@"(?<=\p{L})ámos(?![\p{L}\d_-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Spoken();
+
     /// <summary>"esta a fazer" -> "esta fazendo". So depois de "estar": "comecou a fazer" e igual nos dois lugares.</summary>
-    [GeneratedRegex(@"\b(estou|está|estás|estamos|estão|estava|estavam|estávamos|esteve|estiveram|estive|estar|estaria|estariam|estará|estarão|esteja|estejam|estivesse|estivessem|estiver|estiverem)( não| ainda| sempre| só| já| apenas| agora| também)? a ([\p{L}]+)(ar|er|ir|or|ôr)(-se|-me|-lo|-la|-los|-las|-lhe|-nos)?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(estou|está|estás|estamos|estão|estava|estavam|estávamos|esteve|estiveram|estive|estar|estaria|estariam|estará|estarão|esteja|estejam|estivesse|estivessem|estiver|estiverem|fico|fica|ficam|ficamos|ficou|ficaram|fiquei|ficava|ficavam|ficar|ficará|fique|morreu|morreram|anda|andam|andei|andou|andava|andavam)( não| ainda| sempre| só| já| apenas| agora| também)? a (?!(?:mulher|colher|par|líder|repórter|qualquer|caráter|militar|titular|popular|familiar|suéter|chanceler|pôster|bar)\b)(?=\p{L}+(?:[aei]r|p[oô]r)\b)([\p{L}]+)(ar|er|ir|or|ôr)(-se|-me|-lo|-la|-los|-las|-lhe|-nos)?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Doing();
 
     /// <summary>"vou-te mostrar" -> "vou te mostrar": o pronome fica junto do segundo verbo.</summary>
@@ -142,8 +190,56 @@ internal sealed partial class Brazilian : Accent
         return phrases;
     }
 
+    private static readonly Dictionary<string, string> Counted = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["view"] = "visualização visualizações", ["subscriber"] = "inscrito inscritos", ["follower"] = "seguidor seguidores", ["like"] = "curtida curtidas", ["comment"] = "comentário comentários",
+        ["post"] = "publicação publicações", ["share"] = "compartilhamento compartilhamentos", ["review"] = "avaliação avaliações", ["rating"] = "avaliação avaliações", ["member"] = "membro membros",
+        ["vote"] = "voto votos", ["upvote"] = "voto votos", ["chapter"] = "capítulo capítulos", ["episode"] = "episódio episódios", ["read"] = "leitura leituras", ["repost"] = "republicação republicações", ["download"] = "download downloads",
+    };
+    private static readonly Dictionary<string, string> Times = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["second"] = "segundo segundos", ["minute"] = "minuto minutos", ["hour"] = "hora horas", ["day"] = "dia dias", ["week"] = "semana semanas", ["month"] = "mês meses", ["year"] = "ano anos",
+    };
+    private const string Dot = @"\s*[·•|]\s*|\s+";
+
+    /// <summary>"Max Rivera · 3.2M views · 2 days ago": o canal, quanta gente viu e quando. O leitor de texto as vezes perde os pontos do meio.</summary>
+    private static readonly Regex Tallied = new(@"^(?:(.{1,40}?)(" + Dot + @"))??(?:(\d[\d.,]*)\s?([KMB])?\s(" + string.Join('|', Counted.Keys) + @")s?)?(?:(" + Dot + @")?(\d{1,3}|an?|one)\s(" + string.Join('|', Times.Keys) + @")s?\sago)?$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static string? Tally(string english)
+    {
+        if (english.Length > 90 || !english.Any(char.IsAsciiDigit) && !english.EndsWith("ago", StringComparison.OrdinalIgnoreCase)) return null;
+        var found = Tallied.Match(english);
+        string Of(int group) => found.Groups[group].Value;
+        var (name, first, number, scale, noun, second, age, unit) = (Of(1), Of(2), Of(3), Of(4), Of(5), Of(6), Of(7), Of(8));
+        if (!found.Success || noun.Length == 0 && unit.Length == 0) return null;
+        static bool Dotted(string gap) => !string.IsNullOrWhiteSpace(gap);
+        static string Form(string pair, bool one) => pair.Split(' ')[one ? 0 : 1];
+        // "I have 3 comments" e uma frase: um nome sem ponto depois precisa parecer nome, e vir com as duas contas.
+        if (name.Length > 0 && !Dotted(first) && (noun.Length == 0 || unit.Length == 0 || name.Split(' ').Any(w => w.Length > 0 && char.IsLower(w[0])))) return null;
+        var text = new System.Text.StringBuilder(name);
+        // O leitor de texto as vezes perde o espaco em volta deles tambem.
+        static string Between(string gap) => $" {(Dotted(gap) ? gap.Trim() : "·")} ";
+        if (name.Length > 0) text.Append(Between(first));
+        if (noun.Length > 0)
+        {
+            // Em ingles a virgula separa os milhares, e o ponto a parte menor que um.
+            foreach (char c in number) text.Append(c == ',' ? '.' : c == '.' ? ',' : c);
+            text.Append(scale.ToUpperInvariant() switch { "K" => " mil ", "M" => " mi de ", "B" => " bi de ", _ => " " });
+            text.Append(Form(Counted[noun], number == "1" && scale.Length == 0));
+            if (unit.Length > 0) text.Append(Between(second));
+        }
+        if (unit.Length > 0)
+        {
+            bool counted = char.IsAsciiDigit(age[0]), feminine = unit.ToLowerInvariant() is "hour" or "week";
+            text.Append("há ").Append(counted ? age : feminine ? "uma" : "um").Append(' ').Append(Form(Times[unit], !counted || age == "1"));
+        }
+        return text.ToString();
+    }
+
     public override string? Phrase(string english)
     {
+        if (Tally(english) is { } tally) return tally;
         int start = 0, end = english.Length;
         while (start < end && !char.IsLetterOrDigit(english[start])) start++;
         while (end > start && !char.IsLetterOrDigit(english[end - 1])) end--;
@@ -163,17 +259,149 @@ internal sealed partial class Brazilian : Accent
     private static partial Regex Mail();
 
     /// <summary>Com uma destas na frase, vale a escolha do tradutor.</summary>
-    [GeneratedRegex(@"\b(?:alphabet|capitals?|uppercase|lowercase|small|block|big|huge|tall|first|last|initials?|spell\w*|words?|lyrics?|fonts?|print\w*|typ(?:e|ed|es|ing)|characters?|vowels?|consonants?|handwriting|numbers?|digits?|passwords?|codes?|names?|symbols?|carved|engraved|gold|golden|neon|signs?)\b|(?-i:etters? [""“'‘]?[A-HJ-Z]\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:alphabet|capitals?|uppercase|lowercase|small|block|big|huge|tall|first|last|initials?|spell\w*|words?|lyrics?|fonts?|print\w*|typ(?:e|ed|es|ing)|characters?|vowels?|consonants?|handwriting|numbers?|digits?|passwords?|codes?|names?|symbols?|carved|engraved|gold|golden|neon|signs?)\b|to the letter|(?-i:etters? [""“'‘]?[A-HJ-Z]\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Writing();
 
     [GeneratedRegex(@"\bletra(s?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Letra();
 
+    /// <summary>
+    /// Palavras que so o ingles diz se servem: o que ele tem de ter, o que nao pode ter, e a troca. "This guy" vira "este tipo" em Portugal,
+    /// e "behind you", "atras de si".
+    /// </summary>
+    private static readonly (Regex Has, Regex? Not, Regex From, string To)[] Meant =
+    [
+        (Rx(@"\bguys?\b"), Rx(@"\b(?:types?|kinds?|sorts?)\b"), Rx(@"\btipo(s?)\b"), "cara$1"),
+        (Rx(@"\b(?:behind|for|to|by|about|with|near|against|from|of|on|in|before|around|at|without|than) you\b"), Rx(@"sel(?:f|ves)\b"), Rx(@"\b(atrás de|diante de|perto de|longe de|em volta de|dentro de|para|por|contra|sobre|em|de|entre|sem) (?:si|ti)\b"), "$1 você"),
+        (Rx(@"\byours?\b"), null, Rx(@"\bt(eus?|uas?)\b"), "s$1"),
+        (Rx(@"\b(?:places?|spots?|sites?|\w*where)\b"), Rx(@"\b(?:farms?|ranch|country)\b"), Rx(@"\bsítio\b"), "lugar"),
+        (Rx(@"\blaptops?\b"), null, Rx(@"\b(?:computador )?portátil\b"), "notebook"),
+        (Rx(@"\bwith you\b"), Rx(@"\b(?:can|could|manage|able)\b"), Rx(@"\bconsigo\b"), "com você"),
+        (Rx(@"\byou"), null, Rx(@"\bé melhor (\p{L}+[aeiô]r)es\b"), "é melhor você $1"),
+        (Rx(@"\b(?:god)?damn"), Rx("fuck"), Rx(@"\bporra\b"), "droga"),
+        (Rx(@"\byou\b"), Rx(@"\byou(?:'re| are)\b"), Rx(@"(?<=^|[.!?…] |, )você (idiota|imbecil|estúpido|bastardo|desgraçado|maldito|canalha|covarde|tolo|monstro|verme|miserável|cretino|otário|babaca|traidor|mentiroso|pirralho|demônio|lixo|patife|inútil)(?=\s*[!.…,?]|$)"), "seu $1"),
+        (Rx(@"\bsongs?\b"), null, Rx(@"(?<![\p{L}\d_])(?:canção)(?![\p{L}\d_])"), "música"),
+        (Rx(@"\bsongs?\b"), null, Rx(@"(?<![\p{L}\d_])(?:canções)(?![\p{L}\d_])"), "músicas"),
+        (Rx(@"\bconcerts?\b"), Rx(@"\b(?:orchestra|symphon\w*|classical|philharmonic|piano|violin|opera|compos\w*|conduct\w*)\b"), Rx(@"(?<![\p{L}\d_])(?:concerto(s?))(?![\p{L}\d_])"), "show$1"),
+        (Rx(@"\bcute"), null, Rx(@"(?<![\p{L}\d_])(?:gir([oa]s?))(?![\p{L}\d_])"), "fof$1"),
+        (Rx(@"\b(?:screwed|doomed|trouble)\b"), null, Rx(@"(?<![\p{L}\d_])(?:tramad([oa]s?))(?![\p{L}\d_])"), "ferrad$1"),
+        (Rx(@"\bdark fantas"), null, Rx(@"(?<![\p{L}\d_])(?:fantasia(s?) escuras?)(?![\p{L}\d_])"), "fantasia$1 sombria$1"),
+        (Rx(@"\b(?:catch|catching|caught|got|get|took|picked)\b"), Rx(@"\b(?:beat|beaten|hit|slap\w*|punch\w*)\b"), Rx(@"(?<![\p{L}\d_])(?:apanh(ei|e|em|es|emos))(?![\p{L}\d_])"), "pegu$1"),
+        (Rx(@"\b(?:catch|catching|caught|got|get|took|picked)\b"), Rx(@"\b(?:beat|beaten|hit|slap\w*|punch\w*)\b"), Rx(@"(?<![\p{L}\d_])(?:apanh(ou|ar|aram|a|am|o|ando|ava|avam|amos))(?![\p{L}\d_])"), "peg$1"),
+        (Rx(@"\b(?:catch|catching|caught|got|get|took|picked)\b"), Rx(@"\b(?:beat|beaten|hit|slap\w*|punch\w*)\b"), Rx(@"(?<![\p{L}\d_])(?:apanhad([oa]s?))(?![\p{L}\d_])"), "peg$1"),
+        (Rx(@"\bold times"), null, Rx(@"(?<![\p{L}\d_])(?:para (?:o bem d)?os velhos tempos)(?![\p{L}\d_])"), "pelos velhos tempos"),
+        (Rx(@"\battributes\b"), null, Rx(@"(?<![\p{L}\d_])(?:estatutos)(?![\p{L}\d_])"), "atributos"),
+        (Rx(@"(?-i:\bGOAT\b)"), null, Rx(@"(?<![\p{L}\d_])(?:(?:bode|cabra))(?![\p{L}\d_])"), "melhor de todos"),
+        (Rx(@"\bas far as i know\b"), null, Rx(@"(?<![\p{L}\d_])(?:tanto quanto (?:eu )?sei,?)(?![\p{L}\d_])"), "até onde eu sei,"),
+        (Rx(@"^\W*come on\b"), null, Rx(@"(?<![\p{L}\d_])(?:(?<=^|[.!?…] )vá lá(?=[,!.]))(?![\p{L}\d_])"), "vamos"),
+        (Rx(@"\bi(?:'ve| have| was)(?: been)? reborn\b"), null, Rx(@"(?<![\p{L}\d_])(?:(?:eu )?renascido)(?![\p{L}\d_])"), "renasci"),
+        (Rx(@"^\W*apologi[sz]e\b"), null, Rx(@"(?<![\p{L}\d_])(?:peço desculpas)(?![\p{L}\d_])"), "peça desculpas"),
+        (Rx(@"\bsunset|\bdusk\b"), null, Rx(@"(?<![\p{L}\d_])(?:pôr-do-sol)(?![\p{L}\d_])"), "pôr do sol"),
+        (Rx(@"\bhighness\b"), null, Rx(@"(?<![\p{L}\d_])(?:(?:a )?(?:sua|vossa) alta)(?![\p{L}\d_])"), "Alteza"),
+        (Rx(@"\byou\b"), Rx(@"\b(?:you (?:all|two|guys|both|people|three)|(?:all|both|one|some|each|none|most) of you|everyone|everybody|guys|people|folks|boys|girls|kids|children|gentlemen|ladies|unto|ye)\b"), Rx(@"(?<![\p{L}\d_])(?:(\p{L}+)-vos)(?![\p{L}\d_])"), "$1-te"),
+        (Rx(@"\byou\b"), Rx(@"\b(?:you (?:all|two|guys|both|people|three)|(?:all|both|one|some|each|none|most) of you|everyone|everybody|guys|people|folks|boys|girls|kids|children|gentlemen|ladies|unto|ye)\b"), Rx(@"(?<![\p{L}\d_])(?:vos)(?![\p{L}\d_])"), "te"),
+    ];
+    private static Regex Rx(string text) => new(text, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>"proteger-te-ei" -> "vou te proteger", "encontra-lo-emos" -> "vamos encontra-lo", "dar-lhe-ia" -> "lhe daria".</summary>
+    [GeneratedRegex(@"\b(\p{L}+)-(me|te|se|lhe|lhes|nos|lo|la|los|las)-(ei|ás|á|emos|ão|ia|ias|íamos|iam)(?![\p{L}-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Middle();
+
+    /// <summary>"me consigo" -> "consigo me".</summary>
+    private static string Swap(string pair)
+    {
+        int gap = pair.IndexOf(' ');
+        return Cased(pair, (pair[(gap + 1)..] + " " + pair[..gap]).ToLowerInvariant());
+    }
+
+    private static string Straight(string verb, string who, string end)
+    {
+        bool object_ = who[0] is 'l' or 'L' && who.Length < 4 && !who.StartsWith("lhe", StringComparison.OrdinalIgnoreCase);
+        end = end.ToLowerInvariant();
+        if (end[0] is 'i' or 'í')
+        {
+            // "encontra-lo-ia": sem o verbo inteiro, fica "ia encontra-lo".
+            string helper = end switch { "íamos" => "íamos", "iam" => "iam", _ => "ia" };
+            return object_ ? $"{helper} {verb}-{who}" : $"{who} {verb}{(end == "ias" ? "ia" : end)}";
+        }
+        string will = end switch { "ei" => "vou", "emos" => "vamos", "ão" => "vão", _ => "vai" };
+        return object_ ? $"{will} {verb}-{who}" : $"{will} {who} {verb}";
+    }
+
+    /// <summary>"nao me consigo dar bem" -> "nao consigo me dar bem", "que me estou apaixonando" -> "que estou me apaixonando".</summary>
+    [GeneratedRegex(@"(?<![\p{L}-])(me|te|lhe|nos) (?:(estou|está|estamos|estão|estava|estavam|estive|esteve)(?= \p{L}+ndo\b)|(vou|vai|vamos|vão|consigo|consegue|conseguimos|conseguem|conseguia|conseguiu|consegui|quero|quer|queremos|querem|queria)(?= \p{L}+[aeiô]r\b))|(?<![\p{L}-])(me|te|lhe|nos) (posso|pode|podemos|podem|podia|podiam|poderia|devo|deve|devemos|devem|devia|deveria)(?= \p{L}+[aeiô]r\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Early();
+
+    /// <summary>"Nao me deixes!" -> "Nao me deixe!", "Nao te mexas" -> "Nao se mexa". So quando o ingles tambem e uma ordem.</summary>
+    [GeneratedRegex(@"^\W*(?:\w+, |(?:please|hey|no|oh|now|so|and|but|well|then|just|or),? )*(?:don['’]?t|do not|never)(?! (?:i|we|you|they|he|she)\b)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Forbidding();
+
+    [GeneratedRegex(@"\b((?:não|nunca)(?: mais)?) (?:(me|te|se|lhe|nos|o|a) )?(?!(?:apenas|antes|mas|nas|das|as|elas|essas|estas|outras|todas|pessoas|coisas|minhas|suas|nossas|esses|estes|eles)\b)(\p{L}*[aeáê])s(?![\p{L}\d_-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Forbidden();
+
+    public override bool Forbids(string english) => Forbidding().IsMatch(english);
+    public override bool IsForbidding(string answer) => Forbidden().IsMatch(answer);
+    private static string Politely(Match m)
+    {
+        var who = m.Groups[2].Value;
+        if (who.Equals("te", StringComparison.OrdinalIgnoreCase)) who = Cased(who, "se");
+        return m.Groups[1].Value + " " + (who.Length > 0 ? who + " " : "") + m.Groups[3].Value;
+    }
+
+    /// <summary>"tenho de ir" -> "tenho que ir"; "preciso de lhe dizer" -> "preciso lhe dizer".</summary>
+    [GeneratedRegex(@"\b(tenho|tens|tem|temos|têm|tinha|tinham|tínhamos|tive|teve|tiveram|terei|terá|teremos|terão|teria|teriam|tenha|tenham) de (?=(?:(?:me|te|se|lhe|lhes|nos|o|a) )?\p{L}+[aeiô]r(?:-\p{L}+)?\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Must();
+
+    [GeneratedRegex(@"\b(precis(?:o|a|amos|am|ava|avam|ei|ou|aria|ariam|ar)) de (?=(?:(?:me|te|se|lhe|lhes|nos|o|a) )?\p{L}{2,}[aeiô]r(?:-\p{L}+)?\b)(?!\p{L}*(?:lugar|mulher|colher|dólar|açúcar|celular|lazer|prazer|poder|líder|par|lar|ar|bar|mar)\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Need();
+
+    /// <summary>"um cacador de S-rank": aqui se diz "de rank S".</summary>
+    [GeneratedRegex(@"(?<![\p{L}\d-])([A-FS]{1,3}\+?)-(rank|class)(?![\p{L}\d-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Rank();
+
+    /// <summary>"O herói mais fraca": as duas palavras ficam longe demais para o modelo pequeno.</summary>
+    private const string Adjectives = "frac|rápid|lent|bonit|lind|fei|ric|poderos|perigos|famos|corajos|velh|nov|antig|temid|odiad|procurad|sortud|estranh|patétic";
+
+    [GeneratedRegex(@"(?<!\p{L})((?:herói|homem|rapaz|menino|garoto|rei|príncipe|caçador|jogador|mago|guerreiro|cavaleiro|lutador|soldado|mestre|aluno|vilão|monstro|demônio|dragão|personagem|cara|filho|irmão) mais (?:" + Adjectives + @"))a(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Weakest();
+
+    [GeneratedRegex(@"(?<!\p{L})((?:heroína|mulher|moça|menina|garota|rainha|princesa|caçadora|jogadora|maga|guerreira|lutadora|mestra|aluna|vilã|filha|irmã) mais (?:" + Adjectives + @"))o(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WeakestShe();
+
+    /// <summary>Em Portugal, "a sanduíche"; no Brasil, "o".</summary>
+    [GeneratedRegex(@"(?<!\p{L})(uma|a|da|na|pela|esta|essa|aquela|desta|dessa|nesta|nessa|minha|sua|nossa|outra|umas|as|das|nas|minhas|suas)((?: (?:minha|sua|nossa|outra|boa|bela|pequena|nova|última|primeira))*) (sanduíches?)(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Sandwich();
+
+    private static readonly Dictionary<string, string> Masculine = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["uma"] = "um", ["a"] = "o", ["da"] = "do", ["na"] = "no", ["pela"] = "pelo", ["esta"] = "este", ["essa"] = "esse", ["aquela"] = "aquele", ["desta"] = "deste", ["dessa"] = "desse",
+        ["nesta"] = "neste", ["nessa"] = "nesse", ["minha"] = "meu", ["sua"] = "seu", ["nossa"] = "nosso", ["outra"] = "outro", ["umas"] = "uns", ["as"] = "os", ["das"] = "dos", ["nas"] = "nos",
+        ["minhas"] = "meus", ["suas"] = "seus", ["boa"] = "bom", ["bela"] = "belo", ["pequena"] = "pequeno", ["nova"] = "novo", ["última"] = "último", ["primeira"] = "primeiro",
+    };
+
+    /// <summary>O vocabulario do tradutor nao tem "ª" nem "º": "2a temporada".</summary>
+    [GeneratedRegex(@"(?<![\p{L}\d.,:-])(\d{1,3})([aoAO])(?= \p{Ll})", RegexOptions.CultureInvariant)]
+    private static partial Regex Ordinal();
+
+    /// <summary>"the best decision ever": em Portugal, "a melhor de sempre".</summary>
+    [GeneratedRegex(@"\bever\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Ever();
+
+    [GeneratedRegex(@"\bde sempre\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Always();
+
     public override string Fix(string text, string english = "")
     {
         if (Mail().IsMatch(english) && !Writing().IsMatch(english)) text = Letra().Replace(text, m => Cased(m.Value, "carta" + m.Groups[1].Value.ToLowerInvariant()));
+        foreach (var (has, not, from, to) in Meant)
+            if (has.IsMatch(english) && not?.IsMatch(english) != true) text = from.Replace(text, m => Cased(m.Value, m.Result(to)));
+        text = Middle().Replace(text, m => Cased(m.Value, Straight(m.Groups[1].Value.ToLowerInvariant(), m.Groups[2].Value.ToLowerInvariant(), m.Groups[3].Value)));
+        if (Forbids(english)) text = Forbidden().Replace(text, Politely);
         text = Why().Replace(text, m => m.Value == "PORQUE" ? "POR QUE" : m.Value[0] + "or que");
         text = Known.Replace(text, m => Cased(m.Value, Words[m.Value]));
+        text = Rank().Replace(text, m => Cased(m.Groups[2].Value, m.Groups[2].Value.Equals("class", StringComparison.OrdinalIgnoreCase) ? "classe" : "rank") + " " + m.Groups[1].Value);
+        if (Ever().IsMatch(english)) text = Always().Replace(text, m => Cased(m.Value, "de todos os tempos"));
+        text = Spoken().Replace(text, m => Cased(m.Value, "amos"));
         text = Open().Replace(text, m => m.Value switch { "ó" => "ô", "é" => "ê", "Ó" => "Ô", _ => "Ê" });
         text = Doing().Replace(text, m =>
         {
@@ -185,6 +413,15 @@ internal sealed partial class Brazilian : Accent
             return m.Groups[1].Value + m.Groups[2].Value + " " + before + verb + (char.IsUpper(verb[^1]) ? gerund.ToUpperInvariant() : gerund) + (before.Length > 0 ? "" : pronoun);
         });
         text = Helped().Replace(text, "$1 $2");
+        text = Early().Replace(text, m => Swap(m.Value));
+        text = Must().Replace(text, m => m.Groups[1].Value + (m.Groups[1].Value.Any(char.IsLower) ? " que " : " QUE "));
+        text = Weakest().Replace(text, m => m.Groups[1].Value + (char.IsUpper(m.Groups[1].Value[^1]) ? "O" : "o"));
+        text = WeakestShe().Replace(text, m => m.Groups[1].Value + (char.IsUpper(m.Groups[1].Value[^1]) ? "A" : "a"));
+        text = Sandwich().Replace(text, m => string.Join(' ', (m.Groups[1].Value + m.Groups[2].Value).Split(' ').Select(word => Masculine.TryGetValue(word, out var he) ? Cased(word, he) : word)) + " " + m.Groups[3].Value);
+        text = Need().Replace(text, "$1 ");
+        text = text.Replace("US $ ", "US$ ");
+        if (!english.Contains("[ ")) text = text.Replace("[ ", "[");
+        text = Ordinal().Replace(text, m => m.Groups[1].Value + (m.Groups[2].Value is "a" or "A" ? "ª" : "º"));
         return After().Replace(text, m =>
         {
             if (Restart.Contains(m.Groups["before"].Value)) return m.Value;

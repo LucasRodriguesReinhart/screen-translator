@@ -146,6 +146,12 @@ class EyeTest {
         println("um titulo: ${times.sorted()[times.size / 2] / 1000} us")
     }
 
+    @Test fun `a ponta de um texto la de baixo nao tira o lugar de um titulo ao lado`() {
+        val page = page(Color.WHITE, Color.BLACK, 24f, 700, "Season 2 release date confirmed") { g -> g.color = Color.BLACK; g.fillRect(560, 148, 12, 60) }
+        val room = Eye.look(page.image, page.block).room
+        assertTrue("$room", room.right > page.block.box.right + 180 && room.bottom in page.block.box.bottom..148)
+    }
+
     @Test fun `o espaco livre vai ate a borda do balao, e na beira da tela nada estoura`() {
         val page = page(Color(0x3070D0), Color.BLACK, 24f, 400) { g ->
             g.color = Color.WHITE

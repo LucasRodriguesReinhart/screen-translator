@@ -4,7 +4,7 @@ namespace TelaTradutor.Core.Translation.Local;
 
 /// <summary>
 /// O que o leitor de texto erra no ingles dos quadrinhos, e o jeito de escrever deles que confunde o tradutor: apostrofo
-/// perdido ("DONT"), o "I" colado na palavra ("IALWAYS"), quem gagueja ("W-WAIT") e quem grita ("NOOOO"). As mesmas regras
+/// perdido ("DONT"), o "O" que virou zero ("TO0"), o "I" colado na palavra ("IALWAYS"), quem gagueja ("W-WAIT") e quem grita ("NOOOO"). As mesmas regras
 /// do app de celular.
 /// </summary>
 internal static partial class English
@@ -16,6 +16,15 @@ internal static partial class English
         ["wasnt"] = "wasn't", ["werent"] = "weren't", ["wouldnt"] = "wouldn't", ["couldnt"] = "couldn't", ["shouldnt"] = "shouldn't", ["havent"] = "haven't", ["hasnt"] = "hasn't", ["hadnt"] = "hadn't",
         ["arent"] = "aren't", ["aint"] = "ain't", ["youve"] = "you've", ["weve"] = "we've", ["theyve"] = "they've", ["youll"] = "you'll", ["theyll"] = "they'll", ["itll"] = "it'll",
         ["youd"] = "you'd", ["theyd"] = "they'd", ["lets"] = "let's",
+        // Duas palavras que chegam numa so.
+        ["nameis"] = "name is", ["itis"] = "it is", ["thisis"] = "this is", ["thatis"] = "that is", ["whatis"] = "what is", ["whereis"] = "where is", ["hereis"] = "here is", ["thereis"] = "there is", ["heis"] = "he is", ["sheis"] = "she is",
+        ["youare"] = "you are", ["weare"] = "we are", ["theyare"] = "they are", ["ofthe"] = "of the", ["inthe"] = "in the", ["onthe"] = "on the", ["tothe"] = "to the", ["forthe"] = "for the", ["andthe"] = "and the", ["fromthe"] = "from the",
+        ["withthe"] = "with the", ["atthe"] = "at the", ["isthe"] = "is the", ["isthis"] = "is this", ["isthat"] = "is that", ["myname"] = "my name", ["tobe"] = "to be", ["willbe"] = "will be", ["donot"] = "do not", ["areyou"] = "are you",
+        ["doyou"] = "do you", ["didyou"] = "did you", ["canyou"] = "can you", ["willyou"] = "will you", ["toyou"] = "to you", ["foryou"] = "for you", ["withyou"] = "with you",
+        // O "rn" que chega como "m".
+        ["mne"] = "me", ["moming"] = "morning", ["retum"] = "return", ["retumed"] = "returned", ["tum"] = "turn", ["tumed"] = "turned", ["tums"] = "turns", ["leam"] = "learn", ["leamed"] = "learned",
+        ["bumed"] = "burned", ["wam"] = "warn", ["wamed"] = "warned", ["comer"] = "corner", ["etemal"] = "eternal", ["etemity"] = "eternity", ["intemet"] = "internet", ["concemed"] = "concerned", ["govemor"] = "governor",
+        ["northem"] = "northern", ["southem"] = "southern", ["eastem"] = "eastern", ["westem"] = "western", ["pattem"] = "pattern", ["lantem"] = "lantern", ["tavem"] = "tavern",
     };
 
     [GeneratedRegex(@"(?<![\p{L}'’-])\p{L}{2,8}(?![\p{L}'’-])", RegexOptions.CultureInvariant)]
@@ -34,15 +43,41 @@ internal static partial class English
     [GeneratedRegex(@"(?<![\p{L}'’-])(\p{L}{1,2})-(?:\1-)*(?=\1)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Stutter();
 
-    [GeneratedRegex(@"(\p{L})\1{2,}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    /// <summary>O "O" lido como zero: "TO0 LATE", "N0BODY", "S0 WHAT". "0KB" e "H20" ficam.</summary>
+    [GeneratedRegex(@"(?<=\p{L})0(?=\p{L})|(?<=o)0(?!\d)|(?<![\p{L}\d])0(?=(?:ne|nly|ut|ver|kay|urs?|thers?|pen)(?!\p{L}))|(?<=(?<![\p{L}\d])[tnsgd])0(?= \p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Zero();
+
+    /// <summary>"6OOD MORNING", "5TOP", "1T'S": so nas palavras em que o numero nao pode ser numero.</summary>
+    [GeneratedRegex(@"(?<![\p{L}\d.,:-])(?:6(?=(?:ood|et|o|reat|ive|irls?|uys?|one|ot|od|onna|otta|uess)(?!\p{L}))|5(?=(?:top|o|ee|he|he's|till|hould|orry|ome|omeone|omething|ure)(?!\p{L}))|8(?=(?:oss|ut|ack|ecause|rother|efore|oth)(?!\p{L}))|1(?=(?:['’](?:m|ll|ve|d)|t['’]s|sn['’]t)(?!\p{L})))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Digit();
+
+    [GeneratedRegex(@"\p{L}*?(\p{L})\1{2,}\p{L}*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Scream();
+
+    [GeneratedRegex(@"(\p{L})\1{2,}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Again();
+
+    /// <summary>"SSS-RANK", "World War III" e "AAA" nao sao gritos.</summary>
+    [GeneratedRegex(@"^(?:[IVXLCDM]+|(\p{L})\1\1)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Quiet();
+
+    /// <summary>O posto dos cacadores e uma letra maiuscula; em minuscula, "e-rank" virava "rank eletronico".</summary>
+    [GeneratedRegex(@"(?<![\p{L}\d'’-])([a-f]|s{1,3})-(?=(?:rank|class|grade|tier|level)(?:s|ed|er|ers)?(?!\p{L}))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Rank();
 
     public static string Mend(string text)
     {
+        if (text.Contains('0'))
+        {
+            var read = text;
+            text = Zero().Replace(read, m => m.Index > 0 && (char.IsLower(read[m.Index - 1]) || m.Index + 1 < read.Length && char.IsLower(read[m.Index + 1])) ? "o" : "O");
+        }
+        if (text.AsSpan().IndexOfAny("1568") >= 0) text = Digit().Replace(text, m => m.Value[0] switch { '6' => "G", '5' => "S", '8' => "B", _ => "I" });
         text = Word().Replace(text, m => Lost.TryGetValue(m.Value, out var whole) ? Like(m.Value, whole) : m.Value);
         text = Glued().Replace(text, "I $1");
         text = Glue().Replace(text, "$1 I");
-        return Scream().Replace(text, "$1");
+        text = Scream().Replace(text, m => Quiet().IsMatch(m.Value) ? m.Value : Again().Replace(m.Value, "$1"));
+        return text.Contains('-') ? Rank().Replace(text, m => m.Value.ToUpperInvariant()) : text;
     }
 
     /// <summary>O texto sem gaguejar, e se a primeira palavra gaguejava.</summary>

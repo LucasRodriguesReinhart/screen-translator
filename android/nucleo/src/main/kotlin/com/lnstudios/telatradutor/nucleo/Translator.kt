@@ -52,16 +52,18 @@ internal class PairTranslator(folder: File, pack: LanguagePack) : Closeable {
         return answer(sentence).let { if (shaken) English.shake(it) else it }
     }
 
-    private fun answer(sentence: String): String {
-        if (brazilian) Brazilian.phrase(sentence)?.let { return it }
+    private fun answer(said: String): String {
+        if (brazilian) Brazilian.phrase(said)?.let { return it }
+        val sentence = if (english && brazilian) Idioms.plain(said) else said
         val ids = Marian.encode(handle, clean(sentence).toByteArray())
         if (ids.size <= 1) return ""
         if (!brazilian) return text(words(Marian.run(handle, ids, NOTHING)))
+        val order = english && Brazilian.forbids(sentence)
         var corrections = NOTHING
         repeat(ROUNDS) {
             val output = Marian.run(handle, ids, corrections)
             val words = words(output)
-            corrections += correct(output, words) ?: return Brazilian.fix(text(words), sentence)
+            corrections += correct(output, words, order) ?: return Brazilian.fix(text(words), sentence)
         }
         return Brazilian.fix(text(words(Marian.run(handle, ids, corrections))), sentence)
     }
@@ -90,9 +92,11 @@ internal class PairTranslator(folder: File, pack: LanguagePack) : Closeable {
     private fun text(words: List<Word>) = words.joinToString("") { it.text }.trim()
 
     /** Procura a primeira palavra errada da resposta e diz como refaze-la. */
-    private fun correct(output: IntArray, words: List<Word>): IntArray? {
+    private fun correct(output: IntArray, words: List<Word>, order: Boolean): IntArray? {
         for (i in words.indices) {
             if (Brazilian.judge(words[i].text, if (i > 0) words[i - 1].text else "") == Fault.None) continue
+            // "Nao me deixes!": numa ordem nao ha sujeito a por, e a palavra se acerta depois.
+            if (order && Brazilian.isForbidding(words.subList(maxOf(0, i - 2), i + 1).joinToString("") { it.text })) continue
             var first = i
             while (first > 0 && Brazilian.comesAfterSubject(words[first - 1].text)) first--
             // Ja dito ha pouco ("voce deveria ter me contado"): repetir o sujeito no meio da locucao nao conserta.
