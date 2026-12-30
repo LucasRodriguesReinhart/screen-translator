@@ -160,5 +160,48 @@ p=Page('20-leve',(252,250,255)); p.panel(60,240,960,860,0,tint=(255,220,230)); p
 for cx,cy,t in ((330,420,"Do you remember\nthe day we met?"),(760,880,"It was raining, and you\nlent me your umbrella."),(320,1330,"You never\ngave it back."),(760,1640,"I was waiting for\nan excuse to\nsee you again."),(380,2060,"...That's so unfair.")):
     s=Image.new('RGBA',(W,H),(0,0,0,0)); f=n('reliefn',40); d=ImageDraw.Draw(s); ls=t.split('\n'); ww=max(f.getlength(l) for l in ls)/2*1.2+50; hh=len(ls)*46/2*1.25+46; d.ellipse((cx-ww+8,cy-hh+12,cx+ww+8,cy+hh+12),fill=(60,40,80,120)); s=s.filter(ImageFilter.GaussianBlur(10)); p.im.paste(s,(0,0),s); p.d=ImageDraw.Draw(p.im); p.d.ellipse((cx-ww,cy-hh,cx+ww,cy+hh),fill=(255,255,255)); p.lines(cx,cy,t,f,(70,60,80))
 p.save()
+# E mais seis, feitas depois de acertar tambem as oito de cima: noticia, forum, jogo, romance com janelas de sistema, historia com etiquetas e tirinha.
+def label(p,cx,cy,t,f,ink,back,kind='texto',gap=1.5,pad=22,r=14):
+    ls=t.split('\n'); lh=int(f.size*gap); hh=lh*len(ls)
+    for i,l in enumerate(ls):
+        w=f.getlength(l)/2+pad; y=cy-hh/2+i*lh; p.d.rounded_rectangle((cx-w,y+2,cx+w,y+lh+2),radius=r,fill=back)
+    p.lines(cx,cy,t,f,ink,gap,kind=kind)
+# 21 noticia
+p=Page('21-noticia',(255,255,255)); ui2(p,60,60,'9:41',n('robm',34),(20,20,20)); p.d.line((0,150,W,150),fill=(220,220,220),width=2); ui2(p,50,215,"SCIENCE",n('openb',30),(190,30,45),'texto')
+ui2(p,50,390,"Scientists Discover a River\nHidden Two Miles Beneath\nthe Antarctic Ice",n('merb',62),(15,15,15),'titulo',1.3); ui2(p,50,570,"The water has not seen sunlight for\nmore than a million years.",n('open',40),(90,90,95),'texto',1.4); ui2(p,50,670,"By Anna Reyes  |  5 min read",n('open',30),(120,120,125),'menu')
+p.panel(0,720,W,600,1); ui2(p,50,1355,"The drilling camp at sunrise. Photo: Leo Marsh",n('open',28),(120,120,125),'texto'); y=1420
+for body in ("For decades, researchers believed that\nnothing could survive under so much ice.\nLast winter, a small team proved them wrong.","\"We heard it before we saw it,\" said Marsh,\nwho led the expedition. \"It sounded like\nrain falling inside a cathedral.\""): k=body.count('\n')+1; hh=k*64; ui2(p,50,y+hh/2,body,n('mer',40),(35,35,38),'texto',1.6); y+=hh+44
+p.d.rectangle((50,y+10,58,y+150),fill=(190,30,45)); ui2(p,90,y+80,"What else is waiting for us\ndown there?",n('merb',46),(35,35,38),'texto',1.4); label(p,540,y+260,"Subscribe to keep reading",n('openb',38),(255,255,255),(190,30,45),'botao',2.2,60,40); p.save(88)
+# 22 forum escuro com respostas dentro de respostas
+p=Page('22-forum',(11,20,22)); ui2(p,60,60,'9:41',n('robm',34),(235,235,235)); ui2(p,40,150,"u/oldreader • 5h",n('robm',32),(140,155,160),'nome'); ui2(p,40,250,"My neighbor has been stealing my\nWi-Fi, so I renamed the network",n('robb',48),(235,240,242),'titulo',1.3)
+ui2(p,40,470,"It now says \"I can see what you watch\".\nThis morning he left a cake at my door\nand won't look me in the eyes. Should I\ntell him the truth?",n('rob',40),(200,210,214),'texto',1.4); ui2(p,60,640,"2.3K",n('robm',32),(200,210,214)); ui2(p,300,640,"418 comments",n('robm',32),(200,210,214),'texto'); ui2(p,800,640,"Share",n('robm',32),(200,210,214),'botao'); p.d.rectangle((0,700,W,712),fill=(0,0,0)); ui2(p,40,760,"Sort by: Best",n('robm',32),(140,155,160),'botao'); y=820
+for lv,who,t in ((0,"u/tinyviolin • 4h","Never tell him. You get free cake now."),(1,"u/oldreader • 4h","It was a really good cake, to be fair."),(2,"u/mossandstone • 3h","Then rename it again and see if\nyou get cookies."),(0,"u/kdramafan • 2h","Plot twist: he bakes for everyone and\nhas no idea what you are talking about."),(1,"u/notalawyer • 1h","This is how the best friendships start.\nInvite him over for coffee."),(0,"u/quietstorm • 12m","I tried this once. My neighbor changed\nhis own network to \"No you can't\".")):
+    x=40+lv*56; k=t.count('\n')+1; hh=74+k*54
+    for j in range(lv): p.d.line((40+j*56+10,y,40+j*56+10,y+hh),fill=(50,65,70),width=3)
+    ui2(p,x,y+24,who,n('robm',30),(140,155,160),'nome'); ui2(p,x,y+60+k*27,t,n('rob',38),(215,223,226),'texto',1.42); ui2(p,x,y+hh+26,"Reply",n('robm',28),(140,155,160),'botao'); y+=hh+80
+p.save(90)
+# 23 jogo de celular: caixa de fala transparente, missao, aviso de comando
+p=Page('23-jogo',(30,40,30)); p.im.paste(ImageEnhance.Brightness(art(3,W,H,tint=(40,90,50))).enhance(1.15),(0,0)); p.d=ImageDraw.Draw(p.im)
+def glass(x,y,w,h,c,r=24):
+    a=Image.new('RGBA',(w,h),(0,0,0,0)); ImageDraw.Draw(a).rounded_rectangle((0,0,w-1,h-1),radius=r,fill=c); p.im.paste(a,(x,y),a); p.d=ImageDraw.Draw(p.im)
+glass(560,120,480,190,(0,0,0,130)); ui2(p,590,170,"MAIN QUEST",n('osw',34),(255,205,90),'titulo'); ui2(p,590,245,"Find the healer before\nthe moon rises",n('open',34),(255,255,255),'texto',1.35); p.lines(540,560,"The Whispering Forest",n('merb',66),(255,255,255),stroke=3,sf=(20,30,20),kind='titulo')
+p.lines(330,980,"-248",n('osw',80),(255,90,60),stroke=6,sf=(255,255,255),kind='som'); p.lines(720,1130,"CRITICAL HIT!",n('russo',64),(255,220,60),stroke=6,sf=(120,30,0),kind='grito'); glass(240,1400,600,96,(0,0,0,150),48); p.lines(540,1448,"Hold to climb",n('openb',40),(255,255,255),kind='botao')
+glass(40,1700,1000,430,(12,16,28,215)); glass(80,1660,330,80,(200,150,60,255),16); p.lines(245,1700,"Elder Mara",n('merb',38),(30,20,5),kind='nome'); ui2(p,90,1880,"You carry your father's sword, but not\nhis anger. Good. The forest does not\nopen its doors to angry men.",n('mer',42),(245,240,228),'fala',1.55); ui2(p,780,2075,"Continue",n('openb',34),(255,205,90),'botao'); label(p,250,2230,"I need your help.",n('openb',36),(255,255,255),(60,80,120),'botao',2.2,50,20); label(p,770,2230,"Who told you that?",n('openb',36),(255,255,255),(60,80,120),'botao',2.2,50,20); p.save(86)
+# 24 romance da web, folha sepia, com janelas de sistema no meio
+p=Page('24-romance',(244,236,216)); ui2(p,60,60,'9:41',n('robm',34),(90,75,55)); p.lines(540,190,"Chapter 87: The Weakest Hero",n('serifb',54),(60,45,30),kind='titulo'); y=280
+for k0,body in ((0,"The dungeon shook. Dust fell from the\nceiling, and somewhere in the dark, a\nthousand eyes opened at once."),(0,"Kai didn't run. He was too tired to run."),(1,"[Ding! You have been noticed by the\nDungeon Master.]"),(0,"'Great,' he thought. 'As if my day couldn't\nget any worse.'"),(1,"[Hidden quest unlocked: Survive for ten\nminutes. Reward: ???]"),(0,"\"Ten minutes?\" He laughed until his ribs\nhurt. \"I couldn't even survive high school!\""),(0,"Then the first pair of eyes blinked, and\nthe laughter died in his throat."),(0,"To be continued...")):
+    k=body.count('\n')+1; hh=k*68
+    if k0: p.d.rectangle((60,y-4,1020,y+hh+20),fill=(228,216,188),outline=(150,120,80),width=3); ui2(p,90,y+hh/2+8,body,n('robm',38),(90,60,20),'sistema',68/38); y+=hh+60
+    else: ui2(p,70,y+hh/2,body,n('serif',42),(60,48,35),'texto',68/42); y+=hh+42
+label(p,280,2240,"Previous",n('robm',36),(255,250,240),(150,120,80),'botao',2.4,70,20); label(p,800,2240,"Next chapter",n('robm',36),(255,250,240),(150,120,80),'botao',2.4,70,20); p.save(90)
+# 25 historia: etiquetas coloridas, letra solta na foto
+p=Page('25-historia',(0,0,0)); p.im.paste(art(1,W,H),(0,0)); p.d=ImageDraw.Draw(p.im); p.d.rectangle((0,0,W,150),fill=(0,0,0)); ui2(p,150,90,"lena.travels  3h",n('robm',34),(255,255,255),'nome')
+label(p,540,420,"I quit my job to\ntravel the world",n('robb',64),(20,20,20),(255,255,255),'titulo',1.45,30,16); label(p,420,800,"Best decision ever.",n('play',46),(255,255,255),(230,60,120),'texto',1.7,30,20); p.lines(620,1240,"three months, eleven countries,\nand only one lost suitcase",n('kalam',50),(255,255,255),1.3,stroke=2,sf=(40,20,10),kind='narracao'); p.lines(540,1560,"no regrets",n('marker',96),(255,225,70),stroke=5,sf=(60,20,0),angle=7,kind='grito')
+p.d.rounded_rectangle((190,1760,890,2030),radius=36,fill=(255,255,255)); p.lines(540,1830,"Ask me anything",n('robb',46),(25,25,25),kind='titulo'); p.d.rounded_rectangle((230,1890,850,1990),radius=24,fill=(238,238,240)); p.lines(540,1940,"Type something...",n('rob',38),(140,140,145),kind='texto'); ui2(p,60,2260,"Send message",n('rob',38),(230,230,230),'botao'); p.save(84)
+# 26 tirinha de quatro quadros, cores chapadas, fala sem balao
+p=Page('26-tirinha',(255,255,255)); p.bars()
+for i,(c,x,y0) in enumerate((((255,214,120),30,200),((150,215,225),550,200),((245,170,160),30,1270),((190,175,230),550,1270))):
+    p.d.rectangle((x,y0,x+500,y0+1030),fill=c,outline=(20,20,20),width=6); p.d.ellipse((x+150,y0+520,x+350,y0+720),fill=(255,240,225),outline=(20,20,20),width=6); p.d.rectangle((x+170,y0+720,x+330,y0+1020),fill=((90,130,200),(220,90,80),(80,160,110),(70,70,90))[i],outline=(20,20,20),width=6); p.d.ellipse((x+205,y0+595,x+225,y0+615),fill=(20,20,20)); p.d.ellipse((x+275,y0+595,x+295,y0+615),fill=(20,20,20))
+p.lines(280,330,"I'm going to sleep\nearly tonight!",n('gochi',54),(20,20,20),1.05); p.lines(800,330,"But first, just one\nquick look at\nmy phone.",n('gochi',54),(20,20,20),1.05); p.balloon(280,1450,"Did you know that\npenguins have\nknees?",n('gochi',48),gap=1.05); p.lines(800,1400,"Good morning!",n('gochi',60),(20,20,20)); p.lines(800,1540,"Why do you look\nlike a ghost?",n('gochi',50),(110,20,20),1.05); p.lines(280,2170,"3:47 A.M.",n('osw',56),(255,255,255),stroke=5,sf=(20,20,20),kind='menu'); p.save(88)
 json.dump(ALL,open(f'{OUT}/verdade.json','w'),indent=0)
 print({k:len(v) for k,v in ALL.items()})

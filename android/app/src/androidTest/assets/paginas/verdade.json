@@ -2381,5 +2381,831 @@
 ],
 "kind": "fala"
 }
+],
+"21-noticia": [
+{
+"text": "9:41",
+"lines": 1,
+"box": [
+60,
+38,
+66,
+44
+],
+"kind": "menu"
+},
+{
+"text": "SCIENCE",
+"lines": 1,
+"box": [
+50,
+195,
+122,
+39
+],
+"kind": "texto"
+},
+{
+"text": "Scientists Discover a River Hidden Two Miles Beneath the Antarctic Ice",
+"lines": 3,
+"box": [
+50,
+270,
+826,
+240
+],
+"kind": "titulo"
+},
+{
+"text": "The water has not seen sunlight for more than a million years.",
+"lines": 2,
+"box": [
+50,
+514,
+657,
+112
+],
+"kind": "texto"
+},
+{
+"text": "By Anna Reyes  |  5 min read",
+"lines": 1,
+"box": [
+50,
+650,
+402,
+39
+],
+"kind": "menu"
+},
+{
+"text": "The drilling camp at sunrise. Photo: Leo Marsh",
+"lines": 1,
+"box": [
+50,
+1337,
+603,
+36
+],
+"kind": "texto"
+},
+{
+"text": "For decades, researchers believed that nothing could survive under so much ice. Last winter, a small team proved them wrong.",
+"lines": 3,
+"box": [
+50,
+1420,
+876,
+192
+],
+"kind": "texto"
+},
+{
+"text": "\"We heard it before we saw it,\" said Marsh, who led the expedition. \"It sounded like rain falling inside a cathedral.\"",
+"lines": 3,
+"box": [
+50,
+1656,
+810,
+192
+],
+"kind": "texto"
+},
+{
+"text": "What else is waiting for us down there?",
+"lines": 2,
+"box": [
+90,
+1908,
+598,
+128
+],
+"kind": "texto"
+},
+{
+"text": "Subscribe to keep reading",
+"lines": 1,
+"box": [
+294,
+2110,
+490,
+83
+],
+"kind": "botao"
+}
+],
+"22-forum": [
+{
+"text": "9:41",
+"lines": 1,
+"box": [
+60,
+38,
+66,
+44
+],
+"kind": "menu"
+},
+{
+"text": "u/oldreader \u2022 5h",
+"lines": 1,
+"box": [
+40,
+129,
+229,
+41
+],
+"kind": "nome"
+},
+{
+"text": "My neighbor has been stealing my Wi-Fi, so I renamed the network",
+"lines": 2,
+"box": [
+40,
+188,
+738,
+124
+],
+"kind": "titulo"
+},
+{
+"text": "It now says \"I can see what you watch\". This morning he left a cake at my door and won't look me in the eyes. Should I tell him the truth?",
+"lines": 4,
+"box": [
+40,
+358,
+691,
+224
+],
+"kind": "texto"
+},
+{
+"text": "2.3K",
+"lines": 1,
+"box": [
+60,
+619,
+65,
+41
+],
+"kind": "menu"
+},
+{
+"text": "418 comments",
+"lines": 1,
+"box": [
+300,
+619,
+215,
+41
+],
+"kind": "texto"
+},
+{
+"text": "Share",
+"lines": 1,
+"box": [
+800,
+619,
+82,
+41
+],
+"kind": "botao"
+},
+{
+"text": "Sort by: Best",
+"lines": 1,
+"box": [
+40,
+739,
+182,
+41
+],
+"kind": "botao"
+},
+{
+"text": "u/tinyviolin \u2022 4h",
+"lines": 1,
+"box": [
+40,
+824,
+208,
+39
+],
+"kind": "nome"
+},
+{
+"text": "Never tell him. You get free cake now.",
+"lines": 1,
+"box": [
+40,
+880,
+631,
+53
+],
+"kind": "texto"
+},
+{
+"text": "Reply",
+"lines": 1,
+"box": [
+40,
+956,
+69,
+36
+],
+"kind": "botao"
+},
+{
+"text": "u/oldreader \u2022 4h",
+"lines": 1,
+"box": [
+96,
+1032,
+215,
+39
+],
+"kind": "nome"
+},
+{
+"text": "It was a really good cake, to be fair.",
+"lines": 1,
+"box": [
+96,
+1088,
+589,
+53
+],
+"kind": "texto"
+},
+{
+"text": "Reply",
+"lines": 1,
+"box": [
+96,
+1164,
+69,
+36
+],
+"kind": "botao"
+},
+{
+"text": "u/mossandstone \u2022 3h",
+"lines": 1,
+"box": [
+152,
+1240,
+286,
+39
+],
+"kind": "nome"
+},
+{
+"text": "Then rename it again and see if you get cookies.",
+"lines": 2,
+"box": [
+152,
+1297,
+529,
+106
+],
+"kind": "texto"
+},
+{
+"text": "Reply",
+"lines": 1,
+"box": [
+152,
+1426,
+69,
+36
+],
+"kind": "botao"
+},
+{
+"text": "u/kdramafan \u2022 2h",
+"lines": 1,
+"box": [
+40,
+1502,
+231,
+39
+],
+"kind": "nome"
+},
+{
+"text": "Plot twist: he bakes for everyone and has no idea what you are talking about.",
+"lines": 2,
+"box": [
+40,
+1559,
+657,
+106
+],
+"kind": "texto"
+},
+{
+"text": "Reply",
+"lines": 1,
+"box": [
+40,
+1688,
+69,
+36
+],
+"kind": "botao"
+},
+{
+"text": "u/notalawyer \u2022 1h",
+"lines": 1,
+"box": [
+96,
+1764,
+234,
+39
+],
+"kind": "nome"
+},
+{
+"text": "This is how the best friendships start. Invite him over for coffee.",
+"lines": 2,
+"box": [
+96,
+1821,
+633,
+106
+],
+"kind": "texto"
+},
+{
+"text": "Reply",
+"lines": 1,
+"box": [
+96,
+1950,
+69,
+36
+],
+"kind": "botao"
+},
+{
+"text": "u/quietstorm \u2022 12m",
+"lines": 1,
+"box": [
+40,
+2026,
+260,
+39
+],
+"kind": "nome"
+},
+{
+"text": "I tried this once. My neighbor changed his own network to \"No you can't\".",
+"lines": 2,
+"box": [
+40,
+2083,
+643,
+106
+],
+"kind": "texto"
+},
+{
+"text": "Reply",
+"lines": 1,
+"box": [
+40,
+2212,
+69,
+36
+],
+"kind": "botao"
+}
+],
+"23-jogo": [
+{
+"text": "MAIN QUEST",
+"lines": 1,
+"box": [
+590,
+148,
+165,
+44
+],
+"kind": "titulo"
+},
+{
+"text": "Find the healer before the moon rises",
+"lines": 2,
+"box": [
+590,
+200,
+351,
+90
+],
+"kind": "texto"
+},
+{
+"text": "The Whispering Forest",
+"lines": 1,
+"box": [
+165,
+523,
+748,
+73
+],
+"kind": "titulo"
+},
+{
+"text": "-248",
+"lines": 1,
+"box": [
+256,
+935,
+147,
+89
+],
+"kind": "som"
+},
+{
+"text": "CRITICAL HIT!",
+"lines": 1,
+"box": [
+492,
+1094,
+454,
+71
+],
+"kind": "grito"
+},
+{
+"text": "Hold to climb",
+"lines": 1,
+"box": [
+407,
+1426,
+265,
+44
+],
+"kind": "botao"
+},
+{
+"text": "Elder Mara",
+"lines": 1,
+"box": [
+141,
+1679,
+206,
+42
+],
+"kind": "nome"
+},
+{
+"text": "You carry your father's sword, but not his anger. Good. The forest does not open its doors to angry men.",
+"lines": 3,
+"box": [
+90,
+1782,
+757,
+195
+],
+"kind": "fala"
+},
+{
+"text": "Continue",
+"lines": 1,
+"box": [
+780,
+2053,
+154,
+44
+],
+"kind": "botao"
+},
+{
+"text": "I need your help.",
+"lines": 1,
+"box": [
+99,
+2190,
+300,
+79
+],
+"kind": "botao"
+},
+{
+"text": "Who told you that?",
+"lines": 1,
+"box": [
+599,
+2190,
+340,
+79
+],
+"kind": "botao"
+}
+],
+"24-romance": [
+{
+"text": "9:41",
+"lines": 1,
+"box": [
+60,
+38,
+66,
+44
+],
+"kind": "menu"
+},
+{
+"text": "Chapter 87: The Weakest Hero",
+"lines": 1,
+"box": [
+128,
+160,
+822,
+60
+],
+"kind": "titulo"
+},
+{
+"text": "The dungeon shook. Dust fell from the ceiling, and somewhere in the dark, a thousand eyes opened at once.",
+"lines": 3,
+"box": [
+70,
+280,
+763,
+204
+],
+"kind": "texto"
+},
+{
+"text": "Kai didn't run. He was too tired to run.",
+"lines": 1,
+"box": [
+70,
+526,
+769,
+68
+],
+"kind": "texto"
+},
+{
+"text": "[Ding! You have been noticed by the Dungeon Master.]",
+"lines": 2,
+"box": [
+90,
+644,
+603,
+136
+],
+"kind": "sistema"
+},
+{
+"text": "'Great,' he thought. 'As if my day couldn't get any worse.'",
+"lines": 2,
+"box": [
+70,
+832,
+810,
+136
+],
+"kind": "texto"
+},
+{
+"text": "[Hidden quest unlocked: Survive for ten minutes. Reward: ???]",
+"lines": 2,
+"box": [
+90,
+1018,
+666,
+136
+],
+"kind": "sistema"
+},
+{
+"text": "\"Ten minutes?\" He laughed until his ribs hurt. \"I couldn't even survive high school!\"",
+"lines": 2,
+"box": [
+70,
+1206,
+850,
+136
+],
+"kind": "texto"
+},
+{
+"text": "Then the first pair of eyes blinked, and the laughter died in his throat.",
+"lines": 2,
+"box": [
+70,
+1384,
+772,
+136
+],
+"kind": "texto"
+},
+{
+"text": "To be continued...",
+"lines": 1,
+"box": [
+70,
+1562,
+351,
+68
+],
+"kind": "texto"
+},
+{
+"text": "Previous",
+"lines": 1,
+"box": [
+209,
+2197,
+140,
+86
+],
+"kind": "botao"
+},
+{
+"text": "Next chapter",
+"lines": 1,
+"box": [
+696,
+2197,
+206,
+86
+],
+"kind": "botao"
+}
+],
+"25-historia": [
+{
+"text": "lena.travels  3h",
+"lines": 1,
+"box": [
+150,
+68,
+230,
+44
+],
+"kind": "nome"
+},
+{
+"text": "I quit my job to travel the world",
+"lines": 2,
+"box": [
+317,
+328,
+444,
+184
+],
+"kind": "titulo"
+},
+{
+"text": "Best decision ever.",
+"lines": 1,
+"box": [
+214,
+761,
+411,
+78
+],
+"kind": "texto"
+},
+{
+"text": "three months, eleven countries, and only one lost suitcase",
+"lines": 2,
+"box": [
+268,
+1175,
+703,
+130
+],
+"kind": "narracao"
+},
+{
+"text": "no regrets",
+"lines": 1,
+"box": [
+286,
+1506,
+507,
+107
+],
+"kind": "grito"
+},
+{
+"text": "Ask me anything",
+"lines": 1,
+"box": [
+367,
+1804,
+345,
+51
+],
+"kind": "titulo"
+},
+{
+"text": "Type something...",
+"lines": 1,
+"box": [
+390,
+1919,
+300,
+42
+],
+"kind": "texto"
+},
+{
+"text": "Send message",
+"lines": 1,
+"box": [
+60,
+2235,
+249,
+49
+],
+"kind": "botao"
+}
+],
+"26-tirinha": [
+{
+"text": "manhwalivre.net/ler/cap-12",
+"lines": 1,
+"box": [
+130,
+97,
+500,
+40
+],
+"kind": "url"
+},
+{
+"text": "I'm going to sleep early tonight!",
+"lines": 2,
+"box": [
+82,
+274,
+394,
+112
+],
+"kind": "fala"
+},
+{
+"text": "But first, just one quick look at my phone.",
+"lines": 3,
+"box": [
+607,
+246,
+384,
+168
+],
+"kind": "fala"
+},
+{
+"text": "Did you know that penguins have knees?",
+"lines": 3,
+"box": [
+93,
+1375,
+373,
+150
+],
+"kind": "fala"
+},
+{
+"text": "Good morning!",
+"lines": 1,
+"box": [
+618,
+1366,
+363,
+67
+],
+"kind": "fala"
+},
+{
+"text": "Why do you look like a ghost?",
+"lines": 2,
+"box": [
+628,
+1488,
+344,
+104
+],
+"kind": "fala"
+},
+{
+"text": "3:47 A.M.",
+"lines": 1,
+"box": [
+177,
+2139,
+204,
+62
+],
+"kind": "menu"
+}
 ]
 }
