@@ -42,6 +42,27 @@ class Look(val background: Int, val foreground: Int, val outline: Int, val stem:
             }
         }
 
+        /** Pesos que na verdade sao outra letra: a dos quadrinhos, e a dos gritos deles. */
+        const val COMIC = 1000
+        const val SHOUT = 2000
+
+        /** Quanto a letra pedida precisa crescer para parecer do tamanho da comum. */
+        fun growth(weight: Int) = if (weight == COMIC) 1.08f else 1f
+
+        /**
+         * Num quadrinho a fala sai com letra de quadrinho, e o grito com a de grito. E um quadrinho a pagina que tem balao redondo; nela
+         * valem tambem as caixas de narracao e o que esta escrito em cima do desenho, em maiusculas.
+         */
+        fun letter(blocks: List<Block>) {
+            fun capitals(block: Block) = block.text.count { it.isLetter() }.let { all -> all >= 2 && block.text.count { it.isUpperCase() } >= all * .8 }
+            fun spoken(block: Block) = block.balloon != null && block.balloon.fill < .88f && block.text.count { it.isLetter() } >= 2
+            val speech = blocks.filter { it.look != null && spoken(it) }
+            if (speech.none { it.lines.size > 1 } && speech.count(::capitals) < 2) return
+            val drawn = blocks.filter { it.look != null && !it.vertical && (it.balloon != null || capitals(it)) }
+            val usual = drawn.map { it.letter }.sorted()[drawn.size / 2]
+            for (block in drawn) block.look!!.weight = if (capitals(block) && block.letter > usual * 1.45f && block.look!!.weight >= 600) SHOUT else COMIC
+        }
+
         private fun near(a: Int, b: Int) = Math.abs((a shr 16 and 255) - (b shr 16 and 255)) + Math.abs((a shr 8 and 255) - (b shr 8 and 255)) + Math.abs((a and 255) - (b and 255)) < 120
     }
 }
@@ -94,6 +115,27 @@ object Eye {
         return Look(out[0], out[1], out[2], out[3] / 10000f, Box(out[4], out[5], out[6], out[7]), out[8], block.prose)
     }
 
+    /** As linhas com o balao em que cada uma esta. */
+    fun balloons(image: Pixels, lines: List<Line>): List<Line> {
+        if (lines.isEmpty()) return lines
+        val boxes = IntArray(lines.size * 4)
+        for ((i, line) in lines.withIndex()) {
+            boxes[i * 4] = line.box.x
+            boxes[i * 4 + 1] = line.box.y
+            boxes[i * 4 + 2] = line.box.w
+            boxes[i * 4 + 3] = line.box.h
+        }
+        val out = balloons(image.data, image.width, image.height, image.stride, boxes) ?: return lines
+        val found = ArrayList<Balloon>()
+        var at = 1 + lines.size
+        while (at < out.size) {
+            val rows = out[at + 2]
+            found += Balloon(out[at], out[0], out[at + 1] / 1000f, out.copyOfRange(at + 3, at + 3 + rows * 2))
+            at += 3 + rows * 2
+        }
+        return lines.mapIndexed { i, line -> if (out[1 + i] < 0 || line.vertical) line else line.copy(balloon = found[out[1 + i]]) }
+    }
+
     /** Ver Ink.fit: sete numeros por linha, que voltam acertados. */
     internal fun ink(image: Pixels, lines: IntArray) = ink(image.data, image.width, image.height, image.stride, lines)
 
@@ -132,6 +174,7 @@ object Eye {
     @JvmStatic private external fun tone(data: ByteBuffer, width: Int, height: Int, stride: Int, wasTimes: Float, wasPlus: Float, isTimes: Float, isPlus: Float)
     @JvmStatic private external fun veil(data: ByteBuffer, width: Int, height: Int, stride: Int, x: Int, y: Int, w: Int, h: Int, paint: ByteBuffer, wide: Int, tall: Int, opacity: Float, wasTimes: Float, wasPlus: Float, isTimes: Float, isPlus: Float)
     @JvmStatic private external fun look(data: ByteBuffer, width: Int, height: Int, stride: Int, lines: IntArray, lineHeight: Int, letter: Float, out: IntArray)
+    @JvmStatic private external fun balloons(data: ByteBuffer, width: Int, height: Int, stride: Int, lines: IntArray): IntArray?
     @JvmStatic private external fun ink(data: ByteBuffer, width: Int, height: Int, stride: Int, lines: IntArray)
     @JvmStatic private external fun behind(data: ByteBuffer, width: Int, height: Int, stride: Int, x: Int, y: Int, w: Int, h: Int, lineHeight: Int, ink: Int, edge: Int): IntArray
     @JvmStatic private external fun sign(data: ByteBuffer, width: Int, height: Int, stride: Int, cell: Int, into: ByteArray)

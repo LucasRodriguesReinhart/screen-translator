@@ -40,11 +40,15 @@ internal object Brazilian {
     /** Palavras que ficam entre o sujeito e o verbo ("voce [ja nao me] ligou"). */
     fun comesAfterSubject(word: String) = letters(word).lowercase() in BrazilianWords.between
 
-    /** Frases curtas de menus, que sozinhas nao dizem o sentido ("Save", "Level up"); null = traduzir. */
+    /** Frases curtas que sozinhas nao dizem o sentido ("Save", "HUH?"); null = traduzir. */
     fun phrase(english: String): String? {
+        val start = english.indexOfFirst { it.isLetterOrDigit() }
+        if (start < 0) return null
         val end = english.indexOfLast { it.isLetterOrDigit() } + 1
-        val found = BrazilianWords.phrases[english.substring(0, end).trim().lowercase()] ?: return null
-        return found + english.substring(end)
+        val found = BrazilianWords.phrases[english.substring(start, end).replace('’', '\'').lowercase()] ?: return null
+        val close = english.substring(end)
+        // "Hã? O quê" ja traz a sua pergunta: so a do fim vem do original.
+        return english.substring(0, start) + found + close
     }
 
     // Antes de m e n o Brasil fecha a vogal: "-ónico", "-émico".

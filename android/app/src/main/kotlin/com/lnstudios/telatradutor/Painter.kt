@@ -51,8 +51,8 @@ class Placer(private val context: Context, private val engine: Engine) {
         private set
 
     /** As frases da imagem que tem o que traduzir. */
-    fun blocks(lines: List<Line>, least: Float = .4f): List<Block> =
-        Grouper.group(lines).filter { Script.hasWords(it.text) && it.confidence >= least }
+    fun blocks(lines: List<Line>, target: String, least: Float = .4f): List<Block> =
+        Grouper.group(lines) { a, b -> engine.apart(a.text, b.text, target) }.filter { Script.hasWords(it.text) && it.confidence >= least }
 
     /** [obstacles]: os que estao entre [blocks] so para ninguem passar por cima. */
     fun place(image: Pixels, area: Box, blocks: List<Block>, source: String?, target: String, options: LayoutOptions, stop: Stop, obstacles: Set<Block> = emptySet()): List<Placed> {
@@ -71,6 +71,7 @@ class Placer(private val context: Context, private val engine: Engine) {
         }
         for (block in blocks) if (block.translation != null) block.look = Eye.look(image, block)
         Look.agree(blocks)
+        Look.letter(blocks)
         stop.check()
         val captions = Layout(Wrapper(measurer), area, blocks, options).arrange()
         stop.check()
@@ -106,7 +107,8 @@ class Painter(private val context: Context) {
             }
             paper.color = OPAQUE
         }
-        canvas.drawRoundRect(rect, corner, corner, paper)
+        if (c.patches.isEmpty()) canvas.drawRoundRect(rect, corner, corner, paper)
+        else for (patch in c.patches) canvas.drawRect(patch.x.toFloat(), patch.y.toFloat(), patch.right.toFloat(), patch.bottom.toFloat(), paper)
 
         pen.typeface = Fonts.of(context, c.weight)
         pen.textSize = c.fontPx

@@ -42,10 +42,15 @@ object Script {
             if (c in '\u3041'..'\u9FFF' || c in '\uAC00'..'\uD7A3') asian++
         }
         if (letters == 0 || letters == 1 && asian == 0) return false
-        if (clean.length >= 400 || ' ' in clean) return true
+        if (clean.length >= 400) return true
         val low = clean.lowercase()
+        if (ADDRESS.matches(low)) return false
+        if (' ' in clean) return true
         return !(low.startsWith("http") || low.startsWith("www.") || "://" in low || '@' in low && '.' in low)
     }
+
+    // "manhwalivre.net/ler/cap-12", inteiro ou partido pelo leitor de texto; "r/livros", "@ana".
+    private val ADDRESS = Regex("(?:https?://)?[\\p{L}\\d-]+(?:\\.[\\p{L}\\d-]+)*\\.(?:com|net|org|br|io|app|co|me|tv|gg|xyz|info|dev|site|online|to|cc|pt|uk|us|edu|gov)(?:[/:?#]\\s?\\S*(?: ?/\\S*)*(?: \\S{1,3})?)?|[ru]/\\s?[\\p{L}\\d_-]+|[@#][\\p{L}\\d_.-]+")
 
     private const val OPENERS = "「『（(【［[〈《“‘"
     private const val CLOSERS = "」』）)】］]〉》”’"
@@ -81,7 +86,12 @@ object Script {
     private val SMALL_L = Regex("(?<![^\\s\"“(—-])l(?=['’](?:m|ll|ve|d)\\b|\\s+(?:am|was|have|had|will|would|could|can|can['’]t|do|don['’]t|did|didn['’]t|know|knew|think|thought|want|need|love|like|see|saw|said|just|never|went|got|feel|hope|wish|guess|mean|should|must|might|may)\\b)")
 
     /** O "I" sozinho do ingles, que o leitor de texto confunde com um traco em pe ou com um l. "Inicio | Sobre" fica como esta. */
-    fun mend(text: String): String = if ('|' in text || 'l' in text) SMALL_L.replace(BAR.replace(text, "I"), "I") else text
+    fun mend(text: String): String {
+        var t = if ('|' in text || 'l' in text) SMALL_L.replace(BAR.replace(text, "I"), "I") else text
+        // O colchete das janelas de sistema dos quadrinhos: "[YOU HAVE LEVELED UP!J".
+        if (t.length > 3 && t[0] == '[' && ']' !in t && t.last() in "JlI1|") t = t.dropLast(1) + "]"
+        return t
+    }
 
     fun endsSentence(text: String): Boolean {
         val end = text.trimEnd('"', '\'', ')', ']', '」', '』', '）', '”', '’', '»', ' ')
@@ -95,6 +105,8 @@ object Script {
         isCjk(a.last()) || isCjk(b.first()) -> a + b
         // Palavra partida no fim da linha.
         a.length > 1 && a.last() == '-' && a[a.length - 2].isLowerCase() && b.first().isLowerCase() -> a.dropLast(1) + b
+        // Num balao em maiusculas tambem ("I OVER-" "SLEPT"), menos quem gagueja ("W-" "WAIT").
+        a.length > 2 && a.last() == '-' && a[a.length - 2].isUpperCase() && a[a.length - 3].isLetter() && b.first().isUpperCase() -> a.dropLast(1) + b
         else -> "$a $b"
     }
 }

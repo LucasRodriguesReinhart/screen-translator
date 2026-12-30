@@ -276,7 +276,7 @@ class Follower(private val context: Context, private val reader: Reader, private
                 return
             }
             val placer = Placer(context, engine)
-            val blocks = placer.blocks(lines)
+            val blocks = placer.blocks(lines, choice.target)
             // O que ja esta traduzido na tela ocupa lugar, e nada mais.
             val taken = kept.map { Block(listOf(Line(it.placed.caption.box, "x")), false) }
             val placed = placer.place(page.pixels, area, blocks + taken, choice.source, choice.target, options(), stop, obstacles = taken.toSet())

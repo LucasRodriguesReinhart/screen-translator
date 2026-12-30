@@ -7,7 +7,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-add_library(motor SHARED modelo.cpp olho.cpp jni.cpp)
+add_library(motor SHARED modelo.cpp olho.cpp balao.cpp jni.cpp)
 # O tradutor e pequeno e trabalha o tempo todo: sempre com a otimizacao maxima, tambem na versao de testes.
 target_compile_options(motor PRIVATE -O3 -ffast-math -fno-finite-math-only -fvisibility=hidden -fvisibility-inlines-hidden -Wall -Wextra -Wno-psabi -Wno-ignored-attributes)
 if(ANDROID)

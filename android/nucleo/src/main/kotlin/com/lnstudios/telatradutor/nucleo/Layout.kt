@@ -36,12 +36,14 @@ data class Caption(
     val leading: Int,
     /** Onde comeca a primeira linha. */
     val top: Int,
+    /** Os pedacos da caixa que o papel cobre; vazio = ela toda. Num balao redondo os cantos dela sao desenho. */
+    val patches: List<Box> = emptyList(),
 ) {
     val text get() = block.translation!!
 }
 
-/** Texto partido em linhas numa largura. */
-class Wrapped(val lines: List<String>, val width: Float)
+/** Texto partido em linhas numa largura. [full]: quanto a linha mais cheia ocupa da dela; [uneven]: o quanto umas sobram mais que as outras. */
+class Wrapped(val lines: List<String>, val width: Float, val full: Float = 1f, val uneven: Float = 0f)
 
 /** Parte o texto em linhas. As larguras das palavras sao medidas uma vez e servem a qualquer tamanho de letra. */
 class Wrapper(private val measurer: TextMeasurer) {
@@ -99,6 +101,56 @@ class Wrapper(private val measurer: TextMeasurer) {
         }
         if (line.isNotEmpty()) lines += line.toString()
         return Wrapped(lines, max(widest, width))
+    }
+
+    /**
+     * Em tantas linhas quantas larguras, cada uma com a sua, e todas cheias por igual: numa forma redonda as do meio saem maiores que as das
+     * pontas. null se nao cabe.
+     */
+    fun shape(text: String, fontPx: Float, widths: FloatArray, weight: Int): Wrapped? {
+        val words = words(text, weight)
+        val space = spaces.getOrPut(weight) { measurer.width("a a", weight) - measurer.width("aa", weight) } * fontPx
+        val count = words.size
+        if (count < widths.size || words.any { it.breaks }) return null
+        // cost[i]: a melhor conta com as linhas ate aqui e as i primeiras palavras nelas.
+        var cost = FloatArray(count + 1) { if (it == 0) 0f else Float.MAX_VALUE }
+        val cuts = Array(widths.size) { IntArray(count + 1) }
+        for ((l, room) in widths.withIndex()) {
+            val next = FloatArray(count + 1) { Float.MAX_VALUE }
+            for (from in 0 until count) {
+                if (cost[from] == Float.MAX_VALUE) continue
+                var width = 0f
+                for (to in from + 1..count) {
+                    val word = words[to - 1]
+                    width += word.width * fontPx + if (word.spaced && to - 1 > from) space else 0f
+                    if (width > room) break
+                    val spare = (room - width) / room
+                    val total = cost[from] + spare * spare
+                    if (total < next[to]) { next[to] = total; cuts[l][to] = from }
+                }
+            }
+            cost = next
+        }
+        if (cost[count] == Float.MAX_VALUE) return null
+        val lines = ArrayList<String>()
+        var widest = 0f
+        var full = 0f
+        var to = count
+        for (l in widths.indices.reversed()) {
+            val from = cuts[l][to]
+            val line = StringBuilder()
+            var width = 0f
+            for (i in from until to) {
+                if (words[i].spaced && i > from) { line.append(' '); width += space }
+                line.append(words[i].text)
+                width += words[i].width * fontPx
+            }
+            lines.add(0, line.toString())
+            widest = max(widest, width)
+            full = max(full, width / widths[l])
+            to = from
+        }
+        return Wrapped(lines, widest, full, cost[count] / widths.size)
     }
 
     private val spaces = HashMap<Int, Float>()
@@ -174,13 +226,85 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
             if (blocks.any { it !== block && it.box.intersects(around) } || !free(around)) around = block.box.inflate(2, 1)
             src = around.intersect(screen)
             framed = look?.room?.let { it.x < src.x && it.y < src.y && it.right > src.right && it.bottom > src.bottom } == true
-            usual = min((block.letter * options.scale).coerceIn(options.smallest, options.largest), limits[block] ?: Float.MAX_VALUE)
+            usual = min((block.letter * options.scale * Look.growth(weight)).coerceIn(options.smallest, options.largest), limits[block] ?: Float.MAX_VALUE)
         }
 
         private fun others(box: Box, slack: Int = 0) = blocks.any { it !== block && it.box.inflate(slack, slack / 2).intersects(box) }
         private fun coversOther(box: Box) = blocks.any { it !== block && it.box.intersect(box).area > min(it.box.area, box.area) * 0.08 }
 
+        /** No balao vale a forma dele, como um letrista faria: cada linha vai ate onde o papel vai naquela altura. */
+        private val balloon = block.balloon?.takeIf { (look?.outline ?: -1) < 0 && (rows.size > 1 || it.fill < .88f) && centered(it) }
+
+        private fun centered(balloon: Balloon): Boolean {
+            if (rows.size > 1) return align == Align.Center || balloon.fill < .88f && rows.all { abs(it.centerX - src.centerX) < block.lineHeight }
+            val span = balloon.span(max(balloon.top, src.y), min(balloon.bottom, src.bottom)) ?: return false
+            return abs((span.first + span.last) / 2 - src.centerX) <= max(block.lineHeight, (span.last - span.first) / 8)
+        }
+
+        private fun lettered(balloon: Balloon): Caption? {
+            val own = block.letter * options.scale * Look.growth(weight)
+            val from = min(max(own, min(options.smallest, own * 1.15f)), limits[block] ?: Float.MAX_VALUE)
+            // Os outros textos do mesmo papel: o titulo em cima, os botoes embaixo.
+            var top = balloon.top
+            var bottom = balloon.bottom
+            for (other in blocks) if (other !== block && other.balloon === balloon) {
+                if (other.box.bottom <= src.centerY && other.box.bottom < src.y + block.lineHeight / 2) top = max(top, other.box.bottom + block.lineHeight / 3)
+                else if (other.box.y >= src.centerY && other.box.y > src.bottom - block.lineHeight / 2) bottom = min(bottom, other.box.y - block.lineHeight / 3)
+            }
+            return largest(from, max(options.smallest * .35f, own * .6f)) { shaped(balloon, it, top, bottom) }
+        }
+
+        private fun shaped(balloon: Balloon, size: Float, top: Int, bottom: Int): Caption? {
+            val pack = if (text.none { it.isLowerCase() }) 1.1f else 1.2f
+            val leading = min(max(ceil(size * pack).toInt(), min(pitch.roundToInt(), lineOf(size))), lineOf(size))
+            val margin = size * .3f
+            var best: Caption? = null
+            var least = Float.MAX_VALUE
+            for (middle in intArrayOf(src.centerY, (src.centerY + (top + bottom) / 2) / 2, (top + bottom) / 2)) {
+                for (count in 1..12) {
+                    val start = middle - count * leading / 2
+                    if (start < top + margin / 2 || start + count * leading > bottom - margin / 2) break
+                    val spare = (leading - size * .8f).toInt() / 2
+                    val widths = FloatArray(count)
+                    var narrow = false
+                    for (i in 0 until count) {
+                        val span = balloon.span(start + i * leading + spare, start + (i + 1) * leading - spare)
+                        widths[i] = if (span == null) 0f else 2 * min(src.centerX - span.first, span.last + 1 - src.centerX) - 2 * margin
+                        if (widths[i] < size) narrow = true
+                    }
+                    if (narrow) continue
+                    val wrapped = wrapper.shape(text, size, widths, weight) ?: continue
+                    // Folga dos lados e em cima: o texto no meio do balao, e nao encostado nele.
+                    val full = max(wrapped.full, count * leading / (bottom - top - margin)) + wrapped.uneven
+                    if (full < least) { least = full; best = letter(wrapped, size, start, leading) }
+                }
+                if (best != null) return best
+            }
+            return null
+        }
+
+        private fun letter(wrapped: Wrapped, size: Float, start: Int, leading: Int): Caption? {
+            val half = max(ceil(wrapped.width / 2).toInt() + PAD, max(src.centerX - src.x, src.right - src.centerX))
+            val more = block.lineHeight * 2 / 3
+            val box = Box.edges(src.centerX - half - more, min(start, src.y - more), src.centerX + half + more, max(start + wrapped.lines.size * leading, src.bottom + more)).intersect(screen)
+            return Caption(block, box, wrapped.lines, size, weight, Align.Center, (box.w - ceil(wrapped.width).toInt()) / 2, leading, start - box.y, patches(box))
+        }
+
+        /** O papel em volta do original, sem passar do balao: o leitor as vezes deixa uma letra ou um ponto fora da linha. */
+        private fun patches(box: Box): List<Box> {
+            val balloon = balloon ?: return emptyList()
+            val more = block.lineHeight * 2 / 3
+            val from = max(balloon.top, src.y - more)
+            val to = min(balloon.bottom, src.bottom + more)
+            val near = blocks.filter { it !== block && it.balloon === balloon }.map { it.box }
+            return (from until to step balloon.step).mapNotNull { y ->
+                val span = balloon.span(y, min(to, y + balloon.step)) ?: return@mapNotNull null
+                Box.edges(max(span.first + 1, src.x - more), y, min(span.last, src.right + more), y + balloon.step).intersect(box).takeIf { band -> !band.isEmpty && near.none { it.intersects(band) } }
+            }
+        }
+
         fun find(): Caption? {
+            balloon?.let(::lettered)?.let { return it }
             val min = options.smallest
             // Num paragrafo, a letra um pouco menor incomoda menos que uma linha mais comprida que as dos vizinhos. Antes de a letra
             // encolher demais, a caixa usa o fundo liso em volta, e por fim cobre o desenho, se nao houver outro texto nele.
@@ -370,6 +494,8 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
             val middle = spread { it.x + it.w / 2.0 }
             val right = spread { it.right.toDouble() }
             if (middle + 0.1 * h < left && middle <= right) return Align.Center
+            // Num quadrinho so nao vai ao meio o que comeca mesmo na margem.
+            if ((block.look?.weight ?: 0) >= Look.COMIC && left > .15 * h) return Align.Center
             // Linhas da mesma largura nao dizem nada: vale o balao em volta delas, se nao e um paragrafo na margem dos outros.
             if (left < 0.5 * h && middle < 0.5 * h && block.box.w < 14 * h && framed(block, h) && blocks.none { it !== block && abs(it.box.x - block.box.x) < 0.35 * h }) return Align.Center
             return if (right + 0.25 * h < left) Align.End else Align.Start

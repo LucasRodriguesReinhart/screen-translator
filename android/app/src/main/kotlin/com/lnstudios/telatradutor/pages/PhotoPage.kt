@@ -101,7 +101,7 @@ class PhotoPage(stage: Stage, private val file: Uri, private val reading: Boolea
                 post { read(); say(null, false) }
             }
             val placer = Placer(context, app.engine)
-            val blocks = placer.blocks(lines)
+            val blocks = placer.blocks(lines, prefs.target)
             if (blocks.isEmpty()) return failed("Não encontrei texto nesta foto. Aproxime a câmera e evite reflexos.")
             post { say("Traduzindo…", true) }
             val ratio = maxOf(picture.width, picture.height) / 900f

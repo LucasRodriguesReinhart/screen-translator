@@ -25,6 +25,7 @@ internal object Marian {
 internal class PairTranslator(folder: File, pack: LanguagePack) : Closeable {
     private var handle: Long
     private val brazilian = Brazilian.appliesTo(pack.target)
+    private val english = pack.source == "en"
     private var subject = UNKNOWN
     private var subjectFirst = UNKNOWN
 
@@ -45,7 +46,13 @@ internal class PairTranslator(folder: File, pack: LanguagePack) : Closeable {
     private fun find(word: String) = Marian.find(handle, (SPACE + word).toByteArray())
 
     /** Traduz uma frase. */
-    fun translate(sentence: String): String {
+    fun translate(original: String): String {
+        if (!english) return answer(original)
+        val (sentence, shaken) = English.steady(English.mend(original))
+        return answer(sentence).let { if (shaken) English.shake(it) else it }
+    }
+
+    private fun answer(sentence: String): String {
         if (brazilian) Brazilian.phrase(sentence)?.let { return it }
         val ids = Marian.encode(handle, clean(sentence).toByteArray())
         if (ids.size <= 1) return ""
@@ -186,11 +193,15 @@ internal object LocalText {
         }
     }
 
-    /** Quantas letras tem um texto todo em maiusculas; 0 se alguma letra dele nao e maiuscula. */
+    /**
+     * Quantas letras maiusculas tem um texto escrito todo nelas; 0 se ele nao e assim. Uma ou outra minuscula e engano do leitor de
+     * texto: "THE KlNG IS DEAD".
+     */
     fun capitals(text: String): Int {
         var upper = 0
-        for (c in text) if (c.isUpperCase()) upper++ else if (c.isLetter()) return 0
-        return upper
+        var lower = 0
+        for (c in text) if (c.isUpperCase()) upper++ else if (c.isLetter()) lower++
+        return if (lower * 6 <= upper) upper else 0
     }
 
     /** Minusculas, com maiuscula no comeco das frases e no "I" do ingles. */

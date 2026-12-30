@@ -40,6 +40,12 @@ struct Ink { Rect box; float small; };
 // A caixa justa na tinta de verdade, e a altura das minusculas em pixels (0 = nao se sabe). A do leitor de texto e quase isso: corta
 // a perna de um "p" ou esquece o "I" do comeco.
 Ink ink(const Image& image, Rect line, const Said& said);
+// Um balao, um quadro de texto, uma placa: papel liso com um fim. "spans": a cada "step" pontos desde "top", de onde a onde ele vai em
+// volta do texto. "fill": quanto do retangulo em volta ele ocupa (1 = e um retangulo).
+struct Balloon { int top = 0; float fill = 0; std::vector<int32_t> spans; };
+// "of": o balao de cada linha (-1 = nenhum: papel sem fim, ou desenho).
+struct Balloons { int step = 1; std::vector<int> of; std::vector<Balloon> list; };
+Balloons balloons(const Image& image, const std::vector<Rect>& lines);
 // Colunas, linhas e as cores da malha, 0xRRGGBB. Num desenho que a malha nao segue, um no para cada ponto da caixa.
 std::vector<int32_t> behind(const Image& image, Rect box, int lineHeight, int ink, int edge);
 void sign(const Image& image, int cell, uint8_t* into);

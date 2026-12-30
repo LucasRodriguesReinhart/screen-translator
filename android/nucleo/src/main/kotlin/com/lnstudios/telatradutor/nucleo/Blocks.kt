@@ -29,10 +29,31 @@ data class Box(val x: Int, val y: Int, val w: Int, val h: Int) {
 }
 
 /**
+ * Um balao, um quadro de texto, uma placa: papel liso com um fim. [spans]: a cada [step] pontos desde [top], de onde a onde ele vai em
+ * volta do texto. [fill]: quanto do retangulo em volta ele ocupa (1 = e um retangulo).
+ */
+class Balloon(val top: Int, val step: Int, val fill: Float, private val spans: IntArray) {
+    val rows get() = spans.size / 2
+    val bottom get() = top + rows * step
+    fun left(row: Int) = spans[row * 2]
+    fun right(row: Int) = spans[row * 2 + 1]
+
+    /** De onde a onde da para escrever entre estas duas alturas; null fora dele. */
+    fun span(from: Int, to: Int): IntRange? {
+        if (from < top || to > bottom || to <= from) return null
+        var left = Int.MIN_VALUE
+        var right = Int.MAX_VALUE
+        for (row in (from - top) / step..(to - 1 - top) / step) { left = max(left, left(row)); right = min(right, right(row)) }
+        return if (left < right) left until right else null
+    }
+}
+
+/**
  * Uma linha lida na imagem. [group]: o paragrafo em que o leitor de texto a pos (-1 = nao disse). [tight]: a caixa ainda e a do leitor,
  * justa na tinta, e falta passar por [Ink.fit]. [letter]: o tamanho da nossa letra que parece igual a dela (0 = nao se mediu).
+ * [balloon]: o balao em que ela esta.
  */
-data class Line(val box: Box, val text: String, val confidence: Float = 1f, val vertical: Boolean = false, val group: Int = -1, val tight: Boolean = false, val letter: Float = 0f)
+data class Line(val box: Box, val text: String, val confidence: Float = 1f, val vertical: Boolean = false, val group: Int = -1, val tight: Boolean = false, val letter: Float = 0f, val balloon: Balloon? = null)
 
 /** Frase ou paragrafo na tela. */
 class Block(val lines: List<Line>, val vertical: Boolean) {
@@ -45,12 +66,19 @@ class Block(val lines: List<Line>, val vertical: Boolean) {
 
     /** O tamanho da nossa letra que parece igual. Quanto mais comprida a linha, mais certa a medida. */
     val letter = lines.filter { it.letter > 0 && !vertical }.let { known ->
-        if (known.isEmpty()) em else (known.sumOf { it.letter.toDouble() * min(it.text.length, 30) } / known.sumOf { min(it.text.length, 30) }).toFloat()
+        if (known.isEmpty()) return@let em
+        // Uma linha torta mede errado: longe da do meio, nao conta.
+        val middle = known.map { it.letter }.sorted()[known.size / 2]
+        val sound = known.filter { it.letter in middle * .8f..middle * 1.25f }
+        (sound.sumOf { it.letter.toDouble() * min(it.text.length, 30) } / sound.sumOf { min(it.text.length, 30) }).toFloat()
     }
 
     /** Texto corrido: umas 45 letras ou mais. */
     val prose get() = !vertical && box.w * lines.size > lineHeight * 16
     val confidence = (lines.sumOf { it.confidence.toDouble() * it.text.length } / lines.sumOf { it.text.length }).toFloat()
+
+    /** O balao em que o texto esta. */
+    val balloon = lines.firstNotNullOfOrNull { it.balloon }.takeIf { !vertical }
 
     var translation: String? = null
 
@@ -63,14 +91,15 @@ const val LETTERS_IN_LINE = .8f
 
 /** Junta linhas da mesma frase ou paragrafo sem fundir itens independentes. As mesmas regras do programa de PC (TextGrouper). */
 object Grouper {
-    fun group(all: List<Line>): List<Block> {
+    /** [apart]: duas linhas em linguas diferentes, que nao sao do mesmo texto por mais perto que estejam. */
+    fun group(all: List<Line>, apart: (Line, Line) -> Boolean = { _, _ -> false }): List<Block> {
         val lines = withoutReadings(all.filter { it.text.isNotBlank() })
         val blocks = ArrayList<MutableList<Line>>()
         for (line in merged(lines.filter { !it.vertical }).sortedWith(compareBy({ it.box.y }, { it.box.x }))) {
-            val target = blocks.lastOrNull { continues(it, line) }
+            val target = blocks.lastOrNull { continues(it, line) && !(it.last().balloon == null && apart(it.last(), line)) }
             if (target != null) target += line else blocks += mutableListOf(line)
         }
-        joinSentences(blocks)
+        joinSentences(blocks, apart)
         return (blocks.map { Block(it, false) } + columns(lines.filter { it.vertical })).sortedWith(compareBy({ it.box.y }, { it.box.x }))
     }
 
@@ -100,34 +129,54 @@ object Grouper {
                 val a = it.box
                 val h = min(a.h, b.h)
                 val gap = b.x - a.right
-                gap < h * 0.45 && gap > -h && abs(a.centerY - b.centerY) < h * 0.35 && max(a.h, b.h) < h * 1.35
+                it.balloon === line.balloon && gap < h * 0.45 && gap > -h && abs(a.centerY - b.centerY) < h * 0.35 && max(a.h, b.h) < h * 1.35
             }
             if (index < 0) merged += line
-            else merged[index] = merged[index].let { Line(it.box.union(b), Script.join(it.text, line.text), min(it.confidence, line.confidence), false, it.group, letter = if (it.text.length >= line.text.length) it.letter else line.letter) }
+            else merged[index] = merged[index].let { Line(it.box.union(b), Script.join(it.text, line.text), min(it.confidence, line.confidence), false, it.group, letter = if (it.text.length >= line.text.length) it.letter else line.letter, balloon = it.balloon) }
         }
         return merged
     }
 
     private fun aligned(a: Box, b: Box, h: Int) = abs(a.x - b.x) <= h * 1.2 || abs(a.centerX - b.centerX) <= h * 1.2
 
+    /** Quanto a letra de uma linha e maior que a da outra. */
+    private fun ratio(a: Line, b: Line): Float {
+        val (one, two) = if (a.letter > 0 && b.letter > 0) a.letter to b.letter else a.box.h.toFloat() to b.box.h.toFloat()
+        return max(one, two) / max(1f, min(one, two))
+    }
+
+    /** Cada uma num balao: sao duas falas, por mais perto que estejam. */
+    private fun parted(a: Line, b: Line) = a.balloon != null && b.balloon != null && a.balloon !== b.balloon
+
     private fun continues(block: List<Line>, line: Line): Boolean {
-        val last = block.last().box
+        val above = block.last()
+        val last = above.box
         val b = line.box
+        if (parted(above, line)) return false
         val h = min(last.h, b.h)
-        if (max(last.h, b.h) > h * 1.3) return false
         val gap = b.y - last.bottom
+        val tall = max(last.h, b.h)
+        val sizes = ratio(above, line)
+        val starts = abs(last.x - b.x) <= h * 0.3
+        val capital = line.text.first { !it.isWhitespace() }.isUpperCase()
+        // No mesmo balao, uma linha no meio da outra: e uma fala so, com quantas frases tiver.
+        if (above.balloon != null && above.balloon === line.balloon && tall <= h * 1.8 && sizes <= 1.6 && gap <= h && gap >= -h * 0.5 &&
+            abs(last.centerX - b.centerX) <= h * 0.9 && !(starts && capital && sizes > 1.12 && line.balloon.fill > .9f)) return true
+        if (tall > h * 1.3) return false
         if (gap > h * 0.65 || gap < -h * 0.5) return false
-        val same = block.last().group >= 0 && block.last().group == line.group
+        // O titulo e o texto embaixo dele: a letra muda, e a frase comeca.
+        if (capital && starts && sizes > 1.15) return false
+        val same = above.group >= 0 && above.group == line.group
         // Num balao as linhas ficam uma no meio da outra e tem larguras diferentes; numa lista elas comecam juntas.
-        if (same && !Script.endsSentence(block.last().text) && abs(last.centerX - b.centerX) <= h * 0.5 && abs(last.x - b.x) > h * 0.3) return true
+        if (same && abs(last.centerX - b.centerX) <= h * 0.5 && !starts) return true
         // Itens de menu e botoes empilhados sao curtos: nao se juntam. Em japones cada letra ocupa uma altura inteira.
         val widest = block.maxOf { it.box.w }
-        val cjk = block.last().text.any(Script::isCjk) || line.text.any(Script::isCjk)
+        val cjk = above.text.any(Script::isCjk) || line.text.any(Script::isCjk)
         if (widest < h * if (cjk) 12 else 7) return false
         // Frase encerrada antes do fim da linha: o paragrafo acabou. Na margem, ele pode seguir.
-        if (Script.endsSentence(block.last().text) && !(same && last.w > widest * 0.9 && gap < h * 0.5)) return false
+        if (Script.endsSentence(above.text) && !(same && last.w > widest * 0.9 && gap < h * 0.5)) return false
         // Linha curta seguida de maiuscula: quebra intencional, nao continuacao.
-        if (line.text[0].isUpperCase() && last.w < widest * 0.9) return false
+        if (capital && last.w < widest * 0.9) return false
         if (last.w < widest * 0.6) return false
         return aligned(last, b, h)
     }
@@ -136,7 +185,7 @@ object Grouper {
      * Une linhas curtas empilhadas que formam uma unica frase. So quando a de cima nao termina a frase e a de baixo termina, ou
      * continua em minuscula: itens de menu, sem pontuacao, continuam separados.
      */
-    private fun joinSentences(blocks: MutableList<MutableList<Line>>) {
+    private fun joinSentences(blocks: MutableList<MutableList<Line>>, apart: (Line, Line) -> Boolean) {
         var changed = true
         while (changed) {
             changed = false
@@ -148,6 +197,7 @@ object Grouper {
                 if (Script.endsSentence(upper)) continue
                 val flows = lower[0].isLowerCase() && (upper.last().isLetter() || upper.last() == ',')
                 if (!flows && !Script.endsSentence(lower)) continue
+                if (apart(blocks[i].last(), blocks[j][0])) continue
                 blocks[i] += blocks[j]
                 blocks.removeAt(j)
                 changed = true
@@ -161,7 +211,7 @@ object Grouper {
         val first = b[0].box
         val h = min(last.h, first.h)
         val gap = first.y - last.bottom
-        return max(last.h, first.h) <= h * 1.3 && gap <= h * 0.7 && gap >= -h * 0.3 && aligned(last, first, h)
+        return !parted(a.last(), b[0]) && ratio(a.last(), b[0]) <= (if (abs(last.x - first.x) <= h * 0.3) 1.15f else 1.3f) && max(last.h, first.h) <= h * 1.3 && gap <= h * 0.7 && gap >= -h * 0.3 && aligned(last, first, h)
     }
 
     /** Escrita vertical se le da direita para a esquerda. */

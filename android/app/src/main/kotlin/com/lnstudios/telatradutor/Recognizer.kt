@@ -12,6 +12,7 @@ import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.lnstudios.telatradutor.nucleo.Box
+import com.lnstudios.telatradutor.nucleo.Eye
 import com.lnstudios.telatradutor.nucleo.Ink
 import com.lnstudios.telatradutor.nucleo.LanguagePack
 import com.lnstudios.telatradutor.nucleo.Line
@@ -19,7 +20,6 @@ import com.lnstudios.telatradutor.nucleo.Pixels
 import com.lnstudios.telatradutor.nucleo.Script
 import java.io.Closeable
 import java.util.concurrent.ExecutionException
-import kotlin.math.abs
 import kotlin.math.hypot
 
 /** Le as linhas de texto de uma imagem. Nos testes ha um de mentira. */
@@ -29,7 +29,7 @@ interface Reader : Closeable {
 }
 
 /** Le, e acerta as caixas nos pontos da mesma imagem. */
-fun Reader.read(picture: Bitmap, pixels: Pixels, language: String?): List<Line> = Ink.fit(pixels, read(picture, language))
+fun Reader.read(picture: Bitmap, pixels: Pixels, language: String?): List<Line> = Eye.balloons(pixels, Ink.fit(pixels, read(picture, language)))
 
 /**
  * O leitor de texto do ML Kit, dentro do aparelho. Ha um por escrita: o de letras latinas e o mais rapido; os de japones, chines e
@@ -97,18 +97,8 @@ class MlKitReader : Reader {
         for ((group, block) in text.textBlocks.withIndex()) for (line in block.lines) {
             val corners = line.cornerPoints
             val box = line.boundingBox ?: continue
-            if (box.width() < 4 || box.height() < 4 || line.text.isBlank()) continue
-            val angle = abs(line.angle)
-            // De ponta-cabeca ou muito inclinado, a traducao nao caberia no lugar dele.
-            if (angle > 20 && angle < 70 || angle > 110) continue
-            val vertical = angle >= 70 || line.text.length > 1 && box.height() > box.width() * 2.2 && line.text.any(Script::isCjk)
-            // Uma linha um pouco inclinada tem a caixa mais alta que a letra: a altura certa sai dos cantos.
-            val tall = if (corners != null && corners.size == 4 && !vertical) length(corners[0], corners[3]).coerceAtMost(box.height().toFloat()) else box.height().toFloat()
-            val trim = ((box.height() - tall) / 2).toInt().coerceAtLeast(0)
-            val tight = Box(box.left, box.top + trim, box.width(), box.height() - 2 * trim)
-            // Inclinada, a tinta de uma ponta fica fora da faixa da outra: vale a caixa dele.
-            val leaning = angle > 1.5f
-            lines += Line(if (leaning && !vertical) Ink.fit(tight, line.text) else tight, line.text, line.confidence, vertical, group, tight = !vertical && !leaning)
+            val tall = if (corners != null && corners.size == 4) length(corners[0], corners[3]) else 0f
+            lines += Ink.seen(Box(box.left, box.top, box.width(), box.height()), tall, line.angle, line.text, line.confidence, group) ?: continue
         }
         return lines
     }

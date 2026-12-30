@@ -13,6 +13,9 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
+// O que as duas versoes do programa leem do mesmo arquivo.
+sourceSets.main { resources.srcDir("../../dados") }
+
 dependencies { testImplementation(libs.junit) }
 
 val motor = layout.projectDirectory.dir("../motor")

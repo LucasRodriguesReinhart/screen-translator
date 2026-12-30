@@ -79,6 +79,7 @@ object Fonts {
         try { Typeface.createFromAsset(context.applicationContext.assets, "$file.ttf") } catch (_: RuntimeException) { Typeface.DEFAULT }
     }
 
-    fun of(context: Context, weight: Int) = get(context, if (weight < 450) "Inter-400" else if (weight < 650) "Inter-600" else "Inter-700")
+    /** [weight]: o peso, ou a letra dos quadrinhos (Look.COMIC, Look.SHOUT). */
+    fun of(context: Context, weight: Int) = get(context, if (weight >= com.lnstudios.telatradutor.nucleo.Look.SHOUT) "Bangers-400" else if (weight >= com.lnstudios.telatradutor.nucleo.Look.COMIC) "ComicNeue-700" else if (weight < 450) "Inter-400" else if (weight < 650) "Inter-600" else "Inter-700")
     fun display(context: Context) = get(context, "InterDisplay-700")
 }

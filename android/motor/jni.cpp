@@ -84,11 +84,16 @@ static olho::Image imageOf(JNIEnv* env, jobject data, jint width, jint height, j
     return {(const uint8_t*)env->GetDirectBufferAddress(data), width, height, stride};
 }
 
-OLHO(void, look)(JNIEnv* env, jclass, jobject data, jint width, jint height, jint stride, jintArray lines, jint lineHeight, jfloat letter, jintArray out) {
-    auto image = imageOf(env, data, width, height, stride);
+static std::vector<olho::Rect> rectsOf(JNIEnv* env, jintArray lines) {
     auto numbers = intsOf(env, lines);
     std::vector<olho::Rect> rects(numbers.size() / 4);
     for (size_t i = 0; i < rects.size(); i++) rects[i] = {numbers[i * 4], numbers[i * 4 + 1], numbers[i * 4 + 2], numbers[i * 4 + 3]};
+    return rects;
+}
+
+OLHO(void, look)(JNIEnv* env, jclass, jobject data, jint width, jint height, jint stride, jintArray lines, jint lineHeight, jfloat letter, jintArray out) {
+    auto image = imageOf(env, data, width, height, stride);
+    auto rects = rectsOf(env, lines);
     if (!image.data || rects.empty()) return;
     auto l = olho::look(image, rects, lineHeight, letter);
     const jint found[9] = {l.background, l.foreground, l.outline, (jint)lroundf(l.stem * 10000), l.room.x, l.room.y, l.room.w, l.room.h, l.inset};
@@ -108,6 +113,22 @@ OLHO(void, ink)(JNIEnv* env, jclass, jobject data, jint width, jint height, jint
         n[4] = (int32_t)lroundf(found.small * 100);
     }
     env->SetIntArrayRegion(lines, 0, (jsize)numbers.size(), (const jint*)numbers.data());
+}
+
+// Volta: o passo, o balao de cada linha e, de cada balao, o alto, o preenchimento em milesimos, quantas alturas e os dois lados de cada.
+OLHO(jintArray, balloons)(JNIEnv* env, jclass, jobject data, jint width, jint height, jint stride, jintArray lines) {
+    auto image = imageOf(env, data, width, height, stride);
+    if (!image.data) return nullptr;
+    auto found = olho::balloons(image, rectsOf(env, lines));
+    std::vector<int32_t> out{found.step};
+    out.insert(out.end(), found.of.begin(), found.of.end());
+    for (auto& b : found.list) {
+        out.push_back(b.top);
+        out.push_back((int32_t)(b.fill * 1000));
+        out.push_back((int32_t)b.spans.size() / 2);
+        out.insert(out.end(), b.spans.begin(), b.spans.end());
+    }
+    return toInts(env, out);
 }
 
 OLHO(jintArray, behind)(JNIEnv* env, jclass, jobject data, jint width, jint height, jint stride, jint x, jint y, jint w, jint h, jint lineHeight, jint ink, jint edge) {

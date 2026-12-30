@@ -16,6 +16,8 @@ Os textos completos das licenças estão na pasta `licencas`, na raiz do projeto
 | .NET 10 e WPF | plataforma, embutida no `.exe` | MIT | `dotNET.txt`, `dotNET-terceiros.txt` | https://github.com/dotnet |
 | Modelo de tradução do inglês para o português, do Firefox Translations (Mozilla) | tradução neste computador | MPL 2.0 | `MPL-2.0.txt` | https://github.com/mozilla/firefox-translations-models |
 | Letra Inter | textos da interface e legendas | SIL Open Font License 1.1 | `Inter-OFL.txt` | https://github.com/rsms/inter |
+| Letra Comic Neue | legendas dos quadrinhos | SIL Open Font License 1.1 | `ComicNeue-OFL.txt` | https://github.com/crozynski/comicneue |
+| Letra Bangers | legendas dos quadrinhos | SIL Open Font License 1.1 | `Bangers-OFL.txt` | https://github.com/googlefonts/bangers |
 
 ## Dentro do aplicativo de celular
 
@@ -25,6 +27,8 @@ Os textos completos das licenças estão na pasta `licencas`, na raiz do projeto
 | Biblioteca padrão do Kotlin 2.2.21 (JetBrains) | linguagem | Apache 2.0 | https://github.com/JetBrains/kotlin |
 | Modelos do Firefox Translations (Mozilla), baixados a cada idioma | tradução no aparelho | MPL 2.0 | https://github.com/mozilla/firefox-translations-models |
 | Letra Inter | textos da interface e legendas | SIL Open Font License 1.1 | https://github.com/rsms/inter |
+| Letra Comic Neue | legendas dos quadrinhos | SIL Open Font License 1.1 | https://github.com/crozynski/comicneue |
+| Letra Bangers | legendas dos quadrinhos | SIL Open Font License 1.1 | https://github.com/googlefonts/bangers |
 
 O ML Kit lê as imagens no aparelho e envia ao Google estatísticas de uso (modelo do aparelho, tempos, erros), sem as imagens nem o texto. Os termos dele pedem que o aplicativo avise isso: está em **Ajustes > Privacidade**.
 

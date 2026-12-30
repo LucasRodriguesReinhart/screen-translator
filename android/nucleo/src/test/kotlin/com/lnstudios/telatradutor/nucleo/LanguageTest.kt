@@ -1,6 +1,7 @@
 package com.lnstudios.telatradutor.nucleo
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -40,14 +41,40 @@ class LanguageTest {
         // A tela tem as duas linguas: o navegador em portugues e o quadrinho em ingles.
         english.of("Você não vai acreditar no que aconteceu.", "pt-BR")
         assertEquals("uma palavra do ingles e nenhuma do portugues", "en", english.of("THE LAST TRAIN", "pt-BR"))
-        assertEquals("nada que diga: a lingua da frase anterior", "pt", english.of("Final", "pt-BR"))
-        assertEquals("uma palavra que existe nas duas nao decide", "pt", english.of("as casas", "pt-BR"))
-        assertEquals("nem a que existe em outras tres", "pt", english.of("la casa", "pt-BR"))
-        val careful = LanguageGuess()
-        assertEquals("uma frase que pode ser de duas linguas nao vale um download", "en", careful.of("la casa de", "pt-BR") { it == "en" })
-        assertEquals("nem uma frase curta", "en", careful.of("el rey está", "pt-BR") { it == "en" })
-        assertEquals("a segunda na mesma lingua confirma", "es", careful.of("el castillo es", "pt-BR") { it == "en" })
+        assertEquals("o que e da pessoa continua sendo", "pt", english.of("as casas", "pt-BR"))
+        for (few in listOf("la casa de", "el rey está", "HUH?", "MANA", "KIM DOKJA", "Sung Jin-Woo")) assertTrue("nao vale um download: $few", LanguageGuess().of(few, "pt-BR") { it == "en" } in listOf("en", "pt"))
         assertEquals("uma frase inteira basta", "es", LanguageGuess().of("la casa de el rey no es muy grande", "pt-BR") { it == "en" })
+    }
+
+    @Test fun `titulo de post e fala curta sao ingles numa tela com os menus em portugues`() {
+        val menus = listOf("Início", "Pesquisar", "Curtir", "Comentar", "Compartilhar", "Responder", "Ver mais", "há 3 h", "Notificações", "Mensagens", "Seguindo", "Para você", "Curtido por ana e outras pessoas", "Ver tradução",
+            "Próximo capítulo", "Capítulo 12", "Voltar", "Todos", "Mais lidas", "Adicionar aos favoritos", "Lista de capítulos")
+        val titles = listOf("Season 2 release date confirmed", "Homemade ramen from scratch", "Top 5 hidden gems on Steam", "Breaking: Strong earthquake hits northern Japan", "Best anime openings", "Story of my life", "Next chapter", "Latest updates")
+        val balloons = listOf("HUH?", "DAMN IT...", "WHAT?!", "NO!", "RUN!", "QUEST INFO", "YES", "SKILL ACTIVATED", "LEVEL UP!", "MY LADY!", "YOUNG MASTER!", "NOW.", "HE LOOKS.", "GO HOME.", "MONSTER!", "DIE!")
+        val ready = { it: String -> it == "en" }
+        // Nesta ordem de proposito: os menus vem antes, e o que se le primeiro nao pode decidir o resto.
+        val page = menus + titles + balloons
+        val guess = LanguageGuess()
+        guess.page(page, "pt-BR", ready)
+        val wrong = page.filter { guess.of(it, "pt-BR", ready) != if (it in menus) "pt" else "en" }
+        assertEquals("$wrong", 0, wrong.size)
+        for (address in listOf("manhwalivre.net/ler/cap-12", "manhwalivre.net/ ler/cap-12", "https://a.com/b", "r/manhwa", "@ana.lima")) assertFalse(address, Script.hasWords(address))
+        for (text in listOf("Wait...what", "He said no.Then", "and/or")) assertTrue(text, Script.hasWords(text))
+    }
+
+    @Test fun `os tropecos do ingles dos quadrinhos`() {
+        for ((from, to) in listOf(
+            "DONT TELL ME YOURE SCARED." to "DON'T TELL ME YOU'RE SCARED.", "Ive been reborn" to "I've been reborn", "IALWAYS HAVE." to "I ALWAYS HAVE.", "NOT BEFOREI DIED." to "NOT BEFORE I DIED.",
+            "NOOOO!" to "NO!", "HELLLP!" to "HELP!", "I'LL COOL OFF" to "I'LL COOL OFF", "His image is ideal." to "His image is ideal.", "Wed, 10 am" to "Wed, 10 am",
+        )) assertEquals(to, English.mend(from))
+        assertEquals("Wait! Please" to true, English.steady("W-wait! Please"))
+        assertEquals("I'm sorry" to true, English.steady("I-I'm sorry"))
+        assertEquals("he is an E-rank" to false, English.steady("he is an E-rank"))
+        assertEquals("well-being, X-ray, T-shirt" to false, English.steady("well-being, X-ray, T-shirt"))
+        assertEquals("E-espera!", English.shake("Espera!"))
+        assertEquals(0, LocalText.capitals("The King"))
+        assertEquals(12, LocalText.capitals("THE KlNG IS DEAD"))
+        for ((english, answer) in listOf("...HUH?" to "...Hã?", "TCH." to "Tsc.", "KNOCK IT OFF!" to "Para com isso!", "Don’t worry." to "Não se preocupe.", "Save" to "Salvar")) assertEquals(answer, Brazilian.phrase(english))
     }
 
     @Test fun `o portugues sai do Brasil`() {

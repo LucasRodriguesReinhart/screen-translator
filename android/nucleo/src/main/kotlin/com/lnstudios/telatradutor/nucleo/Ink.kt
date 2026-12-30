@@ -1,5 +1,6 @@
 package com.lnstudios.telatradutor.nucleo
 
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -8,6 +9,23 @@ import kotlin.math.roundToInt
  * letra sai certo ([LETTERS_IN_LINE] da altura).
  */
 object Ink {
+    /**
+     * Uma linha como o leitor do celular a viu; null se nao da para trocar por outra no lugar dela. [tall]: a altura medida pelos cantos
+     * (0 = nao se sabe): uma linha um pouco inclinada tem a caixa mais alta que a letra.
+     */
+    fun seen(box: Box, tall: Float, angle: Float, text: String, confidence: Float, group: Int): Line? {
+        if (box.w < 4 || box.h < 4 || text.isBlank()) return null
+        val turned = abs(angle)
+        // De ponta-cabeca ou muito inclinado, a traducao nao caberia no lugar dele.
+        if (turned > 20 && turned < 70 || turned > 110) return null
+        val vertical = turned >= 70 || text.length > 1 && box.h > box.w * 2.2 && text.any(Script::isCjk)
+        val trim = if (vertical || tall <= 0) 0 else ((box.h - tall) / 2).toInt().coerceAtLeast(0)
+        val tight = Box(box.x, box.y + trim, box.w, box.h - 2 * trim)
+        // Inclinada, a tinta de uma ponta fica fora da faixa da outra: vale a caixa dele.
+        val leaning = turned > 1.5f
+        return Line(if (leaning && !vertical) fit(tight, text) else tight, text, confidence, vertical, group, tight = !vertical && !leaning)
+    }
+
     /** As linhas como o leitor as deu, com a caixa conferida nos pontos da imagem: ele corta a perna de um "p" ou esquece o "I" do comeco. */
     fun fit(image: Pixels, lines: List<Line>): List<Line> {
         val raw = lines.filter { it.tight }

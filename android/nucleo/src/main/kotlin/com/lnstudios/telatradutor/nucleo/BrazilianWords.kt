@@ -51,19 +51,10 @@ internal object BrazilianWords {
         fazes=você faz""")
 
     /** Frases curtas de menus, que sozinhas nao dizem o sentido. */
-    val phrases = table("""
-        save=Salvar|save game=Salvar jogo|load=Carregar|load game=Carregar jogo|new game=Novo jogo|continue=Continuar|resume=Continuar|start=Começar|start game=Começar o jogo|
-        restart=Recomeçar|retry=Tentar de novo|try again=Tentar de novo|quit=Sair|exit=Sair|quit game=Sair do jogo|back=Voltar|next=Próximo|previous=Anterior|skip=Pular|
-        close=Fechar|cancel=Cancelar|confirm=Confirmar|yes=Sim|no=Não|ok=OK|settings=Configurações|options=Opções|help=Ajuda|about=Sobre|home=Início|search=Buscar|
-        share=Compartilhar|delete=Excluir|edit=Editar|send=Enviar|sign in=Entrar|log in=Entrar|login=Entrar|sign up=Criar conta|log out=Sair|sign out=Sair|download=Baixar|
-        read more=Leia mais|learn more=Saiba mais|loading=Carregando|level up=Subiu de nível|game over=Fim de jogo|you died=Você morreu|you win=Você venceu|you lose=Você perdeu|
-        victory=Vitória|defeat=Derrota|paused=Pausado|pause=Pausa|inventory=Inventário|equipment=Equipamento|equip=Equipar|quest=Missão|quests=Missões|skills=Habilidades|
-        items=Itens|map=Mapa|use=Usar|attack=Atacar|defend=Defender|buy=Comprar|sell=Vender|shop=Loja|do you want to save=Deseja salvar|would you like to save=Deseja salvar|
-        save progress=Salvar progresso|press start=Aperte Start|press any key=Aperte qualquer tecla|press any key to continue=Aperte qualquer tecla para continuar|
-        press any button=Aperte qualquer botão|the end=Fim|to be continued=Continua|chapter=Capítulo|contents=Sumário|table of contents=Sumário|foreword=Prefácio|
-        acknowledgments=Agradecimentos|next chapter=Próximo capítulo|previous chapter=Capítulo anterior|shut up=Cale a boca|thank you=Obrigado|thanks=Obrigado|sorry=Desculpe|
-        no entry=Entrada proibida|no smoking=Proibido fumar|keep out=Não entre|danger=Perigo|warning=Aviso|caution=Cuidado|watch out=Cuidado|look out=Cuidado|
-        closed=Fechado|sold out=Esgotado|for sale=À venda|do not disturb=Não perturbe|prologue=Prólogo|epilogue=Epílogo|introduction=Introdução|
-        oh my god=Meu Deus|leave me alone=Me deixe em paz|hurry up=Depressa|of course=Claro|no way=De jeito nenhum|
-        hello=Olá|hi=Oi|goodbye=Adeus|bye=Tchau|good morning=Bom dia|good night=Boa noite|wait=Espere|stop=Pare|run=Corra|damn it=Droga|damn=Droga""")
+    /** Frases curtas que sozinhas nao dizem o que querem dizer; o arquivo e o mesmo do programa de PC. */
+    val phrases: Map<String, String> by lazy {
+        BrazilianWords::class.java.getResourceAsStream("/frases.txt")!!.bufferedReader().useLines { lines ->
+            lines.filter { '=' in it && !it.startsWith("#") }.associate { it.substringBefore('=') to it.substringAfter('=') }
+        }
+    }
 }

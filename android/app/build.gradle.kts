@@ -76,6 +76,7 @@ android {
                 task.dependsOn(":nucleo:motorCompila")
                 task.systemProperty("java.library.path", rootDir.resolve("nucleo/build/motor").path)
                 task.systemProperty("idiomas", System.getenv("IDIOMAS") ?: "")
+                task.systemProperty("paginas", file("src/androidTest/assets/paginas").path)
                 task.systemProperty("telas", layout.buildDirectory.dir("telas").get().asFile.path)
                 task.systemProperty("robolectric.graphicsMode", "NATIVE")
                 task.testLogging {

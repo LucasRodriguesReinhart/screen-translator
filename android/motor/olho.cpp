@@ -110,26 +110,12 @@ static Rect freeRoom(const Image& image, Rect area, int back, int lineHeight) {
     return {left, top, right - left, bottom - top};
 }
 
-Look look(const Image& image, const std::vector<Rect>& all, int lineHeight, float letter) {
-    Rect bounds = all[0];
-    for (auto& l : all) {
-        int right = std::max(bounds.right(), l.right()), bottom = std::max(bounds.bottom(), l.bottom());
-        bounds.x = std::min(bounds.x, l.x); bounds.y = std::min(bounds.y, l.y);
-        bounds.w = right - bounds.x; bounds.h = bottom - bounds.y;
-    }
-    Rect area = bounds.cut(image);
-    if (area.empty()) return {0x101214, 0xFFFFFF, -1, 0, bounds, 0};
-    int back = around(image, area.grown(2).cut(image));
-    // De um texto comprido bastam algumas linhas, do comeco ao fim.
-    std::vector<Sampled> picked;
-    int count = std::min(MaxLines, (int)all.size());
-    for (int i = 0; i < count; i++) {
-        Rect line = all[(size_t)i * all.size() / (size_t)count].cut(image);
-        if (line.w <= 1 || line.h <= 3) continue;
-        int paper = around(image, line.grown(2).cut(image));
-        line.w = std::min(line.w, MaxWidth);
-        picked.push_back({line, paper});
-    }
+namespace {
+// As cores das letras de algumas linhas. "sure": quanto as letras estao mesmo dentro do contorno.
+struct Paint { int color = -1, outline = -1, first = 1 << 30; float sure = 0; bool empty = true; };
+} // namespace
+
+static Paint paintOf(const Image& image, const std::vector<Sampled>& lines, int lineHeight) {
     // Cada lado do fundo por si: a tinta mais clara e a mais escura que ele. Letra com contorno tem as duas. So contam tracos estreitos,
     // como os das letras: o resto e o desenho que ha atras do texto.
     Side light, dark;
@@ -149,7 +135,7 @@ Look look(const Image& image, const std::vector<Rect>& all, int lineHeight, floa
             from = x;
         }
     };
-    for (auto& one : picked) {
+    for (auto& one : lines) {
         const Rect line = one.box;
         const int paper = one.back;
         scan(line, [&](int y) {
@@ -167,8 +153,7 @@ Look look(const Image& image, const std::vector<Rect>& all, int lineHeight, floa
     }
     light.close();
     dark.close();
-    Rect room = freeRoom(image, area, back, lineHeight);
-    if (light.total + dark.total == 0) return {back, plainOn(back), -1, 0, room, 0};
+    if (light.total + dark.total == 0) return {};
     for (auto& row : rows) {
         split(row.off, std::max((float)Inked, (float)light.top * .7f), std::max((float)Inked, (float)dark.top * .7f));
         for (size_t n = 0; n < strokes.size(); n++) {
@@ -194,23 +179,68 @@ Look look(const Image& image, const std::vector<Rect>& all, int lineHeight, floa
     Side* main = light.strong >= dark.strong ? &light : &dark;
     Side* other = main == &light ? &dark : &light;
     int outline = -1;
-    if (other->solid > 0 && main->solid > 0 && (float)std::min(light.top, dark.top) > Inked * 1.6f) {
+    if (other->solid > 0 && main->solid > 0 && (float)std::min(light.top, dark.top) > Inked * 1.4f) {
         // A letra esta entre dois pedacos do contorno, e nenhum pedaco dele esta longe de uma letra. Uma sombra tambem esta sempre ao lado
         // de uma letra; o desenho que aparece entre as letras, so em parte delas.
         Side* inner = light.share(light.inside) >= dark.share(dark.inside) ? &light : &dark;
         Side* outer = inner == &light ? &dark : &light;
-        if (inner->share(inner->inside) > .8f && outer->share(outer->beside) > .8f) { main = inner; other = outer; }
-        if (main->share(main->beside) > .62f && other->share(other->beside) > .8f && (float)other->strong > (float)main->strong * .25f) outline = other->color();
+        // Com desenho atras, parte do contorno se perde nele: vale entao quem esta bem mais vezes dentro do outro.
+        const bool within = inner->share(inner->inside) > .8f && outer->share(outer->beside) > .8f;
+        const bool mostly = inner->share(inner->inside) > .65f && inner->share(inner->beside) > .85f && outer->share(outer->inside) < inner->share(inner->inside) * .75f && outer->share(outer->beside) > .72f;
+        if (within || mostly) { main = inner; other = outer; }
+        if (mostly && (float)other->strong > (float)main->strong * .25f) outline = other->color();
+        else if (main->share(main->beside) > .62f && other->share(other->beside) > .8f && (float)other->strong > (float)main->strong * .25f) outline = other->color();
     }
-    const int first = std::min(main->solid > 0 ? main->first : bounds.right(), outline >= 0 ? other->first : bounds.right());
-    int color = main->solid > 0 ? main->color() : plainOn(back);
-    // Letra apagada demais no fundo lido: a traducao precisa ser lida sem esforco.
-    if (outline < 0 && abs(lumaOf(color) - lumaOf(back)) < 48) color = plainOn(back);
-    float stem = outline >= 0 ? 0 : stems(image, picked, color, lineHeight, letter);
-    return {back, color, outline, stem, room, std::max(0, first - bounds.x)};
+    Paint paint;
+    paint.empty = false;
+    paint.color = main->solid > 0 ? main->color() : -1;
+    paint.outline = outline;
+    paint.first = std::min(main->solid > 0 ? main->first : 1 << 30, outline >= 0 ? other->first : 1 << 30);
+    paint.sure = main->share(main->inside);
+    return paint;
 }
 
-// ---- a caixa justa na tinta ----
+Look look(const Image& image, const std::vector<Rect>& all, int lineHeight, float letter) {
+    Rect bounds = all[0];
+    for (auto& l : all) {
+        int right = std::max(bounds.right(), l.right()), bottom = std::max(bounds.bottom(), l.bottom());
+        bounds.x = std::min(bounds.x, l.x); bounds.y = std::min(bounds.y, l.y);
+        bounds.w = right - bounds.x; bounds.h = bottom - bounds.y;
+    }
+    Rect area = bounds.cut(image);
+    if (area.empty()) return {0x101214, 0xFFFFFF, -1, 0, bounds, 0};
+    int back = around(image, area.grown(2).cut(image));
+    // De um texto comprido bastam algumas linhas, do comeco ao fim.
+    std::vector<Sampled> picked;
+    int count = std::min(MaxLines, (int)all.size());
+    for (int i = 0; i < count; i++) {
+        Rect line = all[(size_t)i * all.size() / (size_t)count].cut(image);
+        if (line.w <= 1 || line.h <= 3) continue;
+        int paper = around(image, line.grown(2).cut(image));
+        line.w = std::min(line.w, MaxWidth);
+        picked.push_back({line, paper});
+    }
+    Rect room = freeRoom(image, area, back, lineHeight);
+    Paint paint = paintOf(image, picked, lineHeight);
+    if (paint.empty) return {back, plainOn(back), -1, 0, room, 0};
+    if (paint.outline < 0 && picked.size() > 1) {
+        // Letra com contorno em cima de um desenho: juntas, as linhas tem tons demais atras delas, e cada uma sozinha diz melhor.
+        Paint best;
+        int with = 0;
+        for (auto& line : picked) {
+            Paint one = paintOf(image, {line}, lineHeight);
+            if (one.outline < 0) continue;
+            with++;
+            if (one.sure > best.sure) best = one;
+        }
+        if (with * 2 >= (int)picked.size()) { best.first = std::min(best.first, paint.first); paint = best; }
+    }
+    int color = paint.color >= 0 ? paint.color : plainOn(back);
+    // Letra apagada demais no fundo lido: a traducao precisa ser lida sem esforco.
+    if (paint.outline < 0 && abs(lumaOf(color) - lumaOf(back)) < 48) color = plainOn(back);
+    float stem = paint.outline >= 0 ? 0 : stems(image, picked, color, lineHeight, letter);
+    return {back, color, paint.outline, stem, room, std::max(0, std::min(paint.first, bounds.right()) - bounds.x)};
+}
 
 Ink ink(const Image& image, Rect line, const Said& said) {
     const Ink same{line, 0};

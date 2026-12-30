@@ -35,6 +35,13 @@ class Engine(val packs: PackStore, hands: Int = (Runtime.getRuntime().availableP
     /** A lingua em que o texto esta. */
     fun languageOf(text: String, target: String) = guess.of(text, target) { packs.missing(it, target)?.isEmpty() == true }
 
+    /** Duas linhas em linguas diferentes, uma delas a da pessoa: um menu do aplicativo em cima do texto de alguem. */
+    fun apart(a: String, b: String, target: String): Boolean {
+        val one = guess.surely(a) ?: return false
+        val two = guess.surely(b) ?: return false
+        return one != two && LanguagePack.code(target) in arrayOf(LanguagePack.code(one), LanguagePack.code(two))
+    }
+
     /** A lingua do ultimo texto que nao deixou duvida: serve de palpite para a proxima tela. */
     val latestLanguage get() = guess.latest
 
@@ -52,6 +59,7 @@ class Engine(val packs: PackStore, hands: Int = (Runtime.getRuntime().availableP
         if (unknown.isEmpty()) return results.map { it!! }
         var pending: List<Int> = unknown
 
+        if (source == null) guess.page(pending.map { texts[it] }, target) { packs.missing(it, target)?.isEmpty() == true }
         var languages = pending.map { source ?: languageOf(texts[it], target) }
         val routes = languages.distinct().associateWith {
             LanguagePack.route(it, target) ?: throw TranslationException("Este par de idiomas ainda não tem tradução.")
