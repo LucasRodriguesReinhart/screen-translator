@@ -102,6 +102,9 @@ public static class LocalTranslationTests
         {
             Assert(LocalText.Quotes("\"Você veio\", disse ela. (\"Sim.\") — \"Eu\"", "“You came,” she said.") == "“Você veio”, disse ela. (“Sim.”) — “Eu”", "curvas");
             Assert(LocalText.Quotes("“Sim\", disse ela, \"eu vim.”", "Yes") == "“Sim”, disse ela, “eu vim.”", "a resposta nao mistura as duas");
+            Equal("“Ótimo”, pensou ele.", LocalText.Quotes("\"Ótimo\", pensou ele.", "‘Great,’ he thought."));
+            Equal("“Espera—”", LocalText.Quotes("\"Espera—\"", "“Wait—”"));
+            Equal("“Ele disse: ‘Corra’ para mim.”", LocalText.Quotes("\"Ele disse: ‘Corra' para mim.\"", "“He said ‘run’ to me.”"));
             Assert(LocalText.Quotes("\"Você veio\"", "\"You came\"") == "\"Você veio\"", "retas continuam retas");
         });
 
@@ -125,7 +128,7 @@ public static class LocalTranslationTests
             foreach (var few in new[] { "la casa de", "el rey está", "HUH?", "MANA", "KIM DOKJA", "Sung Jin-Woo" })
                 Assert(new LanguageGuess().Of(few, "pt-BR", l => l == "en") is "en" or "pt", "nao vale um download: " + few);
             // O balao de uma ou duas palavras comuns do ingles ficava sem traduzir.
-            foreach (var few in new[] { "LIAR.", "Escape!", "Grandpa, come in.", "Dad?", "Die!", "A decade ago.", "I do, daddy.", "DESTROY IT!", "Don't climb." }) Equal("en", new LanguageGuess().Of(few, "pt-BR"), few);
+            foreach (var few in new[] { "LIAR.", "Escape!", "Grandpa, come in.", "Dad?", "Die!", "A decade ago.", "I do, daddy.", "DESTROY IT!", "Don't climb.", "Get 'em!", "Let 'em go." }) Equal("en", new LanguageGuess().Of(few, "pt-BR"), few);
             foreach (var few in new[] { "Mais chocolate!", "Ele mora ali.", "Corra!", "Final feliz", "Não, Will!", "Me ajude", "Sou eu.", "Que dia!" }) Equal("pt", new LanguageGuess().Of(few, "pt-BR"), few);
             Equal("es", new LanguageGuess().Of("la casa de el rey no es muy grande", "pt-BR", l => l == "en"), "uma frase inteira basta");
         });
@@ -206,7 +209,7 @@ public static class LocalTranslationTests
                 ("The kinq is dead.", "The king is dead."), ("Every evering, tomorro and beautilul", "Every evening, tomorrow and beautiful"), ("I don't undersland, brotber.", "I don't understand, brother."),
                 ("Thls is wiong", "This is wrong"), ("HE IS HUNGRV, THE MONSTCR!", "HE IS HUNGRY, THE MONSTER!"), ("Get dowm! Belleve me, pleaso.", "Get down! Believe me, please."), ("Openod", "Opened"), ("NO RERETS.", "NO REGRETS."),
                 ("a conscius freind", "a conscious friend"),
-                ("NOBODY GOFS DOWN", "NOBODY GOES DOWN"), ("ARE YOV PICKING A FIGHT?", "ARE YOU PICKING A FIGHT?"),
+                ("NOBODY GOFS DOWN", "NOBODY GOES DOWN"), ("Before the sun gofs down", "Before the sun goes down"), ("ARE YOV PICKING A FIGHT?", "ARE YOU PICKING A FIGHT?"),
                 // As grudadas se separam.
                 ("I have to go to bed earlytonight! Ofcourse.", "I have to go to bed early tonight! Of course."), ("Ifinally finished, and Ifinally slept", "I finally finished, and I finally slept"), ("WHATAREYOU doing", "WHATAREYOU doing"), ("WHATAREYOU DOING?", "WHAT ARE YOU DOING?"),
                 ("HOW DARE YOU LAYA HAND ON HER", "HOW DARE YOU LAY A HAND ON HER"), ("TS BEEN TEN YEARS", "IT'S BEEN TEN YEARS"), ("MY NAMEISSEO-JUN.", "MY NAME IS SEO-JUN."), ("he was thinkin about callin her", "he was thinking about calling her"), ("Good mornin'! WHAT'RE YOU DOIN'?", "Good morning! WHAT'RE YOU DOING?"),
@@ -237,7 +240,12 @@ public static class LocalTranslationTests
                 ("Wed, 10 am", "Wed, 10 am"),
                 ("6OOD MORNING", "GOOD MORNING"), ("5TOP! 1T'S A TRAP", "STOP! IT'S A TRAP"), ("8OSS", "BOSS"), ("6 o'clock, 5 to 8", "6 o'clock, 5 to 8"), ("1-6et", "1-6et"),
                 ("MY NAMEIS SEO-JUN.", "MY NAME IS SEO-JUN."), ("Itis in the inbox", "It is in the inbox"),
-                ("GOOD MOMING!", "GOOD MORNING!"), ("Retum the lantem", "Return the lantern"), ("It is time.", "It is time."),
+                ("GOOD MOMING!", "GOOD MORNING!"), ("Get 'em! GET ’EM!", "Get them! GET THEM!"),
+                ("'Great, he thought.", "'Great,' he thought."), ("\"I can't go! Kai shouted angrily.", "\"I can't go!\" Kai shouted angrily."), ("“No, she said.", "\"No,\" she said."), ("\"No, he said.\"", "\"No, he said.\""), ("\"No, he said he would come.", "\"No, he said he would come."), ("Well, he thought.", "Well, he thought."),
+                // As aspas curvas e as simples chegam ao modelo retas e duplas; o apostrofo fica.
+                ("“Don’t,” he said.", "\"Don’t,\" he said."), ("‘Great,’ he thought.", "\"Great,\" he thought."), ("‘I can’t believe it.", "\"I can’t believe it."), ("He left me here.’", "He left me here.\""),
+                ("‘The boys’ room is there,’ he said.", "\"The boys’ room is there,\" he said."), ("The ‘Sword Saint’ is here", "The \"Sword Saint\" is here"), ("“He said ‘run’ to me.”", "\"He said ‘run’ to me.\""), ("The boys’ room", "The boys’ room"), ("‘cause I said so", "‘cause I said so"),
+                ("Retum the lantem", "Return the lantern"), ("It is time.", "It is time."),
             }) Equal(to, English.Mend(from));
             Equal(("Wait! Please", true), English.Steady("W-wait! Please"));
             Equal(("I'm sorry", true), English.Steady("I-I'm sorry"));
@@ -311,6 +319,8 @@ public static class LocalTranslationTests
                 ("Nobody ever forgot that night.", "Ninguém jamais esqueceu naquela noite.", "Ninguém jamais esqueceu aquela noite."), ("Nobody forgot him that night.", "Ninguém o esqueceu naquela noite.", "Ninguém o esqueceu naquela noite."), ("The wheel turned slowly.", "A roda virou lentamente.", "A roda girou lentamente."), ("The bridge collapsed.", "A ponte desmaiou.", "A ponte desabou."), ("She collapsed.", "Ela desmaiou.", "Ela desmaiou."), ("Stir until smooth.", "Mexa até ficar suave.", "Mexa até ficar homogêneo."), ("The light always answered him.", "A luz sempre o respondeu.", "A luz sempre lhe respondeu."), ("It has its own way of preparing it.", "Tem a sua maneira de o preparar.", "Tem a sua maneira de prepará-lo."), ("The best way to build them.", "A melhor maneira de os construir.", "A melhor maneira de construí-los."), ("Although the sea is calm.", "Apesar de o mar estar calmo.", "Apesar de o mar estar calmo."),
                 ("Call me Jin.", "Chama-me Jin.", "Me chame de Jin."), ("Call me tomorrow.", "Me ligue amanhã.", "Me ligue amanhã."), ("They call me the Shadow King.", "Chamam-me Rei das Sombras.", "Me chamam de Rei das Sombras."), ("Call me Ishmael.", "Chama Ishmael.", "Me chame de Ishmael."),
                 ("Someone's been following us.", "Alguém nos tem seguido.", "Alguém tem nos seguido."),
+                ("The king is over there.", "O rei chegou.", "O rei está ali."), ("It's over there!", "Chegou lá!", "Está ali!"), ("The king has arrived over there.", "O rei chegou lá.", "O rei chegou lá."), ("Ten thousand eyes opened at once.", "Dez mil olhos se abriram imediatamente.", "Dez mil olhos se abriram de uma vez."), ("Come at once.", "Venha imediatamente.", "Venha imediatamente."),
+                ("You get cookies.", "Você obtém biscoitos.", "Você consegue biscoitos."), ("I'll get them.", "Vou obtê-los.", "Vou consegui-los."), ("They would get nothing.", "Eles não obteriam nada.", "Eles não conseguiriam nada."), ("Obtain and get power", "Obtenha poder", "Obtenha poder"),
                 ("Best decision ever.", "Melhor decisão de sempre.", "Melhor decisão de todos os tempos."), ("The usual place.", "O lugar de sempre.", "O lugar de sempre."),
                 ("You both had an idea.", "Vocês os dois tiveram uma idéia.", "Vocês dois tiveram uma ideia."),
             }) Equal(to, Brazilian.Instance.Fix(from, english));

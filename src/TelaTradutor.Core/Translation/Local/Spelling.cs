@@ -21,11 +21,8 @@ internal static partial class Spelling
     private static readonly byte[] List = Tongues.Resource("palavras.txt");
     private static readonly int[] Lines = Starts();
 
-    private const string Groups = "nrmu nh bh iljt ltf rt ceo aeo as vyu vw gqy dcl kx ij sz bd ao pq mw ir";
-    private static readonly Dictionary<char, char[]> AlikePlain = Pairs(Groups);
-
-    /// <summary>Em maiusculas, estas tambem se parecem: "GOFS" e "GOES".</summary>
-    private static readonly Dictionary<char, char[]> AlikeLoud = Pairs(Groups + " ef do oq cg pr");
+    /// <summary>As ultimas so se parecem em maiusculas ("GOFS" e "GOES"), mas um quadrinho chega aqui ja em minusculas.</summary>
+    private static readonly Dictionary<char, char[]> Alike = Pairs("nrmu nh bh iljt ltf rt ceo aeo as vyu vw gqy dcl kx ij sz bd ao pq mw ir ef do oq cg pr");
 
     private static Dictionary<char, char[]> Pairs(string groups) => groups.Split(' ')
         .SelectMany(g => g.SelectMany(a => g.Where(b => b != a).Select(b => (a, b)))).Distinct().GroupBy(p => p.a, p => p.b).ToDictionary(g => g.Key, g => g.ToArray());
@@ -73,6 +70,8 @@ internal static partial class Spelling
         int seen = 0;
         foreach (var said in words)
         {
+            // "Get 'em!"
+            if (said == "em") { seen += 2; continue; }
             int cut = said.IndexOf('\'');
             if (cut >= 0 && !Tails.Contains(said[(cut + 1)..])) return false;
             if (said.EndsWith("n't", StringComparison.Ordinal)) continue;
@@ -95,7 +94,7 @@ internal static partial class Spelling
         if (!plain && (loud ? text.Any(char.IsLower) : !said.Skip(1).All(char.IsLower))) return said;
         var low = said.ToLowerInvariant();
         // No meio da frase, com maiuscula, e nome, a nao ser o "I" grudado: "Ifinally".
-        var better = plain || loud || Opens(text, found.Index) ? Better(low, plain ? Rare : said.Length == 4 ? 8 : 2, loud)
+        var better = plain || loud || Opens(text, found.Index) ? Better(low, plain ? Rare : said.Length == 4 ? 8 : 2)
             : low[0] == 'i' && Apart(low) is { } mine && mine.StartsWith("i ", StringComparison.Ordinal) ? mine : null;
         if (better == null) return said;
         return loud ? better.ToUpperInvariant() : plain && !better.StartsWith("i ", StringComparison.Ordinal) ? better : char.ToUpperInvariant(better[0]) + better[1..];
@@ -111,8 +110,8 @@ internal static partial class Spelling
     private static bool Drops(string said) => said.Length > 3 && said.EndsWith("in", StringComparison.Ordinal) && Grade(said, 0, Lines.Length - 2) <= Rare && Grade(said + "g", 0, Lines.Length - 2) > Rare;
 
     /// <summary>O que <paramref name="said"/> devia ser, ou nada: ja e palavra, ou nao ha como saber. Uma palavra comum so serve com nota maior que <paramref name="grade"/>.</summary>
-    public static string? Better(string said, int grade, bool loud) =>
-        Grade(said, 0, Lines.Length - 2) != Unknown ? null : Drops(said) ? said + "g" : Apart(said) ?? Closest(said, grade, loud) ?? Split(said, false);
+    public static string? Better(string said, int grade) =>
+        Grade(said, 0, Lines.Length - 2) != Unknown ? null : Drops(said) ? said + "g" : Apart(said) ?? Closest(said, grade) ?? Split(said, false);
 
     /// <summary>"ofcourse", "whatareyou": so palavras pequenas.</summary>
     private static string? Apart(string said) => Grade(said, 0, Lines.Length - 2) != Unknown ? null : Split(said, true);
@@ -144,9 +143,8 @@ internal static partial class Spelling
     /// A palavra comum mais parecida com <paramref name="said"/>, ou nada: nenhuma serve, ou mais de uma serve. Podia estar escrito ali: letras parecidas
     /// trocadas, uma letra a mais, uma a menos, duas que viraram uma, duas fora de ordem.
     /// </summary>
-    private static string? Closest(string said, int grade, bool loud)
+    private static string? Closest(string said, int grade)
     {
-        var alike = loud ? AlikeLoud : AlikePlain;
         int last = Lines.Length - 2;
         string? best = null;
         int first = Rare, second = Rare;
@@ -164,7 +162,7 @@ internal static partial class Spelling
             string head = said[..i], tail = said[(i + 1)..];
             if (i > 0) Weigh(said[..(i - 1)] + said[i] + said[i - 1] + tail, fromBefore, toBefore);
             if (from > to) break;
-            if (alike.TryGetValue(said[i], out var others)) foreach (char other in others) Weigh(head + other + tail, from, to);
+            if (Alike.TryGetValue(said[i], out var others)) foreach (char other in others) Weigh(head + other + tail, from, to);
             if (i + 1 < said.Length && Twice.Contains(said.Substring(i, 2))) { Weigh(head + tail, from, to); Weigh(said[..(i + 1)] + said[(i + 2)..], from, to); }
             foreach (var (two, one) in Joined)
             {

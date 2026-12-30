@@ -192,6 +192,13 @@ internal static class CaptionTests
             Equal(400, small.Weight);
             Equal(700, title.Weight, "negrito de verdade fica");
             Equal(600, other.Weight, "de outra cor, fica o que se mediu");
+            // Uma caixa de aviso num romance: um pouco mais grossa e de outra cor, embora escura tambem.
+            foreach (var (stem, weight) in new[] { (0.114f, 600), (0.104f, 400) })
+            {
+                var box = Text(400, 600, stem, 0x5A3C14);
+                LayoutEngine.Arrange(new RectI(0, 0, 1280, 720), new[] { Text(100, 600, 0.095f), Text(200, 600, 0.096f), Text(300, 600, 0.097f), box }, new WpfTextMeasurer("pt-BR"), new LayoutOptions());
+                Equal(weight, box.Weight);
+            }
         });
 
         Test("legenda: a traducao mais comprida usa o fundo liso em volta antes de encolher, e os itens ficam do mesmo tamanho", () =>

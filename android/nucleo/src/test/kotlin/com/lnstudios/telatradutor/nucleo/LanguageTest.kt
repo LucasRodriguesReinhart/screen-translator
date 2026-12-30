@@ -26,6 +26,9 @@ class LanguageTest {
     @Test fun `aspas curvas no livro, aspas curvas na traducao`() {
         assertEquals("“Você veio”, disse ela. (“Sim.”) — “Eu”", LocalText.quotes("\"Você veio\", disse ela. (\"Sim.\") — \"Eu\"", "“You came,” she said."))
         assertEquals("“Sim”, disse ela, “eu vim.”", LocalText.quotes("“Sim\", disse ela, \"eu vim.”", "Yes"))
+        assertEquals("“Ótimo”, pensou ele.", LocalText.quotes("\"Ótimo\", pensou ele.", "‘Great,’ he thought."))
+        assertEquals("“Espera—”", LocalText.quotes("\"Espera—\"", "“Wait—”"))
+        assertEquals("“Ele disse: ‘Corra’ para mim.”", LocalText.quotes("\"Ele disse: ‘Corra' para mim.\"", "“He said ‘run’ to me.”"))
         assertEquals("\"Você veio\"", LocalText.quotes("\"Você veio\"", "\"You came\""))
     }
 
@@ -46,7 +49,7 @@ class LanguageTest {
         assertEquals("o que e da pessoa continua sendo", "pt", english.of("as casas", "pt-BR"))
         for (few in listOf("la casa de", "el rey está", "HUH?", "MANA", "KIM DOKJA", "Sung Jin-Woo")) assertTrue("nao vale um download: $few", LanguageGuess().of(few, "pt-BR") { it == "en" } in listOf("en", "pt"))
         // O balao de uma ou duas palavras comuns do ingles ficava sem traduzir.
-        for (few in listOf("LIAR.", "Escape!", "Grandpa, come in.", "Dad?", "Die!", "A decade ago.", "I do, daddy.", "DESTROY IT!", "Don't climb.")) assertEquals(few, "en", LanguageGuess().of(few, "pt-BR"))
+        for (few in listOf("LIAR.", "Escape!", "Grandpa, come in.", "Dad?", "Die!", "A decade ago.", "I do, daddy.", "DESTROY IT!", "Don't climb.", "Get 'em!", "Let 'em go.")) assertEquals(few, "en", LanguageGuess().of(few, "pt-BR"))
         for (few in listOf("Mais chocolate!", "Ele mora ali.", "Corra!", "Final feliz", "Não, Will!", "Me ajude", "Sou eu.", "Que dia!")) assertEquals(few, "pt", LanguageGuess().of(few, "pt-BR"))
         assertEquals("uma frase inteira basta", "es", LanguageGuess().of("la casa de el rey no es muy grande", "pt-BR") { it == "en" })
     }
@@ -130,7 +133,7 @@ class LanguageTest {
         for ((from, to) in listOf(
             "The kinq is dead." to "The king is dead.", "Every evering, tomorro and beautilul" to "Every evening, tomorrow and beautiful", "I don't undersland, brotber." to "I don't understand, brother.",
             "Thls is wiong" to "This is wrong", "HE IS HUNGRV, THE MONSTCR!" to "HE IS HUNGRY, THE MONSTER!", "Get dowm! Belleve me, pleaso." to "Get down! Believe me, please.", "Openod" to "Opened", "NO RERETS." to "NO REGRETS.", "a conscius freind" to "a conscious friend",
-            "NOBODY GOFS DOWN" to "NOBODY GOES DOWN", "ARE YOV PICKING A FIGHT?" to "ARE YOU PICKING A FIGHT?",
+            "NOBODY GOFS DOWN" to "NOBODY GOES DOWN", "Before the sun gofs down" to "Before the sun goes down", "ARE YOV PICKING A FIGHT?" to "ARE YOU PICKING A FIGHT?",
             // As grudadas se separam.
             "I have to go to bed earlytonight! Ofcourse." to "I have to go to bed early tonight! Of course.", "Ifinally finished, and Ifinally slept" to "I finally finished, and I finally slept", "WHATAREYOU doing" to "WHATAREYOU doing", "WHATAREYOU DOING?" to "WHAT ARE YOU DOING?", "HOW DARE YOU LAYA HAND ON HER" to "HOW DARE YOU LAY A HAND ON HER", "TS BEEN TEN YEARS" to "IT'S BEEN TEN YEARS", "MY NAMEISSEO-JUN." to "MY NAME IS SEO-JUN.", "he was thinkin about callin her" to "he was thinking about calling her", "Good mornin'! WHAT'RE YOU DOIN'?" to "Good morning! WHAT'RE YOU DOING?", "'We begin again' within the 'cabin'" to "'We begin again' within the 'cabin'", "Asher and Laya said hehe" to "Asher and Laya said hehe", "the backdoor, moreover, a waypoint" to "the backdoor, moreover, a waypoint",
             // Nome, sigla, giria, palavra rara, endereco e o que tem mais de uma saida ficam.
@@ -149,7 +152,12 @@ class LanguageTest {
             "NOOOO!" to "NO!", "HELLLP!" to "HELP!", "I'LL COOL OFF" to "I'LL COOL OFF", "His image is ideal." to "His image is ideal.", "Wed, 10 am" to "Wed, 10 am",
             "6OOD MORNING" to "GOOD MORNING", "5TOP! 1T'S A TRAP" to "STOP! IT'S A TRAP", "8OSS" to "BOSS", "6 o'clock, 5 to 8" to "6 o'clock, 5 to 8", "1-6et" to "1-6et",
             "MY NAMEIS SEO-JUN." to "MY NAME IS SEO-JUN.", "Itis in the inbox" to "It is in the inbox",
-            "GOOD MOMING!" to "GOOD MORNING!", "Retum the lantem" to "Return the lantern", "It is time." to "It is time.",
+            "GOOD MOMING!" to "GOOD MORNING!", "Get 'em! GET ’EM!" to "Get them! GET THEM!",
+            "'Great, he thought." to "'Great,' he thought.", "\"I can't go! Kai shouted angrily." to "\"I can't go!\" Kai shouted angrily.", "“No, she said." to "\"No,\" she said.", "\"No, he said.\"" to "\"No, he said.\"", "\"No, he said he would come." to "\"No, he said he would come.", "Well, he thought." to "Well, he thought.",
+            // As aspas curvas e as simples chegam ao modelo retas e duplas; o apostrofo fica.
+            "“Don’t,” he said." to "\"Don’t,\" he said.", "‘Great,’ he thought." to "\"Great,\" he thought.", "‘I can’t believe it." to "\"I can’t believe it.", "He left me here.’" to "He left me here.\"",
+            "‘The boys’ room is there,’ he said." to "\"The boys’ room is there,\" he said.", "The ‘Sword Saint’ is here" to "The \"Sword Saint\" is here", "“He said ‘run’ to me.”" to "\"He said ‘run’ to me.\"", "The boys’ room" to "The boys’ room", "‘cause I said so" to "‘cause I said so",
+            "Retum the lantem" to "Return the lantern", "It is time." to "It is time.",
         )) assertEquals(to, English.mend(from))
         for (time in listOf("3:47 A.M.", "3:47 A.M,", "11 pm", "7.30pm")) assertFalse(time, Script.hasWords(time))
         for (text in listOf("I am", "3:47 A.M. again", "2 AM club")) assertTrue(text, Script.hasWords(text))
@@ -225,6 +233,8 @@ class LanguageTest {
             Triple("Nobody ever forgot that night.", "Ninguém jamais esqueceu naquela noite.", "Ninguém jamais esqueceu aquela noite."), Triple("Nobody forgot him that night.", "Ninguém o esqueceu naquela noite.", "Ninguém o esqueceu naquela noite."), Triple("The wheel turned slowly.", "A roda virou lentamente.", "A roda girou lentamente."), Triple("The bridge collapsed.", "A ponte desmaiou.", "A ponte desabou."), Triple("She collapsed.", "Ela desmaiou.", "Ela desmaiou."), Triple("Stir until smooth.", "Mexa até ficar suave.", "Mexa até ficar homogêneo."), Triple("The light always answered him.", "A luz sempre o respondeu.", "A luz sempre lhe respondeu."), Triple("It has its own way of preparing it.", "Tem a sua maneira de o preparar.", "Tem a sua maneira de prepará-lo."), Triple("The best way to build them.", "A melhor maneira de os construir.", "A melhor maneira de construí-los."), Triple("Although the sea is calm.", "Apesar de o mar estar calmo.", "Apesar de o mar estar calmo."),
             Triple("Call me Jin.", "Chama-me Jin.", "Me chame de Jin."), Triple("Call me tomorrow.", "Me ligue amanhã.", "Me ligue amanhã."), Triple("They call me the Shadow King.", "Chamam-me Rei das Sombras.", "Me chamam de Rei das Sombras."), Triple("Call me Ishmael.", "Chama Ishmael.", "Me chame de Ishmael."),
             Triple("Someone's been following us.", "Alguém nos tem seguido.", "Alguém tem nos seguido."),
+            Triple("The king is over there.", "O rei chegou.", "O rei está ali."), Triple("It's over there!", "Chegou lá!", "Está ali!"), Triple("The king has arrived over there.", "O rei chegou lá.", "O rei chegou lá."), Triple("Ten thousand eyes opened at once.", "Dez mil olhos se abriram imediatamente.", "Dez mil olhos se abriram de uma vez."), Triple("Come at once.", "Venha imediatamente.", "Venha imediatamente."),
+            Triple("You get cookies.", "Você obtém biscoitos.", "Você consegue biscoitos."), Triple("I'll get them.", "Vou obtê-los.", "Vou consegui-los."), Triple("They would get nothing.", "Eles não obteriam nada.", "Eles não conseguiriam nada."), Triple("Obtain and get power", "Obtenha poder", "Obtenha poder"),
             Triple("Best decision ever.", "Melhor decisão de sempre.", "Melhor decisão de todos os tempos."), Triple("The usual place.", "O lugar de sempre.", "O lugar de sempre."), Triple("You both had an idea.", "Vocês os dois tiveram uma idéia.", "Vocês dois tiveram uma ideia."),
         )) assertEquals(to, Brazilian.fix(from, english))
         for (word in listOf("comeste", "Carregas", "encontrarás", "achavas")) assertEquals(word, Fault.Person, Brazilian.judge(word, "não"))

@@ -181,7 +181,8 @@ internal static class CaptionPainter
             var pen = new Pen(Solid(c.Outline), Math.Max(2, c.FontPx * 0.17)) { LineJoin = PenLineJoin.Round };
             dc.DrawGeometry(null, pen, text.BuildGeometry(at));
         }
-        dc.DrawText(text, at);
+        if (sampled && c.Thicker > 0) dc.DrawGeometry(fore, new Pen(fore, c.FontPx * c.Thicker) { LineJoin = PenLineJoin.Round }, text.BuildGeometry(at));
+        else dc.DrawText(text, at);
         if (c.Uncertain)
         {
             var corner = c.Paper?.Bands is [var band, ..] ? new Point(band.Right - 5, top + band.Y + 5) : new Point(w - 5, top + 5);

@@ -23,9 +23,8 @@ internal object Spelling {
         starts
     }
 
-    private val alike = pairs("nrmu nh bh iljt ltf rt ceo aeo as vyu vw gqy dcl kx ij sz bd ao pq mw ir")
-    /** Em maiusculas, estas tambem se parecem: "GOFS" e "GOES". */
-    private val alikeLoud = pairs("nrmu nh bh iljt ltf rt ceo aeo as vyu vw gqy dcl kx ij sz bd ao pq mw ir ef do oq cg pr")
+    // As ultimas so se parecem em maiusculas ("GOFS" e "GOES"), mas um quadrinho chega aqui ja em minusculas.
+    private val alike = pairs("nrmu nh bh iljt ltf rt ceo aeo as vyu vw gqy dcl kx ij sz bd ao pq mw ir ef do oq cg pr")
     private fun pairs(groups: String) = HashMap<Char, String>().apply {
         for (group in groups.split(' ')) for (c in group) this[c] = ((this[c] ?: "") + group).filter { it != c }.toSet().joinToString("")
     }
@@ -59,6 +58,8 @@ internal object Spelling {
     fun common(words: List<String>): Boolean {
         var seen = 0
         for (said in words) {
+            // "Get 'em!"
+            if (said == "em") { seen += 2; continue }
             val cut = said.indexOf('\'')
             if (cut >= 0 && said.substring(cut + 1) !in tails) return false
             val word = if (cut < 0) said else if (said.endsWith("n't")) continue else said.substring(0, cut)
@@ -79,7 +80,7 @@ internal object Spelling {
         if (!plain && if (loud) text.any { it.isLowerCase() } else !said.drop(1).all { it.isLowerCase() }) return@replace said
         val low = said.lowercase()
         // No meio da frase, com maiuscula, e nome, a nao ser o "I" grudado: "Ifinally".
-        val better = (if (plain || loud || opens(text, found.range.first)) better(low, if (plain) RARE else if (said.length == 4) 8 else 2, loud)
+        val better = (if (plain || loud || opens(text, found.range.first)) better(low, if (plain) RARE else if (said.length == 4) 8 else 2)
             else if (low[0] == 'i') apart(low)?.takeIf { it.startsWith("i ") } else null) ?: return@replace said
         if (loud) better.uppercase() else if (plain && !better.startsWith("i ")) better else better.replaceFirstChar(Char::uppercaseChar)
     }
@@ -93,8 +94,8 @@ internal object Spelling {
     private fun drops(said: String) = said.length > 3 && said.endsWith("in") && grade(said, 0, lines.size - 2) <= RARE && grade(said + "g", 0, lines.size - 2) > RARE
 
     /** O que [said] devia ser, ou nada: ja e palavra, ou nao ha como saber. Uma palavra comum so serve com nota maior que [grade]. */
-    fun better(said: String, grade: Int, loud: Boolean): String? =
-        if (grade(said, 0, lines.size - 2) != UNKNOWN) null else if (drops(said)) said + "g" else apart(said) ?: closest(said, grade, loud) ?: split(said, false)
+    fun better(said: String, grade: Int): String? =
+        if (grade(said, 0, lines.size - 2) != UNKNOWN) null else if (drops(said)) said + "g" else apart(said) ?: closest(said, grade) ?: split(said, false)
 
     /** "ofcourse", "whatareyou": so palavras pequenas. */
     private fun apart(said: String): String? = if (grade(said, 0, lines.size - 2) != UNKNOWN) null else split(said, true)
@@ -123,8 +124,7 @@ internal object Spelling {
      * A palavra comum mais parecida com [said], ou nada: nenhuma serve, ou mais de uma serve. Podia estar escrito ali: letras parecidas trocadas, uma letra
      * a mais, uma a menos, duas que viraram uma, duas fora de ordem.
      */
-    private fun closest(said: String, grade: Int, loud: Boolean): String? {
-        val alike = if (loud) alikeLoud else alike
+    private fun closest(said: String, grade: Int): String? {
         val last = lines.size - 2
         var best: String? = null
         var first = RARE

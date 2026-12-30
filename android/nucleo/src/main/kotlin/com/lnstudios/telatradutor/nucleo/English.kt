@@ -48,6 +48,21 @@ internal object English {
     // O posto dos cacadores e uma letra maiuscula; em minuscula, "e-rank" virava "rank eletronico".
     private val rank = Regex("(?<![\\p{L}\\d'’-])([a-f]|s{1,3})-(?=(?:rank|class|grade|tier|level)(?:s|ed|er|ers)?(?!\\p{L}))", RegexOption.IGNORE_CASE)
 
+    // O modelo aprendeu com aspas retas: com as curvas dos livros, ou com as simples dos livros ingleses, uma em cada cinco falas perdia a
+    // que abre ou a que fecha. Na resposta elas voltam a ser curvas (LocalText.quotes).
+    private val opened = Regex("(?<![\\p{L}\\p{N}])‘(?!(?:em|cause|til|tis|twas|bout|round|n)(?!\\p{L}))(?=[\\p{L}\\p{N}…—–.-])", RegexOption.IGNORE_CASE)
+    private val closed = Regex("(?<=[,.!?…—–-])’(?![\\p{L}\\p{N}])")
+    private val closing = Regex("(“[^“”]*[\\p{L}\\p{N}])’(?![\\p{L}\\p{N}])(?![^“]*”)")
+    // A aspa que fecha, tao pequena, o leitor de texto as vezes nao ve: "'Great, he thought."
+    private val unclosed = Regex("^([^\"'\\p{L}]*)([\"'])((?:[^\"']|'(?=\\p{L}))+[,!?]) ((?:he|she|I|they|we|the \\p{L}+|\\p{Lu}\\p{L}+) (?:thought|said|asked|whispered|muttered|shouted|cried|replied|answered|yelled|murmured|mumbled|added|called|screamed|sighed|snapped|growled|laughed|wondered|continued|exclaimed|explained|insisted|demanded|begged|warned)(?: \\p{L}+ly)?[.,!…]*)$")
+    private val them = Regex("(?<![\\p{L}\\p{N}])['’‘]em(?!\\p{L})", RegexOption.IGNORE_CASE)
+
+    private fun straight(text: String): String {
+        if (text.none { it in "“”‘’" }) return text
+        val double = if (text.any { it in "“”\"" }) text else closing.replace(closed.replace(opened.replace(text, "“"), "”"), "$1”")
+        return double.replace('“', '"').replace('”', '"')
+    }
+
     fun mend(text: String): String {
         val round = if ('0' in text) zero.replace(text) { val at = it.range.first; if (at > 0 && (text[at - 1].isLowerCase() || at + 1 < text.length && text[at + 1].isLowerCase())) "o" else "O" } else text
         val whole = if (round.any(letters::containsKey)) digit.replace(round) { letters.getValue(it.value[0]) } else round
@@ -59,6 +74,8 @@ internal object English {
         t = named.replace(t) { " " + it.value + " " }
         t = beheaded.replace(t) { it.groupValues[1] + if (it.value.last() == 'S') "IT'S" else "It's" }
         t = Spelling.mend(t)
+        t = straight(them.replace(t) { if (it.value.last() == 'M') "THEM" else "them" })
+        if ('"' in t || '\'' in t) t = unclosed.replace(t, "$1$2$3$2 $4")
         return if ('-' in t) rank.replace(t) { it.value.uppercase() } else t
     }
 

@@ -95,7 +95,7 @@ internal sealed class Lettering(ITextMeasurer measurer)
         var box = new RectI(src.CenterX - half, high, half * 2, low - high).Intersect(screen);
         return new(block.Id, box, text, size, true, src, block.Background, block.Foreground, block.Uncertain)
         {
-            Align = TextAlign.Center, Pad = (box.W - width) / 2, Weight = weight, Leading = leading, Top = start - box.Y, Paper = Paper(block, all, box, more),
+            Align = TextAlign.Center, Pad = (box.W - width) / 2, Weight = weight, Thicker = TextLook.Thicker(weight, block.Stem), Leading = leading, Top = start - box.Y, Paper = Paper(block, all, box, more),
         };
     }
 

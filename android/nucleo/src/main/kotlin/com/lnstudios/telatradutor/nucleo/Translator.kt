@@ -225,9 +225,16 @@ internal object LocalText {
 
     /** As aspas do livro continuam curvas: os modelos as vezes devolvem retas. */
     fun quotes(answer: String, original: String): String {
-        if ('"' !in answer || original.none { it in "“”" } && answer.none { it in "“”" }) return answer
+        if ('"' !in answer || original.none { it in "“”‘" } && answer.none { it in "“”" }) return answer
         val letters = answer.toCharArray()
-        for (i in letters.indices) if (letters[i] == '"') letters[i] = if (i == 0 || letters[i - 1].isWhitespace() || letters[i - 1] in "([—–‘") '“' else '”'
+        var inner = false
+        for (i in letters.indices) {
+            val last = i == letters.lastIndex
+            if (letters[i] == '"') letters[i] = if (i == 0 || letters[i - 1].isWhitespace() || letters[i - 1] in "([‘" || letters[i - 1] in "—–" && !last && letters[i + 1].isLetterOrDigit()) '“' else '”'
+            // A fala dentro da fala: “Ele disse ‘corra' e sumiu.”
+            else if (letters[i] == '‘') inner = true
+            else if (letters[i] == '\'' && inner && (last || !letters[i + 1].isLetter())) { letters[i] = '’'; inner = false }
+        }
         return String(letters)
     }
 

@@ -79,6 +79,27 @@ internal static partial class English
     [GeneratedRegex(@"(?<![\p{L}\d'’-])([a-f]|s{1,3})-(?=(?:rank|class|grade|tier|level)(?:s|ed|er|ers)?(?!\p{L}))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Rank();
 
+    // O modelo aprendeu com aspas retas: com as curvas dos livros, ou com as simples dos livros ingleses, uma em cada cinco falas perdia a
+    // que abre ou a que fecha. Na resposta elas voltam a ser curvas (LocalText.Quotes).
+    [GeneratedRegex(@"(?<![\p{L}\p{N}])‘(?!(?:em|cause|til|tis|twas|bout|round|n)(?!\p{L}))(?=[\p{L}\p{N}…—–.-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Opened();
+    [GeneratedRegex(@"(?<=[,.!?…—–-])’(?![\p{L}\p{N}])", RegexOptions.CultureInvariant)]
+    private static partial Regex Closed();
+    [GeneratedRegex(@"(“[^“”]*[\p{L}\p{N}])’(?![\p{L}\p{N}])(?![^“]*”)", RegexOptions.CultureInvariant)]
+    private static partial Regex Closing();
+    /// <summary>A aspa que fecha, tao pequena, o leitor de texto as vezes nao ve: "'Great, he thought."</summary>
+    [GeneratedRegex(@"^([^""'\p{L}]*)([""'])((?:[^""']|'(?=\p{L}))+[,!?]) ((?:he|she|I|they|we|the \p{L}+|\p{Lu}\p{L}+) (?:thought|said|asked|whispered|muttered|shouted|cried|replied|answered|yelled|murmured|mumbled|added|called|screamed|sighed|snapped|growled|laughed|wondered|continued|exclaimed|explained|insisted|demanded|begged|warned)(?: \p{L}+ly)?[.,!…]*)$", RegexOptions.CultureInvariant)]
+    private static partial Regex Unclosed();
+    [GeneratedRegex(@"(?<![\p{L}\p{N}])['’‘]em(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Them();
+
+    private static string Straight(string text)
+    {
+        if (text.AsSpan().IndexOfAny("“”‘’") < 0) return text;
+        if (text.AsSpan().IndexOfAny('“', '”', '"') < 0) text = Closing().Replace(Closed().Replace(Opened().Replace(text, "“"), "”"), "$1”");
+        return text.Replace('“', '"').Replace('”', '"');
+    }
+
     public static string Mend(string text)
     {
         if (text.Contains('0'))
@@ -95,6 +116,8 @@ internal static partial class English
         text = Named().Replace(text, m => " " + m.Value + " ");
         text = Beheaded().Replace(text, m => m.Groups[1].Value + (m.Value[^1] == 'S' ? "IT'S" : "It's"));
         text = Spelling.Mend(text);
+        text = Straight(Them().Replace(text, m => m.Value[^1] == 'M' ? "THEM" : "them"));
+        if (text.AsSpan().IndexOfAny('"', '\'') >= 0) text = Unclosed().Replace(text, "$1$2$3$2 $4");
         return text.Contains('-') ? Rank().Replace(text, m => m.Value.ToUpperInvariant()) : text;
     }
 

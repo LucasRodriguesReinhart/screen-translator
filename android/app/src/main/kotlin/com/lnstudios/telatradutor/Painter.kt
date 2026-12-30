@@ -116,11 +116,12 @@ class Painter(private val context: Context) {
         pen.typeface = Fonts.of(context, c.weight)
         pen.textSize = c.fontPx
         val metrics = pen.fontMetrics
+        val thick = c.fontPx * Look.thicker(c.weight, look?.stem ?: 0f)
         // O meio das minusculas altas no meio da linha, como o original.
         val base = (c.leading - (metrics.descent + metrics.ascent)) / 2
         for (pass in if (placed.outline >= 0) 0..1 else 1..1) {
             if (pass == 0) { pen.style = Paint.Style.STROKE; pen.strokeWidth = c.fontPx * .16f; pen.color = placed.outline or OPAQUE }
-            else { pen.style = Paint.Style.FILL; pen.color = (look?.foreground ?: 0) or OPAQUE }
+            else { pen.style = if (thick > 0) Paint.Style.FILL_AND_STROKE else Paint.Style.FILL; pen.strokeWidth = thick; pen.color = (look?.foreground ?: 0) or OPAQUE }
             for ((i, line) in c.lines.withIndex()) {
                 val x = when (c.align) {
                     Align.Center -> { pen.textAlign = Paint.Align.CENTER; box.x + box.w / 2f }

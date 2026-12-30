@@ -175,9 +175,17 @@ class ScreenTest {
         assertEquals("de outra cor, fica o que se mediu", 600, other.look!!.weight)
         assertTrue(body.all { it.look!!.weight == 400 })
 
+        // Uma caixa de aviso num romance: um pouco mais grossa e de outra cor, embora escura tambem.
+        for ((stem, weight) in listOf(.112f to 600, .103f to 400)) {
+            val box = text(stem, 900, 0x5A3C14)
+            Look.agree(listOf(text(.094f, 900), text(.093f, 900), text(.095f, 900), box))
+            assertEquals(weight, box.look!!.weight)
+        }
+
         // O negrito da Roboto, a letra do Android, e o da Arial medem .134: um balao inteiro com ela saia com a letra fina.
         assertEquals(700, text(.132f, 900).look!!.weight)
-        assertEquals(400, text(.124f, 900).look!!.weight)
+        assertEquals(600, text(.121f, 900).look!!.weight)
+        assertEquals("texto comum, nunca", 400, text(.108f, 900).look!!.weight)
 
         // O titulo de varias linhas de uma noticia e corrido no comprimento, e nao na letra.
         fun lines(stem: Float, h: Int, count: Int) = Block(List(count) { Line(Box(60, 100 + it * h * 3 / 2, 900, h), "words that go on for the whole line") }, false).also { it.look = Look(0xFFFFFF, 0x202020, -1, stem, it.box, 0, it.prose) }

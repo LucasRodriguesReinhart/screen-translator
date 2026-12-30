@@ -51,6 +51,8 @@ public sealed record Caption(long BlockId, RectI Box, string Text, float FontPx,
     public int? Top { get; init; }
     /// <summary>Cor do contorno das letras (-1 = nao tem).</summary>
     public int Outline { get; init; } = -1;
+    /// <summary>Quanto engrossar as letras, em partes do tamanho delas. Ver TextLook.Thicker.</summary>
+    public float Thicker { get; init; }
     /// <summary>O que ha atras da caixa sem as letras do original (null = so a cor de fundo).</summary>
     public Backdrop? Behind { get; init; }
     /// <summary>Dentro de um balao, o papel que ela cobre (null = a caixa toda). As linhas do texto ja vem quebradas.</summary>
@@ -143,9 +145,16 @@ public static class LayoutEngine
         if (prose.Count == 0) return;
         // A letra e a haste do texto comum da pagina: a maior parte das linhas.
         float letter = Usual(b => b.Letter), stem = Usual(b => b.Stem);
+        var common = prose.Where(p => Math.Abs(p.Stem - stem) < stem * 0.1f).ToList();
         foreach (var block in blocks)
         {
             if (block.Stem <= 0 || block.Letter <= 0) continue;
+            // Um aviso em seminegrito no meio do texto, como "[Missao secreta]" num romance: a haste muda pouco, mas a cor tambem muda.
+            if (block.Outline < 0 && block.Letter > letter * 0.85f && block.Stem > stem * 1.15f && common.TrueForAll(p => Apart(p.Foreground, block.Foreground) >= 36))
+            {
+                block.Weight = Math.Max(600, TextLook.Heft(block.Stem, prose: false));
+                continue;
+            }
             // Um titulo de varias linhas, ou um destaque, nao e texto corrido, por mais comprido que seja.
             if (block.Outline < 0 && (block.Letter > letter * 1.25f || block.Letter > letter * 0.95f && block.Stem > stem * 1.3f))
             {
@@ -162,7 +171,8 @@ public static class LayoutEngine
             var all = prose.SelectMany(b => Enumerable.Repeat(of(b), Math.Max(1, b.Lines.Count))).Order().ToList();
             return all[all.Count / 2];
         }
-        static bool Near(int a, int b) => Math.Abs((a >> 16 & 255) - (b >> 16 & 255)) + Math.Abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.Abs((a & 255) - (b & 255)) < 120;
+        static int Apart(int a, int b) => Math.Abs((a >> 16 & 255) - (b >> 16 & 255)) + Math.Abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.Abs((a & 255) - (b & 255));
+        static bool Near(int a, int b) => Apart(a, b) < 120;
     }
 
     private static LayoutResult Place(RectI screen, IReadOnlyList<TextBlock> blocks, ITextMeasurer measurer, LayoutOptions options,
@@ -636,7 +646,7 @@ public static class LayoutEngine
             }
             return new(block.Id, box, text, size, true, block.Bounds, block.Background, block.Foreground, block.Uncertain)
             {
-                Align = align, Pad = pad, Shift = shift, Weight = weight, Outline = o.MatchLook ? block.Outline : -1, Leading = leading > line ? leading : 0, Top = top,
+                Align = align, Pad = pad, Shift = shift, Weight = weight, Outline = o.MatchLook ? block.Outline : -1, Thicker = o.MatchLook ? TextLook.Thicker(weight, block.Stem) : 0, Leading = leading > line ? leading : 0, Top = top,
             };
         }
     }

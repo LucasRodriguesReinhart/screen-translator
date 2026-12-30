@@ -16,6 +16,7 @@ class Look(val background: Int, val foreground: Int, val outline: Int, val stem:
     companion object {
         // Medido: letra comum de 0,082 a 0,102 em todas; Inter 600, 0,121; negrito da Roboto e da Arial, 0,134; da Inter, 0,139.
         private const val MEDIUM = .107f
+        private const val SURE = .116f
         private const val BOLD = .1275f
 
         /**
@@ -23,7 +24,7 @@ class Look(val background: Int, val foreground: Int, val outline: Int, val stem:
          */
         fun heft(stem: Float, prose: Boolean) = when {
             stem <= 0 -> if (prose) 400 else 600
-            stem < (if (prose) BOLD else MEDIUM) -> 400
+            stem < (if (prose) SURE else MEDIUM) -> 400
             stem < BOLD -> 600
             else -> 700
         }
@@ -39,9 +40,15 @@ class Look(val background: Int, val foreground: Int, val outline: Int, val stem:
             fun usual(of: (Block) -> Float) = prose.flatMap { block -> List(max(1, block.lines.size)) { of(block) } }.sorted().let { it[it.size / 2] }
             val letter = usual { it.letter }
             val stem = usual { it.look!!.stem }
+            val common = prose.map { it.look!! }.filter { Math.abs(it.stem - stem) < stem * .1f }
             for (block in blocks) {
                 val look = block.look ?: continue
                 if (look.stem <= 0) continue
+                // Um aviso em seminegrito no meio do texto, como "[Missao secreta]" num romance: a haste muda pouco, mas a cor tambem muda.
+                if (look.outline < 0 && block.letter > letter * .85f && look.stem > stem * 1.15f && common.none { apart(it.foreground, look.foreground) < 36 }) {
+                    look.weight = max(600, heft(look.stem, false))
+                    continue
+                }
                 // Um titulo de varias linhas, ou um destaque, nao e texto corrido, por mais comprido que seja.
                 if (look.outline < 0 && (block.letter > letter * 1.25f || block.letter > letter * .95f && look.stem > stem * 1.3f)) {
                     look.weight = heft(look.stem, false)
@@ -56,6 +63,12 @@ class Look(val background: Int, val foreground: Int, val outline: Int, val stem:
         /** Pesos que na verdade sao outra letra: a dos quadrinhos, e a dos gritos deles. */
         const val COMIC = 1000
         const val SHOUT = 2000
+
+        /**
+         * Quanto engrossar a letra de quadrinho, em partes do tamanho dela. Ela so tem um peso, o da fala comum (.111 em maiusculas); a fala
+         * em negrito do original mede de .13 a .155.
+         */
+        fun thicker(weight: Int, stem: Float) = if (weight == COMIC && stem > .124f) minOf(stem - .114f, .036f) else 0f
 
         /** Quanto a letra pedida precisa crescer para parecer do tamanho da comum. */
         fun growth(weight: Int) = if (weight == COMIC) 1.08f else 1f
@@ -75,7 +88,8 @@ class Look(val background: Int, val foreground: Int, val outline: Int, val stem:
             for (block in drawn) block.look!!.weight = if (capitals(block) && block.letter > usual * 1.45f && block.look!!.weight >= 600) SHOUT else COMIC
         }
 
-        private fun near(a: Int, b: Int) = Math.abs((a shr 16 and 255) - (b shr 16 and 255)) + Math.abs((a shr 8 and 255) - (b shr 8 and 255)) + Math.abs((a and 255) - (b and 255)) < 120
+        private fun apart(a: Int, b: Int) = Math.abs((a shr 16 and 255) - (b shr 16 and 255)) + Math.abs((a shr 8 and 255) - (b shr 8 and 255)) + Math.abs((a and 255) - (b and 255))
+        private fun near(a: Int, b: Int) = apart(a, b) < 120
     }
 }
 

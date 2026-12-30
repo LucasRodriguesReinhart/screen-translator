@@ -15,6 +15,12 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
     /// <summary>Pesos que na verdade sao outra letra: a dos quadrinhos, e a dos gritos deles.</summary>
     public const int Comic = 1000, Shout = 2000;
 
+    /// <summary>
+    /// Quanto engrossar a letra de quadrinho, em partes do tamanho dela. Ela so tem um peso, o da fala comum; a fala em negrito do
+    /// original tem as hastes bem mais largas.
+    /// </summary>
+    public static float Thicker(int face, float stem) => face == Comic && stem > 0.124f ? Math.Min(stem - 0.114f, 0.036f) : 0;
+
     /// <summary>Quanto a letra pedida precisa crescer para parecer do tamanho da comum.</summary>
     public static float Growth(int face) => face == Comic ? 1.08f : 1;
 
@@ -332,10 +338,10 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
     /// O peso das letras, pela largura das hastes comparada com o tamanho delas. Texto corrido em negrito e raro, e um paragrafo
     /// comum desenhado em negrito cansa: ali so com certeza.
     /// </summary>
-    internal static int Heft(float stem, bool prose) => stem <= 0 ? prose ? 400 : 600 : stem < (prose ? Bold : Medium) ? 400 : stem < Bold * 1.09f ? 600 : 700;
+    internal static int Heft(float stem, bool prose) => stem <= 0 ? prose ? 400 : 600 : stem < (prose ? Sure : Medium) ? 400 : stem < Bold * 1.09f ? 600 : 700;
 
     // Ver --letras, nos testes. O negrito da Roboto e da Arial, o de quase toda pagina da internet, mede de 0,134 a 0,147.
-    private const float Medium = 0.112f, Bold = 0.13f;
+    private const float Medium = 0.112f, Sure = 0.118f, Bold = 0.13f;
 
     /// <summary>A partir de quantas alturas de linha de comprimento um trecho e texto corrido: umas 45 letras.</summary>
     internal const int Prose = 16;

@@ -75,10 +75,17 @@ internal static class LocalText
     /// <summary>As aspas do livro continuam curvas: os modelos as vezes devolvem retas.</summary>
     internal static string Quotes(string answer, string original)
     {
-        if (!answer.Contains('"') || original.AsSpan().IndexOfAny('“', '”') < 0 && answer.AsSpan().IndexOfAny('“', '”') < 0) return answer;
+        if (!answer.Contains('"') || original.AsSpan().IndexOfAny('“', '”', '‘') < 0 && answer.AsSpan().IndexOfAny('“', '”') < 0) return answer;
         var letters = answer.ToCharArray();
+        bool inner = false;
         for (int i = 0; i < letters.Length; i++)
-            if (letters[i] == '"') letters[i] = i == 0 || char.IsWhiteSpace(letters[i - 1]) || letters[i - 1] is '(' or '[' or '—' or '–' or '‘' ? '“' : '”';
+        {
+            bool last = i == letters.Length - 1;
+            if (letters[i] == '"') letters[i] = i == 0 || char.IsWhiteSpace(letters[i - 1]) || letters[i - 1] is '(' or '[' or '‘' || letters[i - 1] is '—' or '–' && !last && char.IsLetterOrDigit(letters[i + 1]) ? '“' : '”';
+            // A fala dentro da fala: “Ele disse ‘corra' e sumiu.”
+            else if (letters[i] == '‘') inner = true;
+            else if (letters[i] == '\'' && inner && (last || !char.IsLetter(letters[i + 1]))) (letters[i], inner) = ('’', false);
+        }
         return new string(letters);
     }
 
