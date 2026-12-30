@@ -631,6 +631,7 @@ public sealed class LiveTranslator : IAsyncDisposable
             // Mesma frase no mesmo lugar mantem o identificador e a traducao (sem piscar).
             var match = old.FirstOrDefault(o => !used.Contains(o.Id) && o.Text == block.Text && o.Bounds.IoU(block.Bounds) > 0.5);
             TextBlock item;
+            var placedAt = match?.Bounds;
             if (match != null)
             {
                 used.Add(match.Id);
@@ -666,8 +667,11 @@ public sealed class LiveTranslator : IAsyncDisposable
                 else if (mayGrow && block.State == BlockState.Recognized && _game.Corners.IsFirstPiece(block))
                     block.GrewAt = block.GrowingSince = Environment.TickCount64;
             }
-            item.Thumbprint = frame.Thumbprint(item.Bounds);
-            (item.Background, item.Foreground) = SampleColors(frame, item.Bounds, _settings.MatchColors);
+            var thumb = frame.Thumbprint(item.Bounds);
+            // A aparencia so e lida de novo quando algo nela mudou: um video atras do texto nao faz a legenda piscar.
+            if (match == null || match.Bounds != placedAt || PixelBuffer.ThumbDifference(item.Thumbprint, thumb, LookTolerance) > 0)
+                ReadLook(frame, item);
+            item.Thumbprint = thumb;
             ApplyOwnership(item);
             result.Add(item);
         }
@@ -1043,11 +1047,12 @@ public sealed class LiveTranslator : IAsyncDisposable
             FontScale = _settings.FontScale,
             FixedFontPx = _settings.FixedFontSize,
             MinFontPx = _settings.MinFontSize,
-            MaxFontPx = 40,
             DpiScale = _monitor!.Scale,
             ShowOriginal = _settings.ShowOriginal,
+            MatchLook = _settings.MatchColors,
         };
         var layout = LayoutEngine.Arrange(_area, _blocks, _measurer, options);
+        if ((_linesFrame ?? _frame) is { } behind) Back(layout.Captions, _blocks, behind);
         _diagnostics.Record(Stage.Layout, watch.Elapsed.TotalMilliseconds);
         // Da mudanca na tela ate a legenda, trecho por trecho: cada legenda que sai pela
         // primeira vez conta o seu proprio tempo, sem esperar as outras.
@@ -1065,6 +1070,28 @@ public sealed class LiveTranslator : IAsyncDisposable
         _lastPublished = StatusKey();
         Publish(Compose(_translation.Pending > 0 ? EngineState.Processing : EngineState.Running, message, layout.Captions, layout.NotShown));
     }
+
+    /// <summary>Le na tela a aparencia de um texto, para a traducao dele sair igual.</summary>
+    public static void ReadLook(PixelBuffer frame, TextBlock block)
+    {
+        var look = TextLook.Of(frame, block.Bounds, block.Lines.Select(l => l.Bounds).ToList(), block.LineHeight, block.Vertical);
+        (block.Background, block.Foreground, block.Outline, block.Weight, block.Room, block.Inset, block.Behind) = (look.Background, look.Foreground, look.Outline, look.Weight, look.Room, look.Inset, null);
+    }
+
+    /// <summary>Da a cada legenda o fundo que ha atras dela, sem as letras do original.</summary>
+    public static void Back(List<Caption> captions, IReadOnlyList<TextBlock> blocks, PixelBuffer frame)
+    {
+        var owners = blocks.ToDictionary(b => b.Id);
+        for (int i = 0; i < captions.Count; i++)
+        {
+            var caption = captions[i];
+            if (!owners.TryGetValue(caption.BlockId, out var block)) continue;
+            if (block.Behind?.Box != caption.Box) block.Behind = (caption.Box, Backdrop.Behind(frame, caption.Box, block.LineHeight, block.Foreground, block.Outline));
+            captions[i] = caption with { Behind = block.Behind!.Value.Colors };
+        }
+    }
+
+    private const int LookTolerance = 10;
 
     private string StatusKey() => $"{_translation.Health}|{_translation.Pending > 0}|{_translation.LastError}|{_blocks.Count}|{_capture?.FailedRecently}|{_ocrHost.Degraded}|{_translation.Downloading?.Share:F2}";
 
@@ -1110,10 +1137,9 @@ public sealed class LiveTranslator : IAsyncDisposable
     }
 
     /// <summary>Cor de fundo ao redor do texto e cor do proprio texto.</summary>
-    public static (int Background, int Foreground) SampleColors(PixelBuffer frame, RectI bounds, bool match)
+    public static (int Background, int Foreground) SampleColors(PixelBuffer frame, RectI bounds)
     {
         const int fallbackBack = 0x101214, fallbackFore = 0xF2F5F4;
-        if (!match) return (fallbackBack, fallbackFore);
         var outer = bounds.Inflate(3, 3).Intersect(frame.Bounds);
         if (outer.IsEmpty) return (fallbackBack, fallbackFore);
 

@@ -1032,6 +1032,7 @@ public static class UnitTests
         });
 
         CaptionTests.Run();
+        LookTests.Run();
 
         Test("legenda: a nova se abre, a que so mudou troca direto", () =>
         {
@@ -1041,15 +1042,16 @@ public static class UnitTests
             var style = new CaptionStyle(1);
             var a = new Caption(1, new RectI(10, 10, 300, 30), "Primeira", 16, false, default, 0, 0, false);
             overlay.Render(new[] { a }, style, animate: true);
-            Assert(overlay.PixelAt(20, 25) != LayeredWindow.KeyColor, "o comeco ja aparece");
-            Equal(LayeredWindow.KeyColor, overlay.PixelAt(300, 25), "o fim ainda nao");
+            int At(int height) => Enumerable.Range(10, 300).Count(x => overlay.PixelAt(x, height) == 0x0B0B0F);
+            Assert(overlay.PixelAt(200, 25) == 0xFFFFFF && overlay.PixelAt(300, 25) == 0xFFFFFF, "o original ja se apagou");
+            Equal(0, At(25), "as letras ainda estao aparecendo");
             var b = a with { Text = "Primeira fala" };
             overlay.Render(new[] { b }, style, animate: true);
-            Assert(overlay.PixelAt(300, 25) != LayeredWindow.KeyColor, "troca no mesmo lugar e imediata");
+            Assert(At(25) > 0, "troca no mesmo lugar e imediata");
             var c = new Caption(2, new RectI(10, 100, 300, 30), "Outra", 16, false, default, 0, 0, false);
             overlay.Render(new[] { b, c }, style, animate: true);
             overlay.Render(new[] { b, c }, style, animate: true);
-            Assert(overlay.PixelAt(300, 115) != LayeredWindow.KeyColor, "nova leitura termina a abertura pendente");
+            Assert(At(115) > 0, "nova leitura termina a abertura pendente");
             overlay.Render(new[] { b }, style, animate: true);
             Equal(LayeredWindow.KeyColor, overlay.PixelAt(20, 115), "a que saiu some por inteiro");
         });

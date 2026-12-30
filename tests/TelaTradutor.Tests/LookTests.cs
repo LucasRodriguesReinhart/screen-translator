@@ -1,0 +1,157 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using TelaTradutor.App.Overlay;
+using TelaTradutor.Core;
+using TelaTradutor.Core.Layout;
+using static TelaTradutor.Tests.Program;
+
+namespace TelaTradutor.Tests;
+
+/// <summary>A leitura da aparencia do original: fundo sem as letras, cor, contorno, peso e espaco livre.</summary>
+internal static class LookTests
+{
+    private const string Phrase = "The harbour lights went out one by one";
+
+    private static Brush Paint(int rgb) => new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
+
+    /// <summary>Desenha com o WPF e devolve a tela e a caixa do texto, com a folga que o detector de texto deixa.</summary>
+    internal static (PixelBuffer Frame, RectI Bounds, int LineHeight) Page(Brush background, Brush ink, double size, int weight, string family = "Inter", string text = Phrase,
+        Pen? outline = null, Action<DrawingContext>? extra = null)
+    {
+        const int width = 1200, height = 300;
+        var visual = new DrawingVisual();
+        TextOptions.SetTextRenderingMode(visual, TextRenderingMode.Grayscale);
+        var face = family == "Inter" ? OverlayText.LoadBrand(weight) : new Typeface(new FontFamily(family), FontStyles.Normal, FontWeight.FromOpenTypeWeight(weight), FontStretches.Normal);
+        var words = new FormattedText(text, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, size, ink, null, TextFormattingMode.Ideal, 1);
+        int line = (int)Math.Round(size * 1.47);
+        var at = new Point(100, 100 + (line - words.Height) / 2);
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawRectangle(background, null, new Rect(0, 0, width, height));
+            extra?.Invoke(dc);
+            if (outline != null) dc.DrawGeometry(null, outline, words.BuildGeometry(at));
+            dc.DrawText(words, at);
+        }
+        var sheet = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        sheet.Render(visual);
+        var frame = new PixelBuffer(width, height);
+        sheet.CopyPixels(frame.Data, width * 4, 0);
+        int pad = line / 8;
+        return (frame, new RectI(100 - pad, 100, (int)Math.Ceiling(words.Width) + 2 * pad, line), line);
+    }
+
+    private static int Apart(int a, int b) => Math.Max(Math.Max(Math.Abs((a >> 16 & 255) - (b >> 16 & 255)), Math.Abs((a >> 8 & 255) - (b >> 8 & 255))), Math.Abs((a & 255) - (b & 255)));
+
+    public static void Run()
+    {
+        Test("aparencia: cor e peso das letras, claras ou escuras, de 12 a 48 px", () =>
+        {
+            foreach (var (paper, ink) in new[] { (0xFFFFFF, 0x101010), (0xF6EFDF, 0x5A2D0C), (0x101418, 0xE8E8E8), (0x2060C0, 0xFFE14D) })
+                foreach (double size in new[] { 12, 15, 18, 24, 48.0 })
+                    foreach (int weight in new[] { 400, 600, 700 })
+                    {
+                        var (frame, bounds, line) = Page(Paint(paper), Paint(ink), size, weight);
+                        var look = TextLook.Of(frame, bounds, [], line);
+                        var where = $"{paper:X6} {ink:X6} {size} px {weight}: {look}";
+                        Equal(paper, look.Background, where);
+                        Assert(Apart(ink, look.Foreground) <= (size < 16 ? 40 : 16), where);
+                        Assert(weight == 400 ? look.Weight == 400 : look.Weight >= 600, where);
+                        Equal(-1, look.Outline, where);
+                    }
+        });
+
+        Test("aparencia: letra com contorno, sobre cor lisa e sobre degrade", () =>
+        {
+            var sky = new LinearGradientBrush(Color.FromRgb(0x50, 0x70, 0x90), Color.FromRgb(0x90, 0x80, 0x70), 0);
+            foreach (Brush back in new Brush[] { Paint(0x708090), sky })
+                foreach (var (ink, edge) in new[] { (0xFFFFFF, 0x000000), (0x000000, 0xFFFFFF), (0xFFE040, 0x201000) })
+                {
+                    var (frame, bounds, line) = Page(back, Paint(ink), 30, 700, outline: new Pen(Paint(edge), 5) { LineJoin = PenLineJoin.Round });
+                    var look = TextLook.Of(frame, bounds, [], line);
+                    Assert(look.Outline >= 0 && Apart(look.Outline, edge) < 40 && Apart(look.Foreground, ink) < 40, $"{ink:X6} com {edge:X6}: {look.Foreground:X6} com {look.Outline:X6}");
+                }
+        });
+
+        Test("aparencia: o fundo sai liso, sem sombra das letras, e segue o degrade", () =>
+        {
+            var plain = Page(Paint(0xF6EFDF), Brushes.Black, 24, 400);
+            Assert(Backdrop.Behind(plain.Frame, plain.Bounds.Inflate(2, 1), plain.LineHeight) is { IsFlat: true } flat && flat[0, 0] == 0xF6EFDF, "papel");
+
+            foreach (double angle in new[] { 0.0, 90, 35 })
+                foreach (double size in new[] { 16.0, 24, 60 })
+                    foreach (var ink in new[] { Brushes.White, Brushes.Black })
+                    {
+                        var sky = new LinearGradientBrush(Color.FromRgb(0x2F, 0x7B, 0xF2), Color.FromRgb(0xC9, 0x92, 0x60), angle);
+                        var (frame, bounds, line) = Page(sky, ink, size, 700, text: size > 40 ? "The harbour lights" : Phrase);
+                        var (empty, _, _) = Page(sky, ink, size, 700, text: " ");
+                        var box = bounds.Inflate(2, 1);
+                        var colors = new int[box.W * box.H];
+                        Backdrop.Behind(frame, box, line, ink == Brushes.White ? 0xFFFFFF : 0).Fill(colors, box.W, box.H);
+                        int worst = 0;
+                        for (int i = 0; i < colors.Length; i++)
+                        {
+                            int at = ((box.Y + i / box.W) * empty.Width + box.X + i % box.W) * 4;
+                            worst = Math.Max(worst, Apart(colors[i], empty.Data[at + 2] << 16 | empty.Data[at + 1] << 8 | empty.Data[at]));
+                        }
+                        Assert(worst <= 8, $"angulo {angle}, letra {size}: ate {worst} niveis do fundo de verdade");
+                    }
+        });
+
+        Test("aparencia: dois fundos iguais sao o mesmo, para a legenda nao ser desenhada de novo", () =>
+        {
+            var sky = new LinearGradientBrush(Color.FromRgb(0x2F, 0x7B, 0xF2), Color.FromRgb(0xC9, 0x92, 0x60), 35);
+            var (frame, bounds, line) = Page(sky, Brushes.White, 24, 700);
+            Backdrop a = Backdrop.Behind(frame, bounds, line), b = Backdrop.Behind(frame, bounds, line);
+            Assert(!ReferenceEquals(a, b) && a.Equals(b) && a.GetHashCode() == b.GetHashCode() && !a.IsFlat, "iguais");
+            Assert(!a.Equals(Backdrop.Behind(frame, bounds.Offset(200, 40), line)) && !Backdrop.Flat(1).Equals(Backdrop.Flat(2)), "diferentes");
+            // Na beira da tela nada estoura.
+            foreach (var edge in new[] { new RectI(0, 0, 60, 20), new RectI(1150, 290, 200, 60), new RectI(-20, 10, 50, 1), new RectI(2000, 2000, 10, 10) })
+            {
+                Backdrop.Behind(frame, edge, 24).Fill(new int[edge.W * edge.H], edge.W, edge.H);
+                TextLook.Of(frame, edge, [], 24);
+            }
+        });
+
+        Test("aparencia: o espaco livre vai ate a borda do balao, e nao passa dela", () =>
+        {
+            var balloon = new Rect(60, 70, 640, 120);
+            var (frame, bounds, line) = Page(Paint(0x3070D0), Brushes.Black, 24, 400,
+                extra: dc => dc.DrawRoundedRectangle(Brushes.White, new Pen(Brushes.Black, 2), balloon, 40, 40));
+            var room = TextLook.Of(frame, bounds, [], line).Room;
+            Assert(room.Contains(bounds) && room.X >= 60 && room.Y >= 70 && room.Right <= 700 && room.Bottom <= 190, $"dentro do balao: {room}");
+            Assert(room.W > bounds.W + 40 && room.H > bounds.H + 20, $"usa o espaco: {room}, texto {bounds}");
+        });
+
+        Test("aparencia: ler uma pagina cheia custa pouco", () =>
+        {
+            var (frame, bounds, line) = Page(Paint(0xF6EFDF), Brushes.Black, 24, 400);
+            void All()
+            {
+                for (int i = 0; i < 40; i++)
+                {
+                    TextLook.Of(frame, bounds, [], line);
+                    Backdrop.Behind(frame, bounds, line);
+                }
+            }
+            All();
+            var watch = Stopwatch.StartNew();
+            All();
+            Console.WriteLine($"       40 trechos: {watch.Elapsed.TotalMilliseconds:F1} ms");
+            Assert(watch.ElapsedMilliseconds < 60, $"{watch.ElapsedMilliseconds} ms");
+        });
+    }
+
+    public static void Calibrate()
+    {
+        foreach (var family in new[] { "Inter", "Segoe UI", "Arial", "Times New Roman", "Georgia", "Verdana" })
+            foreach (int weight in new[] { 400, 600, 700 })
+                Console.WriteLine($"{family,-16} {weight}: " + string.Join("  ", new[] { 12.0, 14, 16, 20, 28, 40 }.Select(size =>
+                {
+                    var (frame, bounds, line) = Page(Brushes.White, Brushes.Black, size, weight, family);
+                    var (night, _, _) = Page(Paint(0x101418), Paint(0xE8E8E8), size, weight, family);
+                    return $"{TextLook.Stem(frame, bounds, line):F3}/{TextLook.Stem(night, bounds, line):F3}";
+                })));
+    }
+}

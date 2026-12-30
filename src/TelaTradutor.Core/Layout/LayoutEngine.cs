@@ -11,8 +11,11 @@ public interface ITextMeasurer
     /// Tamanho do texto quebrado em no maximo maxWidth pixels. Uma palavra maior que isso aparece
     /// na largura, inteira, a nao ser que breakWords deixe parti-la.
     /// </summary>
-    (int Width, int Height) Measure(string text, float fontPx, int maxWidth, bool breakWords = false);
+    (int Width, int Height) Measure(string text, float fontPx, int maxWidth, bool breakWords = false, int weight = 600);
 }
+
+/// <summary>De que lado as linhas do texto se alinham. Comeco = o lado em que a leitura comeca.</summary>
+public enum TextAlign { Start, Center, End }
 
 public sealed record LayoutOptions
 {
@@ -22,8 +25,10 @@ public sealed record LayoutOptions
     public float FixedFontPx { get; init; }
     public double DpiScale { get; init; } = 1;
     public float MinFontPx { get; init; } = 10;
-    public float MaxFontPx { get; init; } = 40;
+    public float MaxFontPx { get; init; } = 96;
     public bool ShowOriginal { get; init; }
+    /// <summary>A traducao no lugar do original copia o peso das letras dele.</summary>
+    public bool MatchLook { get; init; } = true;
 }
 
 /// <summary>Onde e como desenhar uma traducao.</summary>
@@ -31,8 +36,21 @@ public sealed record LayoutOptions
 public sealed record Caption(long BlockId, RectI Box, string Text, float FontPx, bool Replaces, RectI Source,
     int Background, int Foreground, bool Uncertain, bool Badge = false, int OriginalAt = 0)
 {
-    /// <summary>Altura da barra acesa em cima das legendas que ficam fora do original.</summary>
-    public const int BarHeight = 3;
+    /// <summary>Espaco de cada lado, entre a borda da caixa e o texto.</summary>
+    public int Pad { get; init; } = LayoutEngine.PadX;
+    public TextAlign Align { get; init; }
+    /// <summary>Quanto andar para o lado (alem de Pad) para comecar onde o original comeca.</summary>
+    public int Shift { get; init; }
+    /// <summary>400, 600 ou 700.</summary>
+    public int Weight { get; init; } = 600;
+    /// <summary>Altura de cada linha, quando segue o passo das linhas do original (0 = a da propria letra).</summary>
+    public int Leading { get; init; }
+    /// <summary>Onde comeca a primeira linha, para ficar na altura da primeira do original (null = o texto no meio da caixa).</summary>
+    public int? Top { get; init; }
+    /// <summary>Cor do contorno das letras (-1 = nao tem).</summary>
+    public int Outline { get; init; } = -1;
+    /// <summary>O que ha atras da caixa sem as letras do original (null = so a cor de fundo).</summary>
+    public Backdrop? Behind { get; init; }
 }
 
 public sealed record LayoutResult(List<Caption> Captions, Dictionary<long, string> NotShown);
@@ -43,29 +61,65 @@ public sealed record LayoutResult(List<Caption> Captions, Dictionary<long, strin
 /// </summary>
 public static class LayoutEngine
 {
-    private const int PadX = 4, PadY = 1;
+    internal const int PadX = 4;
+    private const int PadY = 1;
+    /// <summary>Folga nas legendas que ficam fora do original: elas tem um fundo proprio, de cantos redondos.</summary>
+    private const int PlateX = 8, PlateY = 3;
     private const float MinReadingPx = 12;
     private const string NoRoom = "Sem espaço para uma legenda legível";
     /// <summary>Preso a ultima palavra: nunca cai sozinho na linha de baixo.</summary>
     private const string DoubtMark = "\u00A0(?)";
 
+    /// <summary>Altura de uma linha nesta letra. O desenho usa a mesma.</summary>
+    public static int LineOf(double fontPx) => (int)Math.Ceiling(fontPx * 1.22);
+
     public static LayoutResult Arrange(RectI screen, IReadOnlyList<TextBlock> blocks, ITextMeasurer measurer, LayoutOptions options)
     {
-        var result = Place(screen, blocks, measurer, options, new HashSet<long>());
+        var even = new Dictionary<long, float>();
+        var result = Place(screen, blocks, measurer, options, new HashSet<long>(), even);
         // Em telas densas, repete dando prioridade a quem ficou sem lugar.
         var first = new HashSet<long>();
         for (int attempt = 0; attempt < 2 && result.NotShown.Count > 0; attempt++)
         {
             first.UnionWith(result.NotShown.Keys);
-            var retry = Place(screen, blocks, measurer, options, first);
+            var retry = Place(screen, blocks, measurer, options, first, even);
             if (retry.NotShown.Count >= result.NotShown.Count) break;
             result = retry;
+        }
+        // Paragrafos e itens que tinham letras do mesmo tamanho continuam assim: um texto que muda de letra a cada
+        // paragrafo cansa mais do que um com a letra um pouco menor.
+        if (Even(blocks, result, even))
+        {
+            var level = Place(screen, blocks, measurer, options, first, even);
+            if (level.NotShown.Count <= result.NotShown.Count) result = level;
         }
         return result;
     }
 
+    /// <summary>
+    /// A maior letra de cada trecho, para os de letra parecida no original sairem iguais: a do que ficou menor, sem
+    /// encolher os outros mais que um decimo por causa de um vizinho apertado.
+    /// </summary>
+    private static bool Even(IReadOnlyList<TextBlock> blocks, LayoutResult result, Dictionary<long, float> limits)
+    {
+        var heights = blocks.ToDictionary(b => b.Id, b => b.ReadingOnly ? 0 : b.LineHeight);
+        // Titulo em negrito e texto corrido sao letras diferentes, ainda que do mesmo tamanho.
+        var captions = result.Captions.Where(c => c.Replaces && heights.GetValueOrDefault(c.BlockId) > 0).OrderBy(c => c.Weight > 400).ThenBy(c => heights[c.BlockId]).ToList();
+        for (int from = 0, to; from < captions.Count; from = to)
+        {
+            to = from + 1;
+            while (to < captions.Count && captions[to].Weight > 400 == captions[from].Weight > 400 && heights[captions[to].BlockId] <= heights[captions[from].BlockId] * 1.15 + 1) to++;
+            if (to - from < 2) continue;
+            var sizes = captions.Skip(from).Take(to - from).Select(c => c.FontPx).ToList();
+            float limit = sizes.Where(s => s >= sizes.Max() * 0.9f).Min();
+            for (int i = from; i < to; i++)
+                if (captions[i].FontPx > limit * 1.005f) limits[captions[i].BlockId] = limit;
+        }
+        return limits.Count > 0;
+    }
+
     private static LayoutResult Place(RectI screen, IReadOnlyList<TextBlock> blocks, ITextMeasurer measurer, LayoutOptions options,
-        HashSet<long> priority)
+        HashSet<long> priority, Dictionary<long, float> limits)
     {
         var captions = new List<Caption>();
         var notShown = new Dictionary<long, string>();
@@ -100,38 +154,40 @@ public static class LayoutEngine
             // colocada. A duvida continua marcada no canto da legenda.
             var translation = block.Caption!;
             caption = null;
-            var full = options with { MinFontPx = BaseFont(block, options) / (float)options.DpiScale };
+            float usual = Math.Min(BaseFont(block, options), limits.GetValueOrDefault(block.Id, float.MaxValue));
+            var align = AlignOf(block, blocks, screen);
+            var full = options with { MinFontPx = usual / (float)options.DpiScale };
             if (ReadingAt(block) is > 0 and var at)
             {
-                if (block.Uncertain) caption = Find(block, translation, full, DoubtMark, extra: true);
-                caption ??= Find(block, translation, options with { MinFontPx = Math.Max(MinReadingPx, options.MinFontPx) }, "", extra: true);
+                if (block.Uncertain) caption = Find(block, translation, usual, align, full, DoubtMark, extra: true);
+                caption ??= Find(block, translation, usual, align, options with { MinFontPx = Math.Max(MinReadingPx, options.MinFontPx) }, "", extra: true);
                 translation = translation[..at];
             }
-            if (block.Uncertain) caption ??= Find(block, translation, full, DoubtMark, extra: true);
-            caption ??= Find(block, translation, options, "", extra: false);
+            if (block.Uncertain) caption ??= Find(block, translation, usual, align, full, DoubtMark, extra: true);
+            caption ??= Find(block, translation, usual, align, options, "", extra: false);
             if (caption == null) notShown[block.Id] = NoRoom;
             else { captions.Add(caption); placed.Add(caption.Box); }
         }
         return new LayoutResult(captions, notShown);
 
-        Caption? Find(TextBlock block, string translation, LayoutOptions options, string mark, bool extra)
+        Caption? Find(TextBlock block, string translation, float usual, TextAlign align, LayoutOptions options, string mark, bool extra)
         {
             bool both = options.ShowOriginal && options.Mode != DisplayMode.Below;
             var text = (both ? translation + "\n" + block.Text : translation) + mark;
 
-            float font = BaseFont(block, options);
+            float font = Math.Max(options.MinFontPx * (float)options.DpiScale, usual);
             Caption? caption = null;
             if (options.Mode == DisplayMode.Below)
             {
                 caption = Below(block, text, font, screen, sources, placed, measurer, options, strict: false);
-                if (!extra) caption ??= Replace(block, text, font, screen, placed, sources, measurer, options, extra);
+                if (!extra) caption ??= Replace(block, text, font, align, screen, placed, sources, measurer, options, extra, limits.ContainsKey(block.Id));
             }
             else
             {
                 // Automatico: abaixo so quando cabe bem sem cobrir nada; senao no lugar.
                 if (options.Mode == DisplayMode.Auto && !block.Vertical)
                     caption = Below(block, text, font, screen, sources, placed, measurer, options, strict: true);
-                caption ??= Replace(block, text, font, screen, placed, sources, measurer, options, extra);
+                caption ??= Replace(block, text, font, align, screen, placed, sources, measurer, options, extra, limits.ContainsKey(block.Id));
                 if (!extra) caption ??= Below(block, text, font, screen, sources, placed, measurer, options, strict: false);
             }
             return both && caption != null ? caption with { OriginalAt = translation.Length + 1 } : caption;
@@ -186,6 +242,58 @@ public static class LayoutEngine
         return Math.Clamp(size * o.FontScale, min, Math.Max(min, max));
     }
 
+    /// <summary>As linhas do original como aparecem na tela: pedacos lado a lado contam como uma.</summary>
+    private static List<RectI> Rows(TextBlock block)
+    {
+        var rows = new List<RectI>();
+        foreach (var line in block.Lines.Select(l => l.Bounds).OrderBy(b => b.CenterY))
+            if (rows.Count > 0 && Math.Abs(rows[^1].CenterY - line.CenterY) < Math.Min(rows[^1].H, line.H) / 2) rows[^1] = rows[^1].Union(line);
+            else rows.Add(line);
+        if (rows.Count == 0) rows.Add(block.Bounds);
+        return rows;
+    }
+
+    /// <summary>
+    /// Como o original esta alinhado. Varias linhas dizem por si; uma linha so se compara com os textos de cima e de
+    /// baixo, com o meio da tela e com o fundo em volta dela (um botao, um balao).
+    /// </summary>
+    private static TextAlign AlignOf(TextBlock block, IReadOnlyList<TextBlock> all, RectI screen)
+    {
+        if (block.Vertical) return TextAlign.Center;
+        double h = Math.Max(1, block.LineHeight);
+        var rows = Rows(block);
+        if (rows.Count > 1)
+        {
+            double Spread(Func<RectI, double> at)
+            {
+                var places = rows.Select(at).OrderBy(x => x).ToList();
+                return places.Average(x => Math.Abs(x - places[places.Count / 2]));
+            }
+            double left = Spread(r => r.X), middle = Spread(r => r.X + r.W / 2.0), right = Spread(r => r.Right);
+            if (middle + 0.1 * h < left && middle <= right) return TextAlign.Center;
+            return right + 0.25 * h < left ? TextAlign.End : TextAlign.Start;
+        }
+        var own = block.Bounds;
+        int starts = 0, centers = 0, ends = 0;
+        foreach (var other in all)
+        {
+            var b = other.Bounds;
+            if (other == block || other.Vertical || Math.Max(b.Y - own.Bottom, own.Y - b.Bottom) > 3 * h || b.Y < own.Bottom && b.Bottom > own.Y) continue;
+            if (other.LineHeight > h * 1.6 || other.LineHeight * 1.6 < h) continue;
+            if (Math.Abs(b.X - own.X) < 0.35 * h) starts++;
+            else if (Math.Abs(b.CenterX - own.CenterX) < 0.35 * h) centers++;
+            else if (Math.Abs(b.Right - own.Right) < 0.35 * h) ends++;
+        }
+        if (starts > 0) return TextAlign.Start;
+        if (centers > 0) return TextAlign.Center;
+        if (ends > 1) return TextAlign.End;
+        if (own.W < screen.W * 0.8 && Math.Abs(own.CenterX - screen.CenterX) < 0.5 * h) return TextAlign.Center;
+        // O mesmo tanto de fundo liso dos dois lados, e com fim: o meio de um botao ou de um balao.
+        int before = own.X - block.Room.X, after = block.Room.Right - own.Right, most = Math.Max(block.LineHeight * 3, own.W / 2) - 1;
+        bool framed = before > 2 && after > 2 && before < most && after < most;
+        return framed && Math.Abs(before - after) <= Math.Max(3, 0.3 * h) ? TextAlign.Center : TextAlign.Start;
+    }
+
     private static bool Free(RectI box, List<RectI> placed) => !placed.Any(p => p.Intersects(box));
 
     private static bool CoversOtherText(RectI box, long own, List<(long Id, RectI Bounds)> sources) =>
@@ -199,56 +307,90 @@ public static class LayoutEngine
         int widest = Math.Max(src.W, (int)(260 * o.DpiScale));
         foreach (float size in Sizes(Math.Min(font, strict ? font : font * 0.95f), strict ? Math.Max(min, font * 0.85f) : min))
         {
-            var (w, h) = measurer.Measure(text, size, Math.Min(widest, screen.W) - 2 * PadX);
-            w += 2 * PadX; h += 2 * PadY + Caption.BarHeight;
+            var (w, h) = measurer.Measure(text, size, Math.Min(widest, screen.W) - 2 * PlateX);
+            w += 2 * PlateX; h += 2 * PlateY;
             if (w > screen.W) continue; // palavra maior que a area: so com letra menor
             // Alinhado a esquerda, centralizado e, por fim, acima do original.
             var candidates = new List<RectI>
             {
-                new(src.X - PadX, src.Bottom + 1, w, h),
-                new(src.CenterX - w / 2, src.Bottom + 1, w, h),
-                new(src.Right - w + PadX, src.Bottom + 1, w, h),
+                new(src.X - PlateX, src.Bottom + 2, w, h),
+                new(src.CenterX - w / 2, src.Bottom + 2, w, h),
+                new(src.Right - w + PlateX, src.Bottom + 2, w, h),
             };
             if (!strict)
             {
-                candidates.Add(new RectI(src.X - PadX, src.Y - h - 1, w, h));
-                candidates.Add(new RectI(src.CenterX - w / 2, src.Y - h - 1, w, h));
+                candidates.Add(new RectI(src.X - PlateX, src.Y - h - 2, w, h));
+                candidates.Add(new RectI(src.CenterX - w / 2, src.Y - h - 2, w, h));
             }
             foreach (var candidate in candidates)
             {
                 var box = Clamp(candidate, screen);
                 if (box.Intersects(src)) continue;
                 if (!Free(box, placed) || CoversOtherText(box, block.Id, sources)) continue;
-                return new Caption(block.Id, box, text, size, false, src, block.Background, block.Foreground, block.Uncertain);
+                return new Caption(block.Id, box, text, size, false, src, block.Background, block.Foreground, block.Uncertain) { Pad = PlateX };
             }
         }
         return null;
     }
 
-    private static Caption? Replace(TextBlock block, string text, float font, RectI screen,
-        List<RectI> placed, List<(long Id, RectI Bounds)> sources, ITextMeasurer measurer, LayoutOptions o, bool extra)
+    private static Caption? Replace(TextBlock block, string text, float font, TextAlign align, RectI screen,
+        List<RectI> placed, List<(long Id, RectI Bounds)> sources, ITextMeasurer measurer, LayoutOptions o, bool extra, bool level)
     {
-        var src = block.Bounds.Inflate(2, 1).Intersect(screen);
+        // Letra grande tem borda suave maior: a caixa passa um pouco mais do original, se nao encostar em ninguem.
+        // Com placa propria ela passa mais dos lados, para as letras nao encostarem na borda.
+        var src = block.Bounds.Inflate(Math.Max(o.MatchLook ? 2 : 6, block.LineHeight * 2 / 25), Math.Max(o.MatchLook ? 1 : 2, block.LineHeight / 20));
+        if (sources.Any(s => s.Id != block.Id && s.Bounds.Intersects(src)) || !Free(src, placed)) src = block.Bounds.Inflate(2, 1);
+        src = src.Intersect(screen);
         float min = o.MinFontPx * (float)o.DpiScale;
+        int weight = o.MatchLook ? block.Weight : 600;
+        var rows = Rows(block);
 
         // 1) Dentro da area do original e 2) crescendo o minimo necessario para o espaco livre ao redor, sempre com
         //    a maior letra que couber. Quem pediu letra maior (ou de tamanho fixo) quer a letra: a caixa cresce
         //    antes de ela encolher, sem encostar nos outros textos, que precisam do lugar deles. No tamanho de
         //    sempre, ou se nem assim ela ganha nada, a legenda so passa do original quando nao ha outro jeito.
+        //    Antes de encolher muito, ela usa o fundo liso em volta (o resto do balao, do botao, da pagina).
         float usual = Math.Max(min, font / Math.Max(1, o.FontScale));
         float inside = block.Vertical ? Math.Max(min, src.W * 0.55f) : font;
         var caption = o.FontScale > 1 || o.FixedFontPx > 0
-            ? Largest(font, min, size => (size <= inside ? Inside(size) : null) ?? Around(size, apart: true)) : null;
+            ? Largest(font, min, size => Inside(size) ?? Within(size) ?? Around(size, apart: true)) : null;
         if (caption == null || caption.FontPx < usual * 0.85f)
         {
-            var plain = Largest(Math.Min(usual, inside), min, Inside) ?? Largest(Math.Max(min, usual * 0.85f), min, size => Around(size, apart: false));
+            // Num paragrafo, a letra um pouco menor incomoda menos que uma linha mais comprida que as dos vizinhos. Antes de
+            // a letra encolher demais, a caixa cobre tambem o desenho em volta, se nao houver outro texto nele.
+            float little = Math.Max(min, usual * 0.85f);
+            var plain = Largest(usual, Math.Max(min, usual * (level ? 0.995f : rows.Count > 2 ? 0.88f : 0.96f)), Inside)
+                ?? Largest(usual, little, size => Inside(size) ?? Within(size))
+                ?? Largest(usual, min, size => Inside(size) ?? Within(size) ?? (extra ? null : Around(size, apart: true)))
+                ?? Largest(little, min, size => Around(size, apart: false));
             if (caption == null || plain?.FontPx > caption.FontPx) caption = plain;
         }
         if (caption != null || extra) return caption;
 
+        Caption? Within(float size)
+        {
+            var room = block.Room.Intersect(screen).Union(src);
+            if (extra || block.Room.IsEmpty || room == src) return null;
+            // O que era uma linha so continua numa linha so, se couber; o resto alarga o minimo.
+            foreach (var (width, single) in new[] { (room.W, true), (src.W, false), (src.W * 6 / 5, false), (src.W * 3 / 2, false), (room.W, false) })
+            {
+                if (width > room.W || single && rows.Count > 1) continue;
+                var (w, h) = measurer.Measure(text, size, Math.Max(8, width - 2 * PadX), weight: weight);
+                if (single && h > LineOf(size)) continue;
+                int bw = Math.Max(src.W, w + 2 * PadX), bh = Math.Max(src.H, h + 2 * PadY);
+                if (bw > room.W || bh > room.H) continue;
+                int x = align switch { TextAlign.Center => src.CenterX - bw / 2, TextAlign.End => src.Right - bw, _ => src.X };
+                int y = align == TextAlign.Start && rows.Count > 1 ? src.Y : src.CenterY - bh / 2;
+                var box = Clamp(new RectI(x, y, bw, bh), room);
+                if (box.Contains(src) && Free(box, placed) && !sources.Any(s => s.Id != block.Id && s.Bounds.Inflate(2, 1).Intersects(box))) return Make(box, size);
+            }
+            return null;
+        }
+
         Caption? Inside(float size)
         {
-            var (w, h) = measurer.Measure(text, size, Math.Max(8, src.W - 2 * PadX));
+            if (size > inside) return null;
+            var (w, h) = measurer.Measure(text, size, Math.Max(8, src.W - 2 * PadX), weight: weight);
             if (w + 2 * PadX > src.W + 2 || h > src.H + 2) return null;
             // Ate 2 px mais alto que o original ainda vale, mas a caixa acompanha: sem isso cortaria a ponta das letras.
             int over = Math.Max(0, h - src.H);
@@ -260,7 +402,7 @@ public static class LayoutEngine
         {
             foreach (var width in new[] { src.W, (int)(src.W * 1.35), Math.Max(src.W, (int)(220 * o.DpiScale)), Math.Max(src.W, (int)(340 * o.DpiScale)) })
             {
-                var (w, h) = measurer.Measure(text, size, Math.Max(8, Math.Min(width, screen.W) - 2 * PadX));
+                var (w, h) = measurer.Measure(text, size, Math.Max(8, Math.Min(width, screen.W) - 2 * PadX), weight: weight);
                 int bw = Math.Max(src.W, w + 2 * PadX), bh = Math.Max(src.H, h + 2 * PadY);
                 if (bw > screen.W || bh > screen.H) continue; // sairia cortada
                 if (extra)
@@ -271,13 +413,16 @@ public static class LayoutEngine
                     continue;
                 }
                 // Crescimento para baixo/direita, para cima, e centralizado.
+                var middle = new RectI(src.CenterX - bw / 2, src.CenterY - bh / 2, bw, bh);
+                var end = new RectI(src.Right - bw, src.Y, bw, bh);
                 foreach (var candidate in new[]
                 {
+                    align switch { TextAlign.Center => middle, TextAlign.End => end, _ => new RectI(src.X, src.Y, bw, bh) },
                     new RectI(src.X, src.Y, bw, bh),
                     new RectI(src.CenterX - bw / 2, src.Y, bw, bh),
                     new RectI(src.X, src.Bottom - bh, bw, bh),
-                    new RectI(src.Right - bw, src.Y, bw, bh),
-                    new RectI(src.CenterX - bw / 2, src.CenterY - bh / 2, bw, bh),
+                    end,
+                    middle,
                 })
                 {
                     var box = Clamp(candidate, screen);
@@ -297,7 +442,7 @@ public static class LayoutEngine
         float small = Math.Max(8f * (float)o.DpiScale, min * 0.85f);
         int room = Math.Max(8, screen.W - 2 * PadX);
         // Nem na menor letra a palavra mais longa cabe na area: ai, e so ai, ela e partida.
-        bool breakWords = measurer.Measure(text, small, room).Width > room;
+        bool breakWords = measurer.Measure(text, small, room, weight: weight).Width > room;
         foreach (bool cover in new[] { true, false })
         foreach (float size in new[] { min, small })
         {
@@ -305,8 +450,9 @@ public static class LayoutEngine
             long bestCost = long.MaxValue;
             foreach (var width in new[] { src.W, (int)(110 * o.DpiScale), (int)(170 * o.DpiScale), (int)(260 * o.DpiScale) })
             {
-                var (mw, mh) = measurer.Measure(text, size, breakWords ? room : Math.Max(8, Math.Min(width, screen.W) - 2 * PadX), breakWords);
-                int lw = mw + 2 * PadX, lh = mh + 2 * PadY + (cover ? 0 : Caption.BarHeight);
+                int pad = cover ? PadX : PlateX;
+                var (mw, mh) = measurer.Measure(text, size, breakWords ? screen.W - 2 * pad : Math.Max(8, Math.Min(width, screen.W) - 2 * pad), breakWords, cover ? weight : 600);
+                int lw = mw + 2 * pad, lh = mh + 2 * (cover ? PadY : PlateY);
                 if (cover) (lw, lh) = (Math.Max(lw, src.W), Math.Max(lh, src.H));
                 if (lw > screen.W || lh > screen.H) continue;
                 foreach (int x in Slots(src.X, src.W, lw))
@@ -322,12 +468,46 @@ public static class LayoutEngine
                 }
                 if (breakWords) break;
             }
-            if (bestCost != long.MaxValue) return Make(best, size) with { Replaces = cover };
+            if (bestCost == long.MaxValue) continue;
+            return cover ? Make(best, size) : new(block.Id, best, text, size, false, block.Bounds, block.Background, block.Foreground, block.Uncertain) { Pad = PlateX };
         }
         return null;
 
-        Caption Make(RectI box, float size) =>
-            new(block.Id, box, text, size, true, block.Bounds, block.Background, block.Foreground, block.Uncertain);
+        Caption Make(RectI box, float size)
+        {
+            // As linhas da traducao na altura das linhas do original, enquanto couberem.
+            int line = LineOf(size), leading = line, shift = 0, pad = PadX;
+            int? top = null;
+            var (wide, tall) = measurer.Measure(text, size, Math.Max(8, box.W - 2 * PadX), weight: weight);
+            // Centralizado, as linhas saem parecidas entre si, em vez de uma palavra sozinha na ultima.
+            if (align == TextAlign.Center && tall > line * 3 / 2 && wide <= box.W - 2 * PadX)
+            {
+                int narrow = wide / 2, enough = wide;
+                while (enough - narrow > 2)
+                {
+                    int middle = (narrow + enough) / 2;
+                    var (w, h) = measurer.Measure(text, size, middle, weight: weight);
+                    if (w <= middle && h <= tall) enough = middle; else narrow = middle;
+                }
+                pad = (box.W - enough) / 2;
+            }
+            // As letras tem um respiro proprio dos lados; o original comeca na tinta.
+            if (align == TextAlign.Start && (block.Inset > 0 || !o.MatchLook))
+                shift = Math.Clamp((int)Math.Round(block.Bounds.X + block.Inset - (block.Inset > 0 ? 0.06f * size : 0)) - box.X - PadX, 1 - PadX, Math.Max(0, box.W - 2 * PadX - wide));
+            if (rows.Count > 1 && !block.Vertical)
+            {
+                int count = (int)Math.Round(tall / (double)line);
+                double pitch = (rows[^1].CenterY - rows[0].CenterY) / (rows.Count - 1.0);
+                if (count > 1) leading = Math.Clamp(Math.Min((int)Math.Round(pitch), (box.H - line) / (count - 1)), line, line * 2);
+                // O espaco de sobra em cima da primeira linha e embaixo da ultima pode ficar fora da caixa.
+                int spare = (leading - line) / 2, last = box.H - count * leading + spare;
+                if (align != TextAlign.Center && last >= -spare) top = Math.Clamp(rows[0].CenterY - leading / 2 - box.Y, -spare, last);
+            }
+            return new(block.Id, box, text, size, true, block.Bounds, block.Background, block.Foreground, block.Uncertain)
+            {
+                Align = align, Pad = pad, Shift = shift, Weight = weight, Outline = o.MatchLook ? block.Outline : -1, Leading = leading > line ? leading : 0, Top = top,
+            };
+        }
     }
 
     /// <summary>Inicios possiveis num eixo: antes, alinhado, intermediarios e depois do original.</summary>

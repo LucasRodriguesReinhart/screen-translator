@@ -34,8 +34,7 @@ internal static class CaptionsRender
             {
                 var blocks = scene.Blocks();
                 change?.Invoke(blocks);
-                var layout = LayoutEngine.Arrange(new RectI(0, 0, GameScene.Width, GameScene.Height), blocks, new WpfTextMeasurer("pt-BR"), options);
-                Shot($"legendas-{game}-{name}", GameScene.WithCaptions(back, layout.Captions, style, opening));
+                Shot($"legendas-{game}-{name}", GameScene.WithCaptions(back, ReadingScene.Captions(ReadingScene.Frame(back), blocks, options), style, opening));
             }
             var replace = new LayoutOptions { Mode = DisplayMode.Replace };
             var night = new CaptionStyle(1, MatchColors: false, Dark: true);
@@ -56,6 +55,14 @@ internal static class CaptionsRender
                 foreach (var block in blocks) block.Uncertain = true;
                 blocks[^1].Translation = "Nareszcie się spotykamy. Opowiedz, co się stało w północnym lesie.";
             });
+        }
+
+        foreach (var (name, scene) in new[] { ("livro", ReadingScene.Book(night: false)), ("livro-noite", ReadingScene.Book(night: true)), ("quadrinho", ReadingScene.Comic()) })
+        {
+            var page = GameScene.Bitmap(ReadingScene.Width, ReadingScene.Height, scene.Draw);
+            Shot($"leitura-{name}-0-original", page);
+            Shot($"leitura-{name}-1-traduzido", GameScene.WithCaptions(page, ReadingScene.Captions(ReadingScene.Frame(page), scene.Blocks(), new LayoutOptions()), new CaptionStyle(1)));
+            Shot($"leitura-{name}-2-abaixo", GameScene.WithCaptions(page, ReadingScene.Captions(ReadingScene.Frame(page), scene.Blocks(), new LayoutOptions { Mode = DisplayMode.Below }), new CaptionStyle(1, Dark: name != "livro")));
         }
 
         // As pecas uma a uma, no dobro do tamanho, com a luz Azul e a Coral.

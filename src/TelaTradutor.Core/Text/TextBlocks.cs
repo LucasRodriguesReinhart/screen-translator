@@ -61,6 +61,13 @@ public sealed class TextBlock
     /// <summary>Cores amostradas ao redor do texto (0xRRGGBB).</summary>
     public int Background { get; set; } = 0x101214;
     public int Foreground { get; set; } = 0xFFFFFF;
+    /// <summary>Contorno das letras, peso delas e o fundo liso em volta. Ver TextLook.</summary>
+    public int Outline { get; set; } = -1;
+    public int Weight { get; set; } = 600;
+    public RectI Room { get; set; }
+    public int Inset { get; set; }
+    /// <summary>O fundo sem as letras, para a ultima caixa em que a traducao foi escrita.</summary>
+    public (RectI Box, Layout.Backdrop Colors)? Behind { get; set; }
 
     public TextBlock Clone() => (TextBlock)MemberwiseClone();
 }
