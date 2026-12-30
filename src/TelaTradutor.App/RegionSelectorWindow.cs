@@ -24,8 +24,8 @@ public sealed class RegionSelectorWindow : Window
     private readonly Canvas _veil = new() { IsHitTestVisible = false };
     private readonly RectangleGeometry _all = new(), _hole = new(Rect.Empty);
     private readonly Path _frame = new() { Fill = Brushes.White, IsHitTestVisible = false };
-    private readonly Border _size = new() { Height = 28, Padding = new Thickness(10, 0, 10, 0), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
-    private readonly TextBlock _sizeText = new() { FontSize = 14.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Border _size = new() { Height = 30, CornerRadius = new CornerRadius(15), Padding = new Thickness(12, 0, 12, 0), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+    private readonly TextBlock _sizeText = new() { FontSize = 13.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private Point? _start;
 
     /// <summary>Regiao escolhida, em pixels fisicos relativos ao monitor.</summary>
@@ -49,8 +49,9 @@ public sealed class RegionSelectorWindow : Window
         Cursor = Cursors.Cross;
         FontFamily = (FontFamily)FindResource("LetraTexto");
         UseLayoutRounding = true;
+        TextOptions.SetTextRenderingMode(this, TextRenderingMode.Grayscale);
 
-        var shade = new Rectangle { Fill = new SolidColorBrush(Color.FromArgb(140, 0x05, 0x08, 0x1A)) }; // Noite a 55%
+        var shade = new Rectangle { Fill = new SolidColorBrush(Color.FromArgb(128, 0, 0, 0)) };
         var hint = Hint();
         Typography.SetNumeralAlignment(_sizeText, FontNumeralAlignment.Tabular);
         _size.Child = _sizeText;
@@ -66,14 +67,16 @@ public sealed class RegionSelectorWindow : Window
         {
             _all.Rect = new Rect(e.NewSize);
             (shade.Width, shade.Height) = (_veil.Width, _veil.Height) = (e.NewSize.Width, e.NewSize.Height);
-            Canvas.SetLeft(hint, 0);
-            Canvas.SetBottom(hint, 0);
+            hint.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Canvas.SetLeft(hint, Math.Round((e.NewSize.Width - hint.DesiredSize.Width) / 2));
+            Canvas.SetBottom(hint, 36);
         };
         SourceInitialized += (_, _) => CoverMonitor();
         Loaded += (_, _) =>
         {
             CoverMonitor();
             Motion.To(_veil, OpacityProperty, 1, 200, Motion.Sai, from: 0);
+            Motion.Enter(hint, dy: 24, ms: 460);
             Activate();
             Focus();
         };
@@ -85,29 +88,18 @@ public sealed class RegionSelectorWindow : Window
         LostMouseCapture += (_, _) => { if (_start != null) Clear(); };
     }
 
-    /// <summary>A placa Noite colada no canto de baixo, com a ponta cortada na inclinacao do N.</summary>
+    /// <summary>A placa escura com o que fazer, no meio do fim da tela.</summary>
     private Border Hint()
     {
-        var title = new TextBlock { Text = "MARQUE A ÁREA PARA TRADUZIR", Style = (Style)FindResource("Title16"), Foreground = Brushes.White, TextWrapping = TextWrapping.NoWrap };
-        var line = new TextBlock { Text = "Arraste para marcar. Esc cancela.", FontSize = 14.5, LineHeight = 20, Margin = new Thickness(0, 4, 0, 0) };
-        line.SetResourceReference(TextBlock.ForegroundProperty, "MolduraApagado");
-        var hint = new Border
+        var title = new TextBlock { Text = "Marque a área para traduzir", Style = (Style)FindResource("Title16"), TextWrapping = TextWrapping.NoWrap, TextAlignment = TextAlignment.Center };
+        var line = new TextBlock { Text = "Arraste para marcar. Esc cancela.", FontSize = 13.5, Margin = new Thickness(0, 2, 0, 0), TextAlignment = TextAlignment.Center };
+        title.SetResourceReference(TextBlock.ForegroundProperty, "PlacaTinta");
+        line.SetResourceReference(TextBlock.ForegroundProperty, "PlacaApagado");
+        return new Border
         {
-            Height = 64, Padding = new Thickness(26, 12, 73, 0), Background = (Brush)FindResource("Noite"),
-            Child = new StackPanel { Children = { title, line } },
+            CornerRadius = new CornerRadius(20), Padding = new Thickness(26, 12, 26, 13), Background = (Brush)FindResource("Placa"),
+            BorderBrush = (Brush)FindResource("PlacaLinha"), BorderThickness = new Thickness(1), Child = new StackPanel { Children = { title, line } },
         };
-        hint.SizeChanged += (_, e) =>
-        {
-            var (w, h) = (e.NewSize.Width, e.NewSize.Height);
-            var shape = new StreamGeometry();
-            using (var c = shape.Open())
-            {
-                c.BeginFigure(new Point(0, 0), isFilled: true, isClosed: true);
-                c.PolyLineTo(new[] { new Point(w - Cut.Slope * h, 0), new Point(w, h), new Point(0, h) }, isStroked: false, isSmoothJoin: false);
-            }
-            hint.Clip = shape;
-        };
-        return hint;
     }
 
     /// <summary>Num monitor com outra escala o Windows sugere outro tamanho: vale o do monitor inteiro.</summary>
@@ -178,12 +170,12 @@ public sealed class RegionSelectorWindow : Window
         bool enough = IsEnough(area);
         _sizeText.Text = enough ? $"{area.W} × {area.H}" : "Arraste mais um pouco";
         // A etiqueta acende quando a area ja serve.
-        _size.SetResourceReference(Border.BackgroundProperty, enough ? "Luz" : "Noite");
-        _sizeText.SetResourceReference(TextBlock.ForegroundProperty, enough ? "LuzTinta" : "MolduraTinta");
+        _size.SetResourceReference(Border.BackgroundProperty, enough ? "Luz" : "Placa");
+        _sizeText.SetResourceReference(TextBlock.ForegroundProperty, enough ? "LuzTinta" : "PlacaTinta");
         _size.Visibility = Visibility.Visible;
         _size.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        double above = _hole.Rect.Y - 38, below = _hole.Rect.Bottom + 10;
-        double top = above >= 6 ? above : below + 28 <= _canvas.ActualHeight ? below : _hole.Rect.Y + 10;
+        double above = _hole.Rect.Y - 40, below = _hole.Rect.Bottom + 10;
+        double top = above >= 6 ? above : below + 30 <= _canvas.ActualHeight ? below : _hole.Rect.Y + 10;
         Canvas.SetLeft(_size, Math.Clamp(_hole.Rect.X - 4, 0, Math.Max(0, _canvas.ActualWidth - _size.DesiredSize.Width)));
         Canvas.SetTop(_size, top);
     }

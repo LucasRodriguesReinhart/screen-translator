@@ -167,8 +167,11 @@ internal static class CaptionTests
             var style = new CaptionStyle(1, MatchColors: false, Dark: true);
             var pixels = OverlayWindow.Rasterize(caption, style);
             int half = caption.Box.W * (caption.Box.H / 2);
-            Assert(pixels.Take(half).Contains(White) && !pixels.Skip(half).Contains(White) && pixels.Skip(half).Contains(0xA8A8B0), "traducao branca, original apagado");
-            Assert(OverlayWindow.Rasterize(caption, style with { MatchColors = true }).Skip(half).Contains(0xF0F0F0), "imitando as cores, uma cor so");
+            // O ponto mais claro de cada metade: os tracos finos da letra japonesa nem sempre enchem um pixel inteiro com a cor deles.
+            static int Brightest(IEnumerable<int> part) => part.Max(p => p >> 8 & 0xFF);
+            int below = Brightest(pixels.Skip(half));
+            Assert(pixels.Take(half).Contains(White) && below is > 0x80 and <= 0xA8, $"traducao branca, original apagado: {below:X}");
+            Assert(Brightest(OverlayWindow.Rasterize(caption, style with { MatchColors = true }).Skip(half)) > 0xA8, "imitando as cores, uma cor so");
             Equal(0, LayoutEngine.Arrange(new RectI(0, 0, 800, 600), new[] { block }, new WpfTextMeasurer("pt-BR"), new LayoutOptions()).Captions.Single().OriginalAt, "sem original");
         });
 
@@ -443,7 +446,7 @@ internal static class CaptionTests
 
         Test("legenda: na previa dos Ajustes a legenda cresce a cada passo do tamanho e continua embaixo do original", () =>
         {
-            var line = CaptionPreview.Line();
+            var line = CaptionPreview.Line(CaptionPreview.Shift(468));
             float before = 0;
             int width = 0;
             for (int step = 0; step <= 22; step++)
@@ -466,13 +469,13 @@ internal static class CaptionTests
                         foreach (bool original in new[] { false, true })
                         {
                             var settings = new AppSettings { TargetLanguage = "pt-BR", Display = mode, FontScale = scale, ShowOriginal = original, MatchColors = false, CaptionTheme = CaptionTheme.Light };
-                            var placed = CaptionPreview.Arrange(new RectI(0, 0, 468, height), CaptionPreview.Line(), settings).Single();
+                            var placed = CaptionPreview.Arrange(new RectI(0, 0, 468, height), CaptionPreview.Line(CaptionPreview.Shift(468)), settings).Single();
                             var seen = new int[468 * height];
                             CaptionPreview.Draw(468, height, settings).CopyPixels(seen, 468 * 4, 0);
                             foreach (var (smallest, fixedSize) in new[] { (7, 0), (10, 0), (16, 0), (16, 14), (16, 32), (7, 32) })
                             {
                                 (settings.MinFontSize, settings.FixedFontSize) = (smallest, fixedSize);
-                                var captions = CaptionPreview.Arrange(new RectI(0, 0, 468, height), CaptionPreview.Line(), settings);
+                                var captions = CaptionPreview.Arrange(new RectI(0, 0, 468, height), CaptionPreview.Line(CaptionPreview.Shift(468)), settings);
                                 Assert(captions.Count == 1, $"previa sem legenda: {mode}, letra {scale}, menor {smallest}, fixa {fixedSize}, altura {height}");
                                 Whole(captions[0], $"previa {height}, {mode}, letra {scale}, menor {smallest}, fixa {fixedSize}");
                             }

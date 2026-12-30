@@ -7,55 +7,19 @@
         <ResourceDictionary.MergedDictionaries>
             <ResourceDictionary Source="/TelaTradutor;component/Brand/Rows.xaml"/>
         </ResourceDictionary.MergedDictionaries>
-        <!-- Celula de uma linha: 14 px a esquerda e 4 a direita (18 entre duas colunas), 6 em cima e embaixo.
-             Na linha escolhida (cheia de Tinta) todo o texto passa para a cor do Fundo; enquanto se corrige, ela
-             tem o fundo Realce e as cores de sempre, como as linhas em edicao de Nomes e contexto. -->
+        <!-- Cada linha empilha o original (menor, apagado) e a traducao. -->
         <Style x:Key="Cell" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
-            <Setter Property="FontSize" Value="15.5"/>
-            <Setter Property="Margin" Value="14,6,4,6"/>
             <Setter Property="app:Found.Search" Value="{Binding Text, ElementName=Search}"/>
-            <Style.Triggers>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
-                        <Condition Binding="{Binding Editing, RelativeSource={RelativeSource AncestorType=app:HistoryPage}}" Value="False"/>
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="app:Found.Selected" Value="True"/>
-                </MultiDataTrigger>
-            </Style.Triggers>
         </Style>
-        <Style x:Key="Faded" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
-            <Setter Property="Foreground" Value="{DynamicResource Apagado}"/>
-            <Style.Triggers>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
-                        <Condition Binding="{Binding Editing, RelativeSource={RelativeSource AncestorType=app:HistoryPage}}" Value="False"/>
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
-                </MultiDataTrigger>
-            </Style.Triggers>
+        <Style x:Key="Faded" TargetType="TextBlock" BasedOn="{StaticResource Support}">
+            <Setter Property="app:Found.Search" Value="{Binding Text, ElementName=Search}"/>
         </Style>
-        <!-- O que da para fazer com a linha escolhida: botoes discretos na cor do Fundo, embaixo do texto dela. -->
+        <!-- O que da para fazer com a linha escolhida: botoes discretos embaixo do texto dela. -->
         <Style x:Key="RowLink" TargetType="Button" BasedOn="{StaticResource LinkButton}">
-            <Setter Property="Foreground" Value="{DynamicResource Fundo}"/>
-            <Setter Property="FontSize" Value="14.5"/>
-            <Setter Property="MinHeight" Value="36"/>
-            <Setter Property="Margin" Value="0,0,20,0"/>
-            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrameInside}"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="Margin" Value="0,0,20,-6"/>
             <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
-        </Style>
-        <Style x:Key="Row" TargetType="Grid">
-            <Style.Triggers>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
-                        <Condition Binding="{Binding Editing, RelativeSource={RelativeSource AncestorType=app:HistoryPage}}" Value="True"/>
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="Background" Value="{DynamicResource Realce}"/>
-                    <Setter Property="TextElement.Foreground" Value="{DynamicResource Tinta}"/>
-                </MultiDataTrigger>
-            </Style.Triggers>
         </Style>
         <Style x:Key="CopyOne" TargetType="Button" BasedOn="{StaticResource RowButton}">
             <Style.Triggers>
@@ -96,29 +60,26 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid>
-        <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="64"/></Grid.RowDefinitions>
-        <!-- O padrao Niveis, apagado, so com o historico vazio: no alto a direita, onde a lista ainda nao chega. -->
-        <Grid x:Name="Pattern" Width="208" Height="130" Margin="0,4,32,0" HorizontalAlignment="Right" VerticalAlignment="Top">
-            <app:Levels/>
-            <Border BorderBrush="{DynamicResource Linha}" BorderThickness="1"/>
-        </Grid>
-        <DockPanel Margin="36,4,32,0">
-            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Title28}" Text="HISTÓRICO"/>
-            <TextBox x:Name="Search" DockPanel.Dock="Top" Width="312" Margin="0,10,0,0" HorizontalAlignment="Left" app:Icon.Glyph="buscar" app:Field.Example="Procurar no original ou na tradução"
+    <DockPanel Margin="0,0,10,12">
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Title28}" Text="Histórico" Margin="8,4,8,14"/>
+        <DockPanel DockPanel.Dock="Top" KeyboardNavigation.TabNavigation="Local">
+            <Button x:Name="CopyAll" TabIndex="2" DockPanel.Dock="Right" Content="Copiar tudo" Margin="16,0,0,0" Click="OnCopyAll"/>
+            <Button x:Name="ClearAll" TabIndex="1" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Limpar" Margin="16,0,0,0" Click="OnClear"/>
+            <TextBox x:Name="Search" TabIndex="0" app:Icon.Glyph="buscar" app:Field.Example="Procurar no original ou na tradução"
                      app:Field.Clearable="True" TextChanged="OnSearch" AutomationProperties.Name="Procurar no histórico"/>
+        </DockPanel>
+        <!-- A contagem ou, por um instante, o aviso do que acabou de acontecer. -->
+        <Grid DockPanel.Dock="Top" MinHeight="19" Margin="16,14,16,7">
+            <TextBlock x:Name="CountLabel" Style="{StaticResource Support}" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
+            <app:Notice x:Name="Notice" Replaces="{x:Reference CountLabel}"/>
+        </Grid>
 
-            <Grid Margin="0,12,0,0">
-                <!-- A lista tem a largura da pagina; a barra de rolagem fica na margem direita, a 10 px da
-                     borda da janela, e tem o lugar guardado para a lista nao mudar de largura. -->
-                <Grid x:Name="Rows">
-                    <Grid VerticalAlignment="Top">
-                        <Grid.ColumnDefinitions><ColumnDefinition MaxWidth="1100"/></Grid.ColumnDefinitions>
-                        <Rectangle Height="1" Fill="{DynamicResource Linha}"/>
-                    </Grid>
-                    <!-- A ultima divisoria fica debaixo da linha da barra: nove linhas cabem certas, sem rolagem.
-                         Sem o IsSynchronizedWithCurrentItem a primeira linha ja nasceria escolhida. -->
-                    <ListBox x:Name="List" IsSynchronizedWithCurrentItem="False" Margin="0,1,-22,-1" Padding="0,0,10,0" ScrollViewer.VerticalScrollBarVisibility="Visible" KeyDown="OnListKey" SelectionChanged="OnChoose"
+        <Grid>
+            <Border x:Name="Rows" Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top">
+                <!-- A ultima divisoria fica fora do corte do cartao.
+                     Sem o IsSynchronizedWithCurrentItem a primeira linha ja nasceria escolhida. -->
+                <Grid app:Touch.Round="16">
+                    <ListBox x:Name="List" IsSynchronizedWithCurrentItem="False" Margin="0,0,0,-1" KeyDown="OnListKey" SelectionChanged="OnChoose"
                              AutomationProperties.Name="Textos traduzidos">
                         <ListBox.ContextMenu>
                             <ContextMenu Opened="OnMenu">
@@ -130,21 +91,19 @@
                         </ListBox.ContextMenu>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Grid Style="{StaticResource Row}">
-                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="58"/><ColumnDefinition Width="254*"/><ColumnDefinition Width="304*"/><ColumnDefinition Width="44"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Style="{StaticResource Faded}" FontSize="14.5" Text="{Binding Time}" Typography.NumeralAlignment="Tabular"/>
-                                    <TextBlock Grid.Column="1" Style="{StaticResource Faded}" app:Found.Text="{Binding Original}" app:Letters.Language="{Binding Language}"/>
-                                    <TextBlock Grid.Column="2" Style="{StaticResource Cell}" FontWeight="SemiBold" app:Found.Text="{Binding Translation}"/>
-                                    <Border Grid.Column="2" Margin="0,0,4,0">
+                                <Grid Margin="16,9,8,10">
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
+                                    <TextBlock Style="{StaticResource Faded}" app:Found.Text="{Binding Original}" app:Letters.Language="{Binding Language}"/>
+                                    <TextBlock Grid.Column="1" Style="{StaticResource Support}" Margin="16,0,4,0" Text="{Binding Time}" Typography.NumeralAlignment="Tabular"/>
+                                    <TextBlock Grid.Row="1" Style="{StaticResource Cell}" FontWeight="SemiBold" Margin="0,1,0,0" app:Found.Text="{Binding Translation}"/>
+                                    <Border Grid.Row="1" Grid.ColumnSpan="2" Margin="-9,4,0,0">
                                         <Border.Style><Style TargetType="Border" BasedOn="{StaticResource WhenEditing}"/></Border.Style>
-                                        <TextBox Style="{StaticResource RowField}" MinHeight="36" Padding="12,5" TextWrapping="Wrap" MaxLength="2000"
+                                        <TextBox Style="{StaticResource RowField}" Background="{DynamicResource Folha}" Padding="6,7" TextWrapping="Wrap" MaxLength="2000"
                                                  Text="{Binding Draft, RelativeSource={RelativeSource AncestorType=app:HistoryPage}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                  IsVisibleChanged="OnField" LostKeyboardFocus="OnFieldLeft" PreviewKeyDown="OnFieldKey" AutomationProperties.Name="Tradução corrigida"/>
                                     </Border>
-                                    <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="14,0,0,0">
+                                    <StackPanel Grid.Row="2" Grid.ColumnSpan="3" Orientation="Horizontal">
                                         <StackPanel.Style><Style TargetType="StackPanel" BasedOn="{StaticResource WhenChosen}"/></StackPanel.Style>
                                         <Button Style="{StaticResource RowLink}" Content="Corrigir" Click="OnCorrect"/>
                                         <Button Style="{StaticResource RowLink}" Content="Traduzir de novo" Click="OnAgain"
@@ -154,10 +113,10 @@
                                         <Button Style="{StaticResource RowLink}" Content="Remover a correção" Click="OnUncorrect"
                                                 Visibility="{Binding UncorrectVisibility, RelativeSource={RelativeSource AncestorType=app:HistoryPage}}"/>
                                     </StackPanel>
-                                    <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="Enter guarda, Esc desiste. A correção vale neste jogo daqui em diante.">
+                                    <TextBlock Grid.Row="2" Grid.ColumnSpan="3" Text="Enter guarda, Esc desiste. A correção vale daqui em diante para esta obra.">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock" BasedOn="{StaticResource Support}">
-                                                <Setter Property="Margin" Value="14,7,14,7"/>
+                                                <Setter Property="Margin" Value="0,6,0,0"/>
                                                 <Setter Property="Visibility" Value="Collapsed"/>
                                                 <Style.Triggers>
                                                     <MultiDataTrigger>
@@ -171,30 +130,19 @@
                                             </Style>
                                         </TextBlock.Style>
                                     </TextBlock>
-                                    <Button Grid.Column="3" Style="{StaticResource CopyOne}" app:Icon.Glyph="copiar" Click="OnCopyOne" ToolTip="Copiar" AutomationProperties.Name="Copiar"/>
+                                    <Button Grid.RowSpan="2" Grid.Column="2" Style="{StaticResource CopyOne}" VerticalAlignment="Center" app:Icon.Glyph="copiar" Click="OnCopyOne" ToolTip="Copiar" AutomationProperties.Name="Copiar"/>
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
                 </Grid>
-                <!-- Lista vazia: um titulo curto e uma frase, embaixo e a esquerda, 20 px acima da barra. -->
-                <StackPanel x:Name="Empty" VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="0,0,0,20">
-                    <TextBlock x:Name="EmptyTitle" Style="{StaticResource Title22}"/>
-                    <TextBlock x:Name="EmptyText" Style="{StaticResource Paragraph}" Foreground="{DynamicResource Apagado}" Margin="0,8,0,0"/>
-                </StackPanel>
-            </Grid>
-        </DockPanel>
-
-        <!-- Barra de baixo: a esquerda a contagem (ou, por um instante, o aviso depois de copiar); nenhum botao acende. -->
-        <Border Grid.Row="1" BorderBrush="{DynamicResource Linha}" BorderThickness="0,1,0,0" Padding="36,0,32,1">
-            <DockPanel KeyboardNavigation.TabNavigation="Local">
-                <Button x:Name="CopyAll" TabIndex="1" DockPanel.Dock="Right" Content="Copiar tudo" Margin="20,0,0,0" VerticalAlignment="Center" Click="OnCopyAll"/>
-                <Button x:Name="ClearAll" TabIndex="0" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Limpar" VerticalAlignment="Center" Click="OnClear"/>
-                <Grid Margin="0,0,16,0" VerticalAlignment="Center">
-                    <TextBlock x:Name="CountLabel" Style="{StaticResource Support}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
-                    <app:Notice x:Name="Notice" Replaces="{x:Reference CountLabel}"/>
-                </Grid>
-            </DockPanel>
-        </Border>
-    </Grid>
+            </Border>
+            <!-- Lista vazia: no meio, o icone, um titulo curto e uma frase. -->
+            <StackPanel x:Name="Empty" VerticalAlignment="Center" MaxWidth="380" Margin="20,0,20,40">
+                <app:Icon x:Name="EmptyIcon" Size="48" Foreground="{DynamicResource Inativo}" HorizontalAlignment="Center"/>
+                <TextBlock x:Name="EmptyTitle" Style="{StaticResource Title22}" TextAlignment="Center" Margin="0,14,0,0"/>
+                <TextBlock x:Name="EmptyText" Style="{StaticResource Paragraph}" TextAlignment="Center" Foreground="{DynamicResource Apagado}" Margin="0,6,0,0"/>
+            </StackPanel>
+        </Grid>
+    </DockPanel>
 </UserControl>

@@ -25,7 +25,7 @@
     <EmbeddedResource Include="$(ModelsDir)\idiomas\*\*"
                       LogicalName="idiomas/$([System.IO.Directory]::GetParent('%(FullPath)').Name)/%(Filename)%(Extension)" />
     <Resource Include="app.ico" />
-    <!-- Letras da marca (LN Caminho e Archivo, com a licenca OFL) embutidas no executavel. -->
+    <!-- A letra do programa (Inter, com a licenca OFL) embutidas no executavel. -->
     <Resource Include="Fonts\*" />
     <InternalsVisibleTo Include="TelaTradutor.Tests" />
   </ItemGroup>

@@ -65,25 +65,50 @@ internal static class IntroScenarios
 
     public static void Run(Bench bench)
     {
-        Test("icone do programa: nove tamanhos, com o L branco e o N aceso em pixel inteiro sobre Noite", () =>
+        Test("icone do programa: nove tamanhos, azul de cantos redondos com o balao branco e a linha laranja", () =>
         {
             using var stream = Application.GetResourceStream(new Uri("/TelaTradutor;component/app.ico", UriKind.Relative)).Stream;
             var frames = new IconBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames;
             Equal("16 20 24 32 40 48 64 128 256", string.Join(" ", frames.Select(f => f.PixelWidth).Order()), "tamanhos");
             foreach (var frame in frames)
             {
-                int size = frame.PixelWidth, side = size switch { 16 => 14, 20 => 16, 24 => 20, 32 => 28, 40 => 32, 48 => 40, 64 => 54, _ => size * 5 / 8 };
+                int size = frame.PixelWidth;
                 var pixels = new int[size * size];
                 new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0).CopyPixels(pixels, size * 4, 0);
-                int At(int x, int y) => pixels[((size - side) / 2 + y) * size + (size - side) / 2 + x] & 0xFFFFFF;
-                // Na primeira linha: a haste do L, o N logo em seguida e, na ponta, a outra haste dele. Sem meio-tom na borda.
-                int stem = Enumerable.Range(0, side).TakeWhile(x => At(x, 0) == 0xFFFFFF).Count();
-                Assert(Math.Abs(stem - side * (side <= 32 ? 30 : 33) / 120.0) <= .5, $"{size}: haste do L de {stem}");
-                Assert(At(stem, 0) == 0x2A4DFF && At(side - 1, 0) == 0x2A4DFF, $"{size}: N encostado no L");
-                int foot = Enumerable.Range(0, side).TakeWhile(y => At(side - 1, side - 1 - y) == 0xFFFFFF).Count();
-                Assert(Math.Abs(foot - side * (side <= 32 ? 30 : 31) / 120.0) <= .5 && At(side - 1, side - 1 - foot) == 0x2A4DFF, $"{size}: pe do L de {foot}");
-                if (size > side) Assert((pixels[0] & 0xFFFFFF) == 0x05081A, $"{size}: quadrado Noite");
+                Color At(double x, double y) => pixels[(int)(y * size) * size + (int)(x * size)] is var p ? Color.FromArgb((byte)(p >> 24), (byte)(p >> 16), (byte)(p >> 8), (byte)p) : default;
+                Assert(At(0, 0).A < 40, $"{size}: canto redondo");
+                Assert(At(.5, .06) is { A: 255, R: < 90, B: > 200 }, $"{size}: azul em cima");
+                Assert(At(.5, .25) is { R: > 235, G: > 235, B: > 235 }, $"{size}: balao branco");
+                Assert(Enumerable.Range(0, 100).Select(y => At(.45, y / 100.0)).Any(c => c is { R: > 220, G: > 90 and < 170, B: < 90 }), $"{size}: linha laranja");
             }
+        });
+
+        Test("abertura: nas cores da empresa em qualquer cor do programa, branca no tema claro e escura no escuro", () =>
+        {
+            foreach (var (theme, ground, ink) in new[] { (AppTheme.Light, "#FFFFFFFF", "#FF05081A"), (AppTheme.Dark, "#FF05081A", "#FFFFFFFF") })
+            {
+                ThemeManager.Apply(theme, AccentColor.Coral);
+                var (window, root, intro) = Covered(1.8);
+                try
+                {
+                    // Com a marca inteira na tela so existem tres cores: o fundo, o desenho e a luz do N.
+                    intro.Seek(1.79);
+                    root.UpdateLayout();
+                    var shot = new RenderTargetBitmap(940, 600, 96, 96, PixelFormats.Pbgra32);
+                    shot.Render(intro);
+                    var pixels = new int[940 * 600];
+                    shot.CopyPixels(pixels, 940 * 4, 0);
+                    var most = pixels.GroupBy(p => p).OrderByDescending(g => g.Count()).Take(3).Select(g => "#" + g.Key.ToString("X8")).ToList();
+                    Equal(ground, most[0], theme + ": fundo");
+                    Assert(most.Contains(ink) && most.Contains("#FF2A4DFF"), theme + ": " + string.Join(" ", most));
+                }
+                finally
+                {
+                    window.Close();
+                    ThemeManager.Apply(AppTheme.Light, AccentColor.Blue);
+                }
+            }
+            bench.NoErrors();
         });
 
         Test("abertura: 1,8 s na primeira vez, 1,0 s depois, e nunca quando ha motivo para nao aparecer", () =>

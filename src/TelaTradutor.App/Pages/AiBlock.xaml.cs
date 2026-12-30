@@ -23,7 +23,7 @@ public partial class AiBlock : UserControl
     {
         public string? Beside { get; init; }
         public string? Under { get; init; }
-        /// <summary>Algo demora sem medida: a pista no lugar do quadrado.</summary>
+        /// <summary>Algo demora sem medida: a roda no lugar do ponto.</summary>
         public bool Walking { get; init; }
         public bool Bold { get; init; }
         public (string Name, Action Do)? Act { get; init; }
@@ -69,7 +69,7 @@ public partial class AiBlock : UserControl
     /// <summary>Pergunta onde estao os arquivos; os testes respondem sem abrir janela.</summary>
     internal Func<string?> PickFolder { get; set; }
 
-    /// <summary>Ha um botao ou uma barra acesa na placa: o "Ligar" do pe fica neutro.</summary>
+    /// <summary>Ha um botao ou uma barra acesa na placa: o "Ligar" da barra de baixo fica neutro.</summary>
     internal bool Lit => _lit;
     internal event Action? LitChanged;
     /// <summary>O que falta esta em outra pagina.</summary>
@@ -116,8 +116,8 @@ public partial class AiBlock : UserControl
         Write(Beside, _face.Beside);
         Write(Under, _face.Under);
 
-        Plate.Padding = _face.Tall ? new Thickness(16, 14, 16, 14) : new Thickness(16, 8, 16, 8);
-        Plate.MinHeight = _face.Tall ? 72 : 60;
+        Plate.Padding = _face.Tall ? new Thickness(0, 12, 16, 12) : new Thickness(0, 6, 16, 6);
+        Plate.MinHeight = _face.Tall ? 72 : 57;
         Actions.Visibility = _question != null || _face is { Act: null, Link: null } ? Visibility.Collapsed : Visibility.Visible;
         Confirm.Visibility = _question != null ? Visibility.Visible : Visibility.Collapsed;
         Act.Visibility = _face.Act == null ? Visibility.Collapsed : Visibility.Visible;

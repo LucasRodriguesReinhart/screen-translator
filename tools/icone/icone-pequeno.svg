@@ -1,0 +1,7 @@
+<!-- Ate 24 px: o balao maior e so a linha traduzida, grossa. As duas linhas virariam um borrao. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3C8DFF"/><stop offset="1" stop-color="#0A5FE8"/></linearGradient></defs>
+  <path fill="url(#g)" d="M0,5 C0,1.4 1.4,0 5,0 H11 C14.6,0 16,1.4 16,5 V11 C16,14.6 14.6,16 11,16 H5 C1.4,16 0,14.6 0,11 Z"/>
+  <path fill="#fff" d="M5,3 H11 C12.5,3 13,3.6 13,5 V9 C13,10.4 12.4,11 11,11 H8 L6,13 C5.6,13.4 5,13.2 5,12.6 V11 C3.6,11 3,10.4 3,9 V5 C3,3.6 3.6,3 5,3 Z"/>
+  <path fill="#FF7A00" d="M6,6 H10 A1,1 0 0 1 10,8 H6 A1,1 0 0 1 6,6 Z"/>
+</svg>

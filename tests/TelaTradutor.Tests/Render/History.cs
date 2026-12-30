@@ -114,7 +114,7 @@ internal static class HistoryRender
     private static void Focused(HistoryPage page, bool on)
     {
         var search = (TextBox)page.FindName("Search");
-        if (on) search.SetResourceReference(Control.BorderBrushProperty, "Tinta");
+        if (on) search.SetResourceReference(Control.BorderBrushProperty, "LuzTexto");
         else search.ClearValue(Control.BorderBrushProperty);
     }
 

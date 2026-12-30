@@ -146,8 +146,8 @@ internal static class SettingsScenarios
                 var excluded = Named<TextBox>(page, "Excluded");
                 void Change()
                 {
-                    // Como a pessoa faria: escolhe Noite, a luz violeta, solta a abertura, mexe na letra e na lista.
-                    Find<RadioButton>(theme).First(b => b.Content as string == "Noite").IsChecked = true;
+                    // Como a pessoa faria: escolhe Escuro, a cor roxa, solta a abertura, mexe na letra e na lista.
+                    Find<RadioButton>(theme).First(b => b.Content as string == "Escuro").IsChecked = true;
                     ((RadioButton)lights.Children[(int)AccentColor.Violet]).IsChecked = true;
                     intro.IsChecked = false;
                     scale.Value = 1.4;
@@ -160,7 +160,7 @@ internal static class SettingsScenarios
                 Assert(page.Dirty, "o rascunho mudou");
                 Equal(Visibility.Visible, Bar(page), "descartar e salvar aparecem");
                 Equal(1, pending, "avisa uma vez que ha mudanca por salvar");
-                Equal("Violeta", Named<System.Windows.Documents.Run>(page, "LightName").Text, "o nome da luz escolhida");
+                Equal("Roxo", Named<System.Windows.Documents.Run>(page, "LightName").Text, "o nome da luz escolhida");
                 Assert(ThemeManager.IsDark, "o tema muda na hora, antes de salvar");
                 Equal(ThemeManager.Light(AccentColor.Violet), ((SolidColorBrush)Application.Current.FindResource("Luz")).Color, "a luz muda na hora");
                 Equal(AppTheme.Light, service.Current.Theme, "nada vale ate salvar");
@@ -310,8 +310,9 @@ internal static class SettingsScenarios
                 Equal(before, Top(), "rolar nao leva a previa");
                 Window.GetWindow(page)!.Width = 588;
                 Pump(60);
-                Equal(72.0, preview.ActualHeight, "na janela estreita, 72 px");
-                Equal(Visibility.Collapsed, text.Visibility, "e o texto da barra nao cabe");
+                remember.IsChecked = false;
+                Pump(60);
+                Assert(preview.ActualHeight == 96 && preview.ActualWidth <= 588 && text.IsVisible && !Tips.IsCut(text), "na janela estreita a previa e o texto da barra cabem");
             });
             bench.NoErrors();
         });
@@ -475,7 +476,7 @@ internal static class SettingsScenarios
                 page.ShowShortcuts(new[] { "Ctrl+Alt+M" });
                 Equal(3, shortcuts.Children.Count, "atalhos");
                 Equal("Ctrl+Alt+M: Trocar entre a janela e a barra compacta, em uso por outro programa", Said(2));
-                Assert(Find<TextBlock>(shortcuts).Any(block => block.Text == "Em uso por outro programa. Feche-o e abra o TelaTradutor de novo."), "o aviso diz o que fazer");
+                Assert(Find<TextBlock>(shortcuts).Any(block => block.Text == "Em uso por outro programa. Feche-o e abra o Tela Tradutor de novo."), "o aviso diz o que fazer");
                 Assert(!Said(0).Contains("em uso"), "so o atalho ocupado muda: " + Said(0));
             });
             Assert(!File.Exists(file), "nada foi gravado");

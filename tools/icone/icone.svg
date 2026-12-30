@@ -1,0 +1,8 @@
+<!-- O icone do programa: o balao de fala com a linha original (azul clara) e a traduzida (laranja). O mesmo desenho e o recurso "Marca" do Theme.xaml. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3C8DFF"/><stop offset="1" stop-color="#0A5FE8"/></linearGradient></defs>
+  <path fill="url(#g)" d="M0,31 C0,9 9,0 31,0 H69 C91,0 100,9 100,31 V69 C100,91 91,100 69,100 H31 C9,100 0,91 0,69 Z"/>
+  <path fill="#fff" d="M34,21 H66 C75.4,21 81,26.6 81,36 V54 C81,63.4 75.4,69 66,69 H49 L35.5,80.2 C33.6,81.8 31,80.5 31,78 V68.9 C23.4,68.2 19,62.7 19,54 V36 C19,26.6 24.6,21 34,21 Z"/>
+  <path stroke="#A9C8F7" stroke-width="7.5" stroke-linecap="round" d="M34,38.5 H66"/>
+  <path stroke="#FF8A1F" stroke-width="7.5" stroke-linecap="round" d="M34,52.5 H54"/>
+</svg>

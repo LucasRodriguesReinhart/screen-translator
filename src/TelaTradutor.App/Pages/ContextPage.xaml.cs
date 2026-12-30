@@ -15,14 +15,14 @@ using TextBlock = System.Windows.Controls.TextBlock;
 namespace TelaTradutor.App;
 
 /// <summary>
-/// Nomes e contexto: a IA que rele as falas, o que a pessoa conta sobre o jogo, os nomes que devem sair
-/// iguais e as sugestoes. Tudo vale e e guardado na hora, no perfil do jogo atual; nao ha botao Salvar.
+/// Nomes e contexto: a IA que rele as falas, o que a pessoa conta sobre a obra, os nomes que devem sair
+/// iguais e as sugestoes. Tudo vale e e guardado na hora, no perfil da obra atual (o jogo ou o programa em que ela aparece); nao ha botao Salvar.
 /// </summary>
 public partial class ContextPage : UserControl, IShellPage
 {
     private const string What = "A IA lê a fala com as duas anteriores para acertar quem fala, ele ou ela, você ou vocês. A legenda dela aparece primeiro ou entra no lugar da do tradutor; se ela não responder, fica a do tradutor. Às vezes erra.";
     private const string Cost = "Usa cerca de 1,5 GB da placa de vídeo e pode reduzir os quadros por segundo.";
-    private const string OwnServerCost = "As falas, os nomes da lista e o que você escreveu em Sobre o jogo vão para o servidor próprio que você indicou em Ajustes > Tradução.";
+    private const string OwnServerCost = "As falas, os nomes da lista e o que você escreveu em Sobre a obra vão para o servidor próprio que você indicou em Ajustes > Tradução.";
     private const string FastWhat = "Na maioria das falas, a IA mostra a legenda primeiro, e é ela que fica. Menus, falas muito curtas e parte dos avisos ainda esperam o tradutor. ";
     private const string FastHint = FastWhat + "Precisa da placa de vídeo livre.";
     private const string OwnServerFastHint = FastWhat + "Ligada, quase todas as falas vão para o seu servidor.";
@@ -566,7 +566,7 @@ public partial class ContextPage : UserControl, IShellPage
 
     private void Arrange()
     {
-        bool narrow = ActualWidth < MainWindow.NarrowWidth - 212;
+        bool narrow = ActualWidth < MainWindow.NarrowWidth - MainWindow.Side;
         if ((GridLength)Resources["NameColumn"] == new GridLength(narrow ? 142 : 182)) return;
         Resources["NameColumn"] = new GridLength(narrow ? 142 : 182);
         Resources["NewNameColumn"] = new GridLength(narrow ? 130 : 170);

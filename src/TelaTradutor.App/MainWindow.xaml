@@ -2,29 +2,28 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:app="clr-namespace:TelaTradutor.App"
-        Style="{StaticResource BrandWindow}" Title="TelaTradutor" Icon="app.ico"
-        Width="940" Height="600" MinWidth="800" MinHeight="540" WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="CenterScreen">
+        Style="{StaticResource BrandWindow}" Title="Tela Tradutor" Icon="app.ico"
+        Width="980" Height="660" MinWidth="800" MinHeight="540" WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="CenterScreen">
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="40" ResizeBorderThickness="6" CornerRadius="0" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
     <Window.Resources>
-        <!-- Saude das etapas: um bloco so, clicavel, no canto do L. Apertado usa a Linha da moldura em vez
-             de inverter, para os quadrados continuarem visiveis. -->
+        <!-- Saude das etapas: um bloco so, clicavel, no fim da barra lateral. -->
         <Style x:Key="HealthBlock" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource Apagado}"/>
-            <Setter Property="FontSize" Value="14.5"/>
-            <Setter Property="FocusVisualStyle" Value="{StaticResource MolduraFocusFrameInside}"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrameInside}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Box" Background="Transparent" Padding="26,8,14,18"><ContentPresenter/></Border>
+                        <Border x:Name="Box" Background="Transparent" CornerRadius="12" Padding="14,8"><ContentPresenter/></Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter Property="Foreground" Value="{DynamicResource Tinta}"/>
-                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Realce}"/>
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Campo}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Linha}"/>
+                                <Setter TargetName="Box" Property="Opacity" Value=".6"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -49,109 +48,101 @@
         </Style>
     </Window.Resources>
 
-    <!-- No teclado: a haste, a pagina (ou a pergunta), o pe e, por ultimo, os botoes da janela. -->
-    <Grid x:Name="Root" Background="{DynamicResource Fundo}">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="212"/><ColumnDefinition/></Grid.ColumnDefinitions>
-        <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="64"/></Grid.RowDefinitions>
+    <!-- No teclado: a barra lateral, a pagina (ou a pergunta), a barra de baixo e, por ultimo, os botoes da janela. -->
+    <Grid x:Name="Root" Background="{DynamicResource Base}">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="232"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="74"/></Grid.RowDefinitions>
 
-        <!-- O vazio: a faixa de arrastar com os botoes da janela e, embaixo, a pagina atual. -->
-        <Grid Grid.Column="1">
-            <DockPanel>
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Right" Height="40" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="3">
-                    <Button x:Name="CompactButton" Style="{StaticResource WindowButton}" app:Icon.Glyph="reduzir" Click="OnCompact"
-                            AutomationProperties.Name="Barra compacta">
-                        <Button.ToolTip><app:KeyTip x:Name="CompactTip" Text="Barra compacta" Combo="Ctrl+Alt+M" CustomPopupPlacementCallback="{x:Static app:Tips.BelowRight}"/></Button.ToolTip>
-                    </Button>
-                    <Button Style="{StaticResource WindowButton}" app:Icon.Glyph="minimizar" Click="OnMinimize" AutomationProperties.Name="Minimizar">
-                        <Button.ToolTip><ToolTip Style="{StaticResource WindowTip}" Content="Minimizar"/></Button.ToolTip>
-                    </Button>
-                    <Button Style="{StaticResource WindowButton}" app:Icon.Glyph="fechar" Click="OnClose" AutomationProperties.Name="Fechar">
-                        <Button.ToolTip><ToolTip Style="{StaticResource WindowTip}" Content="Fechar"/></Button.ToolTip>
-                    </Button>
+        <!-- A pagina atual: o titulo dela fica na altura dos botoes da janela. -->
+        <ContentControl x:Name="Host" Grid.Column="1" Margin="0,18,0,0" Focusable="False" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1"/>
+
+        <!-- A barra lateral: nome do programa, menu e a saude das etapas. -->
+        <Border x:Name="Stem" Grid.RowSpan="2" Margin="10" Padding="8" CornerRadius="18" Background="{DynamicResource Fundo}" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="9,12,0,20">
+                    <Image Source="{StaticResource Marca}" Width="32" Height="32"/>
+                    <TextBlock Style="{StaticResource Title16}" Margin="11,0,0,0" VerticalAlignment="Center" TextWrapping="NoWrap" Text="Tela Tradutor"/>
                 </StackPanel>
-                <ContentControl x:Name="Host" Focusable="False" KeyboardNavigation.TabNavigation="Local" TabIndex="1"/>
-            </DockPanel>
-
-            <!-- Pedido de permissao: uma placa de PadraoFundo que cobre o vazio menos o triangulo do canto de cima
-                 a direita (onde ficam os botoes da janela). Entra com o corte do N e para com ele a vista, com a
-                 borda cortada em Tinta. -->
-            <Grid x:Name="Consent" Background="{DynamicResource PadraoFundo}" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
-                <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Left" MaxWidth="540" Margin="36,0,36,28">
-                    <TextBlock x:Name="ConsentTitle" Style="{StaticResource Title40}" Text="ANTES DE LIGAR" Margin="-2,0,0,18"/>
-                    <TextBlock x:Name="ConsentService" Style="{StaticResource Paragraph}"/>
-                    <TextBlock Style="{StaticResource Paragraph}" Margin="0,12,0,0" Text="As imagens da tela são analisadas só no seu computador e não são salvas."/>
-                    <TextBlock Style="{StaticResource Paragraph}" Margin="0,12,0,0" Text="Em Ajustes &gt; Privacidade você muda essa permissão e escolhe programas que nunca são lidos."/>
-                    <StackPanel Orientation="Horizontal" Margin="0,26,0,0">
-                        <Button Content="Agora não" IsCancel="True" Click="OnConsentNo">
-                            <Button.ToolTip><app:KeyTip Text="Agora não" Combo="Esc"/></Button.ToolTip>
-                        </Button>
-                        <Button x:Name="ConsentYes" Style="{StaticResource MainButton}" Content="Permitir e ligar" IsDefault="True" Margin="12,0,0,0" Click="OnConsentYes">
-                            <Button.ToolTip><app:KeyTip Text="Permitir e ligar" Combo="Enter"/></Button.ToolTip>
-                        </Button>
+                <Grid DockPanel.Dock="Top">
+                    <!-- A capsula do item atual: desliza ate ele, por baixo dos nomes. -->
+                    <Border Height="44" VerticalAlignment="Top" CornerRadius="12" Background="{DynamicResource Escolha}">
+                        <Border.RenderTransform><TranslateTransform x:Name="MenuLight"/></Border.RenderTransform>
+                    </Border>
+                    <StackPanel x:Name="Menu">
+                        <RadioButton Style="{StaticResource MenuEntry}" GroupName="menu" app:Icon.Glyph="conversa" Content="Traduzir" Checked="OnMenu"/>
+                        <RadioButton Style="{StaticResource MenuEntry}" GroupName="menu" app:Icon.Glyph="tempo" Content="Histórico" Checked="OnMenu"/>
+                        <RadioButton Style="{StaticResource MenuEntry}" GroupName="menu" app:Icon.Glyph="amigos" Content="Nomes e contexto" Checked="OnMenu"/>
+                        <RadioButton Style="{StaticResource MenuEntry}" GroupName="menu" app:Icon.Glyph="ajustes" Content="Ajustes" Checked="OnMenu"/>
+                        <RadioButton Style="{StaticResource MenuEntry}" GroupName="menu" app:Icon.Glyph="diagnostico" Content="Diagnóstico" Checked="OnMenu"/>
                     </StackPanel>
-                </StackPanel>
-                <!-- Num Canvas a tira, da altura do painel, nao o segura quando a janela encolhe. -->
-                <Canvas IsHitTestVisible="False"><Polygon x:Name="ConsentEdge" Fill="{DynamicResource Tinta}"/></Canvas>
-            </Grid>
-        </Grid>
-
-        <!-- A haste do L: nome do produto, menu e a saude das etapas no canto. -->
-        <DockPanel x:Name="Stem" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0" Background="{DynamicResource Moldura}" LastChildFill="False">
-            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Title24}" Margin="25,26,0,28" Foreground="{DynamicResource Tinta}" Text="TELA&#10;TRADUTOR"/>
-            <Grid DockPanel.Dock="Top">
-                <StackPanel x:Name="Menu">
-                    <RadioButton Style="{StaticResource MenuEntry}" GroupName="menu" app:Icon.Glyph="conversa" Content="Traduzir" Checked="OnMenu"/>
-                    <RadioButton Style="{StaticResource MenuEntry}" GroupName="menu" app:Icon.Glyph="tempo" Content="Histórico" Checked="OnMenu"/>
-                    <RadioButton Style="{StaticResource MenuEntry}" GroupName="menu" app:Icon.Glyph="amigos" Content="Nomes e contexto" Checked="OnMenu"/>
-                    <RadioButton Style="{StaticResource MenuEntry}" GroupName="menu" app:Icon.Glyph="ajustes" Content="Ajustes" Checked="OnMenu"/>
-                    <RadioButton Style="{StaticResource MenuEntry}" GroupName="menu" app:Icon.Glyph="ranking" Content="Diagnóstico" Checked="OnMenu"/>
-                </StackPanel>
-                <!-- A barra acesa do item atual: desliza ate ele. -->
-                <Rectangle Width="5" Height="44" HorizontalAlignment="Right" VerticalAlignment="Top" Fill="{DynamicResource Luz}" IsHitTestVisible="False">
-                    <Rectangle.RenderTransform><TranslateTransform x:Name="MenuLight"/></Rectangle.RenderTransform>
-                </Rectangle>
-            </Grid>
-            <Button x:Name="HealthBlock" DockPanel.Dock="Bottom" Style="{StaticResource HealthBlock}" Click="OnHealth" ToolTip="Abrir o diagnóstico">
-                <StackPanel>
-                    <StackPanel x:Name="CaptureRow" Style="{StaticResource HealthRow}"><app:StateMark x:Name="CaptureMark" Style="{StaticResource HealthMark}"/><TextBlock x:Name="CaptureText" Text="Captura" VerticalAlignment="Center"/></StackPanel>
-                    <StackPanel x:Name="ReadingRow" Style="{StaticResource HealthRow}"><app:StateMark x:Name="ReadingMark" Style="{StaticResource HealthMark}"/><TextBlock x:Name="ReadingText" Text="Leitura" VerticalAlignment="Center"/></StackPanel>
-                    <StackPanel x:Name="TranslatorRow" Style="{StaticResource HealthRow}"><app:StateMark x:Name="TranslatorMark" Style="{StaticResource HealthMark}"/><TextBlock x:Name="TranslatorText" Text="Tradutor" VerticalAlignment="Center"/></StackPanel>
-                </StackPanel>
-            </Button>
-        </DockPanel>
-
-        <!-- O pe do L: o nome LN STUDIOS, o estado e os botoes de ligar. -->
-        <Grid x:Name="Foot" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2" Grid.Row="1" Grid.ColumnSpan="2" Background="{DynamicResource Moldura}" ClipToBounds="True">
-            <DockPanel>
-                <Path DockPanel.Dock="Left" Data="{x:Static app:Logo.Name}" Fill="{DynamicResource Tinta}" Stretch="Uniform" Width="122" Margin="26,0,64,0"
-                      VerticalAlignment="Center" AutomationProperties.Name="LN STUDIOS"/>
-                <!-- Os dois botoes tem largura fixa, com o texto no meio: nada anda quando a palavra muda. -->
-                <Grid DockPanel.Dock="Right" Margin="12,0,32,0" VerticalAlignment="Center">
-                    <Button x:Name="Power" TabIndex="1" Width="148" Height="44" Padding="0" FocusVisualStyle="{StaticResource MolduraFocusFrame}" Click="OnPower" AutomationProperties.Name="Ligar ou desligar a tradução">
-                        <Button.ToolTip><app:KeyTip x:Name="PowerTip" Combo="Ctrl+Alt+T" CustomPopupPlacementCallback="{x:Static app:Tips.AboveRight}"/></Button.ToolTip>
-                    </Button>
-                    <!-- Como o botao estava antes da troca: enquanto o corte passa, aparece do outro lado da diagonal. -->
-                    <Rectangle x:Name="PowerBefore" Visibility="Collapsed" IsHitTestVisible="False"/>
                 </Grid>
-                <Button x:Name="Captions" TabIndex="0" DockPanel.Dock="Right" Width="132" Height="44" Padding="0" FocusVisualStyle="{StaticResource MolduraFocusFrame}" Content="Legendas" VerticalAlignment="Center" Click="OnCaptions">
+                <Button x:Name="HealthBlock" DockPanel.Dock="Bottom" Style="{StaticResource HealthBlock}" Click="OnHealth" ToolTip="Abrir o diagnóstico">
+                    <StackPanel>
+                        <StackPanel x:Name="CaptureRow" Style="{StaticResource HealthRow}"><app:StateMark x:Name="CaptureMark" Style="{StaticResource HealthMark}"/><TextBlock x:Name="CaptureText" Text="Captura" VerticalAlignment="Center"/></StackPanel>
+                        <StackPanel x:Name="ReadingRow" Style="{StaticResource HealthRow}"><app:StateMark x:Name="ReadingMark" Style="{StaticResource HealthMark}"/><TextBlock x:Name="ReadingText" Text="Leitura" VerticalAlignment="Center"/></StackPanel>
+                        <StackPanel x:Name="TranslatorRow" Style="{StaticResource HealthRow}"><app:StateMark x:Name="TranslatorMark" Style="{StaticResource HealthMark}"/><TextBlock x:Name="TranslatorText" Text="Tradutor" VerticalAlignment="Center"/></StackPanel>
+                    </StackPanel>
+                </Button>
+            </DockPanel>
+        </Border>
+
+        <!-- A barra de baixo: o estado e os botoes de ligar. -->
+        <Border x:Name="Foot" Grid.Row="1" Grid.Column="1" Margin="0,0,10,10" CornerRadius="18" Background="{DynamicResource Fundo}" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2">
+            <DockPanel>
+                <!-- Os dois botoes tem largura fixa, com o texto no meio: nada anda quando a palavra muda. -->
+                <Button x:Name="Power" DockPanel.Dock="Right" TabIndex="1" Width="148" Height="44" Margin="8,0,10,0" Padding="0" VerticalAlignment="Center" Click="OnPower" AutomationProperties.Name="Ligar ou desligar a tradução">
+                    <Button.ToolTip><app:KeyTip x:Name="PowerTip" Combo="Ctrl+Alt+T" CustomPopupPlacementCallback="{x:Static app:Tips.AboveRight}"/></Button.ToolTip>
+                </Button>
+                <Button x:Name="Captions" TabIndex="0" DockPanel.Dock="Right" Width="136" Height="44" Padding="0" Content="Legendas" VerticalAlignment="Center" Click="OnCaptions">
                     <Button.ToolTip><app:KeyTip x:Name="CaptionsTip" Combo="Ctrl+Alt+H" CustomPopupPlacementCallback="{x:Static app:Tips.AboveRight}"/></Button.ToolTip>
                 </Button>
-                <!-- O quadrado de estado cai no prumo do conteudo das paginas: 212 + 36. O detalhe e uma linha so;
-                     a mensagem inteira fica na dica. -->
-                <DockPanel x:Name="StateBlock" Background="Transparent" Margin="36,0,12,0" VerticalAlignment="Center" ToolTipService.Placement="Top" ToolTipService.VerticalOffset="-4">
+                <!-- O detalhe e uma linha so; a mensagem inteira fica na dica. -->
+                <DockPanel x:Name="StateBlock" Background="Transparent" Margin="20,0,12,0" VerticalAlignment="Center" ToolTipService.Placement="Top" ToolTipService.VerticalOffset="-4">
                     <app:StateMark x:Name="StateSquare" DockPanel.Dock="Left" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="StateWord" DockPanel.Dock="Left" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource Tinta}" Margin="9,0,0,1" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="StateDetail" FontSize="14.5" Foreground="{DynamicResource Apagado}" Margin="9,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                    <TextBlock x:Name="StateWord" DockPanel.Dock="Left" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="StateDetail" FontSize="13.5" Foreground="{DynamicResource Apagado}" Margin="10,1,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Typography.NumeralAlignment="Tabular"/>
                 </DockPanel>
             </DockPanel>
-            <!-- Ao ligar, uma linha acesa corre uma vez pela borda de cima do pe. -->
-            <Rectangle x:Name="Spark" Width="160" Height="2" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{DynamicResource Luz}" Visibility="Collapsed" IsHitTestVisible="False">
-                <Rectangle.RenderTransform><TranslateTransform x:Name="SparkShift"/></Rectangle.RenderTransform>
-            </Rectangle>
+        </Border>
+
+        <!-- Pedido de permissao: a folha que sobe do fim da janela, com o resto escurecido. Os botoes da janela ficam por cima. -->
+        <Grid x:Name="Consent" Grid.RowSpan="2" Grid.ColumnSpan="2" ClipToBounds="True" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
+            <Border x:Name="Veil" Background="{DynamicResource Veu}"/>
+            <Border x:Name="Sheet" Background="{DynamicResource Folha}" CornerRadius="24" Padding="28,26,28,24" Margin="24" MaxWidth="540" VerticalAlignment="Bottom">
+                <Border.RenderTransform><TranslateTransform x:Name="SheetShift"/></Border.RenderTransform>
+                <StackPanel>
+                    <TextBlock x:Name="ConsentTitle" Style="{StaticResource Title22}" Text="Antes de ligar" Margin="0,0,0,12"/>
+                    <TextBlock x:Name="ConsentService" Style="{StaticResource Paragraph}"/>
+                    <TextBlock Style="{StaticResource Paragraph}" Margin="0,10,0,0" Text="As imagens da tela são analisadas só no seu computador e não são salvas."/>
+                    <TextBlock Style="{StaticResource Support}" Margin="0,10,0,0" Text="Em Ajustes &gt; Privacidade você muda essa permissão e escolhe programas que nunca são lidos."/>
+                    <Grid Margin="0,22,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <Button Content="Agora não" IsCancel="True" Click="OnConsentNo">
+                            <Button.ToolTip><app:KeyTip Text="Agora não" Combo="Esc" CustomPopupPlacementCallback="{x:Static app:Tips.Above}"/></Button.ToolTip>
+                        </Button>
+                        <Button x:Name="ConsentYes" Grid.Column="2" Style="{StaticResource MainButton}" Content="Permitir e ligar" IsDefault="True" Click="OnConsentYes">
+                            <Button.ToolTip><app:KeyTip Text="Permitir e ligar" Combo="Enter" CustomPopupPlacementCallback="{x:Static app:Tips.AboveRight}"/></Button.ToolTip>
+                        </Button>
+                    </Grid>
+                </StackPanel>
+            </Border>
         </Grid>
 
-        <!-- Contorno de 1 px da janela, por cima de tudo; maximizada, nao tem. -->
-        <Border x:Name="Outline" Grid.RowSpan="2" Grid.ColumnSpan="2" BorderBrush="{DynamicResource Moldura}" BorderThickness="1" IsHitTestVisible="False"/>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Height="40" Margin="0,6,10,0" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="3">
+            <Button x:Name="CompactButton" Style="{StaticResource WindowButton}" app:Icon.Glyph="reduzir" Click="OnCompact"
+                    AutomationProperties.Name="Barra compacta">
+                <Button.ToolTip><app:KeyTip x:Name="CompactTip" Text="Barra compacta" Combo="Ctrl+Alt+M" CustomPopupPlacementCallback="{x:Static app:Tips.BelowRight}"/></Button.ToolTip>
+            </Button>
+            <Button Style="{StaticResource WindowButton}" app:Icon.Glyph="minimizar" Click="OnMinimize" AutomationProperties.Name="Minimizar">
+                <Button.ToolTip><ToolTip Style="{StaticResource WindowTip}" Content="Minimizar"/></Button.ToolTip>
+            </Button>
+            <Button Style="{StaticResource WindowButton}" app:Icon.Glyph="fechar" Click="OnClose" AutomationProperties.Name="Fechar">
+                <Button.ToolTip><ToolTip Style="{StaticResource WindowTip}" Content="Fechar"/></Button.ToolTip>
+            </Button>
+        </StackPanel>
+
+        <!-- Contorno de 1 px da janela, onde o Windows nao desenha um; maximizada, nao tem. -->
+        <Border x:Name="Outline" Grid.RowSpan="2" Grid.ColumnSpan="2" BorderBrush="{DynamicResource Linha}" BorderThickness="1" IsHitTestVisible="False"/>
     </Grid>
 </Window>

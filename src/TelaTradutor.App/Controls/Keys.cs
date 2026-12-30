@@ -3,7 +3,7 @@ using System.Windows.Controls;
 
 namespace TelaTradutor.App;
 
-/// <summary>Um atalho escrito tecla por tecla: uma caixa com contorno para cada uma.</summary>
+/// <summary>Um atalho escrito tecla por tecla: uma caixa para cada uma.</summary>
 public sealed class Keys : StackPanel
 {
     public Keys() => Orientation = Orientation.Horizontal;
@@ -19,7 +19,7 @@ public sealed class Keys : StackPanel
                 var cap = new Border
                 {
                     Margin = new Thickness(Children.Count > 0 ? 4 : 0, 0, 0, 0),
-                    Child = new TextBlock { Text = key, FontSize = 14.5, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+                    Child = new TextBlock { Text = key, FontSize = 12.5, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
                 };
                 cap.SetResourceReference(StyleProperty, "KeyCap");
                 Children.Add(cap);
@@ -27,7 +27,7 @@ public sealed class Keys : StackPanel
         }
     }
 
-    /// <summary>Outro programa ja usa o atalho: as teclas ganham contorno Coral.</summary>
+    /// <summary>Outro programa ja usa o atalho: as teclas ganham contorno vermelho.</summary>
     public bool Busy
     {
         set

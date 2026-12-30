@@ -29,7 +29,7 @@ internal static class ComponentScenarios
             bench.NoErrors();
         }
 
-        Test("pecas: o anel de foco e so de quem chega pelo teclado; pelo mouse ou pelo programa o campo so escurece o contorno", () =>
+        Test("pecas: o anel de foco e so de quem chega pelo teclado; pelo mouse ou pelo programa o campo so ganha o contorno", () =>
         {
             var field = new TextBox();
             var other = new Button { Content = "outro" };
@@ -41,12 +41,12 @@ internal static class ComponentScenarios
                 // Nenhuma tecla foi apertada nesta janela: o foco veio do programa.
                 Assert(!Field.GetRinged(field), "sem anel");
                 Equal(Visibility.Collapsed, Part<Border>(field, "Ring").Visibility);
-                Assert(Is(field.BorderBrush, "Tinta"), "contorno na cor Tinta");
+                Assert(Is(field.BorderBrush, "LuzTexto"), "contorno na cor escolhida");
                 Field.SetRinged(field, true);
                 Equal(Visibility.Visible, Part<Border>(field, "Ring").Visibility, "pelo teclado, o anel");
                 other.Focus();
                 Pump(20);
-                Assert(!Field.GetRinged(field) && Is(field.BorderBrush, "Linha"), "sem o foco, volta ao normal");
+                Assert(!Field.GetRinged(field) && ((SolidColorBrush)field.BorderBrush).Color.A == 0, "sem o foco, volta ao normal");
                 Field.SetWrong(field, true);
                 Assert(Is(field.BorderBrush, "Problema"), "com erro, contorno na cor Problema");
             });
@@ -77,13 +77,13 @@ internal static class ComponentScenarios
             });
         });
 
-        Test("pecas: o menu dos campos e em portugues e o texto escolhido troca de cor com o fundo", () =>
+        Test("pecas: o menu dos campos e em portugues e o texto escolhido fica sobre a cor escolhida", () =>
         {
             var field = new TextBox();
             On(field, () =>
             {
                 Equal("Recortar Ctrl+X|Copiar Ctrl+C|Colar Ctrl+V", string.Join("|", field.ContextMenu.Items.Cast<MenuItem>().Select(i => $"{i.Header} {i.InputGestureText}")));
-                Assert(Is(field.SelectionBrush, "Tinta") && Is(field.SelectionTextBrush, "Fundo") && field.SelectionOpacity == 1, "inversao");
+                Assert(Is(field.SelectionBrush, "Luz") && Is(field.SelectionTextBrush, "LuzTinta") && field.SelectionOpacity == 1, "a cor e o texto sobre ela");
                 // Sem esta chave o WPF ignora o SelectionTextBrush: o texto escolhido sumiria sob a cor.
                 Assert(AppContext.TryGetSwitch("Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering", out bool adorner) && !adorner, "chave do projeto de testes");
                 string config = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TelaTradutor.runtimeconfig.json"));
@@ -102,52 +102,55 @@ internal static class ComponentScenarios
                 Assert(example.Visibility == Visibility.Visible && example.Text == "Escolha uma janela", "sem escolha, o exemplo");
                 combo.SelectedIndex = 2;
                 Equal(Visibility.Collapsed, example.Visibility, "com escolha, some");
-                Equal(6 * 44 + 2 * 2.0, combo.MaxDropDownHeight, "seis itens inteiros de 44 e o contorno, que a 100% tem 2 px");
-                Equal(200.0, ((Border)popup.Child).Width, "a largura do campo");
+                Equal(262.0, combo.MaxDropDownHeight, "seis itens inteiros de 42, com a folga e o contorno da folha");
+                var sheet = Part<Grid>(combo, "Sheet");
+                combo.UpdateLayout();
+                Assert(sheet.MinWidth >= combo.ActualWidth && sheet.Children.OfType<Border>().All(b => b.CornerRadius.TopLeft > 8), "da largura do campo, de cantos redondos");
                 Equal(PlacementMode.Bottom, popup.Placement);
-                Assert(popup.VerticalOffset < 0 && !popup.AllowsTransparency, "colada no campo, as bordas uma sobre a outra");
-                Field.SetOpensUp(combo, true);
-                Assert(popup.Placement == PlacementMode.Top && popup.VerticalOffset > 0, "para cima");
             });
         });
 
-        Test("pecas: o segmentado inteiro desabilitado apaga o contorno; uma opcao so, nao", () =>
+        Test("pecas: o segmentado inteiro desabilitado apaga o polegar; uma opcao so, nao", () =>
         {
             var choice = new Segmented { Items = "Tela|Janela|Região", Selected = 0 };
             On(choice, () =>
             {
                 var buttons = Find<RadioButton>(choice).ToList();
-                var outline = choice.Children.OfType<Border>().Single();
-                Border Box(RadioButton button) => Part<Border>(button, "Box");
+                var thumb = Find<Border>(choice).Single(b => Is(b.Background, "Polegar"));
                 buttons[1].IsEnabled = false;
-                Assert(Is(outline.BorderBrush, "Tinta") && Is(buttons[1].BorderBrush, "Tinta") && Is(buttons[1].Foreground, "Inativo"), "so a opcao apaga");
+                Assert(thumb.Opacity == 1 && Is(buttons[1].Foreground, "Inativo") && Is(buttons[2].Foreground, "Tinta"), "so a opcao apaga");
                 buttons[1].IsEnabled = true;
                 choice.IsEnabled = false;
-                Assert(Is(outline.BorderBrush, "Linha") && buttons.All(b => Is(b.BorderBrush, "Linha")), "contorno e divisorias apagam");
-                Assert(Is(Box(buttons[0]).Background, "Linha") && Is(buttons[0].Foreground, "Apagado") && Is(buttons[2].Foreground, "Inativo"), "a escolhida continua se vendo");
+                Assert(thumb.Opacity < 1 && buttons.All(b => Is(b.Foreground, "Inativo")), "tudo apaga, e a escolhida continua se vendo");
                 choice.IsEnabled = true;
-                Assert(Is(outline.BorderBrush, "Tinta") && Is(Box(buttons[0]).Background, "Tinta"), "de volta");
+                Assert(thumb.Opacity == 1 && buttons.All(b => Is(b.Foreground, "Tinta")), "de volta");
             });
             var small = new Segmented { Items = "—|ele|ela", Small = true };
-            On(small, () => Equal("44x36 44x36 44x36", string.Join(" ", Find<RadioButton>(small).Select(b => $"{b.ActualWidth}x{b.ActualHeight}")), "pequeno, dentro de uma linha"));
+            On(small, () => Equal("42x30 42x30 42x30", string.Join(" ", Find<RadioButton>(small).Select(b => $"{b.ActualWidth}x{b.ActualHeight}")), "pequeno, dentro de uma linha"));
         });
 
-        Test("pecas: entre as abas ha 26 px, ou 20 na janela estreita", () =>
+        Test("pecas: as abas se apertam para caber na janela estreita, e o polegar acompanha a escolhida", () =>
         {
-            var tabs = new Segmented { Items = "Um|Dois|Três", Tabs = true, Width = 660, HorizontalAlignment = HorizontalAlignment.Left };
+            var tabs = new Segmented { Items = "Aparência|Legendas|Tradução|Leitura|Captura|Privacidade", Tabs = true, Width = 660, HorizontalAlignment = HorizontalAlignment.Left };
             On(tabs, () =>
             {
-                double Gap()
+                double End()
                 {
                     tabs.UpdateLayout();
-                    var buttons = Find<RadioButton>(tabs).ToList();
-                    return Math.Round(buttons[1].TranslatePoint(new Point(0, 0), tabs).X - buttons[0].TranslatePoint(new Point(buttons[0].ActualWidth, 0), tabs).X);
+                    var last = Find<RadioButton>(tabs).Last();
+                    return last.TranslatePoint(new Point(last.ActualWidth, 0), tabs).X;
                 }
-                Equal(26.0, Gap(), "janela de 940");
-                tabs.Width = 520;
-                Equal(20.0, Gap(), "janela de 800");
+                double loose = End();
+                Assert(loose < 660, "sobra lugar: " + loose);
+                tabs.Width = loose - 40;
+                Assert(End() <= loose - 40 && Find<RadioButton>(tabs).All(b => b.DesiredSize.Width <= b.ActualWidth + .5), $"apertadas, todas cabem inteiras: {End()} de {tabs.ActualWidth}");
                 tabs.Width = 660;
-                Equal(26.0, Gap(), "de volta");
+                Equal(loose, End(), "de volta");
+                tabs.Selected = 2;
+                Pump(500);
+                var chosen = Find<RadioButton>(tabs).ElementAt(2);
+                var thumb = Find<Border>(tabs).Single(b => Is(b.Background, "Polegar"));
+                Assert(Math.Abs(thumb.TranslatePoint(default, tabs).X - chosen.TranslatePoint(default, tabs).X) < .6 && Math.Abs(thumb.ActualWidth - chosen.ActualWidth) < .6, "o polegar embaixo da escolhida");
             });
         });
 
@@ -185,25 +188,26 @@ internal static class ComponentScenarios
             Equal(500, ToolTipService.GetInitialShowDelay(new Button()), "abre meio segundo depois");
         });
 
-        Test("pecas: na moldura e sobre o jogo a dica tem contorno branco; no vazio, de dia, ele some na placa", () =>
+        Test("pecas: a dica e a mesma placa escura na janela clara e sobre uma placa", () =>
         {
             Button inside = new(), outside = new();
             var frame = new StackPanel { Children = { inside } };
             ThemeManager.Dress(frame);
             _ = new StackPanel { Children = { frame, outside } };
             var tip = new ToolTip { Content = "Tradutor: funcionando" };
-            // A dica nao e aberta (apareceria no monitor): so o aviso de que abriu, que e quando ela escolhe a cor.
-            Color Outline(Button on)
+            // A dica nao e aberta (apareceria no monitor): so o aviso de que abriu.
+            string Look(Button on)
             {
                 tip.PlacementTarget = on;
                 tip.RaiseEvent(new RoutedEventArgs(ToolTip.OpenedEvent, tip));
-                return ((SolidColorBrush)tip.FindResource("DicaContorno")).Color;
+                tip.ApplyTemplate();
+                var box = Find<Border>(tip).First();
+                return $"{box.Background} {box.BorderBrush} {tip.Foreground}";
             }
-            Equal(Colors.White, Outline(inside), "na moldura");
-            Equal(((SolidColorBrush)Application.Current.FindResource("Noite")).Color, Outline(outside), "no vazio");
+            Equal(Look(outside), Look(inside));
         });
 
-        Test("pecas: o quadrado de estado tem forma propria em cada estado, nos dois tamanhos", () =>
+        Test("pecas: o ponto de estado tem forma propria em cada estado, nos dois tamanhos", () =>
         {
             string Look(MarkKind kind, double size)
             {
@@ -212,12 +216,13 @@ internal static class ComponentScenarios
                 mark.BeginInit();
                 mark.EndInit();
                 mark.ApplyTemplate();
-                var box = Part<Border>(mark, "Box");
-                return $"{box.BorderThickness.Left.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(Is(box.BorderBrush, "Tinta") ? "Tinta" : Is(box.BorderBrush, "Apagado") ? "Apagado" : "cheio")}"
-                    + (Part<FrameworkElement>(mark, "Half").Visibility == Visibility.Visible ? " meio" : "") + (Part<FrameworkElement>(mark, "Sign").Visibility == Visibility.Visible ? " !" : "");
+                var dot = Part<System.Windows.Shapes.Ellipse>(mark, "Dot");
+                string ink = dot.StrokeThickness > 0 ? "anel" : new[] { "Destaque", "Luz", "Aviso", "Problema" }.Single(k => Is(dot.Fill, k));
+                return ink + (Part<FrameworkElement>(mark, "Half").Visibility == Visibility.Visible ? " meio" : "") + (Part<FrameworkElement>(mark, "Sign").Visibility == Visibility.Visible ? " !" : "");
             }
-            Equal("1.5 Apagado|1.5 Tinta|1.5 Tinta|1.5 Tinta meio|1.5 cheio !", string.Join("|", new[] { MarkKind.Off, MarkKind.Live, MarkKind.Working, MarkKind.Attention, MarkKind.Problem }.Select(k => Look(k, 12))));
-            Equal("1 Apagado|1 Tinta|1 Apagado meio|1 cheio|1 cheio", string.Join("|", new[] { MarkKind.Off, MarkKind.Working, MarkKind.Attention, MarkKind.Warning, MarkKind.Problem }.Select(k => Look(k, 8))));
+            var kinds = Enum.GetValues<MarkKind>();
+            Equal("anel|Destaque|Luz|anel meio|Aviso|Problema !", string.Join("|", kinds.Select(k => Look(k, 12))));
+            Equal("anel|Destaque|Luz|anel meio|Aviso|Problema", string.Join("|", kinds.Select(k => Look(k, 8))), "no pequeno o sinal nao se leria");
         });
     }
 }

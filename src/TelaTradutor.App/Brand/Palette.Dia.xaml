@@ -1,38 +1,37 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- Tema Dia da marca LN STUDIOS. O L segura (tons neutros); o N acende (so a Luz tem cor). -->
+    <!-- Tema claro: cinzas neutros, cartoes brancos e a cor so no que se toca ou esta escolhido. -->
+    <!-- A janela, atras dos cartoes. -->
+    <SolidColorBrush x:Key="Base" Color="#F2F2F7"/>
+    <!-- Os cartoes e as folhas de texto. -->
     <SolidColorBrush x:Key="Fundo" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="Tinta" Color="#05081A"/>
-    <SolidColorBrush x:Key="Apagado" Color="#555C79"/>
-    <SolidColorBrush x:Key="Inativo" Color="#8B91A8"/>
-    <SolidColorBrush x:Key="Suave" Color="#EEF0F6"/>
-    <SolidColorBrush x:Key="Realce" Color="#EEF0F6"/>
-    <SolidColorBrush x:Key="Linha" Color="#CDD2E0"/>
-    <!-- A linha do deslizante e a barra de rolagem em repouso: 3:1 sobre o Fundo. -->
-    <SolidColorBrush x:Key="Trilho" Color="#8B91A8"/>
-
-    <!-- A moldura (haste e pe) e escura nos dois temas. -->
-    <SolidColorBrush x:Key="Moldura" Color="#05081A"/>
-    <SolidColorBrush x:Key="MolduraTinta" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="MolduraApagado" Color="#C9CEE3"/>
-    <SolidColorBrush x:Key="MolduraInativo" Color="#555C79"/>
-    <SolidColorBrush x:Key="MolduraLinha" Color="#323543"/>
-    <SolidColorBrush x:Key="MolduraRealce" Color="#232842"/>
-    <!-- O anel de foco dentro da moldura; ThemeManager grava por cima o da luz escolhida (na Noite, LuzTexto). -->
-    <SolidColorBrush x:Key="MolduraFoco" Color="#2A4DFF"/>
-
-    <SolidColorBrush x:Key="Padrao" Color="#DFE3EE"/>
-    <SolidColorBrush x:Key="Padrao2" Color="#CDD2E0"/>
-    <SolidColorBrush x:Key="PadraoFundo" Color="#EEF0F6"/>
-
-    <!-- A luz padrao (Azul LN); ThemeManager grava por cima a que a pessoa escolheu. -->
-    <SolidColorBrush x:Key="Luz" Color="#2A4DFF"/>
+    <SolidColorBrush x:Key="Tinta" Color="#0B0B0F"/>
+    <SolidColorBrush x:Key="Apagado" Color="#5F5F68"/>
+    <SolidColorBrush x:Key="Inativo" Color="#9A9AA2"/>
+    <!-- Blocos dentro de um cartao; Realce e o que esta sob o mouse. -->
+    <SolidColorBrush x:Key="Suave" Color="#F2F2F7"/>
+    <SolidColorBrush x:Key="Realce" Color="#EBEBF0"/>
+    <SolidColorBrush x:Key="Linha" Color="#DEDEE3"/>
+    <!-- A linha do deslizante e a barra de rolagem: 3:1 sobre o Fundo. -->
+    <SolidColorBrush x:Key="Trilho" Color="#8A8A90"/>
+    <!-- Campos, listas, botoes neutros e o trilho do segmentado: cinza translucido, vale sobre a janela e sobre os cartoes. -->
+    <SolidColorBrush x:Key="Campo" Color="#1F787880"/>
+    <!-- A chave desligada; o Polegar e a opcao escolhida do segmentado. -->
+    <SolidColorBrush x:Key="Chave" Color="#D1D1D6"/>
+    <SolidColorBrush x:Key="Polegar" Color="#FFFFFF"/>
+    <!-- Listas e menus abertos, a folha da permissao; o Veu escurece o que fica atras dela. -->
+    <SolidColorBrush x:Key="Folha" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Veu" Color="#59000000"/>
+    <!-- O desenho da previa. -->
+    <SolidColorBrush x:Key="Padrao" Color="#D9D9E0"/>
+    <SolidColorBrush x:Key="PadraoFundo" Color="#EDEDF2"/>
+    <!-- A cor padrao (Azul); ThemeManager grava por cima a que a pessoa escolheu. Escolha e ela bem clara, atras do que esta escolhido. -->
+    <SolidColorBrush x:Key="Luz" Color="#0A66F0"/>
     <SolidColorBrush x:Key="LuzTinta" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="LuzTexto" Color="#2A4DFF"/>
-
-    <SolidColorBrush x:Key="Problema" Color="#FF5236"/>
-    <SolidColorBrush x:Key="Aviso" Color="#C97A00"/>
-
-    <!-- O contorno da dica: some no Dia, aparece na Noite, onde a placa sumiria. -->
-    <SolidColorBrush x:Key="DicaContorno" Color="#05081A"/>
+    <SolidColorBrush x:Key="LuzTexto" Color="#0A5BD8"/>
+    <SolidColorBrush x:Key="Escolha" Color="#240A66F0"/>
+    <!-- O laranja da identidade: ao vivo. -->
+    <SolidColorBrush x:Key="Destaque" Color="#EB6600"/>
+    <SolidColorBrush x:Key="Problema" Color="#E5251C"/>
+    <SolidColorBrush x:Key="Aviso" Color="#F0A000"/>
 </ResourceDictionary>

@@ -54,7 +54,7 @@ internal static class OutsideScenarios
             selector.Drag(new Point(163, 400));
             Equal("Arraste mais um pouco", Label(selector));
             var plate = (Border)Find<TextBlock>((DependencyObject)selector.Content).Single(t => t.Text.StartsWith("Arraste mais")).Parent;
-            Equal(((SolidColorBrush)bench.App.FindResource("Noite")).Color, ((SolidColorBrush)plate.Background).Color, "etiqueta apagada");
+            Equal(((SolidColorBrush)bench.App.FindResource("Placa")).Color, ((SolidColorBrush)plate.Background).Color, "etiqueta apagada");
             selector.Release(new Point(163, 400));
             Assert(selector.Selection == null && done.Count == 0 && plate.Visibility == Visibility.Collapsed, "volta ao comeco");
             selector.Press(new Point(100, 100));

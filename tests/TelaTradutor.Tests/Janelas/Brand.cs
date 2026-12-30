@@ -36,12 +36,12 @@ internal static class BrandScenarios
 
     public static void Run(HiddenWindows.Bench bench)
     {
-        Test("marca: as letras embutidas carregam (LN Caminho e Archivo 400, 600 e 700)", () =>
+        Test("marca: as letras embutidas carregam (Inter 400, 600 e 700, e a de titulo)", () =>
         {
-            Equal("lncaminho-titulo.ttf", FontFile("LetraTitulo", FontWeights.ExtraBold));
-            Equal("archivo-400.ttf", FontFile("LetraTexto", FontWeights.Normal));
-            Equal("archivo-600.ttf", FontFile("LetraTexto", FontWeights.SemiBold));
-            Equal("archivo-700.ttf", FontFile("LetraTexto", FontWeights.Bold));
+            Equal("interdisplay-700.ttf", FontFile("LetraTitulo", FontWeights.Bold));
+            Equal("inter-400.ttf", FontFile("LetraTexto", FontWeights.Normal));
+            Equal("inter-600.ttf", FontFile("LetraTexto", FontWeights.SemiBold));
+            Equal("inter-700.ttf", FontFile("LetraTexto", FontWeights.Bold));
         });
 
         Test("marca: todos os icones desenham dentro da caixa de 24", () =>
@@ -50,11 +50,11 @@ internal static class BrandScenarios
             foreach (var name in Icons.Names)
             {
                 var icon = Icons.Get(name);
-                var bounds = icon.Light == null ? icon.Base.Bounds : Rect.Union(icon.Base.Bounds, icon.Light.Bounds);
-                Assert(bounds is { Left: >= 0, Top: >= 0, Right: <= 24, Bottom: <= 24 } && bounds.Width > 6 && bounds.Height > 1, $"{name}: {bounds}");
+                var bounds = Rect.Union(icon.Stroke?.Bounds ?? Rect.Empty, icon.Fill?.Bounds ?? Rect.Empty);
+                Assert(bounds is { Left: >= 0, Top: >= 0, Right: <= 24, Bottom: <= 24 } && bounds.Width > 5, $"{name}: {bounds}");
                 count++;
             }
-            Equal(52, count, "icones");
+            Equal(33, count, "icones");
         });
 
         Test("marca: Dia e Noite tem as mesmas cores com nome, e a luz troca no programa inteiro", () =>
@@ -62,7 +62,7 @@ internal static class BrandScenarios
             ResourceDictionary Palette(string name) => new() { Source = new Uri($"/TelaTradutor;component/Brand/Palette.{name}.xaml", UriKind.Relative) };
             var day = Palette("Dia").Keys.Cast<string>().Order().ToList();
             Equal(string.Join(" ", day), string.Join(" ", Palette("Noite").Keys.Cast<string>().Order()), "chaves");
-            Equal(24, day.Count, "chaves");
+            Equal(23, day.Count, "chaves");
 
             int changes = 0;
             void Count() => changes++;
@@ -70,26 +70,25 @@ internal static class BrandScenarios
             try
             {
                 ThemeManager.Apply(AppTheme.Light, AccentColor.Coral);
-                Equal(Hex("#FF5236"), Tone("Luz"), "luz");
-                Equal(Hex("#05081A"), Tone("LuzTinta"), "texto sobre a luz");
-                Equal(Hex("#C3402F"), Tone("LuzTexto"), "luz como texto, de dia");
-                Equal(Hex("#FF5236"), Tone("MolduraFoco"), "foco na moldura, de dia");
-                Equal(Hex("#FFFFFF"), Tone("Fundo"), "fundo de dia");
+                Equal(Hex("#FF8A1F"), Tone("Luz"), "luz");
+                Equal(Hex("#201000"), Tone("LuzTinta"), "texto sobre a luz");
+                Equal(Hex("#AD4C00"), Tone("LuzTexto"), "luz como texto, no claro");
+                Equal(Hex("#FFFFFF"), Tone("Fundo"), "fundo no claro");
                 ThemeManager.Apply(AppTheme.Dark, AccentColor.Coral);
-                Equal(Hex("#FFA798"), Tone("LuzTexto"), "luz como texto, de noite");
-                Equal(Hex("#FFA798"), Tone("MolduraFoco"), "foco na moldura, de noite: a luz clara");
-                Equal(Hex("#05081A"), Tone("Fundo"), "fundo de noite");
-                Equal(Hex("#FF5236"), Tone("Luz"), "a luz continua depois de trocar o tema");
+                Equal(Hex("#FFB066"), Tone("LuzTexto"), "luz como texto, no escuro");
+                Equal(((SolidColorBrush)Palette("Noite")["Fundo"]).Color, Tone("Fundo"), "fundo no escuro");
+                Equal(Hex("#FF8A1F"), Tone("Luz"), "a luz continua depois de trocar o tema");
                 ThemeManager.Apply(AppTheme.Dark, AccentColor.Coral);
                 Equal(2, changes, "avisa so quando algo muda");
+                foreach (var theme in new[] { AppTheme.Dark, AppTheme.Light })
                 foreach (var accent in Enum.GetValues<AccentColor>())
                 {
-                    ThemeManager.Apply(AppTheme.Dark, accent);
+                    ThemeManager.Apply(theme, accent);
                     Equal(ThemeManager.Light(accent), Tone("Luz"), accent.ToString());
                     double contrast = Contrast(Tone("LuzTinta"), Tone("Luz"));
                     Assert(contrast >= 4.5, $"{accent}: texto sobre a luz com contraste {contrast:F2}");
-                    double ring = Contrast(Tone("MolduraFoco"), Tone("Moldura"));
-                    Assert(ring >= 3, $"{accent}: o anel de foco se ve na moldura, contraste {ring:F2}");
+                    double text = Contrast(Tone("LuzTexto"), Tone("Fundo"));
+                    Assert(text >= 4.5, $"{theme} {accent}: a luz como texto com contraste {text:F2}");
                 }
             }
             finally
@@ -97,7 +96,7 @@ internal static class BrandScenarios
                 ThemeManager.Changed -= Count;
                 ThemeManager.Apply(AppTheme.Light, AccentColor.Blue);
             }
-            Equal(Hex("#2A4DFF"), Tone("Luz"), "azul de volta");
+            Equal(Hex("#0A66F0"), Tone("Luz"), "azul de volta");
             // A barra de rolagem parada e a linha do deslizante se veem sobre o fundo, nos dois temas.
             foreach (var palette in new[] { Palette("Dia"), Palette("Noite") })
             {
@@ -107,17 +106,8 @@ internal static class BrandScenarios
             bench.NoErrors();
         });
 
-        Test("marca: o corte tem a inclinacao do N e, com as animacoes reduzidas, tudo vai direto ao fim", () =>
+        Test("marca: com as animacoes reduzidas, tudo vai direto ao fim", () =>
         {
-            Equal(0.768, Cut.Slope, "inclinacao");
-            // Dentro do recorte ate a diagonal, que passa por x = 100 no topo e desce 0,768 para a direita por pixel.
-            var edge = Cut.Edge(400, 200, new TranslateTransform(100, 0));
-            foreach (double y in new[] { 1.0, 100, 199 })
-            {
-                double x = 100 + 0.768 * y;
-                Assert(edge.FillContains(new Point(x - 1, y)) && !edge.FillContains(new Point(x + 1, y)), "a borda em y = " + y);
-            }
-
             var box = new System.Windows.Shapes.Rectangle { Width = 40, Height = 40, Opacity = 1 };
             box.Measure(new Size(40, 40));
             box.Arrange(new Rect(0, 0, 40, 40));
@@ -128,8 +118,9 @@ internal static class BrandScenarios
                 Motion.To(box, UIElement.OpacityProperty, 0.25, 500, Motion.Sai, done: () => done = true);
                 Equal(0.25, box.Opacity, "valor final na hora");
                 Assert(done && !box.HasAnimatedProperties, "nada fica andando");
-                Cut.Reveal(box);
-                Assert(box.Clip == null, "sem corte: o conteudo aparece inteiro");
+                box.Opacity = 1;
+                Motion.Enter(box, dy: 18);
+                Assert(box is { HasAnimatedProperties: false, Opacity: 1 } && box.RenderTransform.Value.IsIdentity, "o que entra ja esta no lugar");
             }
             finally { Motion.Reduced = false; }
         });
@@ -140,8 +131,7 @@ internal static class BrandScenarios
             var combo = new System.Windows.Controls.ComboBox { ItemsSource = new[] { "curto" } };
             var window = HiddenWindows.Host(combo);
             combo.ApplyTemplate();
-            var popup = (System.Windows.Controls.Primitives.Popup)combo.Template.FindName("PART_Popup", combo);
-            var scroll = (System.Windows.Controls.ScrollViewer)((System.Windows.Controls.Border)popup.Child).Child;
+            var scroll = (System.Windows.Controls.ScrollViewer)combo.Template.FindName("Scroll", combo);
             scroll.ApplyTemplate();
             Equal(System.Windows.Controls.ScrollBarVisibility.Disabled, scroll.HorizontalScrollBarVisibility, "sem rolagem para o lado");
 

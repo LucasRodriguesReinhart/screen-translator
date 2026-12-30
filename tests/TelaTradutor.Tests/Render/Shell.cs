@@ -119,12 +119,9 @@ internal static class ShellRender
         }
         ThemeManager.Apply(sheet.Theme, AccentColor.Blue);
 
-        // 22: o meio do corte ao ligar.
+        // 22: ligando.
         window.Show(Snapshot.Idle(EngineState.Starting, "Carregando o reconhecimento de texto..."));
-        Draw(host);
-        foreach (var moving in new[] { (FrameworkElement)Page(window).FindName("TitleText"), (FrameworkElement)window.FindName("Power"), (FrameworkElement)window.FindName("PowerBefore") })
-            if (moving.Clip?.Transform is TransformGroup group) Motion.Set((TranslateTransform)group.Children[1], TranslateTransform.XProperty, (moving.ActualWidth - Cut.Slope * moving.ActualHeight) / 2);
-        Motion.Set((TranslateTransform)window.FindName("SparkShift"), TranslateTransform.XProperty, 390);
+        Pump(500);
         Shot(22, host);
 
         // Ao vivo, lendo uma janela de jogo do japones para o portugues.

@@ -17,13 +17,15 @@
             <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource FieldLabel}">
                 <Setter Property="VerticalAlignment" Value="Bottom"/>
             </Style>
+            <Style x:Key="Foot" TargetType="TextBlock" BasedOn="{StaticResource Support}">
+                <Setter Property="Margin" Value="16,7,16,0"/>
+            </Style>
             <Style x:Key="Head" TargetType="TextBlock" BasedOn="{StaticResource Support}">
                 <Setter Property="FontWeight" Value="SemiBold"/>
-                <Setter Property="Margin" Value="14,7,4,7"/>
+                <Setter Property="Margin" Value="16,8,4,8"/>
             </Style>
             <Style x:Key="Cell" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
-                <Setter Property="FontSize" Value="15.5"/>
-                <Setter Property="Margin" Value="14,10,4,10"/>
+                <Setter Property="Margin" Value="16,11,4,11"/>
             </Style>
             <Style x:Key="Faded" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
                 <Setter Property="Foreground" Value="{DynamicResource Apagado}"/>
@@ -44,7 +46,7 @@
                 <Setter Property="VerticalAlignment" Value="Top"/>
             </Style>
             <Style x:Key="RowProblem" TargetType="DockPanel">
-                <Setter Property="Margin" Value="14,0,14,10"/>
+                <Setter Property="Margin" Value="16,0,14,10"/>
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding Problem}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
                 </Style.Triggers>
@@ -74,17 +76,17 @@
             </DataTemplate>
 
             <DataTemplate x:Key="TermEditing">
-                <Grid Background="{DynamicResource Realce}" IsKeyboardFocusWithinChanged="OnTermFocus" PreviewKeyDown="OnTermKey">
+                <Grid Background="{DynamicResource Escolha}" IsKeyboardFocusWithinChanged="OnTermFocus" PreviewKeyDown="OnTermKey">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="{DynamicResource NameColumn}"/><ColumnDefinition/><ColumnDefinition Width="144"/><ColumnDefinition Width="44"/>
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <TextBox Style="{StaticResource RowField}" Tag="source" Margin="0,0,4,0" MaxLength="60" Text="{Binding NewSource, UpdateSourceTrigger=PropertyChanged}" Loaded="OnTermField" AutomationProperties.Name="Nome no jogo" AutomationProperties.HelpText="{Binding Problem, TargetNullValue=''}"/>
-                    <TextBox Grid.Column="1" Style="{StaticResource RowField}" Margin="0,0,4,0" MaxLength="60" Text="{Binding NewTarget, UpdateSourceTrigger=PropertyChanged}" Loaded="OnTermField" AutomationProperties.Name="Como traduzir" AutomationProperties.HelpText="{Binding Problem, TargetNullValue=''}"/>
+                    <TextBox Style="{StaticResource RowField}" Tag="source" Background="{DynamicResource Folha}" Margin="6,3,2,3" VerticalAlignment="Top" MaxLength="60" Text="{Binding NewSource, UpdateSourceTrigger=PropertyChanged}" Loaded="OnTermField" AutomationProperties.Name="Nome no original" AutomationProperties.HelpText="{Binding Problem, TargetNullValue=''}"/>
+                    <TextBox Grid.Column="1" Style="{StaticResource RowField}" Background="{DynamicResource Folha}" Margin="6,3,8,3" VerticalAlignment="Top" MaxLength="60" Text="{Binding NewTarget, UpdateSourceTrigger=PropertyChanged}" Loaded="OnTermField" AutomationProperties.Name="Como traduzir" AutomationProperties.HelpText="{Binding Problem, TargetNullValue=''}"/>
                     <app:Segmented Grid.Column="2" Small="True" Fit="True" Items="—|ele|ela" Spoken="Sem indicar|Ele|Ela" Style="{StaticResource WhoBox}"
                                    Selected="{Binding Who}" AutomationProperties.Name="{Binding WhoName}"/>
                     <Button Grid.Column="3" Style="{StaticResource RowIcon}" app:Icon.Glyph="lixeira" Click="OnRemoveTerm" ToolTip="Remover" AutomationProperties.Name="{Binding RemoveName}"/>
-                    <CheckBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="14,0,0,0" HorizontalAlignment="Left" Content="Também é palavra comum" IsChecked="{Binding Common}"
+                    <CheckBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="16,-2,12,2" MinHeight="44" Content="Também é palavra comum" IsChecked="{Binding Common}"
                               ToolTip="Marque nomes como Hikari, que também significa luz" AutomationProperties.HelpText="Marque nomes como Hikari, que também significa luz"/>
                     <DockPanel Grid.Row="2" Grid.ColumnSpan="4" Style="{StaticResource RowProblem}">
                         <app:StateMark DockPanel.Dock="Left" Kind="Problem" Style="{StaticResource NoteMark}"/>
@@ -123,13 +125,13 @@
             </DataTemplate>
 
             <DataTemplate x:Key="SuggestionEditing">
-                <Grid Background="{DynamicResource Realce}">
+                <Grid Background="{DynamicResource Escolha}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="{DynamicResource NameColumn}"/><ColumnDefinition/><ColumnDefinition Width="{DynamicResource KeepColumn}"/><ColumnDefinition Width="44"/>
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <TextBlock Style="{StaticResource Faded}" Text="{Binding Source}" app:Letters.Language="{Binding Language}"/>
-                    <TextBox Grid.Column="1" Style="{StaticResource RowField}" MaxLength="60" Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}" Loaded="OnSuggestionField" LostKeyboardFocus="OnSuggestionLeft" PreviewKeyDown="OnSuggestionKey" AutomationProperties.Name="Como traduzir" AutomationProperties.HelpText="{Binding Problem, TargetNullValue=''}"/>
+                    <TextBox Grid.Column="1" Style="{StaticResource RowField}" Background="{DynamicResource Folha}" Margin="6,3,2,3" VerticalAlignment="Top" MaxLength="60" Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}" Loaded="OnSuggestionField" LostKeyboardFocus="OnSuggestionLeft" PreviewKeyDown="OnSuggestionKey" AutomationProperties.Name="Como traduzir" AutomationProperties.HelpText="{Binding Problem, TargetNullValue=''}"/>
                     <Button Grid.Column="2" Style="{StaticResource LinkButton}" Content="Guardar" HorizontalAlignment="Right" VerticalAlignment="Top" FocusVisualStyle="{StaticResource FocusFrameInside}" Click="OnKeep" AutomationProperties.Name="{Binding KeepName}"/>
                     <Button Grid.Column="3" Style="{StaticResource RowIcon}" app:Icon.Glyph="fechar" app:Icon.GlyphSize="16" Click="OnDismiss" ToolTip="Dispensar" AutomationProperties.Name="{Binding DismissName}"/>
                     <DockPanel Grid.Row="1" Grid.ColumnSpan="4" Style="{StaticResource RowProblem}">
@@ -139,7 +141,7 @@
                 </Grid>
             </DataTemplate>
 
-            <!-- A linha: 44 px e a divisoria, com o desenho do estado dela dentro. -->
+            <!-- A linha e a divisoria, com o desenho do estado dela dentro. -->
             <Style x:Key="RowFrame" TargetType="Border">
                 <Setter Property="MinHeight" Value="45"/>
                 <Setter Property="BorderBrush" Value="{DynamicResource Linha}"/>
@@ -184,116 +186,131 @@
     </UserControl.Resources>
 
     <DockPanel>
-        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Title28}" Text="NOMES E CONTEXTO" Margin="35,4,32,12"/>
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Title28}" Text="Nomes e contexto" Margin="8,4,8,14"/>
         <!-- Fora do que rola: vale para a pagina inteira, em qualquer ponto dela. -->
-        <DockPanel x:Name="DiskProblem" DockPanel.Dock="Top" Margin="36,0,32,12" Visibility="Collapsed">
+        <DockPanel x:Name="DiskProblem" DockPanel.Dock="Top" Margin="16,0,16,12" Visibility="Collapsed">
             <app:StateMark DockPanel.Dock="Left" Kind="Problem" Style="{StaticResource NoteMark}"/>
-            <TextBlock x:Name="DiskProblemText" Style="{StaticResource Note}" MaxWidth="642" HorizontalAlignment="Left"/>
+            <TextBlock x:Name="DiskProblemText" Style="{StaticResource Note}" HorizontalAlignment="Left"/>
         </DockPanel>
-        <!-- Uma coluna de ate 660 px que rola inteira; a barra de rolagem acaba a 10 px da borda da janela. -->
-        <ScrollViewer x:Name="Scroller" Margin="0,0,10,0" VerticalScrollBarVisibility="Visible" ScrollChanged="OnScroll">
-            <Grid Margin="36,0,10,28">
-                <Grid.ColumnDefinitions><ColumnDefinition MaxWidth="660"/></Grid.ColumnDefinitions>
-                <StackPanel>
-                    <CheckBox x:Name="UseContext" Style="{StaticResource Switch}" HorizontalAlignment="Left" Click="OnUseContext" AutomationProperties.Name="Usar o contexto da conversa, experimental">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="Usar o contexto da conversa"/>
-                            <TextBlock Text="Experimental" FontSize="14.5" Foreground="{DynamicResource Apagado}" Margin="10,0,0,0"/>
-                        </StackPanel>
-                    </CheckBox>
-                    <!-- A explicacao fica a vista ate a IA estar instalada; depois vira a dica da chave. -->
-                    <StackPanel x:Name="About" Margin="56,-10,0,10" MaxWidth="560" HorizontalAlignment="Left">
-                        <TextBlock x:Name="AboutText" Style="{StaticResource Support}"/>
-                        <TextBlock x:Name="AboutCost" Style="{StaticResource Support}" Margin="0,4,0,0"/>
-                    </StackPanel>
-                    <app:AiBlock x:Name="Ai" Margin="0,2,0,0"/>
-                    <StackPanel x:Name="FastBlock" Margin="0,8,0,0" Visibility="Collapsed">
-                        <CheckBox x:Name="Fast" Style="{StaticResource Switch}" HorizontalAlignment="Left" Content="Legenda rápida" Click="OnFast" AutomationProperties.HelpText="{Binding Text, ElementName=FastText}"/>
-                        <TextBlock x:Name="FastText" Style="{StaticResource Support}" Margin="56,-10,0,0" MaxWidth="560" HorizontalAlignment="Left"/>
-                    </StackPanel>
-
-                    <Grid x:Name="GameBlock" Margin="0,24,0,0">
-                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition Width="132"/></Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="44"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                        <DockPanel>
-                            <TextBlock x:Name="NoteLabel" DockPanel.Dock="Left" Style="{StaticResource Label}">Sobre o jogo: <Run x:Name="NoteGame" Foreground="{DynamicResource Tinta}"/></TextBlock>
-                            <!-- Com mais de um perfil guardado, o nome do jogo vira a lista deles. -->
-                            <ComboBox x:Name="Games" Margin="8,0,0,7" MinWidth="200" MaxWidth="320" HorizontalAlignment="Left" SelectionChanged="OnGame" AutomationProperties.Name="Jogo"/>
-                        </DockPanel>
-                        <TextBox x:Name="Note" app:Field.Example="Ex.: RPG de fantasia; a protagonista é Ária" Grid.Row="1" MaxLength="300" LostKeyboardFocus="OnNoteLeft" KeyDown="OnNoteKey" AutomationProperties.Name="Sobre o jogo"/>
-                        <DockPanel x:Name="NoteProblem" Grid.Row="2" Grid.ColumnSpan="3" Margin="0,8,0,0" Visibility="Collapsed">
-                            <app:StateMark DockPanel.Dock="Left" Kind="Problem" Style="{StaticResource NoteMark}"/>
-                            <TextBlock x:Name="NoteProblemText" Style="{StaticResource Note}"/>
-                        </DockPanel>
-                        <TextBlock Grid.Column="2" Style="{StaticResource Label}" Text="Fala sem nome"/>
-                        <app:Segmented x:Name="Nameless" Grid.Row="1" Grid.Column="2" Small="True" Fit="True" Items="—|ele|ela" Spoken="Sem indicar|Ele|Ela" VerticalAlignment="Center"
-                                       AutomationProperties.Name="Quem fala quando o jogo não mostra o nome"
-                                       ToolTip="Quem fala quando o jogo não mostra o nome. Pode mudar, por exemplo, obrigado e obrigada."/>
-                    </Grid>
-
-                    <DockPanel Margin="0,24,0,0">
-                        <TextBlock DockPanel.Dock="Left" Style="{StaticResource Title16}" Text="NOMES E TERMOS" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="ListGame" Style="{StaticResource Support}" LineHeight="24" Margin="10,0,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" app:Tips.Whole="True"/>
-                    </DockPanel>
-
-                    <!-- Nenhum jogo escolhido: o que falta e aonde ir. -->
-                    <StackPanel x:Name="NoGame" Margin="0,12,0,0" Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource Paragraph}" Foreground="{DynamicResource Apagado}" MaxWidth="560" HorizontalAlignment="Left"
-                                   Text="Os nomes ficam guardados por jogo. Escolha a janela do jogo na página Traduzir ou ligue a tradução com ele aberto."/>
-                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                            <Button Content="Ir para Traduzir" Click="OnGoTranslate"/>
-                            <ComboBox x:Name="Saved" Width="240" Margin="12,0,0,0" app:Field.Example="Abrir um jogo guardado" SelectionChanged="OnGame" AutomationProperties.Name="Abrir um jogo guardado"/>
-                        </StackPanel>
-                    </StackPanel>
-
-                    <StackPanel x:Name="Names">
-                        <TextBlock Style="{StaticResource Support}" Margin="0,4,0,0" Text="O programa tenta manter estes nomes iguais em todas as legendas."/>
-                        <Grid Margin="0,8,0,0" KeyDown="OnNewKey">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="{DynamicResource NewNameColumn}"/><ColumnDefinition Width="12"/><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition Width="132"/><ColumnDefinition Width="12"/><ColumnDefinition Width="44"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="NewSource" app:Field.Example="Nome no jogo" MaxLength="60" TextChanged="OnNewText" AutomationProperties.Name="Nome no jogo"/>
-                            <TextBox x:Name="NewTarget" app:Field.Example="Como traduzir" Grid.Column="2" MaxLength="60" TextChanged="OnNewText" AutomationProperties.Name="Como traduzir"/>
-                            <app:Segmented x:Name="NewWho" Grid.Column="4" Small="True" Fit="True" Items="—|ele|ela" Spoken="Sem indicar|Ele|Ela" VerticalAlignment="Center" AutomationProperties.Name="Quem é"/>
-                            <Button x:Name="Add" Grid.Column="6" Padding="4,0,-10,0" app:Icon.Glyph="adicionar" IsEnabled="False" Click="OnAdd" ToolTip="Adicionar" AutomationProperties.Name="Adicionar o nome"/>
-                        </Grid>
-                        <DockPanel x:Name="NewProblem" Margin="0,8,0,0" Visibility="Collapsed">
-                            <app:StateMark DockPanel.Dock="Left" Kind="Problem" Style="{StaticResource NoteMark}"/>
-                            <TextBlock x:Name="NewProblemText" Style="{StaticResource Note}"/>
-                        </DockPanel>
-
-                        <StackPanel x:Name="TermsBlock" Margin="0,8,0,0">
-                            <Border BorderBrush="{DynamicResource Linha}" BorderThickness="0,0,0,1">
-                                <Grid>
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="{DynamicResource NameColumn}"/><ColumnDefinition/><ColumnDefinition Width="188"/></Grid.ColumnDefinitions>
-                                    <TextBlock Style="{StaticResource Head}" Text="No jogo"/>
-                                    <TextBlock Grid.Column="1" Style="{StaticResource Head}" Text="Na tradução"/>
-                                    <TextBlock Grid.Column="2" Style="{StaticResource Head}" Margin="0,7" Text="Quem é"/>
-                                </Grid>
-                            </Border>
-                            <ItemsControl x:Name="Terms" Focusable="False" ItemTemplate="{StaticResource TermRow}" AutomationProperties.Name="Nomes e termos"/>
-                        </StackPanel>
-
-                        <StackPanel x:Name="SuggestionsBlock" Margin="0,24,0,0">
+        <!-- Uma coluna de cartoes que rola inteira; a barra de rolagem corre na folga da direita. -->
+        <ScrollViewer x:Name="Scroller" Style="{StaticResource PageScroll}" ScrollChanged="OnScroll">
+            <StackPanel MaxWidth="760" Margin="0,0,10,20">
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <CheckBox x:Name="UseContext" Click="OnUseContext" AutomationProperties.Name="Usar o contexto da conversa, experimental">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource Title16}" Text="SUGESTÕES" VerticalAlignment="Center"/>
-                                <TextBlock Style="{StaticResource Support}" LineHeight="24" Margin="10,0,0,0" Text="apareceram várias vezes neste jogo"/>
+                                <TextBlock Text="Usar o contexto da conversa"/>
+                                <TextBlock Text="Experimental" FontSize="13.5" Foreground="{DynamicResource Apagado}" Margin="10,0,0,0"/>
                             </StackPanel>
-                            <Border BorderBrush="{DynamicResource Linha}" BorderThickness="0,0,0,1" Margin="0,8,0,0">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="{DynamicResource NameColumn}"/><ColumnDefinition/><ColumnDefinition Width="{DynamicResource TimesColumn}"/><ColumnDefinition Width="{DynamicResource KeepColumn}"/><ColumnDefinition Width="44"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Style="{StaticResource Head}" Text="No jogo"/>
-                                    <TextBlock Grid.Column="1" Style="{StaticResource Head}" Text="Na tradução"/>
-                                    <TextBlock Grid.Column="2" Style="{StaticResource Head}" Margin="0,7,4,7" TextAlignment="Right" Text="Vezes"/>
-                                </Grid>
-                            </Border>
-                            <ItemsControl x:Name="Suggestions" Focusable="False" ItemTemplate="{StaticResource SuggestionRow}" AutomationProperties.Name="Sugestões de nomes"/>
+                        </CheckBox>
+                        <!-- A explicacao fica a vista ate a IA estar instalada; depois vira a dica da chave. -->
+                        <StackPanel x:Name="About" Margin="0,-6,66,12">
+                            <TextBlock x:Name="AboutText" Style="{StaticResource Support}"/>
+                            <TextBlock x:Name="AboutCost" Style="{StaticResource Support}" Margin="0,4,0,0"/>
                         </StackPanel>
+                        <app:AiBlock x:Name="Ai"/>
+                        <StackPanel x:Name="FastBlock" Visibility="Collapsed">
+                            <Rectangle Style="{StaticResource Hairline}"/>
+                            <CheckBox x:Name="Fast" Content="Legenda rápida" Click="OnFast" AutomationProperties.HelpText="{Binding Text, ElementName=FastText}"/>
+                            <TextBlock x:Name="FastText" Style="{StaticResource Support}" Margin="0,-6,66,12"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel x:Name="GameBlock" Margin="0,20,0,0">
+                    <DockPanel>
+                        <TextBlock x:Name="NoteLabel" DockPanel.Dock="Left" Style="{StaticResource Label}" Margin="16,0,0,7">Sobre a obra: <Run x:Name="NoteGame" Foreground="{DynamicResource Tinta}"/></TextBlock>
+                        <!-- Com mais de um perfil guardado, o nome da obra vira a lista deles. -->
+                        <ComboBox x:Name="Games" Margin="8,0,0,7" MinWidth="200" MaxWidth="320" MinHeight="36" HorizontalAlignment="Left" SelectionChanged="OnGame" AutomationProperties.Name="Obra"/>
+                    </DockPanel>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBox x:Name="Note" Margin="-6,10,-6,0" app:Field.Example="Ex.: fantasia; a protagonista é Ária, irmã de Téo" MaxLength="300" LostKeyboardFocus="OnNoteLeft" KeyDown="OnNoteKey" AutomationProperties.Name="Sobre a obra"/>
+                            <DockPanel x:Name="NoteProblem" Margin="0,8,0,0" Visibility="Collapsed">
+                                <app:StateMark DockPanel.Dock="Left" Kind="Problem" Style="{StaticResource NoteMark}"/>
+                                <TextBlock x:Name="NoteProblemText" Style="{StaticResource Note}"/>
+                            </DockPanel>
+                            <DockPanel MinHeight="54">
+                                <app:Segmented x:Name="Nameless" DockPanel.Dock="Right" Small="True" Fit="True" Items="—|ele|ela" Spoken="Sem indicar|Ele|Ela" VerticalAlignment="Center" Margin="12,0,-6,0"
+                                               AutomationProperties.Name="Quem fala quando o nome não aparece"/>
+                                <TextBlock Style="{StaticResource Paragraph}" Text="Quem fala quando o nome não aparece" VerticalAlignment="Center" ToolTip="Pode mudar, por exemplo, obrigado e obrigada."/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <DockPanel Margin="16,20,16,7">
+                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource FieldLabel}" Text="Nomes e termos" Margin="0"/>
+                    <TextBlock x:Name="ListGame" Style="{StaticResource Support}" Margin="8,0,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" app:Tips.Whole="True"/>
+                </DockPanel>
+
+                <!-- Nenhuma obra aberta: o que falta e aonde ir. -->
+                <Border x:Name="NoGame" Style="{StaticResource Card}" Padding="16,14" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Paragraph}" Foreground="{DynamicResource Apagado}"
+                                   Text="Os nomes ficam guardados para cada livro, quadrinho ou jogo aberto. Escolha a janela dele na página Traduzir ou ligue a tradução com ele aberto."/>
+                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                            <Button Content="Ir para Traduzir" Click="OnGoTranslate"/>
+                            <ComboBox x:Name="Saved" Width="240" Margin="12,0,0,0" app:Field.Example="Abrir uma lista guardada" SelectionChanged="OnGame" AutomationProperties.Name="Abrir uma lista guardada"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel x:Name="Names">
+                    <Border Style="{StaticResource Card}" Padding="0">
+                        <Grid app:Touch.Round="16">
+                            <StackPanel>
+                                <Grid Margin="10" KeyDown="OnNewKey">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="{DynamicResource NewNameColumn}"/><ColumnDefinition Width="8"/><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition Width="132"/><ColumnDefinition Width="10"/><ColumnDefinition Width="44"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="NewSource" app:Field.Example="Nome no original" MaxLength="60" TextChanged="OnNewText" AutomationProperties.Name="Nome no original"/>
+                                    <TextBox x:Name="NewTarget" app:Field.Example="Como traduzir" Grid.Column="2" MaxLength="60" TextChanged="OnNewText" AutomationProperties.Name="Como traduzir"/>
+                                    <app:Segmented x:Name="NewWho" Grid.Column="4" Small="True" Fit="True" Items="—|ele|ela" Spoken="Sem indicar|Ele|Ela" VerticalAlignment="Center" AutomationProperties.Name="Quem é"/>
+                                    <Button x:Name="Add" Grid.Column="6" Padding="0" app:Icon.Glyph="adicionar" IsEnabled="False" Click="OnAdd" ToolTip="Adicionar" AutomationProperties.Name="Adicionar o nome"/>
+                                </Grid>
+                                <DockPanel x:Name="NewProblem" Margin="16,0,16,10" Visibility="Collapsed">
+                                    <app:StateMark DockPanel.Dock="Left" Kind="Problem" Style="{StaticResource NoteMark}"/>
+                                    <TextBlock x:Name="NewProblemText" Style="{StaticResource Note}"/>
+                                </DockPanel>
+                                <StackPanel x:Name="TermsBlock" Margin="0,0,0,-1">
+                                    <Border BorderBrush="{DynamicResource Linha}" BorderThickness="0,1">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="{DynamicResource NameColumn}"/><ColumnDefinition/><ColumnDefinition Width="188"/></Grid.ColumnDefinitions>
+                                            <TextBlock Style="{StaticResource Head}" Text="No original"/>
+                                            <TextBlock Grid.Column="1" Style="{StaticResource Head}" Text="Na tradução"/>
+                                            <TextBlock Grid.Column="2" Style="{StaticResource Head}" Margin="0,8" Text="Quem é"/>
+                                        </Grid>
+                                    </Border>
+                                    <ItemsControl x:Name="Terms" Focusable="False" ItemTemplate="{StaticResource TermRow}" AutomationProperties.Name="Nomes e termos"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <TextBlock Style="{StaticResource Foot}" Text="O programa tenta manter estes nomes iguais em todas as traduções."/>
+
+                    <StackPanel x:Name="SuggestionsBlock" Margin="0,20,0,0">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Sugestões, aparecem várias vezes"/>
+                        <Border Style="{StaticResource Card}" Padding="0">
+                            <Grid app:Touch.Round="16">
+                                <StackPanel Margin="0,0,0,-1">
+                                    <Border BorderBrush="{DynamicResource Linha}" BorderThickness="0,0,0,1">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="{DynamicResource NameColumn}"/><ColumnDefinition/><ColumnDefinition Width="{DynamicResource TimesColumn}"/><ColumnDefinition Width="{DynamicResource KeepColumn}"/><ColumnDefinition Width="44"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Style="{StaticResource Head}" Text="No original"/>
+                                            <TextBlock Grid.Column="1" Style="{StaticResource Head}" Text="Na tradução"/>
+                                            <TextBlock Grid.Column="2" Style="{StaticResource Head}" Margin="0,8,4,8" TextAlignment="Right" Text="Vezes"/>
+                                        </Grid>
+                                    </Border>
+                                    <ItemsControl x:Name="Suggestions" Focusable="False" ItemTemplate="{StaticResource SuggestionRow}" AutomationProperties.Name="Sugestões de nomes"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
                     </StackPanel>
                 </StackPanel>
-            </Grid>
+            </StackPanel>
         </ScrollViewer>
     </DockPanel>
 </UserControl>

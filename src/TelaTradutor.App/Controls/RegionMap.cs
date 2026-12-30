@@ -7,7 +7,7 @@ namespace TelaTradutor.App;
 
 /// <summary>
 /// Mapa do que esta sendo lido: um retangulo por texto, no lugar e no tamanho dele dentro da
-/// area capturada (a area enche a caixa); os que tem legenda na tela ganham o contorno de Luz.
+/// area capturada (a area enche a caixa); os que tem traducao na tela ganham a cor.
 /// Nunca mostra pixels da tela de quem usa o programa.
 /// </summary>
 public sealed class RegionMap : FrameworkElement
@@ -31,7 +31,7 @@ public sealed class RegionMap : FrameworkElement
 
     /// <summary>
     /// A area capturada e os textos lidos dentro dela, nas mesmas coordenadas. Com as legendas escondidas
-    /// (captions falso) nenhum ganha o contorno. So redesenha se algo mudou de lugar.
+    /// (captions falso) nenhum ganha a cor. So redesenha se algo mudou de lugar.
     /// </summary>
     public void Show(RectI area, IReadOnlyList<RegionReport> texts, bool captions = true)
     {
@@ -47,15 +47,13 @@ public sealed class RegionMap : FrameworkElement
     {
         if (_area.IsEmpty) return;
         double sx = ActualWidth / _area.W, sy = ActualHeight / _area.H;
-        var light = new Pen((Brush)GetValue(LightProperty), 2);
         foreach (var (bounds, captioned) in _texts)
         {
             // Um texto miudo ainda aparece: nenhum retangulo fica com menos de 5 px.
             var box = new Rect(Math.Round((bounds.X - _area.X) * sx), Math.Round((bounds.Y - _area.Y) * sy),
                 Math.Max(5, Math.Round(bounds.W * sx)), Math.Max(5, Math.Round(bounds.H * sy)));
-            dc.DrawRectangle((Brush)GetValue(TextProperty), null, box);
-            // O contorno fica por dentro.
-            if (captioned) dc.DrawRectangle(null, light, Rect.Inflate(box, -1, -1));
+            double round = Math.Min(4, box.Height / 2);
+            dc.DrawRoundedRectangle((Brush)GetValue(captioned ? LightProperty : TextProperty), null, box, round, round);
         }
     }
 }

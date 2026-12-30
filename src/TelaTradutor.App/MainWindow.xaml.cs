@@ -16,15 +16,15 @@ using BrandIcon = TelaTradutor.App.Icon;
 namespace TelaTradutor.App;
 
 /// <summary>
-/// A janela e a moldura em L da marca: haste (nome, menu e saude das etapas), pe (estado e
-/// ligar) e o vazio, onde mora a pagina atual. Cuida so do que e da janela inteira: sessao,
-/// atalhos globais, navegacao, barra compacta e encerramento.
+/// A janela: a barra lateral (nome, menu e saude das etapas), a barra de baixo (estado e ligar) e, entre
+/// elas, a pagina atual. Cuida so do que e da janela inteira: sessao, atalhos globais, navegacao, barra
+/// compacta e encerramento.
 /// </summary>
 public partial class MainWindow : Window
 {
     internal enum VisualMode { Off, Starting, On, Busy, Paused, Problem }
 
-    /// <summary>O estado da sessao para quem olha: a mesma leitura vale para o pe, a pagina Traduzir e a barra compacta.</summary>
+    /// <summary>O estado da sessao para quem olha: a mesma leitura vale para a barra de baixo, a pagina Traduzir e a barra compacta.</summary>
     internal readonly record struct Reading(VisualMode Mode, bool On, bool TranslatorDown)
     {
         public static Reading Of(SessionController session, Snapshot s)
@@ -42,7 +42,7 @@ public partial class MainWindow : Window
             return new Reading(mode, on, translatorDown);
         }
 
-        /// <summary>O quadrado de estado: contorno = desligado ou preparando, cheio de Luz = ao vivo, meio cheio = em pausa, Coral = com problema.</summary>
+        /// <summary>O ponto de estado: contorno = desligado ou preparando, laranja = ao vivo, meio cheio = em pausa, vermelho = com problema.</summary>
         public MarkKind Mark => Mode switch
         {
             VisualMode.Off or VisualMode.Starting => MarkKind.Off,
@@ -67,8 +67,10 @@ public partial class MainWindow : Window
     internal static readonly string Product = "TelaTradutor " + typeof(MainWindow).Assembly.GetName().Version!.ToString(2);
     /// <summary>Abaixo desta largura a janela e estreita: o detalhe do estado encurta e a pagina Traduzir se rearruma.</summary>
     internal const double NarrowWidth = 900;
-    /// <summary>O painel de permissao deixa livre um triangulo no canto de cima a direita: 176 px no topo, com a inclinacao do N.</summary>
-    private const double ConsentCorner = 176;
+    /// <summary>A barra lateral com a folga dos lados: o que sobra da largura e da pagina.</summary>
+    internal const double Side = 232;
+    /// <summary>De um item do menu ao seguinte.</summary>
+    private const double MenuStep = 46;
 
     internal const string PowerKeys = "Ctrl+Alt+T", CaptionKeys = "Ctrl+Alt+H", CompactKeys = "Ctrl+Alt+M";
 
@@ -87,8 +89,9 @@ public partial class MainWindow : Window
     private Snapshot _shown;
     private IntroLayer? _intro;
     private bool? _powerLit;
-    private bool _sparked;
     private bool _closing, _closed;
+    /// <summary>O Windows desenha o contorno e os cantos redondos da janela.</summary>
+    private bool _framed;
     /// <summary>A pergunta da permissao fechou porque a pessoa foi para outra pagina.</summary>
     private bool _walkedAway;
     /// <summary>Como a janela estava antes de ir para a barra de tarefas: normal ou maximizada.</summary>
@@ -112,8 +115,6 @@ public partial class MainWindow : Window
         _quiet = quiet;
         Motion.Reduced = Current.ReduceMotion;
         ThemeManager.Apply(Current.Theme, Current.Accent);
-        Dress();
-        ThemeManager.Changed += Dress;
         _session = new SessionController(Dispatcher, settings, diagnostics, start, ai);
         _session.Changed += Show;
         _shown = _session.Current;
@@ -132,10 +133,8 @@ public partial class MainWindow : Window
         {
             // Na primeira medida ainda nao ha tamanho anterior: a janela pode ja abrir estreita.
             if (e.PreviousSize.Width > 0 && e.PreviousSize.Width < NarrowWidth == e.NewSize.Width < NarrowWidth) return;
-            ConsentTitle.SetResourceReference(StyleProperty, e.NewSize.Width < NarrowWidth ? "Title34" : "Title40");
             Show(_shown);
         };
-        Consent.SizeChanged += (_, _) => { if (Asking) CutConsent(); };
         // Depois que a janela aparece: carrega o reconhecimento enquanto o usuario olha, sem
         // disputar a placa de video com o primeiro desenho.
         if (!quiet) ContentRendered += async (_, _) =>
@@ -188,20 +187,13 @@ public partial class MainWindow : Window
     /// </summary>
     private void EndIntro() => _intro?.Finish();
 
-    /// <summary>A haste e o pe usam os tons da moldura, que mudam com o tema.</summary>
-    private void Dress()
-    {
-        ThemeManager.Dress(Stem);
-        ThemeManager.Dress(Foot);
-    }
-
     // ---- paginas ----
 
     private void OnMenu(object sender, RoutedEventArgs e) => Navigate((ShellPage)Menu.Children.IndexOf((UIElement)sender));
 
     private void OnHealth(object sender, RoutedEventArgs e) => Navigate(ShellPage.Diagnostics);
 
-    /// <summary>Troca a pagina do vazio (ela entra com o corte) e leva a barra acesa do menu ate o item.</summary>
+    /// <summary>Troca a pagina, que entra do lado para onde o menu andou, e leva a capsula do menu ate o item.</summary>
     internal void Navigate(ShellPage page)
     {
         EndIntro();
@@ -213,10 +205,12 @@ public partial class MainWindow : Window
         int before = (int)_page;
         _page = page;
         ((RadioButton)Menu.Children[(int)page]).IsChecked = true;
-        Motion.To(MenuLight, TranslateTransform.YProperty, (int)page * 45, 250, Motion.Vai, from: before * 45);
+        bool first = Host.Content == null;
+        if (first) Motion.Set(MenuLight, TranslateTransform.YProperty, (int)page * MenuStep);
+        else Motion.To(MenuLight, TranslateTransform.YProperty, (int)page * MenuStep, 420, Motion.Mola, from: before * MenuStep);
         var view = Page(page);
         Host.Content = view;
-        Cut.Reveal(Host, 280);
+        if (!first) Motion.Enter(Host, dy: (int)page > before ? 18 : -18);
         view.Enter();
         view.Update(_shown);
         ShowPower();
@@ -345,12 +339,13 @@ public partial class MainWindow : Window
                 ? "A tradução aparece na hora, feita neste computador. Para melhorá-la, os textos lidos na tela serão enviados pela internet ao Google Tradutor."
                 : $"Os textos lidos na tela serão enviados pela internet ao serviço gratuito {ProviderName(Current.Provider)} para serem traduzidos.")
             + (Current.ContextAi == ContextAiMode.Custom ? " Vão também para o servidor próprio de IA que você indicou." : "");
-        // A pagina fica atras do painel: nem o mouse nem o teclado a alcancam.
-        Host.IsEnabled = false;
+        // O resto fica atras da folha: nem o mouse nem o teclado o alcancam.
+        Host.IsEnabled = Stem.IsEnabled = false;
         Consent.Visibility = Visibility.Visible;
         Consent.IsHitTestVisible = true;
         Consent.UpdateLayout();
-        Motion.To(CutConsent(), TranslateTransform.XProperty, Consent.ActualWidth - ConsentCorner, 320, Motion.Vai, from: -Cut.Slope * Consent.ActualHeight);
+        Motion.To(Veil, OpacityProperty, 1, 260, Motion.Sai, from: 0);
+        Motion.To(SheetShift, TranslateTransform.YProperty, 0, 520, Motion.Mola, from: Sheet.ActualHeight + 48);
         ConsentYes.Focus();
         ShowPower();
         return _consent.Task;
@@ -360,32 +355,20 @@ public partial class MainWindow : Window
     {
         if (_consent is not { } pending) return;
         _consent = null;
-        // O painel sai pela mesma diagonal. A resposta ja vale e a pagina ja esta em uso enquanto ele sai.
+        // A folha desce por onde subiu. A resposta ja vale e a pagina ja esta em uso enquanto ela sai.
         Consent.IsHitTestVisible = false;
-        Motion.To(CutConsent(), TranslateTransform.XProperty, -Cut.Slope * Consent.ActualHeight, 200, Motion.Sai, done: () =>
+        Motion.To(Veil, OpacityProperty, 0, 220, Motion.Sai);
+        Motion.To(SheetShift, TranslateTransform.YProperty, Sheet.ActualHeight + 48, 260, Motion.Sai, done: () =>
         {
             if (!Asking) Consent.Visibility = Visibility.Collapsed;
         });
-        Host.IsEnabled = true;
+        Host.IsEnabled = Stem.IsEnabled = true;
         ShowPower();
         pending.TrySetResult(answer);
     }
 
     private void OnConsentYes(object sender, RoutedEventArgs e) => CloseConsent(true);
     private void OnConsentNo(object sender, RoutedEventArgs e) => CloseConsent(false);
-
-    /// <summary>O recorte do painel: a diagonal do N, parada a 176 px do canto. Devolve o que a move: ela vem da esquerda e volta para la.</summary>
-    private TranslateTransform CutConsent()
-    {
-        double width = Consent.ActualWidth, height = Consent.ActualHeight;
-        var move = new TranslateTransform(width - ConsentCorner, 0);
-        Consent.Clip = Cut.Edge(width, height, move);
-        // A borda cortada: uma tira de Tinta de 1,5 px que acompanha a diagonal por dentro do recorte.
-        double lean = Cut.Slope * height;
-        ConsentEdge.Points = new PointCollection { new(-1.9, 0), new(0, 0), new(lean, height), new(lean - 1.9, height) };
-        ConsentEdge.RenderTransform = move;
-        return move;
-    }
 
     /// <summary>Todos os que podem receber os textos: a permissao vale para o servico e para a reserva dele (ProviderFactory).</summary>
     internal static string ProviderName(ProviderKind kind) =>
@@ -457,22 +440,13 @@ public partial class MainWindow : Window
             "Tradutor: desligado", "Tradutor: esperando");
         AutomationProperties.SetName(HealthBlock, $"Abrir o diagnóstico. {CaptureRow.ToolTip}. {ReadingRow.ToolTip}. {TranslatorRow.ToolTip}.");
 
-        // A linha acesa corre uma vez a cada vez que se liga, junto com a luz que sai do botao; voltar de uma
-        // pausa ou de um erro nao a repete.
-        if (reading.Mode == VisualMode.Off) _sparked = false;
-        else if (!_sparked && reading.Running)
-        {
-            _sparked = true;
-            RunSpark();
-        }
-
         _history.Add(s, _session.Game.Current?.Key);
         // Na barra compacta ou minimizada ninguem ve a pagina: ela so se atualiza ao voltar.
         if (_compact == null && WindowState != WindowState.Minimized) _pages[_page].Update(s);
         _compact?.Update(reading, word, whole, hidden);
     }
 
-    /// <summary>Uma linha da saude: o quadrado, na dica o estado por extenso (nunca so a cor) e, fora do normal, ele tambem depois do nome, ate a virgula.</summary>
+    /// <summary>Uma linha da saude: o ponto, na dica o estado por extenso (nunca so a cor) e, fora do normal, ele tambem depois do nome, ate a virgula.</summary>
     private static void Health(FrameworkElement row, StateMark mark, TextBlock text, MarkKind kind, string stopped, string attention)
     {
         string name = stopped.Split(':')[0];
@@ -526,8 +500,8 @@ public partial class MainWindow : Window
     };
 
     /// <summary>
-    /// O botao de ligar. Desligado, e a unica coisa acesa da vista; ligado, a luz passa para o que esta
-    /// sendo lido. Tambem perde a luz enquanto a pagina tem outra coisa acesa ("Salvar", nos Ajustes com
+    /// O botao de ligar. Desligado, e a unica coisa acesa da vista; ligado, a cor passa para o que esta
+    /// sendo lido. Tambem perde a cor enquanto a pagina tem outra coisa acesa ("Salvar", nos Ajustes com
     /// mudanca por salvar, ou o que resolve a IA, em Nomes e contexto) e espera, com a barra compacta,
     /// enquanto a pergunta esta aberta.
     /// </summary>
@@ -538,7 +512,6 @@ public partial class MainWindow : Window
         Power.IsEnabled = !Asking && (reading.On || !AreaMissing);
         string power = reading.Failed ? "Tentar de novo" : !reading.On ? "Ligar" : reading.Mode == VisualMode.Starting ? "Cancelar" : "Desligar";
         bool changed = Power.Content as string != power;
-        if (changed) Cut.Keep(Power, PowerBefore);
         bool lit = !reading.Running && !_pages[_page].Lit;
         if (lit != _powerLit)
         {
@@ -549,8 +522,7 @@ public partial class MainWindow : Window
         if (!changed) return;
         Power.Content = PowerTip.Text = power;
         BrandIcon.SetGlyph(Power, power switch { "Ligar" => "jogar", "Desligar" => "pausar", _ => null });
-        // A luz sai do botao, ou volta a ele, pelo corte. Desligar e mais curto que ligar.
-        Cut.Reveal(Power, power == "Ligar" ? 200 : 300, before: PowerBefore);
+        Motion.Swap(Power);
     }
 
     /// <summary>O ritmo ao vivo: quanto leva da mudanca na tela ate a legenda, e de que idioma para qual.</summary>
@@ -568,14 +540,6 @@ public partial class MainWindow : Window
     }
 
     private static string Base(string language) => language.Split('-')[0];
-
-    private void RunSpark()
-    {
-        if (!Motion.Enabled || Foot.ActualWidth <= 0) return;
-        Spark.Visibility = Visibility.Visible;
-        Motion.To(SparkShift, TranslateTransform.XProperty, Foot.ActualWidth, 450, Motion.Vai, from: -Spark.Width,
-            done: () => Spark.Visibility = Visibility.Collapsed);
-    }
 
     private void OnCaptions(object sender, RoutedEventArgs e) => ToggleCaptions();
 
@@ -642,7 +606,7 @@ public partial class MainWindow : Window
         // Maximizada, a janela passa da borda do monitor a largura da borda de redimensionar.
         bool maximized = WindowState == WindowState.Maximized;
         Root.Margin = new Thickness(maximized ? ResizeFrame() : 0);
-        Outline.BorderThickness = new Thickness(maximized ? 0 : 1);
+        Outline.BorderThickness = new Thickness(maximized || _framed ? 0 : 1);
         bool minimized = WindowState == WindowState.Minimized;
         if (!minimized) _standing = WindowState;
         // Para o WPF a janela minimizada continua visivel: esconder a pagina para os relogios e a luz que anda.
@@ -670,9 +634,10 @@ public partial class MainWindow : Window
     {
         var handle = new WindowInteropHelper(this).Handle;
         HwndSource.FromHwnd(handle)?.AddHook(Hook);
-        // No Windows 11 as janelas nascem de canto redondo; a marca e de canto vivo (o 10 ignora o pedido).
-        int square = 1;
-        Win32.DwmSetWindowAttribute(handle, 33, ref square, sizeof(int));
+        // O Windows 11 arredonda os cantos e desenha o contorno; o 10 recusa o pedido e o contorno fica o nosso.
+        int round = 2;
+        _framed = Win32.DwmSetWindowAttribute(handle, 33, ref round, sizeof(int)) == 0;
+        OnStateChanged();
         if (_quiet) return;
         FitMonitor(handle);
         // Ctrl+Alt+tecla, sem repeticao automatica. O que outro programa ja usa aparece marcado nos Ajustes.
@@ -755,7 +720,6 @@ public partial class MainWindow : Window
             var handle = new WindowInteropHelper(this).Handle;
             foreach (var hotkey in _hotkeys) Win32.UnregisterHotKey(handle, hotkey.Id);
             Hide();
-            ThemeManager.Changed -= Dress;
             if (_compact is { } compact) CloseCompact(compact);
             _settings.Save();
             await _session.DisposeAsync();

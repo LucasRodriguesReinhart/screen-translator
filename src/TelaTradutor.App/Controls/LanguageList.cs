@@ -81,14 +81,14 @@ public sealed class LanguageList : StackPanel
             var row = new Row(language, state, get, remove, bar);
             get.Click += (_, _) => Download(row);
             remove.Click += (_, _) => Delete(row);
-            var line = new DockPanel { Height = 44 };
+            var line = new DockPanel { Height = 48, Margin = new Thickness(0, 0, 16, 0) };
             foreach (var right in new FrameworkElement[] { get, remove, bar, state })
             {
                 DockPanel.SetDock(right, Dock.Right);
                 line.Children.Add(right);
             }
             line.Children.Add(name);
-            var box = new Border { Child = line, BorderThickness = new Thickness(0, _rows.Count == 0 ? 0 : 1, 0, 0) };
+            var box = new Border { Child = line, BorderThickness = new Thickness(0, _rows.Count == 0 ? 0 : 1, 0, 0), Margin = new Thickness(0, 0, -16, 0) };
             box.SetResourceReference(Border.BorderBrushProperty, "Linha");
             Children.Add(box);
             _rows.Add(row);

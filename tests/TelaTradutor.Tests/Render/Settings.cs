@@ -81,7 +81,7 @@ internal static class SettingsRender
         excluded.Text = "cofre-de-senhas, banco-digital, carteira, mensagens, navegador, gerenc";
         // Fora de uma janela aberta nao ha foco: aqui ficam o anel e o contorno que ele daria.
         Field.SetRinged(excluded, true);
-        excluded.SetResourceReference(Control.BorderBrushProperty, "Tinta");
+        excluded.SetResourceReference(Control.BorderBrushProperty, "LuzTexto");
         Shot("ajustes-20", 5, at: 152);
 
         // Traducoes guardadas que o Salvar vai apagar.

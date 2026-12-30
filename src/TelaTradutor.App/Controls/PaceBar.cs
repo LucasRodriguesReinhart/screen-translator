@@ -8,8 +8,7 @@ public readonly record struct Pace(double Median, double P95, double Scale, doub
 
 /// <summary>
 /// A faixa de uma etapa na aba Desempenho: eixo de 0 ate Scale, com um risco de 1 px a cada
-/// Step; barra de 10 px ate a mediana e, dela, um traco de 2 px ate o p95, fechado por um
-/// risco de 2 x 10. Nada aqui acende.
+/// Step; barra redonda de 8 px ate a mediana e, atras dela, outra mais clara ate o p95.
 /// </summary>
 public sealed class PaceBar : FrameworkElement
 {
@@ -20,7 +19,7 @@ public sealed class PaceBar : FrameworkElement
 
     public PaceBar()
     {
-        SetResourceReference(InkProperty, "Tinta");
+        SetResourceReference(InkProperty, "Luz");
         SetResourceReference(LineProperty, "Linha");
     }
 
@@ -45,10 +44,11 @@ public sealed class PaceBar : FrameworkElement
         for (double ms = 0; ms <= pace.Scale; ms += pace.Step) dc.DrawRectangle(line, null, new Rect(Math.Round(ms * perMs), 0, 1, ActualHeight + 1));
 
         var ink = (Brush)GetValue(InkProperty);
-        double top = Math.Round((ActualHeight - 10) / 2);
-        double median = Math.Max(2, Math.Round(pace.Median * perMs)), end = Math.Max(median + 2, Math.Round(pace.P95 * perMs));
-        dc.DrawRectangle(ink, null, new Rect(0, top, median, 10));
-        dc.DrawRectangle(ink, null, new Rect(median, top + 4, end - median, 2));
-        dc.DrawRectangle(ink, null, new Rect(end - 2, top, 2, 10));
+        double top = Math.Round((ActualHeight - 8) / 2);
+        double median = Math.Max(8, Math.Round(pace.Median * perMs)), end = Math.Max(median, Math.Round(pace.P95 * perMs));
+        dc.PushOpacity(.32);
+        dc.DrawRoundedRectangle(ink, null, new Rect(0, top, end, 8), 4, 4);
+        dc.Pop();
+        dc.DrawRoundedRectangle(ink, null, new Rect(0, top, median, 8), 4, 4);
     }
 }

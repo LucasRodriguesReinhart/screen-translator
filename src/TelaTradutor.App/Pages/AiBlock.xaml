@@ -7,14 +7,12 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/TelaTradutor;component/Brand/Rows.xaml"/>
             </ResourceDictionary.MergedDictionaries>
-            <Style x:Key="Line" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
-                <Setter Property="FontSize" Value="15.5"/>
-            </Style>
+            <Style x:Key="Line" TargetType="TextBlock" BasedOn="{StaticResource CellText}"/>
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <!-- A placa da IA: o estado a esquerda, o que da para fazer a direita e, embaixo, a fala do teste ou o aviso. -->
-    <Border x:Name="Plate" Background="{DynamicResource Suave}">
+    <!-- A linha da IA, no cartao dela: o estado a esquerda, o que da para fazer a direita e, embaixo, a fala do teste ou o aviso. -->
+    <Border x:Name="Plate" BorderBrush="{DynamicResource Linha}" BorderThickness="0,1,0,0" Margin="0,0,-16,0">
         <Grid KeyboardNavigation.TabNavigation="Local">
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -22,12 +20,12 @@
             <StackPanel VerticalAlignment="Center">
                 <ProgressBar x:Name="Progress" Maximum="1" Margin="0,0,0,8" AutomationProperties.Name="Download da IA"/>
                 <DockPanel>
-                    <app:StateMark x:Name="Mark" DockPanel.Dock="Left" Margin="0,6,11,0" VerticalAlignment="Top"/>
-                    <app:Trilha x:Name="Track" Short="True" Walking="True" DockPanel.Dock="Left" Margin="0,2,11,0" VerticalAlignment="Top"/>
+                    <app:StateMark x:Name="Mark" DockPanel.Dock="Left" Margin="0,5,10,0" VerticalAlignment="Top"/>
+                    <app:Spinner x:Name="Track" DockPanel.Dock="Left" Margin="0,1,10,0" VerticalAlignment="Top"/>
                     <StackPanel>
                         <WrapPanel>
                             <TextBlock x:Name="Main" Style="{StaticResource Line}"/>
-                            <TextBlock x:Name="Beside" Style="{StaticResource Support}" LineHeight="24" Margin="10,0,0,0"/>
+                            <TextBlock x:Name="Beside" Style="{StaticResource Support}" LineHeight="22" Margin="10,0,0,0"/>
                         </WrapPanel>
                         <TextBlock x:Name="Under" Style="{StaticResource Support}"/>
                     </StackPanel>
@@ -49,13 +47,13 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="76"/><ColumnDefinition/></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <!-- Sem saber quem fala, o antes e o depois nao se explicam. -->
-                    <TextBlock Style="{StaticResource Support}" LineHeight="24" Text="Quem fala"/>
-                    <TextBlock x:Name="ProofWho" Grid.Column="1" Style="{StaticResource Support}" LineHeight="24"/>
-                    <TextBlock Grid.Row="1" Style="{StaticResource Support}" LineHeight="24" Margin="0,4,0,0" Text="Original"/>
+                    <TextBlock Style="{StaticResource Support}" LineHeight="22" Text="Quem fala"/>
+                    <TextBlock x:Name="ProofWho" Grid.Column="1" Style="{StaticResource Support}" LineHeight="22"/>
+                    <TextBlock Grid.Row="1" Style="{StaticResource Support}" LineHeight="22" Margin="0,4,0,0" Text="Original"/>
                     <TextBlock x:Name="ProofSource" Grid.Row="1" Grid.Column="1" Style="{StaticResource Line}" Margin="0,4,0,0" Foreground="{DynamicResource Apagado}"/>
-                    <TextBlock Grid.Row="2" Style="{StaticResource Support}" LineHeight="24" Margin="0,4,0,0" Text="Antes"/>
+                    <TextBlock Grid.Row="2" Style="{StaticResource Support}" LineHeight="22" Margin="0,4,0,0" Text="Antes"/>
                     <TextBlock x:Name="ProofBefore" Grid.Row="2" Grid.Column="1" Style="{StaticResource Line}" Margin="0,4,0,0"/>
-                    <TextBlock Grid.Row="3" Style="{StaticResource Support}" LineHeight="24" Margin="0,4,0,0" Text="Depois"/>
+                    <TextBlock Grid.Row="3" Style="{StaticResource Support}" LineHeight="22" Margin="0,4,0,0" Text="Depois"/>
                     <TextBlock x:Name="ProofAfter" Grid.Row="3" Grid.Column="1" Style="{StaticResource Line}" FontWeight="SemiBold" Margin="0,4,0,0"/>
                 </Grid>
             </Border>

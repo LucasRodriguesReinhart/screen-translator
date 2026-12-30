@@ -61,6 +61,8 @@ public static class Program
         {
             _failed++;
             Console.WriteLine("FALHOU " + name + ": " + ex.Message);
+            // Um erro que nao e das proprias verificacoes nao diz onde foi.
+            if (ex.GetType() != typeof(Exception)) Console.WriteLine(string.Join('\n', (ex.StackTrace ?? "").Split('\n').Where(line => line.Contains("TelaTradutor")).Take(4)));
         }
     }
 

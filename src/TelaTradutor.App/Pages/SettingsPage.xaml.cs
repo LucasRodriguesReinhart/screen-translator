@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
@@ -17,7 +18,7 @@ namespace TelaTradutor.App;
 
 /// <summary>
 /// Os ajustes, em seis abas. Os controles guardam um rascunho: nada vale ate Salvar, e
-/// Descartar e Salvar so aparecem quando o rascunho difere do que esta gravado. Tema, luz
+/// Descartar e Salvar so aparecem quando o rascunho difere do que esta gravado. Tema, cor
 /// e animacoes mudam na hora, para a pessoa ver antes de salvar.
 /// </summary>
 public partial class SettingsPage : UserControl, IShellPage
@@ -27,7 +28,7 @@ public partial class SettingsPage : UserControl, IShellPage
         public override string ToString() => Name;
     }
 
-    private static readonly string[] LightNames = { "Azul LN", "Coral", "Rosa", "Violeta", "Céu", "Cobre" };
+    private static readonly string[] LightNames = { "Azul", "Laranja", "Rosa", "Roxo", "Ciano", "Dourado" };
     private static readonly (string Keys, string Does)[] ShortcutList =
     {
         ("Ctrl+Alt+T", "Ligar ou desligar a tradução"), ("Ctrl+Alt+H", "Esconder ou mostrar as legendas"), ("Ctrl+Alt+M", "Trocar entre a janela e a barra compacta"),
@@ -38,7 +39,7 @@ public partial class SettingsPage : UserControl, IShellPage
     private readonly Dictionary<ProviderKind, string> _keys = new();
     private ProviderKind _provider;
     private AccentColor _accent;
-    private bool _savedConsent, _narrow;
+    private bool _savedConsent;
     private bool _ready;
     private bool _pending, _lit;
     private bool _live;
@@ -59,7 +60,7 @@ public partial class SettingsPage : UserControl, IShellPage
         _session = session;
         foreach (var accent in Enum.GetValues<AccentColor>())
         {
-            var swatch = new RadioButton { Background = new SolidColorBrush(ThemeManager.Light(accent)), ToolTip = LightNames[(int)accent], Margin = new Thickness(0, 0, 4, 0) };
+            var swatch = new RadioButton { Background = new SolidColorBrush(ThemeManager.Light(accent)), ToolTip = LightNames[(int)accent], Margin = new Thickness(-1, 0, -1, 0) };
             swatch.SetResourceReference(StyleProperty, "Swatch");
             AutomationProperties.SetName(swatch, LightNames[(int)accent]);
             swatch.Checked += (_, _) => _accent = accent;
@@ -74,7 +75,7 @@ public partial class SettingsPage : UserControl, IShellPage
 
         Tabs.Picked += OpenPage;
         // Qualquer mudanca num controle mexe no rascunho. Marcar cobre as chaves, as amostras de
-        // luz e os segmentados; desmarcar so conta nas chaves (nos outros, vem junto com o marcar).
+        // cor e os segmentados; desmarcar so conta nas chaves (nos outros, vem junto com o marcar).
         AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler((_, _) => Touched()));
         AddHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler((_, e) => { if (e.OriginalSource is CheckBox) Touched(); }));
         AddHandler(Selector.SelectionChangedEvent, new SelectionChangedEventHandler((_, _) => Touched()));
@@ -82,14 +83,7 @@ public partial class SettingsPage : UserControl, IShellPage
         AddHandler(PasswordBox.PasswordChangedEvent, new RoutedEventHandler((_, _) => Touched()));
         // As barras de rolagem tambem sao RangeBase: so os controles deslizantes contam.
         AddHandler(RangeBase.ValueChangedEvent, new RoutedPropertyChangedEventHandler<double>((_, e) => { if (e.OriginalSource is Slider) Touched(); }));
-        // A pagina tem 212 px a menos que a janela, que e a largura da haste.
-        SizeChanged += (_, e) =>
-        {
-            bool narrow = e.NewSize.Width < MainWindow.NarrowWidth - 212;
-            Preview.Height = narrow ? 72 : 96;
-            _narrow = narrow;
-            ShowPendingText();
-        };
+        Preview.SizeChanged += (_, e) => { if (e.WidthChanged) UpdatePreview(); };
         KeyDown += OnKey;
         // Uma opcao ja escolhida consumiria o Enter sem fazer nada.
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && e.OriginalSource is RadioButton { IsChecked: true }) OnKey(this, e); };
@@ -97,7 +91,7 @@ public partial class SettingsPage : UserControl, IShellPage
 
     private AppSettings Current => _settings.Current;
 
-    /// <summary>Ha o que salvar e nada impede: a luz e do botao Salvar.</summary>
+    /// <summary>Ha o que salvar e nada impede: a cor e do botao Salvar.</summary>
     public bool Lit => _lit;
 
     /// <summary>O rascunho difere do que esta gravado.</summary>
@@ -117,7 +111,7 @@ public partial class SettingsPage : UserControl, IShellPage
     }
 
     /// <summary>
-    /// A lista de atalhos. O que outro programa ja usa ganha contorno Coral nas teclas e, embaixo do
+    /// A lista de atalhos. O que outro programa ja usa ganha contorno vermelho nas teclas e, embaixo do
     /// nome, o aviso (nunca so a cor).
     /// </summary>
     internal void ShowShortcuts(IReadOnlyCollection<string> busy)
@@ -126,24 +120,23 @@ public partial class SettingsPage : UserControl, IShellPage
         foreach (var (keys, does) in ShortcutList)
         {
             bool taken = busy.Contains(keys), first = Shortcuts.Children.Count == 0;
-            var text = new StackPanel { Margin = new Thickness(14, 14, 0, 0) };
-            text.Children.Add(new TextBlock { Text = does, FontSize = 15.5, LineHeight = 16, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextTrimming = TextTrimming.CharacterEllipsis });
+            var text = new StackPanel { Margin = new Thickness(0, 12, 12, 12), VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock { Text = does, TextTrimming = TextTrimming.CharacterEllipsis });
             if (taken)
             {
                 var mark = new StateMark { Kind = MarkKind.Problem, Style = (Style)FindResource("NoteMark") };
                 DockPanel.SetDock(mark, Dock.Left);
                 var note = new DockPanel { Margin = new Thickness(0, 5, 0, 0) };
                 note.Children.Add(mark);
-                note.Children.Add(new TextBlock { Text = "Em uso por outro programa. Feche-o e abra o TelaTradutor de novo.", Style = (Style)FindResource("Note") });
+                note.Children.Add(new TextBlock { Text = "Em uso por outro programa. Feche-o e abra o Tela Tradutor de novo.", Style = (Style)FindResource("Note") });
                 text.Children.Add(note);
             }
-            var caps = new Keys { Combo = keys, Busy = taken, Margin = new Thickness(0, 9, 0, 0), VerticalAlignment = VerticalAlignment.Top };
-            DockPanel.SetDock(caps, Dock.Left);
-            // A linha tem 44 px (88 com o aviso, que ocupa duas) e a divisoria fica por dentro dela.
-            var row = new DockPanel { MinHeight = taken ? 88 : 44, Margin = new Thickness(0, first ? 0 : -1, 0, 0) };
+            var caps = new Keys { Combo = keys, Busy = taken, VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(caps, Dock.Right);
+            var row = new DockPanel { MinHeight = 50, Margin = new Thickness(0, 0, 16, 0) };
             row.Children.Add(caps);
             row.Children.Add(text);
-            var line = new NamedGroup { Child = row, BorderThickness = new Thickness(0, first ? 0 : 1, 0, 0) };
+            var line = new NamedGroup { Child = row, BorderThickness = new Thickness(0, first ? 0 : 1, 0, 0), Margin = new Thickness(0, 0, -16, 0) };
             line.SetResourceReference(Border.BorderBrushProperty, "Linha");
             AutomationProperties.SetName(line, keys + ": " + does + (taken ? ", em uso por outro programa" : ""));
             Shortcuts.Children.Add(line);
@@ -180,6 +173,7 @@ public partial class SettingsPage : UserControl, IShellPage
         }
         Pinned.Visibility = Panels.Children[1].Visibility;
         UpdatePreview();
+        if (Panels.IsVisible) Motion.Enter(Panels, dy: 10);
     }
 
     // ---- rascunho ----
@@ -267,11 +261,11 @@ public partial class SettingsPage : UserControl, IShellPage
         ShowIntro.IsEnabled = !Motion.Reduced;
         Field.SetHint(ShowIntro, Motion.Reduced ? "Com as animações reduzidas, a abertura não aparece." : "Dura menos de dois segundos. Um clique ou uma tecla pula.");
         ScaleValue.Text = $"{FontScale.Value:P0}";
-        FixedValue.Text = FixedFont.Value == 0 ? "desligado, acompanha o original" : $"{FixedFont.Value:F0} px";
+        FixedValue.Text = FixedFont.Value == 0 ? "Desligado, acompanha o original" : $"{FixedFont.Value:F0} px";
         MinFontValue.Text = $"{MinFont.Value:F0} px";
         OpacityValue.Text = $"{Opacity_.Value:P0}";
         ConfidenceValue.Text = $"{Confidence.Value:P0}";
-        SensitivityValue.Text = $"{Sensitivity.Value:F2}";
+        SensitivityValue.Text = Sensitivity.Value.ToString("F2", CultureInfo.GetCultureInfo("pt-BR"));
         IntervalValue.Text = $"{Interval.Value:F0} ms";
         ProviderNote.Visibility = Value<ProviderKind>(Provider) == Current.Provider || Value<ProviderKind>(Provider) == ProviderKind.Local ? Visibility.Collapsed : Visibility.Visible;
         ForgetNote.Visibility = Current.RememberTranslations && RememberTranslations.IsChecked != true ? Visibility.Visible : Visibility.Collapsed;
@@ -282,6 +276,7 @@ public partial class SettingsPage : UserControl, IShellPage
         if (AiUrlProblem.Visibility == Visibility.Visible) ShowUrlProblem();
         if (AiModelProblem.Visibility == Visibility.Visible) ShowModelProblem();
         bool pending = Dirty, lit = pending && UrlProblem == null && ModelProblem == null;
+        if (pending && Pending.Visibility != Visibility.Visible) Motion.Enter(Pending, dy: 40, ms: 460);
         Pending.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
         Save.IsEnabled = lit;
         if (pending == _pending && lit == _lit) return;
@@ -291,7 +286,6 @@ public partial class SettingsPage : UserControl, IShellPage
 
     private void ShowPendingText()
     {
-        PendingText.Visibility = _narrow && !_unwritten ? Visibility.Collapsed : Visibility.Visible;
         PendingText.ToolTip = _unwritten ? _settings.LoadError : null;
         UnwrittenMark.Visibility = _unwritten ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -302,7 +296,7 @@ public partial class SettingsPage : UserControl, IShellPage
         if (!_ready || Pinned.Visibility != Visibility.Visible) return;
         var s = new AppSettings { TargetLanguage = "pt-BR", Accent = _accent };
         StoreCaptions(s);
-        PreviewBrush.ImageSource = CaptionPreview.Draw((int)Preview.Width, 96, s);
+        PreviewBrush.ImageSource = CaptionPreview.Draw(Math.Max(468, (int)Preview.ActualWidth), 96, s);
     }
 
     private void OnProviderChanged(object sender, SelectionChangedEventArgs e)

@@ -20,7 +20,8 @@ public static class CaptionPreview
     public static BitmapSource Draw(int width, int height, AppSettings settings)
     {
         var screen = new RectI(0, 0, width, height);
-        var line = Line();
+        int shift = Shift(width);
+        var line = Line(shift);
         var visual = new DrawingVisual();
         TextOptions.SetTextRenderingMode(visual, TextRenderingMode.Grayscale);
         using (var dc = visual.RenderOpen())
@@ -33,7 +34,9 @@ public static class CaptionPreview
             var pen = new Pen(new SolidColorBrush(Ink), 1.6) { LineJoin = PenLineJoin.Round };
             var tail = Geometry.Parse("M 58,44 L 50,62 L 78,46 Z");
             var balloon = new CombinedGeometry(GeometryCombineMode.Union, new RectangleGeometry(new Rect(10, 6, 226, 44), 20, 20), tail);
+            dc.PushTransform(new TranslateTransform(shift, 0));
             dc.DrawGeometry(new SolidColorBrush(Paper), pen, balloon);
+            dc.Pop();
             var text = OverlayText.Create(line.Text, 20, 400, new SolidColorBrush(Ink), false);
             dc.DrawText(text, new Point(line.Bounds.X, line.Bounds.Y + (line.Bounds.H - text.Height) / 2));
         }
@@ -65,12 +68,15 @@ public static class CaptionPreview
         return canvas;
     }
 
+    /// <summary>Quanto o balao anda para a direita: fica um pouco antes do meio, longe do sol.</summary>
+    internal static int Shift(int width) => (width - 246) * 2 / 5;
+
     /// <summary>A unica fala da cena, ja traduzida, no meio do balao. Curta e no alto: a legenda cabe embaixo, numa linha, ate no maior tamanho e na previa baixa (12 px a menos em cada ponta).</summary>
-    internal static TextBlock Line() => new()
+    internal static TextBlock Line(int shift) => new()
     {
-        Text = "もう寝よう。", Translation = "Vou dormir.", Bounds = new RectI(63, 15, 120, 26), LineHeight = 24,
+        Text = "もう寝よう。", Translation = "Vou dormir.", Bounds = new RectI(63 + shift, 15, 120, 26), LineHeight = 24,
         Lines = new List<OcrLine>(), Confidence = 1, State = BlockState.Translated,
-        Background = 0xFFFFFF, Foreground = Ink.R << 16 | Ink.G << 8 | Ink.B, Room = new RectI(18, 9, 208, 38),
+        Background = 0xFFFFFF, Foreground = Ink.R << 16 | Ink.G << 8 | Ink.B, Room = new RectI(18 + shift, 9, 208, 38),
     };
 
     /// <summary>Letra grande demais para a cena encolhe ate a legenda caber inteira, como numa area pequena da tela.</summary>

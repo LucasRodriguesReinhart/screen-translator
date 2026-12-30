@@ -5,30 +5,29 @@ using TelaTradutor.Core;
 
 namespace TelaTradutor.App;
 
-/// <summary>Troca o tema (Dia ou Noite) e a luz com o programa aberto.</summary>
+/// <summary>Troca o tema (claro ou escuro) e a cor com o programa aberto.</summary>
 public static class ThemeManager
 {
-    /// <summary>As seis luzes da marca: a cor, o texto sobre ela e a luz usada como texto pequeno no Dia e na Noite.</summary>
+    /// <summary>As seis cores que a pessoa pode escolher: a cor, o texto sobre ela e ela mesma como texto no tema claro e no escuro.</summary>
     private static readonly Dictionary<AccentColor, (string Light, string Ink, string TextDay, string TextNight)> Lights = new()
     {
-        [AccentColor.Blue] = ("#2A4DFF", "#FFFFFF", "#2A4DFF", "#AEB8FF"),
-        [AccentColor.Coral] = ("#FF5236", "#05081A", "#C3402F", "#FFA798"),
-        [AccentColor.Pink] = ("#F0357E", "#05081A", "#C82D6D", "#F8A4C5"),
-        [AccentColor.Violet] = ("#8A55FF", "#05081A", "#7B4DE6", "#C9B1FF"),
-        [AccentColor.Sky] = ("#0A8FE6", "#05081A", "#0971B9", "#80C5F2"),
-        [AccentColor.Copper] = ("#C97A00", "#05081A", "#9C6006", "#E1B673"),
+        [AccentColor.Blue] = ("#0A66F0", "#FFFFFF", "#0A5BD8", "#6CB0FF"),
+        [AccentColor.Coral] = ("#FF8A1F", "#201000", "#AD4C00", "#FFB066"),
+        [AccentColor.Pink] = ("#D92B6B", "#FFFFFF", "#C2215C", "#FF9CC0"),
+        [AccentColor.Violet] = ("#7447EB", "#FFFFFF", "#6A3DE0", "#C0A8FF"),
+        [AccentColor.Sky] = ("#0B7C99", "#FFFFFF", "#08708A", "#6FD0EA"),
+        [AccentColor.Copper] = ("#F2B705", "#201500", "#7D5C00", "#FFD35C"),
     };
 
-    /// <summary>Tons que os componentes trocam quando estao dentro da moldura.</summary>
-    private static readonly (string Key, string Frame)[] FrameTones =
+    /// <summary>Tons que os componentes trocam sobre uma placa escura (a barra compacta, as dicas), escura nos dois temas.</summary>
+    private static readonly (string Key, string Plate)[] PlateTones =
     {
-        ("Fundo", "Moldura"), ("Tinta", "MolduraTinta"), ("Apagado", "MolduraApagado"),
-        ("Inativo", "MolduraInativo"), ("Linha", "MolduraLinha"), ("Realce", "MolduraRealce"), ("Suave", "MolduraRealce"),
+        ("Fundo", "Placa"), ("Tinta", "PlacaTinta"), ("Apagado", "PlacaApagado"), ("Inativo", "PlacaInativo"),
+        ("Linha", "PlacaLinha"), ("Campo", "PlacaCampo"), ("Realce", "PlacaCampo"),
     };
 
     private static AppTheme _theme = AppTheme.Light;
     private static AccentColor _accent = AccentColor.Blue;
-    private static ResourceDictionary? _day;
     private static bool _watching;
     public static bool IsDark { get; private set; }
 
@@ -54,24 +53,15 @@ public static class ThemeManager
         resources["Luz"] = Frozen(light);
         resources["LuzTinta"] = Frozen(ink);
         resources["LuzTexto"] = Frozen(dark ? night : day);
-        // Sobre a moldura da Noite o Azul LN so tem 2,85:1: o anel de foco usa a luz clara.
-        resources["MolduraFoco"] = Frozen(dark ? night : light);
+        resources["Escolha"] = Frozen((dark ? "#3D" : "#24") + light[1..]);
         Changed?.Invoke();
     }
 
-    /// <summary>
-    /// Dentro da moldura (haste e pe) os componentes usam os tons da moldura: grava-os nos
-    /// recursos do elemento, por cima dos do tema. A placa Noite (barra compacta) usa os
-    /// da moldura do tema Dia nos dois temas.
-    /// </summary>
-    public static void Dress(FrameworkElement element, bool plate = false)
+    /// <summary>Numa placa escura os componentes usam os tons dela: grava-os nos recursos do elemento, por cima dos do tema.</summary>
+    public static void Dress(FrameworkElement element)
     {
-        var from = plate ? _day ??= Palette("Dia") : Application.Current.Resources;
-        foreach (var (key, frame) in FrameTones) element.Resources[key] = from[frame];
-        // A moldura e escura tambem no Dia: a luz como texto e sempre a clara.
+        foreach (var (key, plate) in PlateTones) element.Resources[key] = Application.Current.Resources[plate];
         element.Resources["LuzTexto"] = Frozen(Lights[_accent].TextNight);
-        // A dica e uma placa escura: sobre a moldura e sobre o jogo, so o contorno branco a separa do fundo.
-        element.Resources["DicaContorno"] = from["MolduraTinta"];
     }
 
     private static ResourceDictionary Palette(string name) => new() { Source = new Uri($"/TelaTradutor;component/Brand/Palette.{name}.xaml", UriKind.Relative) };

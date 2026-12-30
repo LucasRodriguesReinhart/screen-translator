@@ -14,7 +14,16 @@ Os textos completos das licenças estão na pasta `licencas`, na raiz do projeto
 | SharpGen.Runtime e SharpGen.Runtime.COM 2.4.2-beta | usados pelo Vortice | MIT | `SharpGen.txt` | https://github.com/SharpGenTools/SharpGenTools |
 | System.Numerics.Tensors 9.0.0 | usado pelo ONNX Runtime | MIT | `dotNET.txt`, `System.Numerics.Tensors-terceiros.txt` | https://github.com/dotnet/runtime |
 | .NET 10 e WPF | plataforma, embutida no `.exe` | MIT | `dotNET.txt`, `dotNET-terceiros.txt` | https://github.com/dotnet |
-| Letra Archivo | textos da interface e legendas | SIL Open Font License 1.1 | `Archivo-OFL.txt` | https://github.com/Omnibus-Type/Archivo |
+| Modelo de tradução do inglês para o português, do Firefox Translations (Mozilla) | tradução neste computador | MPL 2.0 | `MPL-2.0.txt` | https://github.com/mozilla/firefox-translations-models |
+| Letra Inter | textos da interface e legendas | SIL Open Font License 1.1 | `Inter-OFL.txt` | https://github.com/rsms/inter |
+
+## Baixados quando a pessoa usa outro idioma
+
+| Componente | Uso | Licença | Origem |
+|---|---|---|---|
+| Modelos do Firefox Translations (Mozilla) para os outros idiomas | tradução neste computador | MPL 2.0 | https://github.com/mozilla/firefox-translations-models |
+
+Os modelos são usados como a Mozilla os publica, sem mudança. O código que os executa é deste projeto.
 
 ## Baixados só por quem instala a IA local
 
@@ -34,4 +43,4 @@ O Google Tradutor (acesso gratuito, não oficial), o [MyMemory](https://mymemory
 
 ## O que não é de terceiros e não é livre
 
-O nome, o símbolo e o ícone da LN STUDIOS (`Brand/Logo.cs`, `app.ico` e o que `tools/make-icon.ps1` gera) e a letra LN Caminho (`Fonts/LNCaminho-Titulo.ttf`) são reservados. A licença OFL que está na mesma pasta vale só para a Archivo.
+O nome e o símbolo da LN STUDIOS (`Brand/Logo.cs`), que aparecem na abertura e no fim de Ajustes, e o ícone do programa (`app.ico`, desenhado em `tools/icone`) são reservados. A licença OFL que está na pasta `Fonts` vale só para a Inter.

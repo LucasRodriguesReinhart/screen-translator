@@ -212,6 +212,6 @@ O programa de testes, `TelaTradutor.Tests.exe`, aceita também:
 
 O código **ainda não tem uma licença definida**. Enquanto não houver um arquivo `LICENSE`, valem os direitos autorais comuns: publicar aqui não autoriza copiar nem redistribuir.
 
-O nome, o símbolo e o ícone da LN STUDIOS e a letra LN Caminho (`src/TelaTradutor.App/Fonts/LNCaminho-Titulo.ttf`) são reservados. Eles não entram na licença do código, qualquer que ela venha a ser.
+O nome e o símbolo da LN STUDIOS e o ícone do programa são reservados. Eles não entram na licença do código, qualquer que ela venha a ser.
 
 Os componentes de terceiros têm as próprias licenças: veja os [avisos](docs/AVISOS_DE_TERCEIROS.md) e os textos completos em [`licencas`](licencas).

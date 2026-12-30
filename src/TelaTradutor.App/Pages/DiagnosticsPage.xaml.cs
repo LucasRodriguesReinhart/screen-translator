@@ -48,9 +48,8 @@ public partial class DiagnosticsPage : UserControl, IShellPage
         Tabs.Picked += OpenPage;
         Regions.ItemsSource = _rows;
         ShowTexts(Snapshot.Idle(EngineState.Off, ""));
-        foreach (var list in new Control[] { Regions, TimingsScroll, Log }) Widest.Limit(list);
-        // Com menos de 660 px para o conteudo, o Desempenho fica sem Media e Amostras.
-        SizeChanged += (_, e) => Timings.Tag = MeanHead.Visibility = SamplesHead.Visibility = e.NewSize.Width < 728 ? Visibility.Collapsed : Visibility.Visible;
+        // Sem lugar para todas as colunas, o Desempenho fica sem Media e Amostras.
+        SizeChanged += (_, e) => Timings.Tag = MeanHead.Visibility = SamplesHead.Visibility = e.NewSize.Width < 690 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     public void Enter()
@@ -109,8 +108,8 @@ public partial class DiagnosticsPage : UserControl, IShellPage
         Blocks.Text = s.Blocks.ToString();
         Translated.Text = s.Translated.ToString();
         Displayed.Text = s.Displayed.ToString();
-        // O unico numero aceso, e so quando ha legenda na tela.
-        Displayed.SetResourceReference(TextBlock.ForegroundProperty, s.Displayed > 0 ? "Luz" : "Tinta");
+        // O unico numero colorido, e so quando ha legenda na tela.
+        Displayed.SetResourceReference(TextBlock.ForegroundProperty, s.Displayed > 0 ? "LuzTexto" : "Tinta");
         // Tudo que foi reconhecido e nao esta na tela, por qualquer motivo.
         Hidden_.Text = Math.Max(0, s.Blocks - s.Displayed).ToString();
 
@@ -143,7 +142,7 @@ public partial class DiagnosticsPage : UserControl, IShellPage
         bool off = s.State is EngineState.Off or EngineState.Error;
         Freeze.IsEnabled = rows.Count > 0;
         Empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyTitle.Text = off ? "TRADUÇÃO DESLIGADA" : "NENHUM TEXTO LIDO";
+        EmptyTitle.Text = off ? "Tradução desligada" : "Nenhum texto lido";
         EmptyText.Text = off ? "Ligue a tradução para ver cada texto lido e o que aconteceu com ele." : "Quando aparecer texto na área lida, ele entra nesta lista.";
     }
 

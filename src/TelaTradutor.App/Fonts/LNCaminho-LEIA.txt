@@ -1,3 +1,0 @@
-LNCaminho-Titulo.ttf é a letra da marca LN STUDIOS.
-Ela NÃO está sob a licença OFL do arquivo ao lado, que vale só para Archivo (Archivo-*.ttf),
-nem sob a licença do código. Direitos reservados à LN STUDIOS: não reutilize em outro projeto.
