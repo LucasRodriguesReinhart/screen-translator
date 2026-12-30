@@ -1,0 +1,157 @@
+"""Prova o aplicativo num aparelho ligado ao adb (de verdade ou virtual).
+
+uso: aparelho.py PASTA_DOS_APKS PASTA_DAS_FOTOS
+
+1. A versao de testes, com AparelhoTest: leitor de texto, captura da tela, legendas e tempos.
+2. A versao de publicar, encolhida, usada como a pessoa a usa: abrir, ligar pelo atalho da barra, ler outro aplicativo.
+"""
+import base64, io, pathlib, re, subprocess, sys, time
+
+APP = "com.lnstudios.telatradutor"
+apks, photos = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+photos.mkdir(parents=True, exist_ok=True)
+failures = []
+
+
+def adb(*args, binary=False):
+    out = subprocess.run(["adb", *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=900).stdout
+    return out if binary else out.decode("utf-8", "replace")
+
+
+def shell(command):
+    return adb("shell", command)
+
+
+def find(pattern):
+    return str(next(apks.rglob(pattern)))
+
+
+def check(ok, what):
+    print(("ok      " if ok else "FALHOU  ") + what, flush=True)
+    if not ok:
+        failures.append(what)
+
+
+def photo(name):
+    (photos / f"{name}-{api}.png").write_bytes(adb("exec-out", "screencap -p", binary=True))
+
+
+def screen():
+    """O que ha escrito na tela, para os leitores de tela."""
+    for _ in range(4):
+        shell("rm -f /sdcard/tela.xml; uiautomator dump /sdcard/tela.xml")
+        text = shell("cat /sdcard/tela.xml")
+        if "<hierarchy" in text:
+            return text
+        time.sleep(1)
+    return ""
+
+
+def tap(label):
+    found = re.search(r'<node[^>]*(?:text|content-desc)="' + label + r'[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen())
+    if not found:
+        return False
+    left, top, right, bottom = map(int, found.groups())
+    shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
+    return True
+
+
+def wait(what, ready, seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        if ready():
+            return check(True, what)
+        time.sleep(1.5)
+    check(False, what)
+
+
+api = int(shell("getprop ro.build.version.sdk"))
+print("Android", shell("getprop ro.build.version.release").strip(), "API", api)
+
+# ---- a versao de testes ----
+print(adb("install", "-r", "-t", find("app-x86_64-debug.apk")).strip())
+print(adb("install", "-r", "-t", find("app-debug-androidTest.apk")).strip())
+shell("logcat -G 8M; logcat -c")
+result = shell(f"am instrument -w {APP}.test/androidx.test.runner.AndroidJUnitRunner")
+print(result)
+check("OK (" in result, "testes no aparelho")
+adb("pull", f"/sdcard/Android/data/{APP}/files/provas/.", str(photos))
+
+# ---- a versao de publicar ----
+adb("uninstall", APP)
+print(adb("install", "-r", find("app-x86_64-release.apk")).strip())
+for operation in ("SYSTEM_ALERT_WINDOW", "PROJECT_MEDIA"):
+    shell(f"appops set {APP} {operation} allow")
+if api >= 33:
+    shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
+shell("logcat -b crash -c")
+opened = shell(f"am start -W -n {APP}/.MainActivity")
+print("abrir pela primeira vez:", re.findall(r"TotalTime: (\d+)", opened), "ms")
+time.sleep(1.2)
+photo("abertura")
+time.sleep(6)
+photo("inicio")
+check("Leitor" in screen(), "a tela inicial aparece")
+shell("input keyevent KEYCODE_HOME")
+time.sleep(1)
+again = shell(f"am start -W -n {APP}/.MainActivity")
+print("voltar ao aplicativo:", re.findall(r"TotalTime: (\d+)", again), "ms")
+
+# O texto selecionado em outro aplicativo. A primeira vez baixa o idioma.
+shell(f"am start -n {APP}/.SelectionActivity -a android.intent.action.PROCESS_TEXT -t text/plain --es android.intent.extra.PROCESS_TEXT 'The\\ lighthouse\\ keeper\\ climbed\\ the\\ stairs\\ every\\ night.'")
+def selected():
+    text = screen()
+    if "Baixar" in text:
+        tap("Baixar")
+    return "farol" in text
+wait("texto selecionado traduzido", selected, 120)
+photo("selecao")
+shell("input keyevent KEYCODE_BACK")
+
+# Ligar pelo atalho da barra, por cima de outro aplicativo.
+shell(f"am start -n {APP}.test/com.lnstudios.telatradutor.prova.PaginaActivity --ez quadrinho true")
+time.sleep(2)
+shell(f"cmd statusbar add-tile {APP}/.screen.TileSwitch")
+time.sleep(2)
+shell(f"cmd statusbar click-tile {APP}/.screen.TileSwitch")
+wait("a traducao liga pelo atalho", lambda: "ScreenService" in shell(f"dumpsys activity services {APP}"), 20)
+time.sleep(9)
+shell("cmd statusbar collapse")
+time.sleep(4)
+photo("publicar-quadrinho")
+shell(f"am start -n {APP}.test/com.lnstudios.telatradutor.prova.PaginaActivity --ez quadrinho false")
+time.sleep(5)
+photo("publicar-artigo")
+print("memoria:", re.findall(r"TOTAL PSS:\s+(\d+)|TOTAL\s+(\d+)", shell(f"dumpsys meminfo {APP}"))[:1])
+shell(f"am start -n {APP}/.MainActivity")
+time.sleep(2)
+tap("Histórico")
+time.sleep(1.5)
+history = screen()
+check("farol" in history or "mapa" in history, "o que foi traduzido na tela esta no historico")
+photo("historico")
+
+crashes = shell("logcat -b crash -d")
+check("com.lnstudios" not in crashes, "nada fechou sozinho")
+if "com.lnstudios" in crashes:
+    print(crashes[-6000:])
+
+# ---- medidas e fotos no registro ----
+print(shell("logcat -d -s prova:I | cut -c1-400"))
+try:
+    from PIL import Image
+    for path in sorted(photos.glob("*.png")):
+        image = Image.open(path).convert("RGB")
+        image.thumbnail((540, 1200))
+        data = io.BytesIO()
+        image.save(data, "JPEG", quality=62)
+        print(f"FOTO {path.stem}")
+        text = base64.b64encode(data.getvalue()).decode()
+        for i in range(0, len(text), 4000):
+            print("|" + text[i:i + 4000])
+        print("FIM", flush=True)
+except ImportError:
+    pass
+
+print("\nfalhas:", failures or "nenhuma")
+sys.exit(bool(failures))

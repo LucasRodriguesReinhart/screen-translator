@@ -154,6 +154,11 @@ internal static class ReadingTests
             ], "foto");
             Equal("#The Old Lighthouse | The keeper climbed the stairs every night with a lamp in his hand. | One night the lamp went out and the whole coast was dark until the morning came over the water and the ships went home. | Nobody ever told him about it.", Shape(book));
             Equal("Não encontrei texto nesta imagem.", Problem(() => PageText.Read([], "foto")));
+            // Titulo sem letra que desce: a linha sai da altura do texto, mas as letras sao mais largas.
+            Equal("#Down the Rabbit-Hole | There was nothing so very remarkable in that; nor did Alice think it so very much out of the way.", Shape(PageText.Read(
+            [
+                Line(120, 90, 480, 43, "Down the Rabbit-Hole"), Line(160, 230, 640, 42, "There was nothing so very remarkable in that;"), Line(110, 282, 700, 42, "nor did Alice think it so very much out of the way."),
+            ], "foto")));
         });
 
         Test("leitor: traduz primeiro o que esta na tela, depois adiante, e para", () =>

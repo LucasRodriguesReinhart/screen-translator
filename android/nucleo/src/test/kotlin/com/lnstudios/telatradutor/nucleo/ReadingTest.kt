@@ -129,9 +129,9 @@ class ReadingTest {
         ), "foto")
         assertEquals("#The Old Lighthouse | The keeper climbed the stairs every night with a lamp in his hand. | One night the lamp went out and the whole coast was dark until the morning came over the water and the ships went home. | Nobody ever told him about it.", shape(book))
         assertEquals("Não encontrei texto nesta imagem.", problem { PageText.read(emptyList(), "foto") })
-        // Titulo so um pouco maior que o texto, e um paragrafo que a linha curta partiu.
-        assertEquals("#Down the Rabbit-Hole | There was nothing so very remarkable in that; nor did Alice think it so very much out of the way.", shape(PageText.read(listOf(
-            line(120, 90, 480, 54, "Down the Rabbit-Hole"), line(160, 230, 420, 42, "There was nothing so very remarkable in that;"), line(110, 282, 700, 42, "nor did Alice think it so very much out of the way."),
+        // Titulo so um pouco maior que o texto, com ou sem letra que desce, e um paragrafo que a linha curta partiu.
+        for (tall in listOf(54, 43)) assertEquals("#Down the Rabbit-Hole | There was nothing so very remarkable in that; nor did Alice think it so very much out of the way.", shape(PageText.read(listOf(
+            line(120, 90, 480, tall, "Down the Rabbit-Hole"), line(160, 230, 640, 42, "There was nothing so very remarkable in that;"), line(110, 282, 700, 42, "nor did Alice think it so very much out of the way."),
         ), "foto")))
     }
 

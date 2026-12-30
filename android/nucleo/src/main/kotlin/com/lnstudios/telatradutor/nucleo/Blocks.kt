@@ -174,15 +174,18 @@ object PageText {
     fun read(lines: List<Line>, title: String): Book {
         val blocks = Grouper.group(lines).filter { Script.hasWords(it.text) && it.confidence >= .5f }
         if (blocks.isEmpty()) throw ReadingException("Não encontrei texto nesta imagem.")
-        val heights = blocks.flatMap { block -> List(block.lines.size) { block.lineHeight } }.sorted()
-        val usual = heights[heights.size / 2]
+        val usual = middle(blocks.flatMap { block -> List(block.lines.size) { block.lineHeight.toDouble() } })
+        val pitch = middle(blocks.filter { !it.vertical }.flatMap { it.lines }.map(::pitch))
         val ordered = ArrayList<Block>()
         order(blocks, ordered, blocks.count { it.vertical } * 2 > blocks.size)
         val pieces = ArrayList<Piece>()
         for (block in ordered) {
             val text = Script.clean(block.text)
-            // Letra bem maior e titulo; um pouco maior tambem, se nao parece frase de paragrafo.
-            val big = !block.vertical && block.lines.size <= 3 && text.length < 90 && block.lineHeight > usual * (if (Script.endsSentence(text) || ',' in text) 1.45 else 1.18)
+            // Letra bem maior e titulo; um pouco maior tambem, se nao parece frase de paragrafo. A altura da linha engana quando
+            // o titulo nao tem letra que desce (p, g): ali vale tambem a largura das letras.
+            val phrase = Script.endsSentence(text) || ',' in text
+            val big = !block.vertical && block.lines.size <= 3 && text.length < 90 &&
+                (block.lineHeight > usual * (if (phrase) 1.45 else 1.18) || !phrase && text.length > 5 && block.lineHeight >= usual * .95 && middle(block.lines.map(::pitch)) > pitch * 1.2)
             val above = pieces.lastOrNull()
             // O paragrafo partido, por uma linha curta ou de uma coluna para a outra: o de cima nao acabou e o de baixo comeca no meio da frase.
             if (!big && above?.kind == PieceKind.Body && text[0].isLowerCase() && (above.text.endsWith(';') || !Script.endsSentence(above.text))) pieces[pieces.lastIndex] = Piece(Script.join(above.text, text))
@@ -190,6 +193,11 @@ object PageText {
         }
         return Book.of(title, pieces)
     }
+
+    /** Quanto cada letra da linha ocupa na largura. */
+    private fun pitch(line: Line) = line.box.w.toDouble() / line.text.length.coerceAtLeast(1)
+
+    private fun middle(values: List<Double>) = if (values.isEmpty()) .0 else values.sorted()[values.size / 2]
 
     /** Corta a pagina onde ha um vao: primeiro de cima a baixo (colunas) e, sem ele, tira a primeira faixa de cima. */
     private fun order(all: List<Block>, into: MutableList<Block>, fromRight: Boolean) {

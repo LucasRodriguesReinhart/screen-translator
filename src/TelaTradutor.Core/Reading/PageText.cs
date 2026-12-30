@@ -10,20 +10,33 @@ public static class PageText
     {
         var blocks = TextGrouper.Group(lines).Where(b => TextFilters.RejectReason(b, .6f) == null || b.Text.Count(char.IsLetter) > 3 && b.Confidence >= .6f).ToList();
         if (blocks.Count == 0) throw new ReadingException("Não encontrei texto nesta imagem.");
-        double usual = blocks.SelectMany(b => Enumerable.Repeat(b.LineHeight, b.Lines.Count)).Order().ElementAt(blocks.Sum(b => b.Lines.Count) / 2);
+        double usual = Middle(blocks.SelectMany(b => Enumerable.Repeat((double)b.LineHeight, b.Lines.Count)));
+        double pitch = Middle(blocks.Where(b => !b.Vertical).SelectMany(b => b.Lines).Select(Pitch));
         var ordered = new List<TextBlock>();
         Order(blocks, ordered, blocks.Count(b => b.Vertical) * 2 > blocks.Count);
         var pieces = new List<Piece>();
         foreach (var block in ordered)
         {
             var text = TextFilters.CleanForTranslation(block.Text);
-            // Letra bem maior e titulo; um pouco maior tambem, se nao parece frase de paragrafo.
-            bool big = !block.Vertical && block.Lines.Count <= 3 && text.Length < 90 && block.LineHeight > usual * (TextGrouper.EndsSentence(text) || text.Contains(',') ? 1.45 : 1.18);
+            // Letra bem maior e titulo; um pouco maior tambem, se nao parece frase de paragrafo. A altura da linha engana quando
+            // o titulo nao tem letra que desce (p, g): ali vale tambem a largura das letras.
+            bool phrase = TextGrouper.EndsSentence(text) || text.Contains(',');
+            bool big = !block.Vertical && block.Lines.Count <= 3 && text.Length < 90 &&
+                (block.LineHeight > usual * (phrase ? 1.45 : 1.18) || !phrase && text.Length > 5 && block.LineHeight >= usual * .95 && Middle(block.Lines.Select(Pitch)) > pitch * 1.2);
             // O paragrafo partido, por uma linha curta ou de uma coluna para a outra: o de cima nao acabou e o de baixo comeca no meio da frase.
             if (!big && pieces.Count > 0 && pieces[^1] is { Kind: PieceKind.Body } above && char.IsLower(text[0]) && (above.Text.EndsWith(';') || !TextGrouper.EndsSentence(above.Text))) pieces[^1] = new Piece(TextGrouper.Join(above.Text, text));
             else pieces.Add(new Piece(text, big ? PieceKind.Title : PieceKind.Body));
         }
         return Book.Of(new Book(title, pieces));
+    }
+
+    /// <summary>Quanto cada letra da linha ocupa na largura.</summary>
+    private static double Pitch(OcrLine line) => (double)line.Bounds.W / Math.Max(1, line.Text.Length);
+
+    private static double Middle(IEnumerable<double> values)
+    {
+        var sorted = values.Order().ToList();
+        return sorted.Count == 0 ? 0 : sorted[sorted.Count / 2];
     }
 
     /// <summary>

@@ -29,6 +29,7 @@ import com.lnstudios.telatradutor.nucleo.TranslationException
 import com.lnstudios.telatradutor.nucleo.Watcher
 import com.lnstudios.telatradutor.turn
 import java.io.IOException
+import java.nio.Buffer
 import java.nio.ByteBuffer
 import java.util.concurrent.Executor
 import kotlin.math.ceil
@@ -65,12 +66,16 @@ class Follower(private val context: Context, private val reader: Reader, private
         val pixels = Pixels(ByteBuffer.allocateDirect(width * height * 4), width, height, width * 4)
         val picture: Bitmap by lazy { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }
         fun take(from: Pixels) {
+            // Como Buffer: no Android 8 os metodos de ByteBuffer com estes nomes ainda nao existem.
             val source = from.data.duplicate()
             val into = pixels.data
-            into.clear()
-            if (from.stride == width * 4) { source.position(0).limit(width * height * 4); into.put(source) }
-            else for (y in 0 until height) { source.limit(from.stride * y + width * 4).position(from.stride * y); into.put(source) }
-            into.clear()
+            (into as Buffer).clear()
+            for (y in 0 until height) {
+                (source as Buffer).limit(from.stride * y + width * 4)
+                (source as Buffer).position(from.stride * y)
+                into.put(source)
+            }
+            (into as Buffer).clear()
             picture.copyPixelsFromBuffer(into.duplicate())
         }
     }
@@ -233,6 +238,7 @@ class Follower(private val context: Context, private val reader: Reader, private
 
     private inner class Job(val page: Page, val stop: Stop, val what: Wish, val asked: Boolean, val kept: List<Picture>, val choice: Wanted, val bars: List<Box>, val button: Box, val factor: Float, val density: Float, val opacity: Float, val was: Shade) {
         private val area = Box(0, 0, page.width, page.height)
+        private val began = now()
 
         fun run() {
             // So aparece se demorar: na maioria das telas a resposta chega antes.
@@ -243,6 +249,7 @@ class Follower(private val context: Context, private val reader: Reader, private
 
         private fun read() {
             val lines = reader.read(page.picture, choice.source).filter(::counts)
+            val read = now()
             stop.check()
             if (what == Wish.Text) {
                 val book = try { PageText.read(lines, "Texto da tela") } catch (_: ReadingException) { null }
@@ -255,12 +262,14 @@ class Follower(private val context: Context, private val reader: Reader, private
             val taken = kept.map { Block(listOf(Line(it.placed.caption.box, "x")), false) }
             val placed = placer.place(page.pixels, area, blocks + taken, choice.source, choice.target, options(), stop, obstacles = taken.toSet())
             val right = Script.isRightToLeft(choice.target)
+            val placedAt = now()
             // Pedida com um toque, a tela fica parada embaixo ate outro toque: a legenda pode ser opaca. Sozinha, ela deixa o dedo passar.
             val through = if (choice.automatic) opacity else 1f
             // No meio de uma pagina ja traduzida o tom nao muda.
             val shade = if (through >= 1f) Shade.None else if (kept.isNotEmpty()) was else was.next(placed.mapNotNull { p -> p.caption.block.look?.let { it to p.caption.box.area } }, through)
             val painter = Painter(context)
             val new = placed.map { stop.check(); draw(painter, it, right, through, shade) }
+            val drawn = now()
             stop.check()
             eyes.post {
                 if (stop.stopped || this@Follower.stop !== stop) return@post
@@ -271,7 +280,11 @@ class Follower(private val context: Context, private val reader: Reader, private
                 watcher.shown(captions.map { it.placed.caption.box }, new.isNotEmpty(), now(), shift)
                 plan()
                 val all = captions
-                main.post { if (!stop.stopped) { if (new.isNotEmpty()) hands.show(all, shade, !choice.automatic) else if (asked) hands.empty() } }
+                main.post {
+                    if (stop.stopped) return@post
+                    if (new.isNotEmpty()) hands.show(all, shade, !choice.automatic) else if (asked) hands.empty()
+                    timed?.invoke(Times(read - began, placedAt - read, drawn - placedAt, now(), new.map { it.placed.caption.block.text to it.placed.caption.text }))
+                }
             }
         }
 
@@ -302,7 +315,7 @@ class Follower(private val context: Context, private val reader: Reader, private
                 if (blueFirst) turn(points)
                 Eye.veil(page.pixels, box, points, w, h, through, was, shade)
                 if (blueFirst) turn(points)
-                points.rewind()
+                (points as Buffer).rewind()
                 image.copyPixelsFromBuffer(points)
             }
             return Picture(placed, x, y, image)
@@ -311,5 +324,13 @@ class Follower(private val context: Context, private val reader: Reader, private
 
     private fun now() = SystemClock.uptimeMillis()
 
-    private companion object { const val PACE = 30L }
+    /** Quanto durou uma leitura, em milesimos: ler, traduzir e encaixar, desenhar; e a hora em que ficou pronta. */
+    class Times(val read: Long, val place: Long, val draw: Long, val at: Long, val texts: List<Pair<String, String>>)
+
+    companion object {
+        private const val PACE = 30L
+
+        /** Para medir. Fora das provas ninguem ouve. */
+        @Volatile var timed: ((Times) -> Unit)? = null
+    }
 }
