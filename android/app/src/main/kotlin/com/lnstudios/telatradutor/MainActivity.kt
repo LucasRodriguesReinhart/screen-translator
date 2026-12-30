@@ -69,7 +69,10 @@ class MainActivity : Activity() {
 
     private fun playIntro() {
         val page = stage
-        val cover = Intro(this, first = !app.prefs.introSeen, behind = { ready -> page.visibility = View.VISIBLE; holder.onceDrawn(ready) }) {
+        val cover = Intro(this, first = !app.prefs.introSeen, behind = { ready ->
+            // Primeiro o quadro da marca inteira chega na tela: no mesmo quadro, a tela inicial o atrasaria e o nome ficaria pela metade.
+            holder.onceDrawn { page.visibility = View.VISIBLE; holder.onceDrawn(ready) }
+        }) {
             page.visibility = View.VISIBLE
             holder.removeView(intro)
             intro = null

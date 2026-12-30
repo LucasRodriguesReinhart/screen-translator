@@ -86,6 +86,15 @@ def wait(what, ready, seconds):
     check(False, what)
 
 
+def home():
+    """A tela de inicio do aparelho, na frente de verdade: num aparelho lento ela demora a chegar."""
+    shell("input keyevent KEYCODE_HOME")
+    for _ in range(40):
+        if any("ResumedActivity" in line and "auncher" in line for line in shell("dumpsys activity activities").splitlines()):
+            return
+        time.sleep(.3)
+
+
 api = int(shell("getprop ro.build.version.sdk"))
 print("Android", shell("getprop ro.build.version.release").strip(), "API", api)
 
@@ -136,14 +145,15 @@ for name in ("abertura", "abertura-de-novo"):
         print("primeiros quadros, em ms (comeco, na thread das telas, no desenho):", "  ".join(f"{at(row, 'IntendedVsync') - at(rows[0], 'IntendedVsync'):.0f} {at(row, 'SyncQueued') - at(row, 'IntendedVsync'):.0f} {at(row, 'FrameCompleted') - at(row, 'SyncQueued'):.0f}" for row in rows[:12]))
     print(shell(f"logcat -b events -d -v monotonic | grep -i 'wm_\\|splash\\|viewroot' | grep {APP} | cut -c1-200 | head -30"))
     print(shell("logcat -d -v monotonic -t 2500 | grep -i 'Displayed\\|Skipped\\|Davey\\|StartingWindow\\|splash' | cut -c1-200 | tail -30"))
-shell(f"am force-stop {APP}; input keyevent KEYCODE_HOME")
-time.sleep(2)
+shell(f"am force-stop {APP}")
+home()
+time.sleep(1)
 opened = shell(f"am start -W -n {APP}/.MainActivity")
 print("abrir do zero:", re.findall(r"TotalTime: (\d+)", opened), "ms")
 time.sleep(6)
 photo("inicio")
 check("Leitor" in screen(), "a tela inicial aparece")
-shell("input keyevent KEYCODE_HOME")
+home()
 time.sleep(1)
 again = shell(f"am start -W -n {APP}/.MainActivity")
 print("voltar ao aplicativo:", re.findall(r"TotalTime: (\d+)", again), "ms")

@@ -96,6 +96,9 @@ public final class PaginaActivity extends Activity {
         }
         ScrollView scroll = new ScrollView(this);
         scroll.addView(list);
+        scroll.setOnScrollChangeListener(new View.OnScrollChangeListener() {
+            @Override public void onScrollChange(View v, int x, int y, int oldX, int oldY) { Log.i("pagina", "rolada " + y + " em " + SystemClock.uptimeMillis()); }
+        });
         return scroll;
     }
 

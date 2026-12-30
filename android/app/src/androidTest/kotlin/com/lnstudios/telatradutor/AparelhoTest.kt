@@ -15,6 +15,8 @@ import android.os.Debug
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
+import android.view.InputDevice
+import android.view.MotionEvent
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
@@ -146,6 +148,28 @@ class AparelhoTest {
         return at
     }
 
+    /** Um dedo que sobe a tela, com os movimentos no ritmo de um painel de verdade. O "input swipe" espera a resposta de cada um, e num aparelho ocupado o gesto fica sem nenhum. */
+    private fun finger(x: Int, from: Int, to: Int, time: Long = 250) {
+        val down = SystemClock.uptimeMillis()
+        fun send(action: Int, y: Float) = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x.toFloat(), y, 0).let { e ->
+            e.source = InputDevice.SOURCE_TOUCHSCREEN
+            tools.uiAutomation.injectInputEvent(e, false)
+            e.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, from.toFloat())
+        while (true) {
+            SystemClock.sleep(16)
+            val part = (SystemClock.uptimeMillis() - down) / time.toFloat()
+            if (part >= 1f) break
+            send(MotionEvent.ACTION_MOVE, from + (to - from) * part)
+        }
+        send(MotionEvent.ACTION_MOVE, to.toFloat())
+        send(MotionEvent.ACTION_UP, to.toFloat())
+    }
+
+    /** O quanto a pagina rolou desde [since], ou nada. */
+    private fun rolled(since: Long) = Regex("rolada (\\d+) em (\\d+)").findAll(shell("logcat -d -s pagina:I")).lastOrNull { it.groupValues[2].toLong() >= since }?.groupValues?.get(1)?.toInt()
+
     /** Liga a traducao como a pessoa liga, ja com as permissoes dadas. */
     private fun turnOn() {
         for (operation in listOf("SYSTEM_ALERT_WINDOW", "PROJECT_MEDIA")) shell("appops set ${context.packageName} $operation allow")
@@ -221,9 +245,18 @@ class AparelhoTest {
 
         // Rolar: as legendas saem, e voltam no lugar novo.
         seen.clear()
-        shell("input swipe ${before.width / 2} ${before.height * 3 / 4} ${before.width / 2} ${before.height / 3} 250")
+        val touched = SystemClock.uptimeMillis()
+        finger(before.width / 2, before.height * 3 / 4, before.height / 3)
         shot("rolando")
-        next("depois de rolar")
+        // As legendas ficam por cima do texto, e o dedo tem de chegar na pagina embaixo delas.
+        val end = SystemClock.uptimeMillis() + 10_000
+        while (rolled(touched) == null && SystemClock.uptimeMillis() < end) SystemClock.sleep(100)
+        if (rolled(touched) == null) shell("logcat -d -t 4000").lines().filter { "InputDispatcher" in it || "ntrusted" in it }.takeLast(12).forEach { say("toque: $it") }
+        assertTrue("o dedo devia rolar a pagina embaixo das legendas", rolled(touched) != null)
+        // O que estava sendo lido em volta quando o dedo chegou nao conta.
+        var moved = next("depois de rolar")
+        while (moved.texts.isEmpty()) moved = next("depois de rolar, de novo")
+        assertTrue("a pagina rolou ate ${rolled(touched)}, e a traducao devia ser a do lugar novo: ${moved.texts}", moved.texts.none { "Every evening" in it.first })
         stays("rolado", 1)
         shot("rolado")
 
