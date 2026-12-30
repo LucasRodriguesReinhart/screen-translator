@@ -67,9 +67,9 @@ Muitas frases comuns já saíam iguais na 9.0 e continuam iguais. A nota do text
 
 | | Resultado |
 |---|---|
-| Computador, lógica | 427 de 427 |
+| Computador, lógica | 428 de 428 |
 | Computador, janelas | 126 de 126 |
-| Celular, sem aparelho | 138 de 138 |
+| Celular, sem aparelho | 139 de 139 |
 | Celular, nos três aparelhos virtuais | 4 de 4 em cada um |
 | Tamanho do aplicativo de celular | 45 MB |
 

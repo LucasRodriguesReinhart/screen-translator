@@ -84,6 +84,7 @@ public static class LayoutEngine
         var even = new Dictionary<long, float>();
         Agree(blocks);
         TextLook.Draw(blocks);
+        TextLook.Book(blocks);
         var result = Place(screen, blocks, measurer, options, new HashSet<long>(), even);
         // Em telas densas, repete dando prioridade a quem ficou sem lugar.
         var first = new HashSet<long>();
@@ -113,17 +114,17 @@ public static class LayoutEngine
         var byId = blocks.ToDictionary(b => b.Id);
         var heights = blocks.ToDictionary(b => b.Id, b => b.ReadingOnly ? 0 : LetterOf(b, options));
         // Titulo em negrito e texto corrido sao letras diferentes, ainda que do mesmo tamanho.
-        var captions = result.Captions.Where(c => c.Replaces && heights.GetValueOrDefault(c.BlockId) > 0).OrderBy(c => c.Weight > 400).ThenBy(c => heights[c.BlockId]).ToList();
+        var captions = result.Captions.Where(c => c.Replaces && heights.GetValueOrDefault(c.BlockId) > 0).OrderBy(c => c.Weight >= 500).ThenBy(c => heights[c.BlockId]).ToList();
         for (int from = 0, to; from < captions.Count; from = to)
         {
             to = from + 1;
-            while (to < captions.Count && captions[to].Weight > 400 == captions[from].Weight > 400 && heights[captions[to].BlockId] <= heights[captions[from].BlockId] * 1.15 + 1) to++;
+            while (to < captions.Count && captions[to].Weight >= 500 == captions[from].Weight >= 500 && heights[captions[to].BlockId] <= heights[captions[from].BlockId] * 1.15 + 1) to++;
             if (to - from < 2) continue;
             var same = captions.GetRange(from, to - from);
             float largest = same.Max(c => c.FontPx);
             // Num texto corrido, uma linha solta, medida um pouco maior, nao diz quanto as outras podem encolher: vale a letra de quase
             // todo ele. Nos baloes cada fala tem o seu espaco, e fica do tamanho que cabe.
-            if (same.All(c => c.Weight <= 400 && byId[c.BlockId].Balloon == null))
+            if (same.All(c => c.Weight < 500 && byId[c.BlockId].Balloon == null))
             {
                 int written = same.Sum(c => c.Text.Length), counted = 0;
                 largest = Math.Min(largest, same.Select(c => (Letter: BaseFont(byId[c.BlockId], options), c.Text.Length)).OrderBy(c => c.Letter).First(c => (counted += c.Length) * 2 >= written).Letter);

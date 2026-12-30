@@ -10,10 +10,36 @@ namespace TelaTradutor.Core.Layout;
 /// <param name="Inset">Da borda esquerda do trecho ate a primeira letra: o leitor de texto deixa uma folga.</param>
 /// <param name="Letter">O tamanho da nossa letra que parece igual a do original, em pixels; 0 = nao deu para medir. Ver LetterSize.</param>
 /// <param name="Stem">A largura das hastes, em partes do tamanho da letra; 0 = nao deu para medir. Ver Heft.</param>
-public readonly record struct TextLook(int Background, int Foreground, int Outline, int Weight, RectI Room, int Inset, float Letter = 0, float Stem = 0)
+/// <param name="Contrast">Os tracos deitados em partes das hastes, que na letra de livro sao bem mais finos; 0 = nao se sabe. Ver Book.</param>
+public readonly record struct TextLook(int Background, int Foreground, int Outline, int Weight, RectI Room, int Inset, float Letter = 0, float Stem = 0, float Contrast = 0)
 {
     /// <summary>Pesos que na verdade sao outra letra: a dos quadrinhos, e a dos gritos deles.</summary>
     public const int Comic = 1000, Shout = 2000;
+
+    /// <summary>Somado ao peso: a letra de livro, com serifa.</summary>
+    public const int Serif = 1;
+
+    /// <summary>Medido em 24 letras e 9 tamanhos: as de livro ficam abaixo de 0,61, e as outras acima de 0,64.</summary>
+    private const float Printed = 0.62f;
+
+    /// <summary>
+    /// Um romance ou uma noticia em letra de livro tem a traducao na mesma letra. Quem manda e o texto corrido: um trecho curto, ou no meio
+    /// do caminho, segue o resto da pagina.
+    /// </summary>
+    internal static void Book(IReadOnlyList<Text.TextBlock> blocks)
+    {
+        static bool Long(Text.TextBlock b) => b.Bounds.W * Math.Max(1, b.Lines.Count) > b.LineHeight * Prose;
+        bool page = blocks.Where(b => b.Contrast > 0 && Long(b)).Sum(b => Math.Clamp(Printed - b.Contrast, -0.05f, 0.05f) * Math.Max(1, b.Lines.Count)) > 0;
+        foreach (var block in blocks)
+        {
+            bool prose = Long(block);
+            if (block.Face != 0 || block.Outline >= 0 || block.Vertical || block.Room.IsEmpty) continue;
+            bool doubt = Math.Abs(block.Contrast - Printed) < (prose ? 0.03f : 0.07f);
+            if (!(block.Contrast <= 0 || doubt ? page : block.Contrast < Printed)) continue;
+            // Ela so tem dois pesos, e o comum (de 0,09 a 0,112) e mais grosso que o das outras; o negrito passa de 0,13.
+            block.Face = (block.Stem < (prose ? 0.121f : 0.1145f) ? 400 : 700) + Serif;
+        }
+    }
 
     /// <summary>
     /// Quanto engrossar a letra de quadrinho, em partes do tamanho dela. Ela so tem um peso, o da fala comum; a fala em negrito do
@@ -21,8 +47,8 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
     /// </summary>
     public static float Thicker(int face, float stem) => face == Comic && stem > 0.124f ? Math.Min(stem - 0.114f, 0.036f) : 0;
 
-    /// <summary>Quanto a letra pedida precisa crescer para parecer do tamanho da comum.</summary>
-    public static float Growth(int face) => face == Comic ? 1.08f : 1;
+    /// <summary>Quanto a letra pedida precisa crescer para parecer do tamanho da comum. A de livro e mais larga: um pouco menor, cabe no mesmo espaco.</summary>
+    public static float Growth(int face) => face == Comic ? 1.08f : (face & Serif) != 0 ? 0.98f : 1;
 
     /// <summary>
     /// Num quadrinho a fala sai com letra de quadrinho, e o grito com a de grito. E um quadrinho a pagina que tem balao redondo; nela
@@ -82,7 +108,7 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
         if (em <= 0) em = lineHeight * (vertical ? 0.85f : 0.68f);
         float stem = outline >= 0 ? 0 : Stems(frame, picked, color, lineHeight) / em;
         int weight = outline >= 0 ? 700 : Heft(stem, prose: bounds.W * Math.Max(1, lines.Count) > lineHeight * Prose);
-        return new(back, color, outline, weight, Free(frame, area, bounds, back, lineHeight), Math.Max(0, first - bounds.X), letter, stem);
+        return new(back, color, outline, weight, Free(frame, area, bounds, back, lineHeight), Math.Max(0, first - bounds.X), letter, stem, Thin(frame, picked, color, lineHeight, em, stem));
     }
 
     /// <summary>As cores das letras de algumas linhas (-1 = nao tem). "Sure": quanto as letras estao mesmo dentro do contorno.</summary>
@@ -375,6 +401,42 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
         if (strokes.Count < 6) return 0;
         strokes.Sort();
         return strokes[strokes.Count * 2 / 5];
+    }
+
+    /// <summary>
+    /// Quanto os tracos deitados medem em partes das hastes: perto de 0,5 na letra de livro, com serifa, e de 0,7 para cima nas outras.
+    /// 0 = a letra e pequena demais para dizer: o Windows arredonda os tracos deitados para pontos inteiros, e ate uns 21 px os de qualquer
+    /// letra ficam com um so.
+    /// </summary>
+    private static float Thin(PixelBuffer frame, List<(RectI Box, int Back, string Text)> lines, int color, int lineHeight, float letter, float stem)
+    {
+        if (letter < 22 || stem <= 0) return 0;
+        var strokes = new List<float>();
+        foreach (var (box, paper, _) in lines)
+        {
+            int r = (color >> 16 & 255) - (paper >> 16 & 255), g = (color >> 8 & 255) - (paper >> 8 & 255), b = (color & 255) - (paper & 255);
+            float length = r * r + g * g + b * b;
+            if (length < 900) continue;
+            for (int x = box.X; x < box.Right; x += Math.Max(1, box.W / 160))
+            {
+                float run = 0;
+                for (int y = box.Y; y <= box.Bottom; y++)
+                {
+                    float cover = 0;
+                    if (y < box.Bottom)
+                    {
+                        int i = (y * frame.Width + x) * 4;
+                        cover = ((frame.Data[i + 2] - (paper >> 16 & 255)) * r + (frame.Data[i + 1] - (paper >> 8 & 255)) * g + (frame.Data[i] - (paper & 255)) * b) / length;
+                    }
+                    if (cover > 0.12f) { run += Math.Min(1, cover); continue; }
+                    if (run > 0.4f && run < lineHeight * 0.5f) strokes.Add(run);
+                    run = 0;
+                }
+            }
+        }
+        if (strokes.Count < 12) return 0;
+        strokes.Sort();
+        return strokes[strokes.Count * 3 / 10] / (stem * letter);
     }
 
     /// <summary>Quanto o fundo liso continua para cada lado. Num balao, e o lugar que a traducao mais comprida pode usar.</summary>

@@ -73,6 +73,20 @@ class EyeTest {
             }
     }
 
+    @Test fun `a letra de livro se conhece pelos tracos finos, e a pagina toda decide`() {
+        for ((paper, ink) in listOf(0xFFFFFF to 0x101010, 0x101418 to 0xE8E8E8)) for (size in listOf(20f, 26f, 34f, 48f)) for (weight in listOf(400, 700)) for (book in listOf(false, true)) {
+            val page = page(Color(paper), Color(ink), size, if (book) weight + Look.SERIF else weight)
+            val look = Eye.look(page.image, page.block)
+            assertTrue("$size $weight $book: ${look.contrast}", look.contrast > 0 && look.contrast < .62f == book)
+        }
+
+        fun text(w: Int, contrast: Float, stem: Float = .1f) = Block(listOf(Line(Box(40, 100, w, 40), "words")), false).also { it.look = Look(0xFFFFFF, 0, -1, stem, it.box, 0, it.prose, contrast) }
+        fun weights(vararg blocks: Block) = blocks.toList().also(Look::book).map { it.look!!.weight }
+        // O titulo em negrito, dois paragrafos, um deles na duvida, uma palavra pequena demais para dizer e o botao em outra letra.
+        assertEquals(listOf(701, 401, 401, 401, 400), weights(text(200, .5f, .14f), text(900, .5f), text(900, .64f), text(90, 0f), text(150, .8f)))
+        assertEquals("pagina comum com titulo de livro", listOf(701, 400, 400, 400), weights(text(200, .5f, .14f), text(900, .8f), text(900, .6f), text(90, 0f)))
+    }
+
     @Test fun `a letra miuda e suave na tela nao vira contorno de outra`() {
         val wrong = ArrayList<String>()
         for ((paper, ink) in listOf(0xFFFFFF to 0x101010, 0xF6EFDF to 0x5A2D0C, 0x101418 to 0xE8E8E8, 0x2060C0 to 0xFFE14D))

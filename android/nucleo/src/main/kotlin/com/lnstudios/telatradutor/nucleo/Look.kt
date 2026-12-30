@@ -7,9 +7,10 @@ import kotlin.math.roundToInt
 /**
  * A aparencia do texto original, para a traducao sair igual. As cores sao 0xRRGGBB.
  * [stem]: a largura das hastes em partes do tamanho da letra (0 = nao se sabe). [room]: ate onde o fundo continua igual em volta do
- * texto, como dentro de um balao. [inset]: da borda da linha ate a tinta.
+ * texto, como dentro de um balao. [inset]: da borda da linha ate a tinta. [contrast]: os tracos deitados em partes das hastes (0 = nao se
+ * sabe), que na letra de livro sao bem mais finos.
  */
-class Look(val background: Int, val foreground: Int, val outline: Int, val stem: Float, val room: Box, val inset: Int, prose: Boolean = false) {
+class Look(val background: Int, val foreground: Int, val outline: Int, val stem: Float, val room: Box, val inset: Int, prose: Boolean = false, val contrast: Float = 0f) {
     var weight = if (outline >= 0) 700 else heft(stem, prose)
         private set
 
@@ -60,6 +61,28 @@ class Look(val background: Int, val foreground: Int, val outline: Int, val stem:
             }
         }
 
+        /** Somado ao peso: a letra de livro, com serifa. */
+        const val SERIF = 1
+
+        // Medido em 24 letras e 9 tamanhos: as de livro ficam abaixo de 0,61, e as outras acima de 0,64.
+        private const val BOOK = .62f
+
+        /**
+         * Um romance ou uma noticia em letra de livro tem a traducao na mesma letra. Quem manda e o texto corrido: um trecho no
+         * meio do caminho, segue o resto da pagina.
+         */
+        fun book(blocks: List<Block>) {
+            val page = blocks.filter { it.prose && (it.look?.contrast ?: 0f) > 0 }.sumOf { (BOOK - it.look!!.contrast).coerceIn(-.05f, .05f).toDouble() * it.lines.size } > 0
+            for (block in blocks) {
+                val look = block.look ?: continue
+                if (look.outline >= 0 || block.vertical) continue
+                val doubt = Math.abs(look.contrast - BOOK) < if (block.prose) .03f else .07f
+                if (!(if (look.contrast <= 0 || doubt) page else look.contrast < BOOK)) continue
+                // Ela so tem dois pesos, e o comum (de .09 a .112) e mais grosso que o das outras; o negrito passa de .13.
+                look.weight = (if (look.stem < (if (block.prose) .121f else .1145f)) 400 else 700) + SERIF
+            }
+        }
+
         /** Pesos que na verdade sao outra letra: a dos quadrinhos, e a dos gritos deles. */
         const val COMIC = 1000
         const val SHOUT = 2000
@@ -70,8 +93,8 @@ class Look(val background: Int, val foreground: Int, val outline: Int, val stem:
          */
         fun thicker(weight: Int, stem: Float) = if (weight == COMIC && stem > .124f) minOf(stem - .114f, .036f) else 0f
 
-        /** Quanto a letra pedida precisa crescer para parecer do tamanho da comum. */
-        fun growth(weight: Int) = if (weight == COMIC) 1.08f else 1f
+        /** Quanto a letra pedida precisa crescer para parecer do tamanho da comum. A de livro e mais larga: um pouco menor, cabe no mesmo espaco. */
+        fun growth(weight: Int) = if (weight == COMIC) 1.08f else if (weight and SERIF != 0) .98f else 1f
 
         /**
          * Num quadrinho a fala sai com letra de quadrinho, e o grito com a de grito. E um quadrinho a pagina que tem balao redondo; nela
@@ -170,9 +193,9 @@ object Eye {
             lines[i * 4 + 2] = line.box.w
             lines[i * 4 + 3] = line.box.h
         }
-        val out = IntArray(9)
+        val out = IntArray(10)
         look(image.data, image.width, image.height, image.stride, lines, block.lineHeight, block.em, out)
-        return Look(out[0], out[1], out[2], out[3] / 10000f, Box(out[4], out[5], out[6], out[7]), out[8], block.prose)
+        return Look(out[0], out[1], out[2], out[3] / 10000f, Box(out[4], out[5], out[6], out[7]), out[8], block.prose, out[9] / 1000f)
     }
 
     /** As linhas com o balao em que cada uma esta. */

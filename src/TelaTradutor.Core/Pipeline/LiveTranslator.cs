@@ -1086,7 +1086,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         }
         else look = TextLook.Of(frame, block.Bounds, block.Lines.Select(l => l.Bounds).ToList(), block.LineHeight, block.Vertical, texts);
         (block.Background, block.Foreground, block.Outline, block.Weight, block.Room, block.Inset, block.Behind) = (look.Background, look.Foreground, look.Outline, look.Weight, look.Room, look.Inset, null);
-        (block.Letter, block.Stem) = (look.Letter, look.Stem);
+        (block.Letter, block.Stem, block.Contrast) = (look.Letter, look.Stem, look.Contrast);
     }
 
     /// <summary>Da a cada legenda o fundo que ha atras dela, sem as letras do original.</summary>

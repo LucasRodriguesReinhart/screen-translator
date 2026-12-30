@@ -13,7 +13,8 @@ import kotlin.math.roundToInt
 internal object Inter {
     private val folder = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "src/TelaTradutor.App/Fonts") }.first { it.isDirectory }
     private val fonts = listOf(400, 600, 700).associateWith { Font.createFont(Font.TRUETYPE_FONT, File(folder, "Inter-$it.ttf")) }
-    fun of(weight: Int, size: Float): Font = fonts.getValue(if (weight < 450) 400 else if (weight < 650) 600 else 700).deriveFont(size)
+    private val book = listOf(400, 700).associateWith { Font.createFont(Font.TRUETYPE_FONT, File(folder, "../FontsLivro/NotoSerif-$it.ttf")) }
+    fun of(weight: Int, size: Float): Font = if (weight and Look.SERIF != 0) book.getValue(weight - Look.SERIF).deriveFont(size) else fonts.getValue(if (weight < 450) 400 else if (weight < 650) 600 else 700).deriveFont(size)
     private val context = FontRenderContext(null, true, true)
     val measurer = TextMeasurer { text, weight -> of(weight, 100f).getStringBounds(text, context).width.toFloat() / 100f }
 }

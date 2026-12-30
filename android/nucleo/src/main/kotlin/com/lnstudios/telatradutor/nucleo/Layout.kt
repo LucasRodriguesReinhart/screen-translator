@@ -180,17 +180,17 @@ class Layout(private val wrapper: Wrapper, private val screen: Box, private val 
     }
 
     private fun even(captions: List<Caption>): Boolean {
-        val sorted = captions.sortedWith(compareBy({ it.weight > 400 }, { it.block.letter }))
+        val sorted = captions.sortedWith(compareBy({ it.weight >= 500 }, { it.block.letter }))
         var from = 0
         while (from < sorted.size) {
             var to = from + 1
-            while (to < sorted.size && sorted[to].weight > 400 == sorted[from].weight > 400 && sorted[to].block.letter <= sorted[from].block.letter * 1.15 + 1) to++
+            while (to < sorted.size && sorted[to].weight >= 500 == sorted[from].weight >= 500 && sorted[to].block.letter <= sorted[from].block.letter * 1.15 + 1) to++
             if (to - from >= 2) {
                 val same = sorted.subList(from, to)
                 var largest = same.maxOf { it.fontPx }
                 // Num texto corrido, uma linha solta, medida um pouco maior, nao diz quanto as outras podem encolher: vale a letra de quase
                 // todo ele. Nos baloes cada fala tem o seu espaco, e fica do tamanho que cabe.
-                if (same.all { it.weight <= 400 && it.block.balloon == null }) {
+                if (same.all { it.weight < 500 && it.block.balloon == null }) {
                     val written = same.sumOf { it.block.translation!!.length }
                     var counted = 0
                     val page = same.sortedBy { wanted(it.block, it.weight) }.first { counted += it.block.translation!!.length; counted * 2 >= written }

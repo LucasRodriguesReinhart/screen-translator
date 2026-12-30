@@ -20,6 +20,7 @@ Os textos completos das licenças estão na pasta `licencas`, na raiz do projeto
 | Letra Inter | textos da interface e legendas | SIL Open Font License 1.1 | `Inter-OFL.txt` | https://github.com/rsms/inter |
 | Letra Comic Neue | legendas dos quadrinhos | SIL Open Font License 1.1 | `ComicNeue-OFL.txt` | https://github.com/crozynski/comicneue |
 | Letra Bangers | legendas dos quadrinhos | SIL Open Font License 1.1 | `Bangers-OFL.txt` | https://github.com/googlefonts/bangers |
+| Letra Noto Serif (só as letras latinas) | legendas de livros e notícias | SIL Open Font License 1.1 | `NotoSerif-OFL.txt` | https://github.com/notofonts/latin-greek-cyrillic |
 
 ## Dentro do aplicativo de celular
 

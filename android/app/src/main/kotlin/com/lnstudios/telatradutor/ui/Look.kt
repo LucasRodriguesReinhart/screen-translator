@@ -79,7 +79,9 @@ object Fonts {
         try { Typeface.createFromAsset(context.applicationContext.assets, "$file.ttf") } catch (_: RuntimeException) { Typeface.DEFAULT }
     }
 
-    /** [weight]: o peso, ou a letra dos quadrinhos (Look.COMIC, Look.SHOUT). */
-    fun of(context: Context, weight: Int) = get(context, if (weight >= com.lnstudios.telatradutor.nucleo.Look.SHOUT) "Bangers-400" else if (weight >= com.lnstudios.telatradutor.nucleo.Look.COMIC) "ComicNeue-700" else if (weight < 450) "Inter-400" else if (weight < 650) "Inter-600" else "Inter-700")
+    private val book by lazy { listOf(Typeface.create(Typeface.SERIF, Typeface.NORMAL), Typeface.create(Typeface.SERIF, Typeface.BOLD)) }
+
+    /** [weight]: o peso, com a letra de livro (Look.SERIF), a do proprio Android; ou a letra dos quadrinhos (Look.COMIC, Look.SHOUT). */
+    fun of(context: Context, weight: Int) = if (weight and com.lnstudios.telatradutor.nucleo.Look.SERIF != 0) book[if (weight < 550) 0 else 1] else get(context, if (weight >= com.lnstudios.telatradutor.nucleo.Look.SHOUT) "Bangers-400" else if (weight >= com.lnstudios.telatradutor.nucleo.Look.COMIC) "ComicNeue-700" else if (weight < 450) "Inter-400" else if (weight < 650) "Inter-600" else "Inter-700")
     fun display(context: Context) = get(context, "InterDisplay-700")
 }

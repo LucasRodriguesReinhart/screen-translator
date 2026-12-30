@@ -31,6 +31,8 @@
     <Resource Include="app.ico" />
     <!-- A letra do programa (Inter, com a licenca OFL) embutidas no executavel. -->
     <Resource Include="Fonts\*" />
+    <!-- A pasta Fonts vai tambem no aplicativo de celular, que usa a letra de livro do proprio Android. -->
+    <Resource Include="FontsLivro\*" />
     <InternalsVisibleTo Include="TelaTradutor.Tests" />
   </ItemGroup>
   <ItemGroup>

@@ -3,7 +3,7 @@ name: Android
 on:
   push:
     branches: [main, 'claude/**']
-    paths: ['android/**', 'src/TelaTradutor.App/Fonts/**', 'dados/**', '.github/workflows/android.yml']
+    paths: ['android/**', 'src/TelaTradutor.App/Fonts*/**', 'dados/**', '.github/workflows/android.yml']
   workflow_dispatch:
 
 permissions:

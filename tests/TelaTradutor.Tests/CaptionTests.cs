@@ -15,7 +15,7 @@ internal static class CaptionTests
 {
     private const int Night = 0x1C1C1E, White = 0xFFFFFF, Ink = 0x0B0B0F, Orange = 0xF28C1E;
 
-    private static TextBlock Block(string text, RectI bounds, string translation) => new()
+    internal static TextBlock Block(string text, RectI bounds, string translation) => new()
     {
         Text = text, Translation = translation, Bounds = bounds, Lines = new List<OcrLine>(), Confidence = 1, LineHeight = bounds.H,
         State = BlockState.Translated, Background = 0x203040, Foreground = 0xF0F0F0,

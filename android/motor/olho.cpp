@@ -97,6 +97,36 @@ static float stems(const Image& image, const std::vector<Sampled>& lines, int co
     return *middle / letter;
 }
 
+// Quanto os tracos deitados medem em partes das hastes: perto de 0,5 na letra de livro, com serifa, e de 0,7 para cima nas outras; 0 = a
+// letra e pequena demais para dizer.
+static float contrast(const Image& image, const std::vector<Sampled>& lines, int color, int lineHeight, float letter, float stem) {
+    if (letter < 16 || stem <= 0) return 0;
+    std::vector<float> strokes;
+    for (auto& [line, paper] : lines) {
+        int pr = paper >> 16 & 255, pg = paper >> 8 & 255, pb = paper & 255;
+        float r = (float)((color >> 16 & 255) - pr), g = (float)((color >> 8 & 255) - pg), b = (float)((color & 255) - pb);
+        float length = r * r + g * g + b * b;
+        if (length < 900) continue;
+        for (int x = line.x; x < line.right(); x += std::max(1, line.w / 160)) {
+            float run = 0;
+            for (int y = line.y; y <= line.bottom(); y++) {
+                float cover = 0;
+                if (y < line.bottom()) {
+                    const uint8_t* p = image.at(x, y);
+                    cover = ((float)(p[0] - pr) * r + (float)(p[1] - pg) * g + (float)(p[2] - pb) * b) / length;
+                }
+                if (cover > 0.12f) { run += std::min(1.f, cover); continue; }
+                if (run > 0.4f && run < (float)lineHeight * 0.5f) strokes.push_back(run);
+                run = 0;
+            }
+        }
+    }
+    if (strokes.size() < 12) return 0;
+    auto thin = strokes.begin() + (long)(strokes.size() * 3 / 10);
+    std::nth_element(strokes.begin(), thin, strokes.end());
+    return *thin / (stem * letter);
+}
+
 // Quanto o fundo liso continua para cada lado. Num balao, e o lugar que a traducao mais comprida pode usar.
 static Rect freeRoom(const Image& image, Rect area, int back, int lineHeight) {
     int left = area.x, right = area.right(), top = area.y, bottom = area.bottom();
@@ -383,7 +413,7 @@ Look look(const Image& image, const std::vector<Rect>& all, int lineHeight, floa
         bounds.w = right - bounds.x; bounds.h = bottom - bounds.y;
     }
     Rect area = bounds.cut(image);
-    if (area.empty()) return {0x101214, 0xFFFFFF, -1, 0, bounds, 0};
+    if (area.empty()) return {0x101214, 0xFFFFFF, -1, 0, bounds, 0, 0};
     int back = around(image, area.grown(2).cut(image));
     // De um texto comprido bastam algumas linhas, do comeco ao fim.
     std::vector<Sampled> picked;
@@ -397,7 +427,7 @@ Look look(const Image& image, const std::vector<Rect>& all, int lineHeight, floa
     }
     Rect room = freeRoom(image, area, back, lineHeight);
     Paint paint = paintOf(image, picked, lineHeight);
-    if (paint.empty) return {back, plainOn(back), -1, 0, room, 0};
+    if (paint.empty) return {back, plainOn(back), -1, 0, room, 0, 0};
     if (paint.outline < 0 && picked.size() > 1) {
         // Letra com contorno em cima de um desenho: juntas, as linhas tem tons demais atras delas, e cada uma sozinha diz melhor.
         Paint best;
@@ -415,7 +445,7 @@ Look look(const Image& image, const std::vector<Rect>& all, int lineHeight, floa
     // Letra apagada demais no fundo lido: a traducao precisa ser lida sem esforco.
     if (paint.outline < 0 && abs(lumaOf(color) - lumaOf(back)) < 48) color = plainOn(back);
     float stem = paint.outline >= 0 ? 0 : stems(image, picked, color, lineHeight, letter);
-    return {back, color, paint.outline, stem, room, std::max(0, std::min(paint.first, bounds.right()) - bounds.x)};
+    return {back, color, paint.outline, stem, room, std::max(0, std::min(paint.first, bounds.right()) - bounds.x), contrast(image, picked, color, lineHeight, letter, stem)};
 }
 
 Ink ink(const Image& image, Rect line, const Said& said) {

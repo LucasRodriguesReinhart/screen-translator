@@ -67,11 +67,13 @@ public sealed class TextBlock
     /// <summary>Contorno das letras, peso delas e o fundo liso em volta. Ver TextLook.</summary>
     public int Outline { get; set; } = -1;
     public int Weight { get; set; } = 600;
-    /// <summary>A letra dos quadrinhos, se a pagina e um (TextLook.Comic, TextLook.Shout; 0 = a comum).</summary>
+    /// <summary>A letra dos quadrinhos, se a pagina e um (TextLook.Comic, TextLook.Shout); ou a de livro, o peso mais TextLook.Serif; 0 = a comum.</summary>
     public int Face { get; set; }
     /// <summary>O tamanho da letra e a largura das hastes, medidos na tinta; 0 = nao se sabe.</summary>
     public float Letter { get; set; }
     public float Stem { get; set; }
+    /// <summary>Os tracos deitados das letras em partes das hastes (TextLook.Contrast); 0 = nao se sabe.</summary>
+    public float Contrast { get; set; }
     public RectI Room { get; set; }
     /// <summary>O balao em que o texto esta; null = nenhum, ou escrita em pe.</summary>
     public Layout.Balloon? Balloon { get; set; }

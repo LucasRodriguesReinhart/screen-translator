@@ -27,8 +27,8 @@ struct Rect {
     }
 };
 
-// "stem": a largura das hastes das letras, em partes do tamanho delas; 0 = nao deu para medir.
-struct Look { int background, foreground, outline; float stem; Rect room; int inset; };
+// "stem": a largura das hastes das letras, em partes do tamanho delas; 0 = nao deu para medir. "contrast": os tracos deitados em partes delas.
+struct Look { int background, foreground, outline; float stem; Rect room; int inset; float contrast; };
 
 // "letter": o tamanho da letra, em pixels.
 Look look(const Image& image, const std::vector<Rect>& lines, int lineHeight, float letter);

@@ -117,7 +117,7 @@ A legenda precisa parecer o texto da página, não uma etiqueta colada nela.
 ### Quadrinhos e posts (9.1)
 
 - **Balão.** `Balloon` acha o papel de cada fala a partir da linha lida, até a borda dele, redonda, reta, pontuda ou macia. As linhas do mesmo papel são uma fala só, e `Lettering` escreve a tradução na forma dele, como um letrista: linhas curtas em cima e embaixo, compridas no meio.
-- **Letra.** Numa página que tem balões, a fala sai em Comic Neue e o grito em Bangers, com a cor, o contorno e o tamanho do original. Um grito inclinado é medido endireitado.
+- **Letra.** Numa página que tem balões, a fala sai em Comic Neue e o grito em Bangers, com a cor, o contorno e o tamanho do original. Um grito inclinado é medido endireitado. Fora dos quadrinhos, a letra de livro (com serifa) tem os traços deitados bem mais finos que as hastes: onde o original é assim, a tradução sai em Noto Serif, e o texto corrido da página decide pelos trechos em dúvida. No PC isso vale a partir de uns 22 px, porque em letra menor o Windows arredonda os traços.
 - **Título e texto corrido.** O peso de um texto curto segue o do texto corrido parecido, menos quando a letra é maior ou bem mais grossa: aí é título ou destaque.
 - **Quem escreveu.** Em "Nora Bell @norabell · 2h", o nome e o endereço ficam como estão. "45K views · 3 weeks ago" é traduzido por regra, sem passar pelo modelo.
 - **Legível em qualquer fundo.** Se o desenho atrás tem, em algum ponto, o tom da letra, ela ganha um contorno, mesmo que o original não tivesse (`Backdrop.Rim`, `Mesh.rim`).

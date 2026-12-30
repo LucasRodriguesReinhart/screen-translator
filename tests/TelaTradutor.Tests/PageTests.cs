@@ -167,7 +167,7 @@ public static class PageTests
         {
             Save(page, $"{folder}\\pagina-{name}.png");
             foreach (var b in page.Blocks.Where(b => b.State == BlockState.Translated))
-                Console.WriteLine($"OLHAR {name} letra {b.Letter:F1} haste {b.Stem:F3} peso {b.Weight} face {b.Face} cor {b.Foreground:X6} contorno {b.Outline:X6} fundo {b.Background:X6} desenho {b.Behind?.Colors.IsDrawing} | {b.Text}");
+                Console.WriteLine($"OLHAR {name} letra {b.Letter:F1} haste {b.Stem:F3} traco {b.Contrast:F2} peso {b.Weight} face {b.Face} cor {b.Foreground:X6} contorno {b.Outline:X6} fundo {b.Background:X6} desenho {b.Behind?.Colors.IsDrawing} | {b.Text}");
         }
         var wrong = new List<string>();
         using var truth = JsonDocument.Parse(File.ReadAllText(Path.Combine(Folder, "verdade.json")));

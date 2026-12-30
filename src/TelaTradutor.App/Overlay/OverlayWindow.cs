@@ -18,7 +18,7 @@ public sealed class WpfTextMeasurer : ITextMeasurer
 }
 
 /// <summary>
-/// A letra das legendas, para medir e para desenhar: Inter, no peso do original, ou a dos quadrinhos (TextLook.Comic e
+/// A letra das legendas, para medir e para desenhar: Inter, no peso do original, a de livro (TextLook.Serif) ou a dos quadrinhos (TextLook.Comic e
 /// TextLook.Shout), quando ela tem todos os caracteres; senao a legenda inteira vai na letra do sistema. Nunca duas letras na mesma legenda.
 /// </summary>
 public static class OverlayText
@@ -27,13 +27,13 @@ public static class OverlayText
         new FontFamily("Segoe UI, Yu Gothic UI, Microsoft YaHei UI, Malgun Gothic"),
         FontStyles.Normal, FontWeight.FromOpenTypeWeight(weight), FontStretches.Normal));
     private static readonly Typeface[] Brand = Faces(LoadBrand);
-    private static readonly Typeface[] Drawn = [Load("Comic Neue", 700), Load("Bangers", 400)];
+    private static readonly Typeface[] Drawn = [Load("Comic Neue", 700), Load("Bangers", 400), LoadBook(400), LoadBook(700)];
     private static readonly bool[] InBrand = Covered(Brand[1]);
-    private static readonly bool[][] InDrawn = [Covered(Drawn[0]), Covered(Drawn[1])];
+    private static readonly bool[][] InDrawn = [.. Drawn.Select(Covered)];
 
     private static Typeface[] Faces(Func<int, Typeface> load) => [load(400), load(600), load(700)];
     private static Typeface Pick(Typeface[] faces, int weight) => faces[weight < 500 ? 0 : weight < 650 ? 1 : 2];
-    private static int Slot(int weight) => weight >= TextLook.Shout ? 4 : weight >= TextLook.Comic ? 3 : weight < 500 ? 0 : weight < 650 ? 1 : 2;
+    private static int Slot(int weight) => weight >= TextLook.Shout ? 4 : weight >= TextLook.Comic ? 3 : (weight & TextLook.Serif) != 0 ? weight < 550 ? 5 : 6 : weight < 500 ? 0 : weight < 650 ? 1 : 2;
 
     // O que esta na tela continua nela no ciclo seguinte, e o desenho usa a medida que o
     // posicionamento (na thread do motor) acabou de fazer.
@@ -43,7 +43,7 @@ public static class OverlayText
     // A largura de cada palavra, medida uma vez so em cada peso: nas outras letras ela cresce na mesma proporcao. Quebrar
     // as linhas vira uma conta, em vez de uma composicao de texto do WPF para cada tamanho e largura que se tenta.
     private const int Reference = 64;
-    private static readonly Dictionary<string, double>[] Words = [new(), new(), new(), new(), new()];
+    private static readonly Dictionary<string, double>[] Words = [new(), new(), new(), new(), new(), new(), new()];
 
     /// <param name="Settle">Quanto descer ou subir (ate meio pixel) para a linha de base cair em pixel inteiro: fora dele o pe das letras borra.</param>
     internal readonly record struct Size(int Width, int Height, double Settle);
@@ -64,11 +64,12 @@ public static class OverlayText
     /// a parte. Sem isso o WPF usa outra letra sem avisar.
     /// </summary>
     internal static Typeface LoadBrand(int weight = 600) => Load("Inter", weight);
+    internal static Typeface LoadBook(int weight) => Load("Noto Serif", weight, "FontsLivro");
 
-    private static Typeface Load(string family, int weight)
+    private static Typeface Load(string family, int weight, string folder = "Fonts")
     {
         System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(Application).TypeHandle);
-        return new(new FontFamily(new Uri("pack://application:,,,/"), "/TelaTradutor;component/Fonts/#" + family),
+        return new(new FontFamily(new Uri("pack://application:,,,/"), $"/TelaTradutor;component/{folder}/#{family}"),
             FontStyles.Normal, FontWeight.FromOpenTypeWeight(weight), FontStretches.Normal);
     }
 
@@ -83,11 +84,11 @@ public static class OverlayText
         return true;
     }
 
-    /// <summary>A letra pedida, ou a comum em negrito se a dos quadrinhos nao tem algum caractere do texto.</summary>
-    private static int Known(string text, int weight) => weight < TextLook.Comic || Has(InDrawn[Slot(weight) - 3], text) ? weight : 700;
+    /// <summary>A letra pedida, ou a comum se a de livro ou a dos quadrinhos (em negrito) nao tem algum caractere do texto.</summary>
+    private static int Known(string text, int weight) => Slot(weight) < 3 || Has(InDrawn[Slot(weight) - 3], text) ? weight : weight < TextLook.Comic ? weight - TextLook.Serif : 700;
 
     internal static Typeface FaceFor(string text, int weight = 600) =>
-        (weight = Known(text, weight)) >= TextLook.Comic ? Drawn[Slot(weight) - 3] : Pick(Embedded(text) ? Brand : Fallback, weight);
+        Slot(weight = Known(text, weight)) >= 3 ? Drawn[Slot(weight) - 3] : Pick(Embedded(text) ? Brand : Fallback, weight);
 
     /// <summary>As letras latinas da Inter nunca passam da propria linha; as de outra letra, e as com dois sinais (vietnamita), podem passar.</summary>
     internal static bool StaysInLine(string text) => Embedded(text) && !IsTall(text);
@@ -155,7 +156,7 @@ public static class OverlayText
     internal static double BaseOf(string text, double fontPx, int weight = 600)
     {
         // Do meio da linha ate a base, o acento e a perna: as medidas de cada letra.
-        var (half, accent, leg) = Slot(Known(text, weight)) switch { 3 => (0.325, 0.89, 0.21), 4 => (0.351, 0.995, 0.17), _ => (0.364, 0.95, 0.217) };
+        var (half, accent, leg) = Slot(Known(text, weight)) switch { 3 => (0.325, 0.89, 0.21), 4 => (0.351, 0.995, 0.17), 5 or 6 => (0.357, 0.935, 0.24), _ => (0.364, 0.95, 0.217) };
         double line = LayoutEngine.LineOf(fontPx), top = accent * fontPx, bottom = line - leg * fontPx;
         double middle = Math.Round(line / 2 + half * fontPx);
         return middle >= top && middle <= bottom ? middle : Math.Ceiling(top) <= bottom ? Math.Ceiling(top) : Math.Round((top + bottom) / 2);

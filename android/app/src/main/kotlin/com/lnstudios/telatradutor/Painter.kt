@@ -74,6 +74,7 @@ class Placer(private val context: Context, private val engine: Engine) {
         }
         for (block in blocks) if (block.translation != null) block.look = Eye.look(image, block)
         Look.agree(blocks)
+        Look.book(blocks)
         Look.letter(blocks)
         stop.check()
         val captions = Layout(Wrapper(measurer), area, blocks, options).arrange()

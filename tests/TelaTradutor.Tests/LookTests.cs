@@ -23,7 +23,7 @@ internal static class LookTests
         const int width = 1200, height = 300;
         var visual = new DrawingVisual();
         TextOptions.SetTextRenderingMode(visual, TextRenderingMode.Grayscale);
-        var face = family == "Inter" ? OverlayText.LoadBrand(weight) : new Typeface(new FontFamily(family), FontStyles.Normal, FontWeight.FromOpenTypeWeight(weight), FontStretches.Normal);
+        var face = family == "Inter" ? OverlayText.LoadBrand(weight) : family == "Noto Serif" ? OverlayText.LoadBook(weight) : new Typeface(new FontFamily(family), FontStyles.Normal, FontWeight.FromOpenTypeWeight(weight), FontStretches.Normal);
         var words = new FormattedText(text, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, size, ink, null, TextFormattingMode.Ideal, 1);
         int line = (int)Math.Round(size * 1.47);
         var at = new Point(100, 100 + (line - words.Height) / 2);
@@ -68,6 +68,35 @@ internal static class LookTests
                         Assert(weight == 400 ? look.Weight == 400 : look.Weight >= 600, where);
                         Equal(-1, look.Outline, where);
                     }
+        });
+
+        Test("aparencia: a letra de livro se conhece pelos tracos finos, e a pagina toda decide", () =>
+        {
+            foreach (var (paper, ink) in new[] { (0xFFFFFF, 0x101010), (0x101418, 0xE8E8E8) })
+                foreach (double size in new[] { 15, 24, 26, 34, 48.0 })
+                    foreach (int weight in new[] { 400, 700 })
+                        foreach (var family in new[] { "Inter", "Noto Serif" })
+                        {
+                            var (frame, bounds, line) = Page(Paint(paper), Paint(ink), size, weight, family);
+                            var look = TextLook.Of(frame, bounds, [], line, texts: [Phrase]);
+                            Assert(size < 20 ? look.Contrast == 0 : look.Contrast > 0 && look.Contrast < 0.62 == (family != "Inter"), $"{family} {weight} {size} px {paper:X6}: {look}");
+                        }
+
+            // As letras do proprio Windows, so para conhecer.
+            foreach (var family in new[] { "Times New Roman", "Georgia", "Cambria", "Arial", "Segoe UI", "Verdana", "Calibri" })
+                Console.WriteLine($"       {family}: " + string.Join("  ", from weight in new[] { 400, 700 } from size in new[] { 18.0, 24, 36 }
+                    let page = Page(Brushes.White, Brushes.Black, size, weight, family) select $"{TextLook.Of(page.Frame, page.Bounds, [], page.LineHeight, texts: [Phrase]).Contrast:F2}"));
+
+            Core.Text.TextBlock Words(int y, int width, float contrast, float stem = 0.1f)
+            {
+                var block = CaptionTests.Block("words", new RectI(40, y, width, 26), "palavras");
+                (block.Letter, block.Stem, block.Contrast, block.Weight, block.Room) = (17, stem, contrast, TextLook.Heft(stem, width > 26 * TextLook.Prose), block.Bounds);
+                return block;
+            }
+            int[] Faces(params Core.Text.TextBlock[] blocks) { TextLook.Book(blocks); return [.. blocks.Select(b => b.Face)]; }
+            // O titulo em negrito, dois paragrafos, um deles na duvida, uma palavra pequena demais para dizer e o botao em outra letra.
+            Assert(Faces(Words(10, 120, 0.5f, 0.14f), Words(100, 600, 0.5f), Words(200, 600, 0.64f), Words(300, 60, 0), Words(400, 100, 0.8f)).SequenceEqual([701, 401, 401, 401, 0]), "romance");
+            Assert(Faces(Words(10, 120, 0.5f, 0.14f), Words(100, 600, 0.8f), Words(200, 600, 0.6f), Words(300, 60, 0)).SequenceEqual([701, 0, 0, 0]), "pagina comum com titulo de livro");
         });
 
         Test("aparencia: a letra miuda e suave na tela nao vira contorno de outra", () =>

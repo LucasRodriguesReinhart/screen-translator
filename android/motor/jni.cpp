@@ -96,8 +96,8 @@ OLHO(void, look)(JNIEnv* env, jclass, jobject data, jint width, jint height, jin
     auto rects = rectsOf(env, lines);
     if (!image.data || rects.empty()) return;
     auto l = olho::look(image, rects, lineHeight, letter);
-    const jint found[9] = {l.background, l.foreground, l.outline, (jint)lroundf(l.stem * 10000), l.room.x, l.room.y, l.room.w, l.room.h, l.inset};
-    env->SetIntArrayRegion(out, 0, 9, found);
+    const jint found[10] = {l.background, l.foreground, l.outline, (jint)lroundf(l.stem * 10000), l.room.x, l.room.y, l.room.w, l.room.h, l.inset, (jint)lroundf(l.contrast * 1000)};
+    env->SetIntArrayRegion(out, 0, 10, found);
 }
 
 // Cada linha: x, y, largura, altura, quanto sobe e desce (em milesimos) e os sinais (1 minusculas, 2 comeco fino, 4 fim fino). Volta com a
