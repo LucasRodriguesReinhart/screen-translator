@@ -10,6 +10,7 @@ import com.lnstudios.telatradutor.Languages
 import com.lnstudios.telatradutor.app
 import com.lnstudios.telatradutor.nucleo.LanguagePack
 import com.lnstudios.telatradutor.screen.Live
+import com.lnstudios.telatradutor.screen.ExactService
 import com.lnstudios.telatradutor.ui.*
 import kotlin.math.roundToInt
 
@@ -25,6 +26,7 @@ class SettingsPage(stage: Stage) : TabPage(stage) {
         get() = screen.scroll.scrollY
         set(value) { screen.scroll.post { screen.scroll.scrollTo(0, value) } }
 
+    private val exact = Row(context, "Cores exatas", "Sem ela, o Android faz a página traduzida ficar um pouco mais escura.", Tile(context, "olho", palette.tileBlue), arrow = true) { exactly() }.apply { if (!ExactService.useful) visibility = View.GONE }
     private val unwatch = ArrayList<() -> Unit>()
 
     init {
@@ -33,7 +35,7 @@ class SettingsPage(stage: Stage) : TabPage(stage) {
             Row(context, "Abertura da LN STUDIOS", null, Tile(context, "jogar", palette.tileNight), Toggle(context, prefs.intro) { prefs.intro = it }))
         section("Tradução da tela", "A letra parte do tamanho do original. Maior, ela usa o espaço livre em volta e nunca cobre outro texto.",
             Row(context, "Traduzir sozinha ao parar de rolar", null, Tile(context, "raio", palette.tileOrange), Toggle(context, prefs.automatic) { prefs.automatic = it }),
-            block("Tamanho da letra", TextSize(context, prefs.scale) { prefs.scale = it }))
+            block("Tamanho da letra", TextSize(context, prefs.scale) { prefs.scale = it }), exact)
         section("Idiomas", null, languages,
             Row(context, "Baixar só no Wi-Fi", "Na internet do celular, pergunta antes.", Tile(context, "nuvem", palette.tileBlue), Toggle(context, prefs.freeNetworkOnly) { prefs.freeNetworkOnly = it }))
         section("Voz", null, block("Velocidade da leitura", Slider(context, "Velocidade da leitura", .6f, 1.8f, .1f, prefs.speed, { speed(it) }) { value, _ -> prefs.speed = value }, { speed(prefs.speed) }))
@@ -69,7 +71,19 @@ class SettingsPage(stage: Stage) : TabPage(stage) {
         text("Letra Inter", "The Inter Project Authors. SIL Open Font License 1.1.\nrsms.me/inter")
     }
 
+    /** O servico de acessibilidade, explicado antes de mandar a pessoa para os Ajustes do Android. */
+    private fun exactly() = stage.sheet("Cores exatas") {
+        add(context.label("O Android não deixa uma janela comum ser opaca por cima de outro aplicativo, e por isso a página traduzida escurece um pouco. Um serviço de acessibilidade pode: a tradução fica com a cor exata da página e some assim que você rola.", 16f, color = palette.dim) { setPadding(context.dp(6), 0, context.dp(6), 0) })
+        add(Group(context, true).apply {
+            addView(Row(context, "Ligue a chave", "Em Acessibilidade, escolha “Cores exatas da tradução” e ligue.", Tile(context, "mao", palette.tileBlue)))
+            addView(Row(context, "Se o Android bloquear", "Toque aqui, abra o menu ⋮ no alto e escolha “Permitir configurações restritas”. Depois volte.", Tile(context, "info", palette.tileGray), arrow = true) { context.startActivity(ExactService.details(context)) })
+        })
+        add(context.note("O serviço só desenha a tradução e percebe quando algo rola. Ele não lê o que está nas suas telas."))
+        add(PillButton(context, if (ExactService.current == null) "Abrir Acessibilidade" else "Já está ligado. Abrir Acessibilidade", null, Tone.Filled) { close(); context.startActivity(ExactService.settings) })
+    }
+
     override fun shown() {
+        exact.say(if (ExactService.current != null) "Ligadas" else null)
         val packs = context.app.packs
         languages.say(LanguagePack.all.filter { packs.has(it) && it.foreign != LanguagePack.code(prefs.target) }.map { it.foreign }.distinct().size.let { if (it == 0 && packs.downloaded.isNotEmpty()) "1" else "$it" })
     }

@@ -1,0 +1,175 @@
+package com.lnstudios.telatradutor
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.os.Handler
+import android.os.Looper
+import com.lnstudios.telatradutor.nucleo.Book
+import com.lnstudios.telatradutor.nucleo.Box
+import com.lnstudios.telatradutor.nucleo.Line
+import com.lnstudios.telatradutor.nucleo.Pixels
+import com.lnstudios.telatradutor.nucleo.Shade
+import com.lnstudios.telatradutor.nucleo.TranslationException
+import com.lnstudios.telatradutor.screen.Follower
+import com.lnstudios.telatradutor.screen.Hands
+import com.lnstudios.telatradutor.screen.Menu
+import com.lnstudios.telatradutor.screen.Picture
+import com.lnstudios.telatradutor.screen.ScreenMenu
+import com.lnstudios.telatradutor.screen.Wanted
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.nio.ByteBuffer
+import java.util.concurrent.Executors
+import kotlin.math.abs
+
+/** A traducao da tela de ponta a ponta, sem o Android em volta: quadros entram, legendas saem no lugar certo. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w393dp-h852dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class LegendasTest {
+    private val app get() = Palco.app
+    private val main = Handler(Looper.getMainLooper())
+    private val work = Executors.newSingleThreadExecutor()
+
+    /** O que esta por cima da tela. */
+    private inner class Screen(var paper: Palco.Paper, val opacity: Float) : Hands, Reader {
+        var captions = emptyList<Picture>()
+        var shade = Shade.None
+        var hidden = 0
+        var reads = 0
+        var nothing = 0
+        var book: Book? = null
+        // Aqui a thread das telas faz tambem o papel da que olha: o relogio do teste e um so.
+        val follower = Follower(app, this, app.engine, main, main, work, this)
+
+        init {
+            follower.opacity = opacity
+            follower.wanted = Wanted(null, "pt-BR", true, 1f)
+            follower.resize(paper.picture.width, paper.picture.height, 1f, 3f)
+        }
+
+        override fun show(captions: List<Picture>, shade: Shade, touchable: Boolean) { this.captions = captions; this.shade = shade; frame() }
+        override fun hide(all: Boolean, done: () -> Unit) { captions = emptyList(); if (all) shade = Shade.None; hidden++; frame(); done() }
+        override fun busy(on: Boolean) {}
+        override fun empty() { nothing++ }
+        override fun failed(problem: TranslationException) = throw problem
+        override fun read(book: Book) { this.book = book }
+        override fun read(picture: Bitmap, language: String?): List<Line> { reads++; return paper.lines }
+        override fun close() {}
+
+        /** O que se ve: a tela com as legendas, somadas como o Android soma. */
+        fun seen(): Bitmap {
+            val whole = paper.picture.copy(Bitmap.Config.ARGB_8888, true)
+            val window = Bitmap.createBitmap(whole.width, whole.height, Bitmap.Config.ARGB_8888)
+            Canvas(window).apply {
+                drawColor(Color.argb(Math.round(shade.alpha * 255), shade.color, shade.color, shade.color))
+                captions.forEach { drawBitmap(it.image, it.x.toFloat(), it.y.toFloat(), null) }
+            }
+            Canvas(whole).drawBitmap(window, 0f, 0f, android.graphics.Paint().apply { alpha = Math.round(opacity * 255) })
+            return whole
+        }
+
+        fun frame() = follower.frame(pixelsOf(seen()))
+    }
+
+    @Before fun start() {
+        assumeTrue(Palco.hasPack)
+        Palco.install()
+    }
+
+    private fun follow(name: String, paper: Palco.Paper, opacity: Float): Screen {
+        val screen = Screen(paper, opacity)
+        screen.frame()
+        Palco.await("as legendas") { screen.captions.isNotEmpty() }
+        Palco.pass(500)
+        Palco.save(name, screen.seen())
+        return screen
+    }
+
+    @Test fun `a pagina de um artigo, no claro e no escuro, com e sem o limite do Android`() {
+        for (dark in listOf(false, true)) for (opacity in listOf(.8f, .92f, 1f)) {
+            val screen = follow("artigo-${if (dark) "escuro" else "claro"}-${(opacity * 100).toInt()}", Palco.article(dark), opacity)
+            assertEquals(6, screen.captions.size)
+            assertEquals(1, screen.reads)
+            // As legendas na propria captura nao contam como novidade.
+            repeat(5) { Palco.pass(400); screen.frame() }
+            assertEquals(1, screen.reads)
+            assertEquals(0, screen.hidden)
+        }
+    }
+
+    @Test fun `um quadrinho`() { follow("quadrinho-80", Palco.comic(), .8f) }
+
+    @Test fun `rolar esconde na hora, e parar traduz de novo`() {
+        val screen = follow("rolar-antes", Palco.article(), .8f)
+        screen.paper = Palco.comic().let { page ->
+            // Outra pagina do mesmo tamanho.
+            val tall = Bitmap.createBitmap(1080, 2340, Bitmap.Config.ARGB_8888).also { Canvas(it).apply { drawColor(Color.WHITE); drawBitmap(page.picture, 0f, 0f, null) } }
+            Palco.Paper(tall, page.lines)
+        }
+        screen.frame()
+        Palco.pass(30)
+        assertEquals(1, screen.hidden)
+        assertTrue(screen.captions.isEmpty())
+        Palco.await("a pagina nova") { screen.captions.isNotEmpty() }
+        assertEquals(2, screen.reads)
+        assertTrue(screen.captions.any { "porto" in it.placed.caption.text })
+    }
+
+    @Test fun `ler como texto junta a tela num livro`() {
+        val screen = follow("texto", Palco.article(), .8f)
+        screen.follower.ask(Follower.Wish.Text, false)
+        Palco.await("o livro") { screen.book != null }
+        assertTrue(screen.book!!.pieces.any { it.text.startsWith("Every evening") })
+        assertFalse(screen.book!!.pieces.any { it.text.startsWith("Todas") })
+    }
+
+    @Test fun `no modo do toque so le quando a pessoa pede`() {
+        val screen = Screen(Palco.comic(), .8f)
+        screen.follower.wanted = Wanted(null, "pt-BR", false, 1f)
+        repeat(4) { screen.frame(); Palco.pass(500) }
+        assertEquals(0, screen.reads)
+        screen.follower.ask(Follower.Wish.Translate, false)
+        Palco.await("as legendas") { screen.captions.isNotEmpty() }
+        assertEquals(1, screen.reads)
+    }
+
+    @Test fun `o menu do botao, claro e escuro`() {
+        for (theme in listOf(1, 2)) {
+            app.prefs.theme = theme
+            val look = themed(app)
+            val screen = Box(0, 108, 1179, 2388)
+            val menu = Menu(look, Box(1000, 1100, 174, 174), screen) { }
+            val pages = ScreenMenu(menu, app.prefs, object : ScreenMenu.Does { override fun translate() {}; override fun text() {}; override fun open() {}; override fun stop() {} })
+            pages.main()
+            menu.open(1179, 2556)
+            Palco.pass(1500)
+            val picture = Palco.picture(menu)
+            val whole = Bitmap.createBitmap(1179, 2556, Bitmap.Config.ARGB_8888).also { Canvas(it).apply { drawBitmap(Palco.article(theme == 2).picture, null, android.graphics.Rect(0, 0, 1179, 2556), null); drawBitmap(picture, 0f, 0f, null) } }
+            Palco.save("menu-$theme", whole)
+            menu.remove()
+        }
+    }
+
+    /** Comparar com a legenda opaca: quanto o limite do Android tira do desenho. */
+    @Test fun `com o limite do Android a legenda fica perto da opaca`() {
+        val paper = Palco.article()
+        val free = follow("x", paper, 1f)
+        val held = follow("x", paper, .8f)
+        val a = free.seen()
+        val b = held.seen()
+        val box = free.captions[2].placed.caption.box
+        var most = 0
+        for (y in box.y + 8 until box.bottom - 8 step 3) for (x in box.x + 8 until box.right - 8 step 3) most = maxOf(most, abs(Color.green(a.getPixel(x, y)) - Color.green(b.getPixel(x, y))))
+        assertTrue("$most", most <= 64)
+    }
+}

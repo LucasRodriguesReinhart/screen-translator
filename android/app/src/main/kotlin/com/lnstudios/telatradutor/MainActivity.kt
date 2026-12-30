@@ -5,10 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -47,6 +47,7 @@ class MainActivity : Activity() {
         holder = FrameLayout(this)
         setContentView(holder)
         night = isDark
+        font = resources.configuration.fontScale
         edgeToEdge()
         build(state?.getInt("aba") ?: 0)
         unwatch = app.prefs.watch { if (it == "theme") retheme() }
@@ -95,13 +96,18 @@ class MainActivity : Activity() {
         val now = Configuration(resources.configuration)
         now.uiMode = now.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or if (wanted) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
         @Suppress("DEPRECATION") resources.updateConfiguration(now, resources.displayMetrics)
-        if (wanted == night && lastFont == now.fontScale && lastWidth == now.screenWidthDp) return
-        lastFont = now.fontScale
-        lastWidth = now.screenWidthDp
-        if (wanted == night) return
+        if (wanted == night && font == now.fontScale) return
+        // Quem esta no meio de um livro nao perde o lugar porque anoiteceu: as telas mudam de cor quando a pessoa voltar.
+        if (stage.deep) { late = true; return }
+        late = false
         night = wanted
+        font = now.fontScale
         intro?.finish()
-        val old = snapshot()
+        snapshot(::dress)
+    }
+
+    private fun dress(old: View?) {
+        if (isDestroyed) return
         val home = stage.home as? HomePage
         val tab = home?.chosen ?: 0
         val scroll = home?.scroll ?: 0
@@ -115,16 +121,16 @@ class MainActivity : Activity() {
             old.animate().alpha(0f).setDuration(420).setInterpolator(Motion.out).withEndAction { holder.removeView(old) }.start()
         }
     }
-    private var lastFont = 0f
-    private var lastWidth = 0
+    private var font = 1f
+    private var late = false
 
-    private fun snapshot(): View? {
-        if (holder.width == 0) return null
-        return try {
-            val picture = Bitmap.createBitmap(holder.width, holder.height, Bitmap.Config.ARGB_8888)
-            stage.draw(Canvas(picture))
-            ImageView(this).apply { setImageBitmap(picture) }
-        } catch (_: RuntimeException) { null } catch (_: OutOfMemoryError) { null }
+    /** Uma foto da janela como ela esta, com os cantos e o vidro. Sem ela, a troca so nao tem a passagem suave. */
+    private fun snapshot(then: (View?) -> Unit) {
+        if (holder.width == 0 || !hasWindowFocus()) return then(null)
+        val picture = try { Bitmap.createBitmap(holder.width, holder.height, Bitmap.Config.ARGB_8888) } catch (_: OutOfMemoryError) { return then(null) }
+        try {
+            PixelCopy.request(window, picture, { result -> then(if (result == PixelCopy.SUCCESS) ImageView(this).apply { setImageBitmap(picture) } else null) }, App.handler)
+        } catch (_: IllegalArgumentException) { then(null) }
     }
 
     private fun edgeToEdge() {
@@ -136,6 +142,7 @@ class MainActivity : Activity() {
 
     /** So escuta o gesto quando ha para onde voltar aqui dentro: na primeira tela, o Android mostra a dele. */
     private fun listenBack() {
+        if (late && !stage.deep) stage.postOnAnimation(::retheme)
         if (Build.VERSION.SDK_INT < 33) return
         val wanted = stage.canGoBack
         if (wanted == (backCallback != null)) return

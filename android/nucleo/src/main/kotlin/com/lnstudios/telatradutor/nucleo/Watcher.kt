@@ -39,6 +39,7 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
     private val ignored = BooleanArray(total)
     private var coveredCount = 0
     private var coversSettled = false
+    private var shift: Shift? = null
     private var shownAt = 0L
     private var readAt = 0L
     private var around = false
@@ -86,8 +87,8 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
             State.Reading -> return if (changed(reference!!, signature) > most) hide(now) else Order.Nothing
             State.Showing -> {
                 if (!coversSettled) {
-                    if (now < shownAt + FADE) return if (changed(reference!!, signature) > most) hide(now) else Order.Nothing
-                    settle(signature)
+                    if (now < shownAt + FADE) return if (shift == null && changed(reference!!, signature) > most) hide(now) else Order.Nothing
+                    if (!settle(signature)) return hide(now)
                 }
                 var under = 0
                 var apart = 0
@@ -123,7 +124,7 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
             State.Showing -> {
                 if (!coversSettled) {
                     if (now < shownAt + FADE) { wakeAt = shownAt + FADE; return Order.Nothing }
-                    last?.let(::settle)
+                    if (last?.let(::settle) == false) return hide(now)
                 }
                 if (!around) return Order.Nothing
                 val at = max(readAt + pause, minOf(movedAt + SETTLE, readAt + pause + PATIENCE))
@@ -137,6 +138,12 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
                 return Order.Around
             }
         }
+    }
+
+    /** Alguem de fora viu a tela se mexer. Logo depois de as legendas aparecerem, pode ser um resto do movimento que as trouxe. */
+    fun moved(now: Long): Order {
+        if (state == State.Moving) { movedAt = now; wakeAt = minOf(now + SETTLE, began + PATIENCE_WHOLE); return Order.Nothing }
+        return if (now - readAt < SETTLE) Order.Nothing else hide(now)
     }
 
     private fun begin(now: Long, next: State) {
@@ -155,24 +162,29 @@ class Watcher(width: Int, height: Int, private val cell: Int = CELL) {
         return Order.Hide
     }
 
-    /** As legendas desta leitura foram para a tela, cobrindo [boxes]. [news]: ha alguma que nao estava antes. */
-    fun shown(boxes: List<Box>, news: Boolean, now: Long) {
+    /** As legendas desta leitura foram para a tela, cobrindo [boxes]. [news]: ha alguma que nao estava antes. [shift]: com elas o tom da tela mudou. */
+    fun shown(boxes: List<Box>, news: Boolean, now: Long, shift: Shift? = null) {
         if (state == State.Moving) return
+        this.shift = shift
         state = State.Showing
         covered.fill(false)
         boxes.forEach { mark(it, covered) }
         coveredCount = covered.count { it }
-        coversSettled = coveredCount == 0
+        coversSettled = coveredCount == 0 && shift == null
         shownAt = now
         // Um pedaco da tela que se mexe sem trazer texto (um video, um anuncio) e conferido cada vez mais de longe em longe.
         if (news) pause = AROUND
         wakeAt = if (coversSettled) Long.MAX_VALUE else now + FADE
     }
 
-    private fun settle(signature: ByteArray) {
+    /** Falso: enquanto o tom mudava, a tela tambem mudou. */
+    private fun settle(signature: ByteArray): Boolean {
         coversSettled = true
         val old = reference!!
-        for (i in 0 until total) if (covered[i]) copy(signature, old, i)
+        val moved = shift?.let { shift -> (0 until total).count { !ignored[it] && !covered[it] && (shift.far(old[it * 2].toInt() and 255, signature[it * 2].toInt() and 255, false) > 7 || shift.far(old[it * 2 + 1].toInt() and 255, signature[it * 2 + 1].toInt() and 255, true) > 9) } } ?: 0
+        for (i in 0 until total) if (covered[i] || shift != null) copy(signature, old, i)
+        shift = null
+        return moved <= most
     }
 
     private fun copy(from: ByteArray, to: ByteArray, i: Int) {

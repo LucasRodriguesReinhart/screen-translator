@@ -317,7 +317,11 @@ class ReadingPage(stage: Stage, private val book: Book, private var reading: Rea
     override fun insets(edges: Rect, keyboard: Int) {
         host.insets(edges)
         val side = maxOf(context.dp(22), (context.resources.displayMetrics.widthPixels - context.dp(620)) / 2)
+        // A linha que estava no alto continua no alto, embaixo da barra.
+        val first = list.firstVisiblePosition
+        val top = (list.getChildAt(0)?.top ?: list.paddingTop) - list.paddingTop
         list.setPadding(edges.left + side - context.dp(10), edges.top + context.dp(56), edges.right + side - context.dp(10), edges.bottom + context.dp(56))
+        list.setSelectionFromTop(if (list.childCount == 0) reading.place.coerceIn(0, book.pieces.lastIndex) else first, top)
         (progress.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin = edges.bottom + context.dp(10)
         progress.requestLayout()
     }

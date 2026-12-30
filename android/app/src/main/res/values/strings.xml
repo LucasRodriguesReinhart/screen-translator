@@ -4,4 +4,6 @@
     <string name="traduzir">Traduzir</string>
     <string name="abrir">Traduzir e ler</string>
     <string name="tela">Tradução da tela</string>
+    <string name="exato">Cores exatas da tradução</string>
+    <string name="exato_explica">Mostra a tradução da tela com as cores exatas da página, sem escurecê-la, e a esconde assim que você rola. Este serviço só desenha a tradução e percebe quando algo rola: ele não lê o que está nas suas telas.</string>
 </resources>

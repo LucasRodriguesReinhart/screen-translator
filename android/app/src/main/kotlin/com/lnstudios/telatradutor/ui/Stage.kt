@@ -218,6 +218,9 @@ class Stage(val activity: Activity) : FrameLayout(activity) {
         pop()
         return true
     }
+    /** Ha uma tela ou uma folha por cima da primeira. */
+    val deep get() = sheet != null || pages.size > 1
+
     val canGoBack get() = sheet != null || pages.size > 1 || (top as? Tabs)?.canGoBack == true
 
     // ---- folhas ----

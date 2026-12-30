@@ -36,6 +36,8 @@ std::vector<int32_t> behind(const Image& image, Rect box, int lineHeight, int in
 void sign(const Image& image, int cell, uint8_t* into);
 // Acerta uma legenda para uma janela que deixa passar parte do que ha embaixo (o Android limita a opacidade de quem fica por cima dos
 // outros): "paint" sai de um jeito que, somado ao original, da a cor pedida. "box" e o lugar dela na imagem.
-void veil(const Image& image, Rect box, uint8_t* paint, int width, int height, float opacity);
+// "was" e "is": o que a propria janela faz com o resto da tela (cor x times + plus) na imagem e quando a legenda aparecer.
+struct Shade { float times = 1, plus = 0; };
+void veil(const Image& image, Rect box, uint8_t* paint, int width, int height, float opacity, Shade was, Shade is);
 
 } // namespace olho

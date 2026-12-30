@@ -36,6 +36,7 @@ import com.lnstudios.telatradutor.nucleo.Book
 import com.lnstudios.telatradutor.nucleo.Box
 import com.lnstudios.telatradutor.nucleo.LanguagePack
 import com.lnstudios.telatradutor.nucleo.PackMissing
+import com.lnstudios.telatradutor.nucleo.Shade
 import com.lnstudios.telatradutor.nucleo.TranslationException
 import com.lnstudios.telatradutor.pages.Opener
 import com.lnstudios.telatradutor.themed
@@ -103,11 +104,13 @@ class ScreenService : Service(), Hands {
         thread = HandlerThread("olho", Process.THREAD_PRIORITY_DISPLAY).apply { start() }
         eyes = Handler(thread.looper)
         follower = Follower(this, reader, app.engine, eyes, App.handler, work, this)
-        follower.opacity = Overlay.opacity(this)
         look = themed(this)
         val capture = Capture(projection, eyes, follower)
         this.capture = capture
-        overlay = Overlay(look) { }
+        cover()
+        ExactService.changed = ::cover
+        ExactService.moved = { if (app.prefs.automatic && !paused) eyes.post { follower.moved() } }
+        undo += { ExactService.changed = null; ExactService.moved = null }
         whisper = Whisper(look)
         bubble = Bubble(look, app.prefs.bubbleRight, app.prefs.bubbleHeight, ::tapped, ::openMenu) { right, level -> app.prefs.bubbleRight = right; app.prefs.bubbleHeight = level; tellEyes() }
         choose()
@@ -115,7 +118,7 @@ class ScreenService : Service(), Hands {
 
         undo += app.prefs.watch(::changed)
         undo += Live.watchInside { inside ->
-            if (inside) overlay?.clear {}
+            if (inside) overlay?.clear(true) {}
             eyes.post { if (inside) follower.restart() }
             power()
         }
@@ -131,9 +134,18 @@ class ScreenService : Service(), Hands {
         app.work.execute { app.engine.warmUp(app.prefs.sourceOrNull, app.prefs.target) }
     }
 
+    /** A janela das legendas: a do servico de cores exatas, se a pessoa o ligou. */
+    private fun cover() {
+        overlay?.remove()
+        val new = Overlay(look, ExactService.current)
+        overlay = new
+        eyes.post { follower.opacity = new.opacity; follower.restart() }
+    }
+
     private fun choose() {
         val prefs = app.prefs
         val wanted = Wanted(prefs.sourceOrNull, prefs.target, prefs.automatic, prefs.scale)
+        paused = false
         bubble?.live = prefs.automatic
         eyes.post { follower.wanted = wanted }
     }
@@ -158,7 +170,7 @@ class ScreenService : Service(), Hands {
     /** A copia da tela so anda quando ha para que: sozinho, com a tela acesa e em outro aplicativo; ou no toque. */
     private var asking = false
     private fun power() {
-        val on = awake && !Live.inside && menu == null && (app.prefs.automatic || asking)
+        val on = awake && !Live.inside && menu == null && (app.prefs.automatic && !paused || asking)
         eyes.post { capture?.run(on) }
     }
 
@@ -188,7 +200,7 @@ class ScreenService : Service(), Hands {
         val height = (size.h / factor).roundToInt()
         val density = resources.displayMetrics.density
         val dpi = resources.displayMetrics.densityDpi
-        overlay?.clear {}
+        overlay?.clear(true) {}
         bubble?.place(area)
         whisper?.hide()
         val edges = bars()
@@ -229,13 +241,17 @@ class ScreenService : Service(), Hands {
 
     // ---- o botao ----
 
-    /** Sozinho, o toque pausa e continua. No outro modo, traduz a tela de agora. */
+    /** Sozinho, o toque mostra o original e, no seguinte, volta a traduzir. No outro modo, traduz a tela de agora. */
     private fun tapped() {
-        if (app.prefs.automatic) {
-            app.prefs.automatic = false
-            say("Pausado. Toque para traduzir quando quiser, ou segure para voltar ao automático.")
-        } else ask(Follower.Wish.Translate, false)
+        if (!app.prefs.automatic) return ask(Follower.Wish.Translate, false)
+        paused = !paused
+        bubble?.live = !paused
+        if (paused && !toldPause) { toldPause = true; say("O original está à vista. Toque de novo para voltar à tradução.") } else whisper?.hide()
+        power()
+        eyes.post { follower.restart() }
     }
+    private var paused = false
+    private var toldPause = false
 
     private fun ask(wish: Follower.Wish, settle: Boolean) {
         told.clear()
@@ -252,7 +268,7 @@ class ScreenService : Service(), Hands {
         this.menu = menu
         power()
         ScreenMenu(menu, app.prefs, object : ScreenMenu.Does {
-            override fun translate() = menu.close { ask(Follower.Wish.Translate, true) }
+            override fun translate() = menu.close { if (paused) tapped() else ask(Follower.Wish.Translate, true) }
             override fun text() = menu.close { ask(Follower.Wish.Text, true) }
             override fun open() = menu.close { startActivity(Intent(this@ScreenService, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             override fun stop() = menu.close { end() }
@@ -268,11 +284,11 @@ class ScreenService : Service(), Hands {
 
     // ---- o que chega da leitura ----
 
-    override fun show(captions: List<Picture>, touchable: Boolean) {
+    override fun show(captions: List<Picture>, shade: Shade, touchable: Boolean) {
         if (ended || Live.inside) return
         done()
         if (waiting) { waiting = false; whisper?.hide() }
-        overlay?.show(captions, touchable, size.w, size.h)
+        overlay?.show(captions, shade, touchable, size.w, size.h)
         // O botao fica por cima das legendas.
         if (app.prefs.keepHistory) {
             val at = System.currentTimeMillis()
@@ -283,7 +299,7 @@ class ScreenService : Service(), Hands {
 
     private fun done() { if (asking) { asking = false; power() } }
 
-    override fun hide(done: () -> Unit) { overlay?.clear(done) ?: done() }
+    override fun hide(all: Boolean, done: () -> Unit) { overlay?.clear(all, done) ?: done() }
     override fun busy(on: Boolean) { bubble?.busy = on }
     override fun empty() { done(); say("Não encontrei nada para traduzir nesta tela.") }
 

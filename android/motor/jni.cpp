@@ -110,8 +110,8 @@ OLHO(void, sign)(JNIEnv* env, jclass, jobject data, jint width, jint height, jin
     env->SetByteArrayRegion(into, 0, (jsize)need, (const jbyte*)cells.data());
 }
 
-OLHO(void, veil)(JNIEnv* env, jclass, jobject data, jint width, jint height, jint stride, jint x, jint y, jint w, jint h, jobject paint, jint wide, jint tall, jfloat opacity) {
+OLHO(void, veil)(JNIEnv* env, jclass, jobject data, jint width, jint height, jint stride, jint x, jint y, jint w, jint h, jobject paint, jint wide, jint tall, jfloat opacity, jfloat wasTimes, jfloat wasPlus, jfloat isTimes, jfloat isPlus) {
     auto* points = (uint8_t*)env->GetDirectBufferAddress(paint);
     if (!points || !env->GetDirectBufferAddress(data)) return;
-    olho::veil(imageOf(env, data, width, height, stride), {x, y, w, h}, points, wide, tall, opacity);
+    olho::veil(imageOf(env, data, width, height, stride), {x, y, w, h}, points, wide, tall, opacity, {wasTimes, wasPlus}, {isTimes, isPlus});
 }

@@ -26,7 +26,7 @@ class ReaderPage(stage: Stage) : TabPage(stage) {
 
     init {
         val window = context.window0!!
-        screen.add(context.label("Livros e textos traduzidos parágrafo por parágrafo, com a letra do tamanho que você gosta.", 16f, color = context.palette.dim) { setPadding(context.dp(4), 0, context.dp(4), 0) }, size { topMargin = -context.dp(8) })
+        screen.add(context.label("Livros e textos inteiros no seu idioma, com a letra do seu jeito.", 16f, color = context.palette.dim) { setPadding(context.dp(4), 0, context.dp(4), 0) }, size { topMargin = -context.dp(8) })
         screen.add(Group(context).apply {
             addView(Row(context, "Abrir um livro ou texto", "EPUB, TXT ou página da web salva", Tile(context, "livro", palette.tileBlue, 38f), arrow = true) { Opener.file(window) })
             addView(Row(context, "Fotografar uma página", "De um livro de papel, de uma revista", Tile(context, "camera", palette.tileOrange, 38f), arrow = true) { Opener.camera(window, reading = true) })

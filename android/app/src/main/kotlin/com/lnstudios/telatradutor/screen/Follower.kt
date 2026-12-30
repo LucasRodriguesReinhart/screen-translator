@@ -9,6 +9,7 @@ import com.lnstudios.telatradutor.Painter
 import com.lnstudios.telatradutor.Placed
 import com.lnstudios.telatradutor.Placer
 import com.lnstudios.telatradutor.Reader
+import com.lnstudios.telatradutor.blueFirst
 import com.lnstudios.telatradutor.nucleo.Block
 import com.lnstudios.telatradutor.nucleo.Book
 import com.lnstudios.telatradutor.nucleo.Box
@@ -20,10 +21,13 @@ import com.lnstudios.telatradutor.nucleo.PageText
 import com.lnstudios.telatradutor.nucleo.Pixels
 import com.lnstudios.telatradutor.nucleo.ReadingException
 import com.lnstudios.telatradutor.nucleo.Script
+import com.lnstudios.telatradutor.nucleo.Shade
+import com.lnstudios.telatradutor.nucleo.Shift
 import com.lnstudios.telatradutor.nucleo.Stop
 import com.lnstudios.telatradutor.nucleo.Stopped
 import com.lnstudios.telatradutor.nucleo.TranslationException
 import com.lnstudios.telatradutor.nucleo.Watcher
+import com.lnstudios.telatradutor.turn
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.concurrent.Executor
@@ -39,9 +43,9 @@ data class Wanted(val source: String?, val target: String, val automatic: Boolea
 
 /** O que fazer com o que foi lido. Tudo chega na thread das telas. */
 interface Hands {
-    fun show(captions: List<Picture>, touchable: Boolean)
-    /** Tira as legendas; [done] quando elas ja nao saem mais na captura. */
-    fun hide(done: () -> Unit)
+    fun show(captions: List<Picture>, shade: Shade, touchable: Boolean)
+    /** Tira as legendas, e com [all] tambem o tom da tela; [done] quando elas ja nao saem mais na captura. */
+    fun hide(all: Boolean, done: () -> Unit)
     fun busy(on: Boolean)
     /** A pessoa pediu, e nao havia o que traduzir. */
     fun empty()
@@ -83,6 +87,7 @@ class Follower(private val context: Context, private val reader: Reader, private
     private val free = ArrayList<Page>()
     private var stop = Stop()
     private var captions = emptyList<Picture>()
+    private var shade = Shade.None
     private var hiding = false
     private var owed = false
     private var wish: Wish? = null
@@ -115,7 +120,7 @@ class Follower(private val context: Context, private val reader: Reader, private
 
     /** Larga tudo e comeca de novo com a tela de agora. */
     fun restart() {
-        clear()
+        clear(true)
         watcher.reset(now())
         plan()
     }
@@ -139,15 +144,16 @@ class Follower(private val context: Context, private val reader: Reader, private
         }
     }
 
-    private fun clear() {
+    private fun clear(all: Boolean = false) {
         stop.stop()
         stop = Stop()
         owed = false
         busy(false)
-        if (captions.isEmpty()) return
+        if (captions.isEmpty() && !(all && shade != Shade.None)) return
         captions = emptyList()
+        if (all) shade = Shade.None
         hiding = true
-        main.post { hands.hide { eyes.post { hiding = false; if (owed) { owed = false; read(false) } } } }
+        main.post { hands.hide(all) { eyes.post { hiding = false; if (owed) { owed = false; read(false) } } } }
     }
 
     /** O quadro mais novo. Vale ate o proximo: quem chama so o solta depois. */
@@ -160,6 +166,9 @@ class Follower(private val context: Context, private val reader: Reader, private
         // Um video a 60 quadros por segundo nao precisa de 60 olhadas.
         if (now - signedAt >= PACE) sign.run() else eyes.postAtTime(sign, signedAt + PACE)
     }
+
+    /** O Android disse que algo rolou: as legendas saem sem esperar o proximo quadro. */
+    fun moved() { if (wanted.automatic && (captions.isNotEmpty() || !stop.stopped)) act(watcher.moved(now())) }
 
     /** A captura parou: o ultimo quadro ja nao vale. */
     fun blind() { latest = null; eyes.removeCallbacks(sign); eyes.removeCallbacks(tick) }
@@ -200,7 +209,7 @@ class Follower(private val context: Context, private val reader: Reader, private
         wish = null
         val kept = if (around) captions else emptyList()
         val choice = wanted
-        val job = Job(page, mine, what, asked, kept, choice, bars, button, factor, density, opacity)
+        val job = Job(page, mine, what, asked, kept, choice, bars, button, factor, density, opacity, shade)
         if (asked) busy(true)
         work.execute {
             try { if (!mine.stopped) job.run() } catch (_: Stopped) {
@@ -222,7 +231,7 @@ class Follower(private val context: Context, private val reader: Reader, private
     private var working = false
     private fun busy(on: Boolean) { if (working != on) { working = on; main.post { hands.busy(on) } } }
 
-    private inner class Job(val page: Page, val stop: Stop, val what: Wish, val asked: Boolean, val kept: List<Picture>, val choice: Wanted, val bars: List<Box>, val button: Box, val factor: Float, val density: Float, val opacity: Float) {
+    private inner class Job(val page: Page, val stop: Stop, val what: Wish, val asked: Boolean, val kept: List<Picture>, val choice: Wanted, val bars: List<Box>, val button: Box, val factor: Float, val density: Float, val opacity: Float, val was: Shade) {
         private val area = Box(0, 0, page.width, page.height)
 
         fun run() {
@@ -248,17 +257,21 @@ class Follower(private val context: Context, private val reader: Reader, private
             val right = Script.isRightToLeft(choice.target)
             // Pedida com um toque, a tela fica parada embaixo ate outro toque: a legenda pode ser opaca. Sozinha, ela deixa o dedo passar.
             val through = if (choice.automatic) opacity else 1f
+            // No meio de uma pagina ja traduzida o tom nao muda.
+            val shade = if (through >= 1f) Shade.None else if (kept.isNotEmpty()) was else was.next(placed.mapNotNull { p -> p.caption.block.look?.let { it to p.caption.box.area } }, through)
             val painter = Painter(context)
-            val new = placed.map { stop.check(); draw(painter, it, right, through) }
+            val new = placed.map { stop.check(); draw(painter, it, right, through, shade) }
             stop.check()
             eyes.post {
                 if (stop.stopped || this@Follower.stop !== stop) return@post
                 busy(false)
                 captions = kept + new
-                watcher.shown(captions.map { it.placed.caption.box }, new.isNotEmpty(), now())
+                val shift = if (shade != was) Shift(was, shade, through) else null
+                this@Follower.shade = shade
+                watcher.shown(captions.map { it.placed.caption.box }, new.isNotEmpty(), now(), shift)
                 plan()
                 val all = captions
-                main.post { if (!stop.stopped) { if (new.isNotEmpty()) hands.show(all, !choice.automatic) else if (asked) hands.empty() } }
+                main.post { if (!stop.stopped) { if (new.isNotEmpty()) hands.show(all, shade, !choice.automatic) else if (asked) hands.empty() } }
             }
         }
 
@@ -272,7 +285,7 @@ class Follower(private val context: Context, private val reader: Reader, private
         private fun options() = (density / factor).let { LayoutOptions(choice.scale, smallest = 10.5f * it, largest = 220 * it, comfortable = (300 * it).roundToInt()) }
 
         /** Desenha na medida do aparelho, mesmo que a captura seja menor: a letra fica nitida. */
-        private fun draw(painter: Painter, placed: Placed, right: Boolean, through: Float): Picture {
+        private fun draw(painter: Painter, placed: Placed, right: Boolean, through: Float, shade: Shade): Picture {
             val box = placed.caption.box
             val x = floor(box.x * factor).toInt()
             val y = floor(box.y * factor).toInt()
@@ -286,7 +299,9 @@ class Follower(private val context: Context, private val reader: Reader, private
             if (through < 1f) {
                 val points = ByteBuffer.allocateDirect(w * h * 4)
                 image.copyPixelsToBuffer(points)
-                Eye.veil(page.pixels, box, points, w, h, through)
+                if (blueFirst) turn(points)
+                Eye.veil(page.pixels, box, points, w, h, through, was, shade)
+                if (blueFirst) turn(points)
                 points.rewind()
                 image.copyPixelsFromBuffer(points)
             }

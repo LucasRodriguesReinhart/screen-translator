@@ -124,5 +124,18 @@ fun pixelsOf(picture: Bitmap): Pixels {
     val source = if (picture.config == Bitmap.Config.ARGB_8888) picture else picture.copy(Bitmap.Config.ARGB_8888, false)
     val data = ByteBuffer.allocateDirect(source.rowBytes * source.height)
     source.copyPixelsToBuffer(data)
+    if (blueFirst) turn(data)
     return Pixels(data, source.width, source.height, source.rowBytes)
+}
+
+/** Num aparelho o vermelho vem sempre primeiro na memoria; no computador que roda os testes de tela, nem sempre. */
+val blueFirst: Boolean by lazy {
+    val one = ByteBuffer.allocateDirect(4)
+    Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).apply { setPixel(0, 0, 0xFFFF0000.toInt()) }.copyPixelsToBuffer(one)
+    one.get(0).toInt() == 0
+}
+
+/** Troca o vermelho com o azul. */
+fun turn(data: ByteBuffer) {
+    for (i in 0 until data.capacity() step 4) { val red = data.get(i); data.put(i, data.get(i + 2)); data.put(i + 2, red) }
 }

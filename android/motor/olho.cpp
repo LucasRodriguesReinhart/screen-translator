@@ -311,10 +311,10 @@ void sign(const Image& image, int cell, uint8_t* into) {
 
 // ---- a legenda que nao pode ser opaca ----
 
-// Quanto do original se aceita ver atraves da legenda, em troca de um fundo mais perto do dele (de 0 a 255).
-static constexpr float Ghost = 14;
+// Quanto do original se aceita ver atraves da legenda, em troca de um fundo mais perto do dele (de 0 a 255). O mesmo de Shade.kt.
+static constexpr float Ghost = 5;
 
-void veil(const Image& image, Rect box, uint8_t* paint, int width, int height, float opacity) {
+void veil(const Image& image, Rect box, uint8_t* paint, int width, int height, float opacity, Shade was, Shade is) {
     Rect area = box.cut(image);
     if (area.empty() || width <= 0 || height <= 0 || opacity >= 1) return;
     float through = 1 - opacity;
@@ -331,8 +331,8 @@ void veil(const Image& image, Rect box, uint8_t* paint, int width, int height, f
         for (int n = counts[c][0]; n <= few && darkest < 255; n += counts[c][darkest]) darkest++;
         for (int n = counts[c][255]; n <= few && lightest > 0; n += counts[c][lightest]) lightest--;
         // O mais claro que da para mostrar por igual em cima do ponto mais escuro, e o mais escuro em cima do mais claro.
-        high[c] = std::min(255.f, 255 * opacity + through * (float)darkest + Ghost);
-        low[c] = std::max(0.f, through * (float)lightest - Ghost);
+        high[c] = std::min(255.f, 255 * opacity + through * ((float)darkest - was.plus) / was.times + Ghost);
+        low[c] = std::max(0.f, through * ((float)lightest - was.plus) / was.times - Ghost);
         if (low[c] > high[c]) low[c] = high[c] = (low[c] + high[c]) / 2;
     }
     bool same = width == box.w && height == box.h;
@@ -358,8 +358,9 @@ void veil(const Image& image, Rect box, uint8_t* paint, int width, int height, f
             }
             for (int c = 0; c < 3; c++) {
                 // As cores vem multiplicadas pela transparencia, como o Android as guarda.
-                float wanted = std::clamp((float)out[c] * 255 / (float)a, low[c], high[c]);
-                float shown = std::clamp((wanted - through * under[c]) / opacity, 0.f, 255.f);
+                float color = ((float)out[c] * 255 / (float)a - was.plus) / was.times * is.times + is.plus;
+                float below = (under[c] - was.plus) / was.times;
+                float shown = std::clamp((std::clamp(color, low[c], high[c]) - through * below) / opacity, 0.f, 255.f);
                 out[c] = (uint8_t)(shown * (float)a / 255 + .5f);
             }
         }
