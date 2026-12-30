@@ -1,0 +1,111 @@
+// A ponte com o Kotlin (classe Marian). Erro vira IOException com a mensagem; nenhum texto passa daqui para fora.
+#include <jni.h>
+#include "modelo.h"
+#include "olho.h"
+
+using motor::Model;
+
+static Model& at(jlong handle) { return *reinterpret_cast<Model*>(handle); }
+
+static std::string bytesOf(JNIEnv* env, jbyteArray array) {
+    std::string text;
+    if (array) {
+        text.resize((size_t)env->GetArrayLength(array));
+        env->GetByteArrayRegion(array, 0, (jsize)text.size(), (jbyte*)text.data());
+    }
+    return text;
+}
+
+static std::vector<int32_t> intsOf(JNIEnv* env, jintArray array) {
+    std::vector<int32_t> ids(array ? (size_t)env->GetArrayLength(array) : 0);
+    if (!ids.empty()) env->GetIntArrayRegion(array, 0, (jsize)ids.size(), (jint*)ids.data());
+    return ids;
+}
+
+static jintArray toInts(JNIEnv* env, const std::vector<int32_t>& ids) {
+    jintArray array = env->NewIntArray((jsize)ids.size());
+    if (array) env->SetIntArrayRegion(array, 0, (jsize)ids.size(), (const jint*)ids.data());
+    return array;
+}
+
+template <class T, class F> static T guarded(JNIEnv* env, T otherwise, F work) {
+    try { return work(); }
+    catch (const std::exception& e) {
+        if (jclass type = env->FindClass("java/io/IOException")) env->ThrowNew(type, e.what());
+        return otherwise;
+    }
+}
+
+#define PONTE(tipo, nome) extern "C" JNIEXPORT tipo JNICALL Java_com_lnstudios_telatradutor_nucleo_Marian_##nome
+
+PONTE(jlong, open)(JNIEnv* env, jclass, jbyteArray model, jbyteArray from, jbyteArray to, jbyteArray shortlist) {
+    return guarded<jlong>(env, 0, [&] { return reinterpret_cast<jlong>(new Model(bytesOf(env, model), bytesOf(env, from), bytesOf(env, to), bytesOf(env, shortlist))); });
+}
+
+PONTE(void, close)(JNIEnv*, jclass, jlong handle) { delete reinterpret_cast<Model*>(handle); }
+
+PONTE(jintArray, encode)(JNIEnv* env, jclass, jlong handle, jbyteArray clean) {
+    return guarded<jintArray>(env, nullptr, [&] { return toInts(env, at(handle).from().encode(bytesOf(env, clean))); });
+}
+
+PONTE(jintArray, run)(JNIEnv* env, jclass, jlong handle, jintArray ids, jintArray corrections) {
+    return guarded<jintArray>(env, nullptr, [&] {
+        auto fixes = intsOf(env, corrections);
+        return toInts(env, at(handle).run(intsOf(env, ids), (const motor::Correction*)fixes.data(), (int)fixes.size() / 3));
+    });
+}
+
+// O texto dos pedacos, em UTF-8, com 0 antes de cada pedaco que comeca palavra: o Kotlin sabe onde partir.
+PONTE(jbyteArray, words)(JNIEnv* env, jclass, jlong handle, jintArray ids) {
+    return guarded<jbyteArray>(env, nullptr, [&] {
+        auto& vocabulary = at(handle).to();
+        std::string text;
+        for (int32_t id : intsOf(env, ids)) {
+            if (id < 0 || id >= vocabulary.count()) continue;
+            if (vocabulary.startsWord(id)) text.push_back('\0');
+            text.push_back('\1');
+            vocabulary.append(id, text);
+        }
+        jbyteArray array = env->NewByteArray((jsize)text.size());
+        if (array) env->SetByteArrayRegion(array, 0, (jsize)text.size(), (const jbyte*)text.data());
+        return array;
+    });
+}
+
+PONTE(jint, find)(JNIEnv* env, jclass, jlong handle, jbyteArray piece) { return at(handle).to().find(bytesOf(env, piece)); }
+
+PONTE(void, punish)(JNIEnv*, jclass, jlong handle, jint id, jfloat points) { at(handle).punish(id, points); }
+
+// ---- olho ----
+
+#define OLHO(tipo, nome) extern "C" JNIEXPORT tipo JNICALL Java_com_lnstudios_telatradutor_nucleo_Eye_##nome
+
+static olho::Image imageOf(JNIEnv* env, jobject data, jint width, jint height, jint stride) {
+    return {(const uint8_t*)env->GetDirectBufferAddress(data), width, height, stride};
+}
+
+OLHO(void, look)(JNIEnv* env, jclass, jobject data, jint width, jint height, jint stride, jintArray lines, jint lineHeight, jfloat letter, jintArray out) {
+    auto image = imageOf(env, data, width, height, stride);
+    auto numbers = intsOf(env, lines);
+    std::vector<olho::Rect> rects(numbers.size() / 4);
+    for (size_t i = 0; i < rects.size(); i++) rects[i] = {numbers[i * 4], numbers[i * 4 + 1], numbers[i * 4 + 2], numbers[i * 4 + 3]};
+    if (!image.data || rects.empty()) return;
+    auto l = olho::look(image, rects, lineHeight, letter);
+    const jint found[9] = {l.background, l.foreground, l.outline, l.weight, l.room.x, l.room.y, l.room.w, l.room.h, l.inset};
+    env->SetIntArrayRegion(out, 0, 9, found);
+}
+
+OLHO(jintArray, behind)(JNIEnv* env, jclass, jobject data, jint width, jint height, jint stride, jint x, jint y, jint w, jint h, jint lineHeight, jint ink, jint edge) {
+    auto image = imageOf(env, data, width, height, stride);
+    if (!image.data) return toInts(env, {1, 1, 0});
+    return toInts(env, olho::behind(image, {x, y, w, h}, lineHeight, ink, edge));
+}
+
+OLHO(void, sign)(JNIEnv* env, jclass, jobject data, jint width, jint height, jint stride, jint cell, jbyteArray into) {
+    auto image = imageOf(env, data, width, height, stride);
+    size_t need = (size_t)((width + cell - 1) / cell) * (size_t)((height + cell - 1) / cell) * 2;
+    if (!image.data || (size_t)env->GetArrayLength(into) < need) return;
+    std::vector<uint8_t> cells(need);
+    olho::sign(image, cell, cells.data());
+    env->SetByteArrayRegion(into, 0, (jsize)need, (const jbyte*)cells.data());
+}

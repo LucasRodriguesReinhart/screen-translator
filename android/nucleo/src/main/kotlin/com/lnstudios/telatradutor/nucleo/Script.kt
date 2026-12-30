@@ -1,0 +1,91 @@
+package com.lnstudios.telatradutor.nucleo
+
+import java.text.Normalizer
+
+/** O que as letras dizem de um texto: de que escrita sao, se ha o que traduzir, e a limpeza antes do tradutor. */
+object Script {
+    fun isCjk(c: Char) = c in '\u3040'..'\u30FF' || c in '\u3400'..'\u9FFF' || c in '\uF900'..'\uFAFF' || c in '\uFF00'..'\uFFEF' || c in '\u3000'..'\u303F'
+
+    /** Palpite pela escrita; null quando ela serve a varias linguas. */
+    fun guess(text: String): String? {
+        var kana = 0; var hangul = 0; var han = 0; var cyrillic = 0; var arabic = 0; var hindi = 0; var latin = 0
+        for (c in text) when {
+            c in '\u3041'..'\u30FF' -> kana++
+            c in '\uAC00'..'\uD7A3' -> hangul++
+            c in '\u4E00'..'\u9FFF' -> han++
+            c in '\u0400'..'\u04FF' -> cyrillic++
+            c in '\u0600'..'\u06FF' -> arabic++
+            c in '\u0900'..'\u097F' -> hindi++
+            c.isLetter() -> latin++
+        }
+        return when {
+            kana > 0 -> "ja"
+            hangul > 0 -> "ko"
+            han > 0 && han > latin -> "zh"
+            cyrillic > latin -> "ru"
+            arabic > latin -> "ar"
+            hindi > latin -> "hi"
+            else -> null
+        }
+    }
+
+    /** A escrita vai da direita para a esquerda. */
+    fun isRightToLeft(language: String) = LanguagePack.code(language) == "ar"
+
+    /** Numero, simbolo, uma letra so ou um endereco: nao ha o que traduzir. */
+    fun hasWords(text: String): Boolean {
+        val clean = text.trim()
+        var letters = 0
+        var asian = 0
+        for (c in clean) {
+            if (c.isLetter()) letters++
+            if (c in '\u3041'..'\u9FFF' || c in '\uAC00'..'\uD7A3') asian++
+        }
+        if (letters == 0 || letters == 1 && asian == 0) return false
+        if (clean.length >= 400 || ' ' in clean) return true
+        val low = clean.lowercase()
+        return !(low.startsWith("http") || low.startsWith("www.") || "://" in low || '@' in low && '.' in low)
+    }
+
+    private const val OPENERS = "「『（(【［[〈《“‘"
+    private const val CLOSERS = "」』）)】］]〉》”’"
+
+    /**
+     * Limpa o que o leitor de texto deixa e atrapalha o tradutor: letras de largura dupla, espacos soltos entre letras
+     * japonesas e parenteses ou aspas sem par nas pontas. Nao muda o sentido.
+     */
+    fun clean(text: String): String {
+        val plain = Normalizer.normalize(text, Normalizer.Form.NFKC).trim()
+        val kept = StringBuilder(plain.length)
+        for (i in plain.indices) {
+            if (plain[i] == ' ' && i > 0 && i + 1 < plain.length && isCjk(plain[i - 1]) && isCjk(plain[i + 1])) continue
+            kept.append(plain[i])
+        }
+        var t = kept.toString()
+        while (t.length > 1) {
+            val open = OPENERS.indexOf(t.first())
+            val close = CLOSERS.indexOf(t.last())
+            t = when {
+                open >= 0 && CLOSERS[open] !in t -> t.drop(1).trimStart()
+                close >= 0 && OPENERS[close] !in t -> t.dropLast(1).trimEnd()
+                else -> break
+            }
+        }
+        return t.ifEmpty { text }
+    }
+
+    fun endsSentence(text: String): Boolean {
+        val end = text.trimEnd('"', '\'', ')', ']', '」', '』', '）', '”', '’', '»', ' ')
+        return end.isNotEmpty() && end.last() in ".!?:;…。！？：；"
+    }
+
+    /** Junta duas linhas do mesmo paragrafo. */
+    fun join(a: String, b: String): String = when {
+        a.isEmpty() -> b
+        b.isEmpty() -> a
+        isCjk(a.last()) || isCjk(b.first()) -> a + b
+        // Palavra partida no fim da linha.
+        a.length > 1 && a.last() == '-' && a[a.length - 2].isLowerCase() && b.first().isLowerCase() -> a.dropLast(1) + b
+        else -> "$a $b"
+    }
+}

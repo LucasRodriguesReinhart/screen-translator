@@ -17,9 +17,10 @@ public static class PageText
         foreach (var block in ordered)
         {
             var text = TextFilters.CleanForTranslation(block.Text);
-            bool big = !block.Vertical && block.LineHeight > usual * 1.45 && block.Lines.Count <= 3 && text.Length < 90;
-            // O paragrafo que passou de uma coluna para a outra: o de cima nao acabou e o de baixo comeca no meio da frase.
-            if (!big && pieces.Count > 0 && pieces[^1] is { Kind: PieceKind.Body } above && !TextGrouper.EndsSentence(above.Text) && char.IsLower(text[0])) pieces[^1] = new Piece(TextGrouper.Join(above.Text, text));
+            // Letra bem maior e titulo; um pouco maior tambem, se nao parece frase de paragrafo.
+            bool big = !block.Vertical && block.Lines.Count <= 3 && text.Length < 90 && block.LineHeight > usual * (TextGrouper.EndsSentence(text) || text.Contains(',') ? 1.45 : 1.18);
+            // O paragrafo partido, por uma linha curta ou de uma coluna para a outra: o de cima nao acabou e o de baixo comeca no meio da frase.
+            if (!big && pieces.Count > 0 && pieces[^1] is { Kind: PieceKind.Body } above && char.IsLower(text[0]) && (above.Text.EndsWith(';') || !TextGrouper.EndsSentence(above.Text))) pieces[^1] = new Piece(TextGrouper.Join(above.Text, text));
             else pieces.Add(new Piece(text, big ? PieceKind.Title : PieceKind.Body));
         }
         return Book.Of(new Book(title, pieces));

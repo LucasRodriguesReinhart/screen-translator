@@ -1,0 +1,112 @@
+package com.lnstudios.telatradutor.nucleo
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.awt.Font
+import java.awt.font.FontRenderContext
+import java.io.File
+import kotlin.math.abs
+
+/** As mesmas fontes do aplicativo, desenhadas pelo Java: servem para medir e para fazer paginas de prova. */
+internal object Inter {
+    private val folder = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "src/TelaTradutor.App/Fonts") }.first { it.isDirectory }
+    private val fonts = listOf(400, 600, 700).associateWith { Font.createFont(Font.TRUETYPE_FONT, File(folder, "Inter-$it.ttf")) }
+    fun of(weight: Int, size: Float): Font = fonts.getValue(if (weight < 450) 400 else if (weight < 650) 600 else 700).deriveFont(size)
+    private val context = FontRenderContext(null, true, true)
+    val measurer = TextMeasurer { text, weight -> of(weight, 100f).getStringBounds(text, context).width.toFloat() / 100f }
+}
+
+/** As linhas lidas na tela viram frases, e cada traducao encontra o lugar dela. */
+class ScreenTest {
+    private fun line(text: String, x: Int, y: Int, w: Int, h: Int, vertical: Boolean = false) = Line(Box(x, y, w, h), text, .95f, vertical)
+    private fun texts(vararg lines: Line) = Grouper.group(lines.toList()).joinToString("|") { it.text }
+
+    @Test fun `linhas da mesma frase se juntam`() {
+        assertEquals("今日はとてもいい天気なので、公園へ散歩に行きました。", texts(line("今日はとてもいい天気なので、", 100, 100, 320, 24), line("公園へ散歩に行きました。", 100, 130, 280, 24)))
+        assertEquals("This update improves the overall stability of the application and fixes several known problems.",
+            texts(line("This update improves the overall stability of the", 100, 100, 380, 18), line("application and fixes several known problems.", 100, 122, 350, 18)))
+        assertEquals("明日は雨が降るから傘を持ってね。", texts(line("明日は", 100, 100, 72, 24), line("雨が降るから", 100, 128, 144, 24), line("傘を持ってね。", 100, 156, 168, 24)))
+        assertEquals("Press the button to open the door.", texts(line("Press the button", 100, 100, 130, 18), line("to open the door.", 100, 122, 140, 18)))
+        assertEquals("Press any key|Exit", texts(line("Press any", 100, 100, 90, 20), line("key", 196, 100, 30, 20), line("Exit", 600, 100, 40, 20)))
+        assertEquals("吾輩は猫である名前はまだ無い", texts(line("名前はまだ無い", 100, 60, 30, 200, true), line("吾輩は猫である", 142, 60, 30, 200, true)))
+    }
+
+    @Test fun `itens independentes continuam separados`() {
+        assertEquals("New game|Continue|Options", texts(line("New game", 100, 100, 90, 20), line("Continue", 100, 124, 88, 20), line("Options", 100, 148, 80, 20)))
+        assertEquals("ニューゲーム|コンティニュー|オプション", texts(line("ニューゲーム", 100, 100, 144, 24), line("コンティニュー", 100, 130, 168, 24), line("オプション", 100, 160, 120, 24)))
+        val mixed = Grouper.group(listOf(line("The quick brown fox jumps over the lazy dog.", 100, 100, 344, 17), line("Press any key to continue your adventure", 100, 121, 330, 17),
+            line("Settings were saved", 100, 142, 160, 17), line("Another independent notice here", 100, 163, 250, 17)))
+        assertTrue("${mixed.size}", mixed.size >= 3)
+    }
+
+    @Test fun `a leitura em cima do kanji nao entra na frase`() {
+        val main = line("今日は学校へ行く。", 100, 100, 300, 34)
+        assertEquals("今日は学校へ行く。", texts(main, line("きょう", 102, 84, 60, 14), line("がっこう", 200, 84, 66, 14), line("い", 300, 84, 14, 14)))
+        for (other in listOf(line("ねえ", 100, 76, 44, 22), line("ねえ", 100, 66, 40, 18), line("ねえねえ", 60, 82, 80, 16))) assertEquals(2, Grouper.group(listOf(other, main)).size)
+    }
+
+    private val screen = Box(0, 0, 1080, 2340)
+    private fun block(text: String, translation: String, vararg boxes: Box, look: Look? = null) =
+        Block(boxes.map { Line(it, text) }, false).also { it.translation = translation; it.look = look }
+    private fun arrange(vararg blocks: Block, screen: Box = this.screen, options: LayoutOptions = LayoutOptions()) = Layout(Wrapper(Inter.measurer), screen, blocks.toList(), options).arrange()
+    private fun look(room: Box, inset: Int = 0) = Look(0xFFFFFF, 0, -1, 400, room, inset)
+
+    @Test fun `a traducao copia o lado e o passo das linhas do original`() {
+        fun lines(vararg rows: Pair<Int, Int>) = block("original words", "Uma tradução com tamanho parecido com o do original, em mais de uma linha.", *rows.mapIndexed { i, (x, w) -> Box(x, 200 + i * 60, w, 40) }.toTypedArray())
+        val left = arrange(lines(100 to 700, 100 to 690, 100 to 320)).single()
+        assertEquals(Align.Start, left.align)
+        assertEquals("as linhas na altura das do original", 60, left.leading)
+        assertEquals("a primeira na altura da primeira", 220, left.box.y + left.top + left.leading / 2)
+        assertEquals("o texto comeca onde o original comecava", 100, left.box.x + left.pad)
+        assertEquals(Align.Center, arrange(lines(150 to 600, 100 to 700, 250 to 400)).single().align)
+        assertEquals(Align.End, arrange(lines(350 to 450, 100 to 700, 480 to 320)).single().align)
+        assertEquals("no meio de um botao", Align.Center, arrange(block("Play", "Jogar", Box(200, 300, 80, 40), look = look(Box(160, 280, 160, 80)))).single().align)
+        assertEquals("solta", Align.Start, arrange(block("Play", "Jogar", Box(200, 300, 80, 40), look = look(Box(196, 280, 300, 80)))).single().align)
+    }
+
+    @Test fun `a mais comprida usa o fundo liso em volta antes de encolher, e os itens ficam parecidos`() {
+        val room = Box(290, 290, 420, 80)
+        val roomy = arrange(block("Save", "Configurações", Box(300, 300, 100, 48), look = look(room))).single()
+        assertTrue("no balao, a letra de sempre: $roomy", abs(roomy.fontPx - 48 * .8f) < 1 && room.contains(roomy.box))
+        val items = listOf("Mapa", "Itens", "Equipamentos e acessórios", "Sair", "Configurações gerais")
+        val sizes = arrange(*items.mapIndexed { i, text -> block("Menu", text, Box(40, 100 + i * 64, 300, 44)) }.toTypedArray(), screen = Box(0, 0, 420, 900)).map { it.fontPx }
+        assertEquals(items.size, sizes.size)
+        assertTrue("letras parecidas: $sizes", sizes.max() / sizes.min() < 1.3)
+    }
+
+    @Test fun `pedir letra maior nunca da letra menor, e nenhuma legenda encobre outra`() {
+        val items = listOf("Mapa", "Opções", "Mina", "Equipamento", "Voltar ao jogo", "Configurações")
+        val last = FloatArray(items.size)
+        for (percent in 70..180 step 5) {
+            val menu = items.mapIndexed { i, text -> block("地図", text, Box(100, 160 + i * 72, 96, 48)) }
+            val captions = arrange(*menu.toTypedArray(), options = LayoutOptions(scale = percent / 100f))
+            assertEquals("$percent%", items.size, captions.size)
+            for ((i, item) in menu.withIndex()) {
+                val now = captions.single { it.block === item }.fontPx
+                assertTrue("'${items[i]}': ${last[i]} px, e a $percent% $now px", now > last[i] * .975f)
+                last[i] = now
+            }
+            for (a in captions) for (b in captions) assertTrue(a === b || !a.box.intersects(b.box))
+        }
+        assertTrue("cresce de verdade", last.all { it > 48 * .8f * 1.1f })
+    }
+
+    @Test fun `o texto cabe na caixa e nenhuma palavra e partida`() {
+        val random = java.util.Random(3)
+        val words = "a casa velha ficava no fim da estrada e ninguém lembrava quem tinha morado lá antes do incêndio extraordinariamente devastador".split(' ')
+        repeat(300) { round ->
+            val text = List(1 + random.nextInt(24)) { words[random.nextInt(words.size)] }.joinToString(" ")
+            val height = 24 + random.nextInt(50)
+            val rows = 1 + random.nextInt(4)
+            val x = random.nextInt(500)
+            val y = random.nextInt(1800)
+            val width = 60 + random.nextInt(520)
+            val caption = arrange(block("words", text, *Array(rows) { Box(x, y + it * height * 5 / 4, width, height) })).singleOrNull() ?: return@repeat
+            assertEquals("$round", text, caption.lines.joinToString(" "))
+            assertTrue("$round dentro da tela", screen.contains(caption.box))
+            for (line in caption.lines) assertTrue("$round: '$line' em ${caption.box}", Inter.measurer.width(line, caption.weight) * caption.fontPx <= caption.box.w - caption.pad + 1.5f)
+            assertTrue("$round altura", caption.top + (caption.lines.size - 1) * caption.leading + Layout.lineOf(caption.fontPx) + (caption.leading - Layout.lineOf(caption.fontPx)) / 2 <= caption.box.h + 1)
+        }
+    }
+}

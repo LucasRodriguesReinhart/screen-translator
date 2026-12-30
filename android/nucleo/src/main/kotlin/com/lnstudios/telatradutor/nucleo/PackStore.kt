@@ -1,0 +1,194 @@
+package com.lnstudios.telatradutor.nucleo
+
+import java.io.File
+import java.io.FilterInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URI
+import java.security.MessageDigest
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.zip.GZIPInputStream
+
+/** Falha que chega a pessoa; a mensagem ja esta pronta para ela. */
+open class TranslationException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** Falta um idioma, e baixa-lo gastaria o plano de dados: quem decide e a pessoa. */
+class PackMissing(val packs: List<LanguagePack>) : TranslationException("Falta baixar um idioma.")
+
+/** Andamento de um idioma que esta sendo baixado. */
+data class PackProgress(val pack: LanguagePack, val done: Long, val total: Long) {
+    val share get() = if (total == 0L) 0f else (done.toFloat() / total).coerceIn(0f, 1f)
+}
+
+/**
+ * Os idiomas guardados neste aparelho. Cada um e baixado uma vez, do site da Mozilla, na primeira vez em que e preciso. Baixar
+ * nao envia nenhum texto. Nada entra em uso sem conferir tamanho e SHA-256.
+ */
+class PackStore(private val folder: File, private val open: (String) -> InputStream = ::fetch) {
+    private class Download(val pack: LanguagePack) {
+        var done = 0L
+        var failure: TranslationException? = null
+        var over = false
+        @Volatile var cancelled = false
+    }
+
+    private val lock = Object()
+    private val running = LinkedHashMap<String, Download>()
+    private val watchers = CopyOnWriteArrayList<() -> Unit>()
+
+    /** Esperas entre as tentativas de uma ligacao que caiu. */
+    var retryWaits = longArrayOf(1000, 4000)
+
+    /** Um download comecou, andou ou terminou, ou um idioma foi apagado. Chega em qualquer thread. */
+    fun watch(watcher: () -> Unit): () -> Unit {
+        watchers += watcher
+        return { watchers -= watcher }
+    }
+
+    private fun changed() = watchers.forEach { it() }
+
+    fun folderOf(pack: LanguagePack) = File(folder, pack.id)
+
+    fun has(pack: LanguagePack) = pack.files.all { File(folderOf(pack), it.fileName).length() == it.bytes }
+
+    /** O que falta baixar para traduzir de uma lingua a outra; null se nao ha caminho. */
+    fun missing(source: String, target: String) = LanguagePack.route(source, target)?.filterNot { has(it) }
+
+    val downloading: PackProgress?
+        get() = synchronized(lock) {
+            if (running.isEmpty()) null
+            else PackProgress(running.values.first().pack, running.values.sumOf { it.done }, running.values.sumOf { it.pack.downloadBytes })
+        }
+
+    fun progressOf(pack: LanguagePack) = synchronized(lock) { running[pack.id]?.let { PackProgress(pack, it.done, pack.downloadBytes) } }
+
+    /** Comeca a baixar, se falta e ninguem esta baixando. */
+    fun start(pack: LanguagePack) { if (!has(pack)) begin(pack) }
+
+    private fun begin(pack: LanguagePack): Download = synchronized(lock) {
+        running.getOrPut(pack.id) { Download(pack).also { Thread({ download(it) }, "idioma ${pack.id}").start() } }
+    }
+
+    /** Espera o idioma estar no aparelho. Dois pedidos ao mesmo tempo esperam o mesmo download. */
+    fun ensure(pack: LanguagePack, stop: Stop = Stop()) {
+        if (has(pack)) return
+        val download = begin(pack)
+        synchronized(lock) { while (!download.over && !stop.stopped) lock.wait(200) }
+        stop.check()
+        download.failure?.let { throw it }
+    }
+
+    fun cancel(pack: LanguagePack) { synchronized(lock) { running[pack.id]?.cancelled = true } }
+
+    private fun download(download: Download) {
+        val pack = download.pack
+        changed()
+        try {
+            val target = folderOf(pack)
+            if (!target.isDirectory && !target.mkdirs()) throw FullDisk()
+            var before = 0L
+            for (file in pack.files) {
+                val path = File(target, file.fileName)
+                if (path.length() != file.bytes) receive(download, file, path, before)
+                before += file.packed
+                report(download, before)
+            }
+        } catch (e: Exception) {
+            download.failure = when (e) {
+                is FullDisk -> TranslationException("Não foi possível guardar o idioma. Veja se há espaço livre no aparelho.", e)
+                is Stopped -> TranslationException("O download foi cancelado.", e)
+                else -> TranslationException("Não foi possível baixar o idioma. Verifique a internet e tente de novo.", e)
+            }
+        } finally {
+            synchronized(lock) {
+                download.over = true
+                running.remove(pack.id)
+                lock.notifyAll()
+            }
+            changed()
+        }
+    }
+
+    private class FullDisk(cause: Throwable? = null) : IOException(cause)
+
+    private fun receive(download: Download, file: PackFile, path: File, before: Long) {
+        val partial = File(path.path + ".parcial")
+        var attempt = 0
+        while (true) {
+            try {
+                copy(download, file, partial, before)
+                if (!partial.renameTo(path)) throw FullDisk()
+                return
+            } catch (e: IOException) {
+                if (e is FullDisk || attempt >= retryWaits.size) throw e
+                Thread.sleep(retryWaits[attempt++])
+                if (download.cancelled) throw Stopped()
+            } finally { partial.delete() }
+        }
+    }
+
+    private fun copy(download: Download, file: PackFile, partial: File, before: Long) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        var total = 0L
+        var passed = 0L
+        val counted = object : FilterInputStream(open(download.pack.url(file))) {
+            override fun read(b: ByteArray, off: Int, len: Int) = super.read(b, off, len).also { if (it > 0) passed += it }
+        }
+        GZIPInputStream(counted, 1 shl 16).use { input ->
+            val output = try { partial.outputStream() } catch (e: IOException) { throw FullDisk(e) }
+            output.use {
+                val buffer = ByteArray(1 shl 16)
+                while (true) {
+                    if (download.cancelled) throw Stopped()
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    total += n
+                    // Arquivo que se abre em mais do que o publicado nao e o nosso: para antes de encher o disco.
+                    if (total > file.bytes) throw IOException("veio mais do que o publicado")
+                    digest.update(buffer, 0, n)
+                    try { output.write(buffer, 0, n) } catch (e: IOException) { throw FullDisk(e) }
+                    report(download, before + passed)
+                }
+            }
+        }
+        if (total != file.bytes) throw IOException("veio menos do que o publicado")
+        val sum = digest.digest().joinToString("") { "%02x".format(it) }
+        if (sum != file.sha256) throw IOException("a soma SHA-256 nao confere")
+    }
+
+    private fun report(download: Download, done: Long) {
+        synchronized(lock) {
+            // De um em um por cento: mais que isso so faria a tela trabalhar.
+            val total = download.pack.downloadBytes
+            if (done < total && done - download.done in 0 until total / 100) return
+            download.done = done.coerceAtMost(total)
+        }
+        changed()
+    }
+
+    /** Apaga um idioma baixado. Falso se ele esta sendo baixado. */
+    fun remove(pack: LanguagePack): Boolean {
+        synchronized(lock) { if (pack.id in running) return false }
+        folderOf(pack).deleteRecursively()
+        changed()
+        return !has(pack)
+    }
+
+    val downloaded get() = LanguagePack.all.filter { has(it) }
+
+    companion object {
+        private fun fetch(url: String): InputStream {
+            val connection = URI(url).toURL().openConnection() as HttpURLConnection
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 20_000
+            // Sem isto o Android pede e abre outra compressao por cima da nossa.
+            connection.setRequestProperty("Accept-Encoding", "identity")
+            if (connection.responseCode != 200) {
+                connection.disconnect()
+                throw IOException("resposta ${connection.responseCode}")
+            }
+            return connection.inputStream
+        }
+    }
+}
