@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- O mesmo desenho de tools/icone/icone.svg: o balao com a linha original (azul clara) e a traduzida (laranja). -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:scaleX="0.72" android:scaleY="0.72" android:translateX="18" android:translateY="17.4">
-        <path android:fillColor="#FFFFFF" android:pathData="M34,21 H66 C75.4,21 81,26.6 81,36 V54 C81,63.4 75.4,69 66,69 H49 L35.5,80.2 C33.6,81.8 31,80.5 31,78 V68.9 C23.4,68.2 19,62.7 19,54 V36 C19,26.6 24.6,21 34,21 Z" />
-        <path android:pathData="M34,38.5 H66" android:strokeColor="#A9C8F7" android:strokeLineCap="round" android:strokeWidth="7.5" />
-        <path android:pathData="M34,52.5 H54" android:strokeColor="#FF8A1F" android:strokeLineCap="round" android:strokeWidth="7.5" />
-    </group>
+<!-- Feito por tools/icone/gerar.js. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#07328F" android:fillAlpha="0.32" android:fillType="evenOdd" android:pathData="M48.54,48.04 C52.88,48.04 56.35,49.59 58.83,52.32 C59.2,49.84 60.69,48.35 63.17,48.35 C66.02,48.35 67.7,50.09 67.7,52.94 V67.2 C67.7,72.28 69.87,75.75 74.21,78.23 C75.45,78.98 75.01,80.71 73.53,80.71 C68.13,80.71 63.67,79.1 60.69,75.38 C57.72,78.23 53.5,79.85 48.54,79.85 C39.49,79.85 32.79,73.03 32.79,63.91 C32.79,54.8 39.49,48.04 48.54,48.04 Z M50.21,56.41 C45.81,56.41 42.65,59.51 42.65,63.91 C42.65,68.31 45.81,71.41 50.21,71.41 C54.62,71.41 57.78,68.31 57.78,63.91 C57.78,59.51 54.62,56.41 50.21,56.41 Z" />
+    <path android:fillColor="#07328F" android:fillAlpha="0.32" android:pathData="M34.65,42.46 C35.83,35.64 39.86,31.49 44.82,31.49 C48.42,31.49 50.77,33.22 53.13,34.83 C55.11,36.2 56.6,37 58.21,37 C60.69,37 62.18,35.21 63.17,32.48 C63.67,31.11 66.64,31.36 66.64,33.22 C66.02,40.04 62.43,44.63 57.22,44.63 C53.62,44.63 51.27,42.89 48.91,41.28 C46.93,39.92 45.44,39.11 43.83,39.11 C41.22,39.11 39.61,41.03 38.37,43.76 C37.63,45.25 34.4,44.51 34.65,42.46 Z" />
+    <path android:fillType="evenOdd" android:pathData="M48.54,45.94 C52.88,45.94 56.35,47.49 58.83,50.22 C59.2,47.74 60.69,46.25 63.17,46.25 C66.02,46.25 67.7,47.99 67.7,50.84 V65.1 C67.7,70.18 69.87,73.65 74.21,76.13 C75.45,76.88 75.01,78.61 73.53,78.61 C68.13,78.61 63.67,77 60.69,73.28 C57.72,76.13 53.5,77.75 48.54,77.75 C39.49,77.75 32.79,70.93 32.79,61.81 C32.79,52.7 39.49,45.94 48.54,45.94 Z M50.21,54.31 C45.81,54.31 42.65,57.41 42.65,61.81 C42.65,66.21 45.81,69.31 50.21,69.31 C54.62,69.31 57.78,66.21 57.78,61.81 C57.78,57.41 54.62,54.31 50.21,54.31 Z">
+        <aapt:attr name="android:fillColor"><gradient android:startX="54" android:startY="45.6" android:endX="54" android:endY="78.5" android:startColor="#FFFFFF" android:endColor="#DCE9FF" /></aapt:attr>
+    </path>
+    <path android:pathData="M34.65,40.36 C35.83,33.54 39.86,29.39 44.82,29.39 C48.42,29.39 50.77,31.12 53.13,32.73 C55.11,34.1 56.6,34.9 58.21,34.9 C60.69,34.9 62.18,33.11 63.17,30.38 C63.67,29.01 66.64,29.26 66.64,31.12 C66.02,37.94 62.43,42.53 57.22,42.53 C53.62,42.53 51.27,40.79 48.91,39.18 C46.93,37.82 45.44,37.01 43.83,37.01 C41.22,37.01 39.61,38.93 38.37,41.66 C37.63,43.15 34.4,42.41 34.65,40.36 Z">
+        <aapt:attr name="android:fillColor"><gradient android:startX="34.3" android:startY="29.5" android:endX="66.5" android:endY="42.5" android:startColor="#FFB347" android:endColor="#FF7A0F" /></aapt:attr>
+    </path>
 </vector>

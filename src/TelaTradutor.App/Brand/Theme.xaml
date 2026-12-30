@@ -18,18 +18,13 @@
     <SolidColorBrush x:Key="PlacaLinha" Color="#424246"/>
     <SolidColorBrush x:Key="PlacaCampo" Color="#48787880"/>
 
-    <!-- O sinal do programa, o mesmo do icone: um balao com o original em branco apagado e a traducao em laranja. -->
+    <!-- O sinal do programa, o mesmo do icone: o "a" que tambem e um balao de fala, com o til em laranja. Feito por tools/icone/gerar.js. -->
     <DrawingImage x:Key="Marca">
         <DrawingImage.Drawing>
             <DrawingGroup>
-                <GeometryDrawing Geometry="M0,31 C0,9 9,0 31,0 H69 C91,0 100,9 100,31 V69 C100,91 91,100 69,100 H31 C9,100 0,91 0,69 Z">
-                    <GeometryDrawing.Brush>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#3C8DFF" Offset="0"/><GradientStop Color="#0A5FE8" Offset="1"/></LinearGradientBrush>
-                    </GeometryDrawing.Brush>
-                </GeometryDrawing>
-                <GeometryDrawing Brush="White" Geometry="M34,21 H66 C75.4,21 81,26.6 81,36 V54 C81,63.4 75.4,69 66,69 H49 L35.5,80.2 C33.6,81.8 31,80.5 31,78 V68.9 C23.4,68.2 19,62.7 19,54 V36 C19,26.6 24.6,21 34,21 Z"/>
-                <GeometryDrawing Geometry="M34,38.5 H66"><GeometryDrawing.Pen><Pen Brush="#A9C8F7" Thickness="7.5" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen></GeometryDrawing>
-                <GeometryDrawing Geometry="M34,52.5 H54"><GeometryDrawing.Pen><Pen Brush="#FF8A1F" Thickness="7.5" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen></GeometryDrawing>
+                <GeometryDrawing Geometry="F1 M0,31 C0,9 9,0 31,0 H69 C91,0 100,9 100,31 V69 C100,91 91,100 69,100 H31 C9,100 0,91 0,69 Z"><GeometryDrawing.Brush><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#3C8DFF" Offset="0"/><GradientStop Color="#0A4FD8" Offset="1"/></LinearGradientBrush></GeometryDrawing.Brush></GeometryDrawing>
+                <GeometryDrawing Geometry="M43,36.5 C50,36.5 55.6,39 59.6,43.4 C60.2,39.4 62.6,37 66.6,37 C71.2,37 73.9,39.8 73.9,44.4 V67.4 C73.9,75.6 77.4,81.2 84.4,85.2 C86.4,86.4 85.7,89.2 83.3,89.2 C74.6,89.2 67.4,86.6 62.6,80.6 C57.8,85.2 51,87.8 43,87.8 C28.4,87.8 17.6,76.8 17.6,62.1 C17.6,47.4 28.4,36.5 43,36.5 Z M45.7,50 C38.6,50 33.5,55 33.5,62.1 C33.5,69.2 38.6,74.2 45.7,74.2 C52.8,74.2 57.9,69.2 57.9,62.1 C57.9,55 52.8,50 45.7,50 Z"><GeometryDrawing.Brush><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#FFFFFF" Offset="0"/><GradientStop Color="#DCE9FF" Offset="1"/></LinearGradientBrush></GeometryDrawing.Brush></GeometryDrawing>
+                <GeometryDrawing Geometry="F1 M20.6,27.5 C22.5,16.5 29,9.8 37,9.8 C42.8,9.8 46.6,12.6 50.4,15.2 C53.6,17.4 56,18.7 58.6,18.7 C62.6,18.7 65,15.8 66.6,11.4 C67.4,9.2 72.2,9.6 72.2,12.6 C71.2,23.6 65.4,31 57,31 C51.2,31 47.4,28.2 43.6,25.6 C40.4,23.4 38,22.1 35.4,22.1 C31.2,22.1 28.6,25.2 26.6,29.6 C25.4,32 20.2,30.8 20.6,27.5 Z"><GeometryDrawing.Brush><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FFB347" Offset="0"/><GradientStop Color="#FF7A0F" Offset="1"/></LinearGradientBrush></GeometryDrawing.Brush></GeometryDrawing>
             </DrawingGroup>
         </DrawingImage.Drawing>
     </DrawingImage>

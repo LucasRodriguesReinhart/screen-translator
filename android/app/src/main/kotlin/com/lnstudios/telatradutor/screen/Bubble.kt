@@ -173,12 +173,15 @@ open class Bubble(context: Context, private var right: Boolean, private var leve
         canvas.drawCircle(c, c + dpf(1f), r + dpf(5.5f), dusk)
         shine.alpha = a
         canvas.drawCircle(c, c, r, shine)
-        val icon = dpf(25f)
+        val icon = dpf(28f)
         // Passo a passo, e nao a cada quadro: cada desenho nosso faz o Android compor e copiar a tela inteira de novo, bem na hora de ler.
         if (busy) {
             Spinner.spokes(canvas, paint, c, c, dpf(28f), -1, drawingTime)
             if (isShown) postInvalidateDelayed(Spinner.SPOKE)
-        } else Icons.draw(canvas, "conversa", c - icon / 2, c - icon / 2 + dpf(.6f), icon, fade(-1, shown), 2f)
+        } else {
+            Icons.draw(canvas, "marca", c - icon / 2, c - icon / 2, icon, fade(-1, shown))
+            Icons.draw(canvas, "til", c - icon / 2, c - icon / 2, icon, fade(0xFFFFA33A.toInt(), shown))
+        }
         if (live) {
             val x = c + r * .7f * if (right) -1 else 1
             val y = c - r * .7f
