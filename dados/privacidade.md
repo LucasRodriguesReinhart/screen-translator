@@ -34,6 +34,8 @@ Ela vem desligada. Só vale se você ligar **Ajudar a treinar a IA**, na primeir
 
 **O que não entra:** a imagem da tela, o nome do aplicativo ou do site, a data, o seu nome e qualquer identificação do aparelho. Textos em que o aplicativo reconhece e-mail, telefone, CPF, cartão, endereço de site, nome de perfil ou código ficam de fora. Esse filtro é automático e pode deixar passar alguma coisa: por isso você vê o caderno inteiro antes de enviar.
 
+No computador, as traduções feitas pelo Google, pelo DeepL ou por outro serviço que você escolher também não entram: só a sua correção, se você fizer uma.
+
 **Para onde vai:** para lugar nenhum sozinho. O caderno fica no seu aparelho. Se quiser ajudar, você toca em **Enviar o caderno**, vê o arquivo e escolhe por onde mandar à LN STUDIOS. Se um dia o envio passar a ser automático, a permissão de hoje não vale para isso: o aplicativo pergunta de novo.
 
 **Para que serve:** só para ensinar o tradutor a traduzir melhor. Não vendemos, não usamos em anúncio e não tentamos descobrir quem escreveu.

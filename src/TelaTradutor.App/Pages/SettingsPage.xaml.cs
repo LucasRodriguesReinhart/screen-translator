@@ -39,7 +39,7 @@ public partial class SettingsPage : UserControl, IShellPage
     private readonly Dictionary<ProviderKind, string> _keys = new();
     private ProviderKind _provider;
     private AccentColor _accent;
-    private bool _savedConsent;
+    private bool _savedConsent, _savedTraining;
     private bool _ready;
     private bool _pending, _lit;
     private bool _live;
@@ -50,6 +50,10 @@ public partial class SettingsPage : UserControl, IShellPage
 
     /// <summary>As preferencias foram gravadas.</summary>
     public event Action? Saved;
+    /// <summary>A pessoa quer ler os termos ou a politica.</summary>
+    public event Action<Legal.Document>? ReadRequested;
+    /// <summary>O caderno de treino. So e chamado com a permissao ligada: sem ela, nem a pasta e tocada.</summary>
+    internal Func<TrainingNotebook>? Notebook { get; set; }
     /// <summary>Passou a haver, ou deixou de haver, mudanca por salvar (ou como salva-la).</summary>
     public event Action? PendingChanged;
 
@@ -105,6 +109,8 @@ public partial class SettingsPage : UserControl, IShellPage
         if (_session != null) Languages.Show(_session.Local.Packs, Current.TargetLanguage);
         // A permissao de envio tambem muda fora daqui (na pergunta ao ligar): o rascunho acompanha.
         if (Current.OnlineConsent != _savedConsent) Consent.IsChecked = _savedConsent = Current.OnlineConsent;
+        if (Current.Training != _savedTraining) Training.IsChecked = _savedTraining = Current.Training;
+        ShowNotebook();
         ForgetButton.Visibility = Visibility.Visible;
         Forgotten.Visibility = Visibility.Collapsed;
         Touched();
@@ -231,6 +237,7 @@ public partial class SettingsPage : UserControl, IShellPage
         ForceGdi.IsChecked = s.ForceGdiCapture;
 
         Consent.IsChecked = _savedConsent = s.OnlineConsent;
+        Training.IsChecked = _savedTraining = s.Training;
         PauseSensitive.IsChecked = s.PauseOnSensitive;
         KeepLog.IsChecked = s.KeepLog;
         SensitiveTitles.Text = string.Join(", ", s.SensitiveTitles);
@@ -370,6 +377,41 @@ public partial class SettingsPage : UserControl, IShellPage
         else if (problem == null) block.Text = "";
     }
 
+    // ---- caderno de treino ----
+
+    private void ShowNotebook()
+    {
+        int count = Current.Training && Notebook != null ? Notebook().Count : 0;
+        NotebookPanel.Visibility = Current.Training ? Visibility.Visible : Visibility.Collapsed;
+        NotebookCount.Text = count == 0 ? "Caderno vazio" : count == 1 ? "Caderno com 1 trecho" : $"Caderno com {count:N0} trechos";
+        NotebookView.Visibility = NotebookSend.Visibility = NotebookClear.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void ClearNotebook()
+    {
+        bool gone = Notebook?.Invoke().Clear() ?? true;
+        NotebookNotice.Say(gone ? "O caderno de treino foi apagado." : "Não foi possível apagar o caderno: o arquivo está aberto em outro programa.", problem: !gone);
+    }
+
+    private void OnNotebookView(object sender, RoutedEventArgs e)
+    {
+        if (!LegalLayer.Go(Notebook!().Path)) NotebookNotice.Say("O Windows não encontrou um programa para abrir o caderno.", problem: true);
+    }
+
+    private void OnNotebookSend(object sender, RoutedEventArgs e)
+    {
+        if (LegalLayer.Go("explorer.exe", $"/select,\"{Notebook!().Path}\"")) NotebookNotice.Say("O arquivo está selecionado no Explorador. Mande-o à LN STUDIOS por onde preferir. Não o publique: ele tem partes do que você leu.", stay: true);
+    }
+
+    private void OnNotebookClear(object sender, RoutedEventArgs e)
+    {
+        ClearNotebook();
+        ShowNotebook();
+    }
+
+    private void OnTerms(object sender, RoutedEventArgs e) => ReadRequested?.Invoke(Legal.Document.Terms);
+    private void OnPrivacy(object sender, RoutedEventArgs e) => ReadRequested?.Invoke(Legal.Document.Privacy);
+
     private void OnForget(object sender, RoutedEventArgs e)
     {
         if (!ForgetAll()) return;
@@ -386,7 +428,7 @@ public partial class SettingsPage : UserControl, IShellPage
 
     private void OnDefaults(object sender, RoutedEventArgs e)
     {
-        Fill(new AppSettings { OnlineConsent = Current.OnlineConsent, Provider = Current.Provider, ContextAiBaseUrl = AiUrl.Text, ContextAiModelName = AiModel.Text, ContextAiKey = AiKey.Password });
+        Fill(new AppSettings { OnlineConsent = Current.OnlineConsent, Training = Current.Training, Provider = Current.Provider, ContextAiBaseUrl = AiUrl.Text, ContextAiModelName = AiModel.Text, ContextAiKey = AiKey.Password });
         Touched();
     }
 
@@ -395,8 +437,13 @@ public partial class SettingsPage : UserControl, IShellPage
     private void OnSave(object sender, RoutedEventArgs e)
     {
         bool forget = ForgetNote.Visibility == Visibility.Visible;
+        bool withdrew = Current.Training && Training.IsChecked != true;
         Store(Current);
         bool written = _settings.Save();
+        // Quem retira a permissao nao deixa nada para tras.
+        if (withdrew) ClearNotebook();
+        _savedTraining = Current.Training;
+        ShowNotebook();
         // Com a traducao desligada, quem apagaria o arquivo e so a proxima ligacao; o aviso promete agora.
         if (forget) ForgetAll();
         // A gravacao achou o arquivo que estava preso ao abrir: os controles passam a mostrar o que ele traz.
@@ -453,6 +500,7 @@ public partial class SettingsPage : UserControl, IShellPage
         if (s.OnlineConsent && !consent && provider == ProviderKind.Local) s.OnlineRefine = false;
         s.Provider = provider;
         s.OnlineConsent = consent;
+        s.Training = Training.IsChecked == true;
         // A chave so e regravada quando muda: cada gravacao a cifra de um jeito diferente.
         foreach (var (kind, key) in _keys)
             if ((s.GetKey(kind) ?? "") != key.Trim()) s.SetKey(kind, key);

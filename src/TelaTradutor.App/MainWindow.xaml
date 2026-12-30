@@ -130,6 +130,9 @@
             </Border>
         </Grid>
 
+        <!-- Os termos: a pergunta da primeira abertura, e os textos abertos pelos Ajustes. -->
+        <app:LegalLayer x:Name="Terms" Grid.RowSpan="2" Grid.ColumnSpan="2" KeyboardNavigation.TabIndex="1"/>
+
         <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Height="40" Margin="0,6,10,0" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="3">
             <Button x:Name="CompactButton" Style="{StaticResource WindowButton}" app:Icon.Glyph="reduzir" Click="OnCompact"
                     AutomationProperties.Name="Barra compacta">

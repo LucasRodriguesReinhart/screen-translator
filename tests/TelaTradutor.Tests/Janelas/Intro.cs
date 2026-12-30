@@ -65,7 +65,7 @@ internal static class IntroScenarios
 
     public static void Run(Bench bench)
     {
-        Test("icone do programa: nove tamanhos, azul de cantos redondos com o balao branco e a linha laranja", () =>
+        Test("icone do programa: nove tamanhos, azul de cantos redondos com o a branco e o til laranja", () =>
         {
             using var stream = Application.GetResourceStream(new Uri("/TelaTradutor;component/app.ico", UriKind.Relative)).Stream;
             var frames = new IconBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames;
@@ -78,8 +78,11 @@ internal static class IntroScenarios
                 Color At(double x, double y) => pixels[(int)(y * size) * size + (int)(x * size)] is var p ? Color.FromArgb((byte)(p >> 24), (byte)(p >> 16), (byte)(p >> 8), (byte)p) : default;
                 Assert(At(0, 0).A < 40, $"{size}: canto redondo");
                 Assert(At(.5, .06) is { A: 255, R: < 90, B: > 200 }, $"{size}: azul em cima");
-                Assert(At(.5, .25) is { R: > 235, G: > 235, B: > 235 }, $"{size}: balao branco");
-                Assert(Enumerable.Range(0, 100).Select(y => At(.45, y / 100.0)).Any(c => c is { R: > 220, G: > 90 and < 170, B: < 90 }), $"{size}: linha laranja");
+                double[] Rows(Func<Color, bool> like, double from, double to) => Enumerable.Range(0, 100).Where(y => Enumerable.Range((int)(from * 100), (int)((to - from) * 100)).Any(x => like(At(x / 100.0, y / 100.0)))).Select(y => y / 100.0).ToArray();
+                var tilde = Rows(c => c is { R: > 220, G: > 90 and < 190, B: < 120 }, .2, .8);
+                var letter = Rows(c => c is { R: > 225, G: > 225, B: > 235 }, .2, .8);
+                Assert(tilde.Length > 0 && letter.Length > 30, $"{size}: o a branco e o til laranja");
+                Assert(tilde.Average() < letter.Average() - .2, $"{size}: o til fica em cima da letra");
             }
         });
 

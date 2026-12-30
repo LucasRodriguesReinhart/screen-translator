@@ -125,8 +125,11 @@ public partial class MainWindow : Window
             new Hotkey(0x5456, 0x4D, CompactKeys, ToggleCompact),
         };
 
+        Terms.Opened += () => Reach(false);
+        Terms.Closed += () => Reach(true);
         Navigate(ShellPage.Translate);
         Show(_session.Current);
+        if (!quiet) AskTerms();
         SourceInitialized += OnSourceInitializedWindow;
         StateChanged += (_, _) => OnStateChanged();
         Root.SizeChanged += (_, e) =>
@@ -201,7 +204,7 @@ public partial class MainWindow : Window
         EndIntro();
         if (Host.Content != null && page == _page) return;
         // Sair da pagina com a pergunta aberta e responder "Agora nao", e nada liga.
-        _walkedAway = Asking;
+        _walkedAway = _consent != null;
         CloseConsent(false);
         Consent.Visibility = Visibility.Collapsed;
         int before = (int)_page;
@@ -234,7 +237,7 @@ public partial class MainWindow : Window
                 created = new ReaderPage(_settings, ReaderParts ?? ReaderTools.Of(_session));
                 break;
             case ShellPage.History:
-                created = new HistoryPage(_history, _session.Game, _session.RetranslateAsync) { Reserve = () => ReserveName(Current) };
+                created = new HistoryPage(_history, _session.Game, _session.RetranslateAsync) { Reserve = () => ReserveName(Current), Learned = Learn };
                 break;
             case ShellPage.Context:
                 var context = new ContextPage(_settings, _session);
@@ -255,6 +258,8 @@ public partial class MainWindow : Window
                     ShowPower();
                     ShowPending(settings.Dirty);
                 };
+                settings.ReadRequested += Terms.Read;
+                settings.Notebook = () => Notebook;
                 settings.ShowShortcuts(_busyHotkeys);
                 created = settings;
                 break;
@@ -330,9 +335,62 @@ public partial class MainWindow : Window
         _session.TurnOn();
     }
 
+    // ---- termos e caderno de treino ----
+
+    /// <summary>Na primeira abertura, e quando os textos mudam: o programa so anda depois de a pessoa concordar.</summary>
+    internal void AskTerms()
+    {
+        if (Current.AgreedTerms >= Legal.Version) return;
+        Terms.Ask(again: Current.AgreedTerms > 0, Current.Training, (agreed, training) =>
+        {
+            if (!agreed)
+            {
+                Close();
+                return;
+            }
+            (Current.AgreedTerms, Current.Training) = (Legal.Version, training);
+            _settings.Save();
+        });
+    }
+
+    /// <summary>Com uma folha aberta, nem o mouse nem o teclado alcancam o resto da janela.</summary>
+    private void Reach(bool on)
+    {
+        Host.IsEnabled = Stem.IsEnabled = on;
+        ShowPower();
+    }
+
+    private TrainingNotebook? _notebook;
+    /// <summary>So nasce quando alguem precisa dele: sem a permissao, nem a pasta e tocada.</summary>
+    internal TrainingNotebook Notebook { get => _notebook ??= new(); set => _notebook = value; }
+    private IReadOnlyList<RegionReport>? _noted;
+
+    /// <summary>
+    /// A traducao na tela foi feita por este computador. As do Google, do DeepL e de outras IAs nao entram no caderno: os termos
+    /// desses servicos nao deixam treinar outro tradutor com elas.
+    /// </summary>
+    private bool OwnTranslation => Current is { Provider: ProviderKind.Local, ContextAi: ContextAiMode.Off } && !(Current.OnlineRefine && Current.OnlineConsent);
+
+    /// <summary>Com a permissao, anota o que acabou de ser traduzido.</summary>
+    private void NoteDown(Snapshot s)
+    {
+        if (!Current.Training || !OwnTranslation || s.Regions.Count == 0 || ReferenceEquals(s.Regions, _noted)) return;
+        _noted = s.Regions;
+        string from = Current.SourceLanguage == "auto" ? "" : Current.SourceLanguage;
+        Notebook.Note(s.Regions.Where(r => r.Translation is { Length: > 0 }).Select(r => new Lesson(r.Original, r.Translation!, null, r.Language ?? from, s.Target)));
+    }
+
+    /// <summary>A pessoa corrigiu uma traducao ("right"), ou desfez a correcao (null). Com a permissao, o caderno acompanha.</summary>
+    private void Learn(HistoryEntry entry, string? right)
+    {
+        if (!Current.Training) return;
+        if (right == null) Notebook.Uncorrect(entry.Original, entry.Target);
+        else Notebook.Correct(new Lesson(entry.Original, OwnTranslation ? entry.Before ?? entry.Translation : "", right, entry.Language ?? "", entry.Target));
+    }
+
     // ---- permissao de envio ----
 
-    private bool Asking => _consent != null;
+    private bool Asking => _consent != null || Terms.IsOpen;
 
     /// <summary>Pergunta, por cima da pagina Traduzir, se os textos lidos podem ir para a internet.</summary>
     internal Task<bool> AskConsent()
@@ -365,7 +423,7 @@ public partial class MainWindow : Window
         Motion.To(Veil, OpacityProperty, 0, 220, Motion.Sai);
         Motion.To(SheetShift, TranslateTransform.YProperty, Sheet.ActualHeight + 48, 260, Motion.Sai, done: () =>
         {
-            if (!Asking) Consent.Visibility = Visibility.Collapsed;
+            if (_consent == null) Consent.Visibility = Visibility.Collapsed;
         });
         Host.IsEnabled = Stem.IsEnabled = true;
         ShowPower();
@@ -446,6 +504,7 @@ public partial class MainWindow : Window
         AutomationProperties.SetName(HealthBlock, $"Abrir o diagnóstico. {CaptureRow.ToolTip}. {ReadingRow.ToolTip}. {TranslatorRow.ToolTip}.");
 
         _history.Add(s, _session.Game.Current?.Key);
+        NoteDown(s);
         // Na barra compacta ou minimizada ninguem ve a pagina: ela so se atualiza ao voltar.
         if (_compact == null && WindowState != WindowState.Minimized) _pages[_page].Update(s);
         _compact?.Update(reading, word, whole, hidden);
@@ -514,6 +573,8 @@ public partial class MainWindow : Window
     {
         var reading = Reading.Of(_session, _shown);
         CompactButton.IsEnabled = !Asking;
+        // Na janela pequena a folha dos termos chega embaixo dele.
+        CompactButton.Visibility = Terms.IsOpen ? Visibility.Hidden : Visibility.Visible;
         Power.IsEnabled = !Asking && (reading.On || !AreaMissing);
         string power = reading.Failed ? "Tentar de novo" : !reading.On ? "Ligar" : reading.Mode == VisualMode.Starting ? "Cancelar" : "Desligar";
         bool changed = Power.Content as string != power;
@@ -724,6 +785,7 @@ public partial class MainWindow : Window
             Hide();
             if (_compact is { } compact) CloseCompact(compact);
             _settings.Save();
+            _notebook?.Flush();
             await _session.DisposeAsync();
         }
         catch (Exception ex) { _session.Diagnostics.Log("Falha ao fechar", ex); }

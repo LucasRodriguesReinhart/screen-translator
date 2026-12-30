@@ -203,7 +203,7 @@ public sealed class GameContext
     public bool IsCorrected(string original, string target, string? game = null)
     {
         var text = TextFilters.ForTranslation(original);
-        lock (_gate) return Of(game).Profile.Corrections.Any(c => c.Original == text && c.Target == target);
+        lock (_gate) return Of(game).Profile.Corrections.Any(c => Same(c, text, target));
     }
 
     /// <summary>
@@ -221,7 +221,7 @@ public sealed class GameContext
         return Change(profile =>
         {
             var list = profile.Corrections;
-            int at = list.FindIndex(c => c.Original == text && c.Target == target);
+            int at = list.FindIndex(c => Same(c, text, target));
             if (at >= 0) list[at] = new(text, translation, target);
             else if (list.Count >= MaxCorrections) return $"As correções deste jogo chegaram ao limite de {MaxCorrections}.";
             else list.Add(new(text, translation, target));
@@ -231,9 +231,11 @@ public sealed class GameContext
 
     public string? RemoveCorrection(string original, string target, string? game = null) => Change(profile =>
     {
-        profile.Corrections.RemoveAll(c => c.Original == TextFilters.ForTranslation(original) && c.Target == target);
+        profile.Corrections.RemoveAll(c => Same(c, TextFilters.ForTranslation(original), target));
         return null;
     }, game);
+
+    private static bool Same(Correction c, string text, string target) => c.Target == target && Corrected.Key(c.Original) == Corrected.Key(text);
 
     // ---------------------------------------------------------------- quem fala
 

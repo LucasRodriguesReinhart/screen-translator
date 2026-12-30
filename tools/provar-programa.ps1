@@ -83,9 +83,21 @@ Write-Host "a primeira janela apareceu em $($relogio.ElapsedMilliseconds) ms"
 Start-Sleep -Milliseconds 1400
 Foto 'programa-abertura'
 Start-Sleep 12
-Foto 'programa-inicio'
+Foto 'programa-termos'
 $escrito = Textos $programa
 Confere ($escrito -contains 'Leitor') 'a janela principal aparece depois da abertura'
+Confere ($escrito -contains 'Concordar e começar') 'na primeira vez, os termos sao perguntados'
+[System.Windows.Forms.SendKeys]::SendWait('^%t')
+Start-Sleep 2
+Confere (-not ((Textos $programa) -contains 'Desligar')) 'sem concordar, o atalho nao liga'
+Confere (Aperta $programa 'Política de privacidade') 'a politica abre inteira'
+Start-Sleep 1
+Foto 'programa-politica'
+Confere (Aperta $programa 'Fechar o texto') 'e fecha'
+Start-Sleep 1
+Confere (Aperta $programa 'Concordar e começar') 'concorda com os termos'
+Start-Sleep 1
+Foto 'programa-inicio'
 
 # Ao lado da pagina, e nao em cima dela.
 $lugarDela = $null

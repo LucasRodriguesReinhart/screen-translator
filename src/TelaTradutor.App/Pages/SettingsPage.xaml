@@ -359,6 +359,25 @@
                                   app:Field.Hint="Vão para a internet o texto lido e os nomes que você fixou, nunca a imagem. Vale também para o servidor próprio de IA. Desligado, o programa pergunta de novo ao ligar."/>
                       </StackPanel>
                     </Border>
+                    <TextBlock Style="{StaticResource Group}" Text="Treino da IA"/>
+                    <Border Style="{StaticResource Card}">
+                      <StackPanel>
+                        <CheckBox x:Name="Training" Content="Ajudar a treinar a IA"
+                                  app:Field.Hint="Guarda neste computador trechos traduzidos e as suas correções, sem imagem, data nem nome do programa. Nada é enviado sozinho. Desligar e salvar apaga o caderno."/>
+                        <StackPanel x:Name="NotebookPanel">
+                            <Rectangle Style="{StaticResource Hairline}"/>
+                            <DockPanel MinHeight="50">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button x:Name="NotebookView" Style="{StaticResource LinkButton}" Content="Ver" Margin="22,0,0,0" Click="OnNotebookView" ToolTip="Abre o caderno inteiro: é só isto que vai no arquivo"/>
+                                    <Button x:Name="NotebookSend" Style="{StaticResource LinkButton}" Content="Enviar" Margin="22,0,0,0" Click="OnNotebookSend" ToolTip="Mostra o arquivo, para você mandar por onde preferir"/>
+                                    <Button x:Name="NotebookClear" Style="{StaticResource LinkButton}" Content="Apagar" Margin="22,0,0,0" Click="OnNotebookClear"/>
+                                </StackPanel>
+                                <TextBlock x:Name="NotebookCount" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                    <app:Notice x:Name="NotebookNotice" Margin="16,8,16,0"/>
                     <TextBlock Style="{StaticResource Group}" Text="Neste computador"/>
                     <Border Style="{StaticResource Card}">
                       <StackPanel>
@@ -374,6 +393,13 @@
                     <TextBlock x:Name="ExcludedLabel" Style="{StaticResource Group}" Text="Programas que nunca são traduzidos"/>
                     <TextBox x:Name="Excluded" Style="{StaticResource Area}" AutomationProperties.LabeledBy="{Binding ElementName=ExcludedLabel}"/>
                     <TextBlock Style="{StaticResource Foot}" Text="Separe por vírgulas. Use o nome do processo, como aparece no Gerenciador de Tarefas. Nenhuma imagem da tela é salva."/>
+                    <Border Style="{StaticResource Card}" Margin="0,22,0,0">
+                        <StackPanel>
+                            <Button Style="{StaticResource LinkButton}" MinHeight="50" Content="Termos de uso" Click="OnTerms"/>
+                            <Rectangle Style="{StaticResource Hairline}"/>
+                            <Button Style="{StaticResource LinkButton}" MinHeight="50" Content="Política de privacidade" Click="OnPrivacy"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
         </Grid>

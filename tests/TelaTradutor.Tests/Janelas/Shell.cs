@@ -318,6 +318,42 @@ internal static class ShellScenarios
             bench.NoErrors();
         });
 
+        Test("janela principal: sem concordar com os termos nada anda, e o caderno so nasce com a permissao", () =>
+        {
+            var power = Named<Button>(window, "Power");
+            var terms = Named<LegalLayer>(window, "Terms");
+            var book = window.Notebook = new TrainingNotebook(Path.Combine(bench.Temp, "caderno-janela.txt"));
+            Snapshot Seen(string original, string translation) => new() { State = EngineState.Running, Target = "pt-BR", Regions = new[] { new RegionReport(1, new RectI(0, 0, 100, 40), original, translation, "Exibido", null, 1, "en") } };
+            int started = engine.Started.Count;
+            window.AskTerms();
+            Pump(600);
+            Assert(terms.IsVisible && terms.Asking, "a pergunta aparece");
+            Assert(!power.IsEnabled && !Named<Button>(window, "CompactButton").IsEnabled && !Host().IsEnabled, "o resto da janela espera");
+            Click(power);
+            Equal(started, engine.Started.Count, "nada liga");
+            Click((Button)terms.FindName("Yes"));
+            Pump(500);
+            Assert(!terms.IsVisible && power.IsEnabled && Host().IsEnabled, "depois de concordar, tudo volta");
+            Equal($"{Legal.Version} False", $"{service.Current.AgreedTerms} {service.Current.Training}", "concordar nao e permitir o treino");
+            Equal(Legal.Version, new SettingsService(Path.Combine(bench.Temp, "janela.json")).Current.AgreedTerms, "fica gravado");
+            window.AskTerms();
+            Assert(!terms.IsOpen, "nao pergunta duas vezes");
+
+            var provider = service.Current.Provider;
+            window.Show(Seen("I never said that.", "Eu nunca disse isso."));
+            Equal(0, book.Count, "sem a permissao nada e anotado");
+            (service.Current.Training, service.Current.Provider) = (true, ProviderKind.GoogleWeb);
+            window.Show(Seen("The gate opens at dawn.", "O portão abre ao amanhecer."));
+            Equal(0, book.Count, "a traducao de outro servico nao ensina o nosso");
+            service.Current.Provider = ProviderKind.Local;
+            window.Show(Seen("The hunters left before sunrise.", "Os caçadores partiram antes do nascer do sol."));
+            Equal("The hunters left before sunrise.", book.All.Single().Original);
+            (service.Current.Training, service.Current.Provider) = (false, provider);
+            window.Show(new Snapshot { State = EngineState.Off });
+            Pump(60);
+            bench.NoErrors();
+        });
+
         Test("janela principal: nada e enviado sem a permissao, por nenhum caminho que liga", () =>
         {
             var power = Named<Button>(window, "Power");

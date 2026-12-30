@@ -1,0 +1,87 @@
+<UserControl x:Class="TelaTradutor.App.LegalLayer"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:TelaTradutor.App"
+             Focusable="False" ClipToBounds="True" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
+    <UserControl.Resources>
+        <!-- Uma linha do que o programa promete: icone, a frase e a explicacao dela. -->
+        <Style x:Key="Point" TargetType="DockPanel"><Setter Property="Margin" Value="0,0,0,14"/></Style>
+        <Style x:Key="PointIcon" TargetType="app:Icon">
+            <Setter Property="DockPanel.Dock" Value="Left"/>
+            <Setter Property="Size" Value="26"/>
+            <Setter Property="Margin" Value="2,0,16,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{DynamicResource LuzTexto}"/>
+        </Style>
+        <Style x:Key="PointTitle" TargetType="TextBlock" BasedOn="{StaticResource Paragraph}"><Setter Property="FontWeight" Value="SemiBold"/></Style>
+        <Style x:Key="Open" TargetType="Button" BasedOn="{StaticResource LinkButton}"><Setter Property="MinHeight" Value="38"/></Style>
+    </UserControl.Resources>
+    <Grid>
+        <Border x:Name="Veil" Background="{DynamicResource Veu}"/>
+        <Border x:Name="Sheet" Background="{DynamicResource Folha}" CornerRadius="24" Margin="24" MaxWidth="620" VerticalAlignment="Center">
+            <Border.RenderTransform><TranslateTransform x:Name="Shift"/></Border.RenderTransform>
+            <Grid>
+                <!-- A primeira abertura: o que o programa faz com o que le, os textos inteiros a um clique e a permissao de treino, separada e desligada. -->
+                <DockPanel x:Name="Welcome">
+                    <StackPanel DockPanel.Dock="Bottom" Margin="28,2,28,22">
+                        <!-- Os textos ficam sempre a vista, mesmo quando o resto precisa rolar. -->
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <TextBlock Style="{StaticResource Support}" VerticalAlignment="Center" Text="Ao continuar, você aceita:"/>
+                            <Button Style="{StaticResource Open}" TabIndex="2" Content="Termos de uso" Margin="14,0,0,0" Click="OnTerms"/>
+                            <Button Style="{StaticResource Open}" TabIndex="3" Content="Política de privacidade" Margin="18,0,0,0" Click="OnPrivacy"/>
+                        </StackPanel>
+                        <Grid Margin="0,4,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition Width="1.6*"/></Grid.ColumnDefinitions>
+                            <Button x:Name="No" Content="Sair" Click="OnNo" ToolTip="Fecha o programa sem aceitar" TabIndex="5"/>
+                            <Button x:Name="Yes" Grid.Column="2" Style="{StaticResource MainButton}" Content="Concordar e começar" IsDefault="True" Click="OnYes" TabIndex="0"/>
+                        </Grid>
+                    </StackPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <StackPanel Margin="28,24,28,2">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
+                                <Image Source="{StaticResource Marca}" Width="46" Height="46"/>
+                                <TextBlock x:Name="WelcomeTitle" Style="{StaticResource Title22}" Margin="14,0,0,0" VerticalAlignment="Center" Text="Boas-vindas ao Tela Tradutor"/>
+                            </StackPanel>
+                            <DockPanel Style="{StaticResource Point}">
+                                <app:Icon Style="{StaticResource PointIcon}" Kind="olho"/>
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource PointTitle}" Text="Lido e traduzido no computador"/>
+                                    <TextBlock Style="{StaticResource Support}" Text="A imagem da tela não é guardada nem enviada. O texto só vai para a internet se você escolher um tradutor de lá, e o programa pergunta antes."/>
+                                </StackPanel>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource Point}">
+                                <app:Icon Style="{StaticResource PointIcon}" Kind="tempo"/>
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource PointTitle}" Text="Você manda no que fica"/>
+                                    <TextBlock Style="{StaticResource Support}" Text="O histórico some ao fechar. Livros e correções moram só aqui, e você apaga quando quiser."/>
+                                </StackPanel>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource Point}" Margin="0,0,0,18">
+                                <app:Icon Style="{StaticResource PointIcon}" Kind="livro"/>
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource PointTitle}" Text="Feito para ler"/>
+                                    <TextBlock Style="{StaticResource Support}" Text="A tradução fica no lugar do original. Ela ajuda a entender, mas pode errar."/>
+                                </StackPanel>
+                            </DockPanel>
+                            <Border Background="{DynamicResource Campo}" CornerRadius="16" Padding="16,0">
+                                <CheckBox x:Name="Training" TabIndex="1" Content="Ajudar a treinar a IA"
+                                          app:Field.Hint="Opcional. Guarda aqui trechos traduzidos e as suas correções, sem imagem nem nome. Nada é enviado sem você mandar."/>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+                <!-- Um dos textos inteiro. -->
+                <DockPanel x:Name="Reading" Visibility="Collapsed">
+                    <DockPanel DockPanel.Dock="Top" Margin="28,20,18,10">
+                        <Button x:Name="Back" DockPanel.Dock="Right" Style="{StaticResource IconButton}" app:Icon.Glyph="fechar" app:Icon.GlyphSize="16" Click="OnBack" ToolTip="Fechar" AutomationProperties.Name="Fechar o texto"/>
+                        <TextBlock x:Name="ReadingTitle" Style="{StaticResource Title22}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <Rectangle DockPanel.Dock="Top" Height="1" Fill="{DynamicResource Linha}"/>
+                    <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" Focusable="True" FocusVisualStyle="{x:Null}">
+                        <StackPanel x:Name="Words" Margin="28,16,28,28"/>
+                    </ScrollViewer>
+                </DockPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

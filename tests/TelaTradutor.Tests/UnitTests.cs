@@ -590,6 +590,7 @@ public static class UnitTests
         LocalTranslationTests.Run();
         PageTests.Run();
         ContextTests.Run();
+        LearningTests.Run();
         ContextEdgeTests.Run();
 
         Test("mudancas: quadro igual nao reprocessa; mudanca local gera faixa", () =>

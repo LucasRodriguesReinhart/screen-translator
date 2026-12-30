@@ -397,6 +397,45 @@ internal static class SettingsScenarios
             bench.NoErrors();
         });
 
+        Test("ajustes: a permissao de treino mostra o caderno, e retira-la apaga tudo", () =>
+        {
+            var service = new SettingsService(Path.Combine(bench.Temp, "treino.json"));
+            var book = new TrainingNotebook(Path.Combine(bench.Temp, "caderno.txt"));
+            var page = new SettingsPage(service) { Notebook = () => book };
+            var window = Host(page);
+            window.Show();
+            page.OpenPage(5);
+            page.Enter();
+            Pump(80);
+            var training = Named<CheckBox>(page, "Training");
+            var panel = Named<FrameworkElement>(page, "NotebookPanel");
+            Assert(training.IsChecked == false && panel.Visibility == Visibility.Collapsed, "de fabrica nao ha caderno");
+            Click(training);
+            training.IsChecked = true;
+            Assert(page.Dirty && panel.Visibility == Visibility.Collapsed, "so vale depois de salvar");
+            Click(Named<Button>(page, "Save"));
+            Pump(60);
+            Assert(service.Current.Training && panel.Visibility == Visibility.Visible, "salvo, o caderno aparece");
+            Equal("Caderno vazio", Named<System.Windows.Controls.TextBlock>(page, "NotebookCount").Text);
+            Assert(!Named<Button>(page, "NotebookSend").IsVisible, "vazio, nao ha o que enviar");
+            book.Correct(new Lesson("I overslept", "Esquentei demais", "Perdi a hora", "en", "pt-BR"));
+            page.Enter();
+            Pump(60);
+            Equal("Caderno com 1 trecho", Named<System.Windows.Controls.TextBlock>(page, "NotebookCount").Text);
+            Assert(Named<Button>(page, "NotebookSend").IsVisible && File.Exists(book.Path), "da para ver, enviar e apagar");
+            training.IsChecked = false;
+            Click(Named<Button>(page, "Save"));
+            Pump(60);
+            Assert(!service.Current.Training && !File.Exists(book.Path) && panel.Visibility == Visibility.Collapsed, "retirada a permissao, o arquivo nao existe mais");
+            Equal("O caderno de treino foi apagado.", Named<Notice>(page, "NotebookNotice").Text);
+            Legal.Document? asked = null;
+            page.ReadRequested += which => asked = which;
+            Click(Find<Button>(page).Single(b => b.Content as string == "Termos de uso"));
+            Equal(Legal.Document.Terms, asked);
+            window.Close();
+            bench.NoErrors();
+        });
+
         Test("ajustes: o que nao foi gravado continua por salvar, e o arquivo que estava preso volta inteiro", () =>
         {
             var file = Path.Combine(bench.Temp, "preso.json");

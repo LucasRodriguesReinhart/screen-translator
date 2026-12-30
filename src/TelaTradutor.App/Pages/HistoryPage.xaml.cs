@@ -82,6 +82,8 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
         : !_on ? "Ligue a tradução para traduzir de novo." : Reserve == null ? null : $"Pode enviar o texto ao {Reserve()}.";
     /// <summary>O nome do outro servico, que "Traduzir de novo" tambem procura.</summary>
     internal Func<string?>? Reserve { get; init; }
+    /// <summary>Uma correcao foi guardada (o texto certo) ou desfeita (null).</summary>
+    internal Action<HistoryEntry, string?>? Learned { get; init; }
     public Visibility AgainVisibility => _corrected ? Visibility.Collapsed : Visibility.Visible;
     public Visibility UncorrectVisibility => _corrected ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>A correcao em andamento. Fica aqui, e nao no campo: a linha pode ser redesenhada enquanto a pessoa escreve.</summary>
@@ -189,6 +191,7 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
             return;
         }
         _editing = false;
+        Learned?.Invoke(entry, text);
         _history.Rewrite(entry, text, entry.Before ?? entry.Translation);
         ShowChosen();
         Notice.Say("Correção guardada.");
@@ -202,6 +205,7 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
             Notice.Say(problem, problem: true);
             return;
         }
+        Learned?.Invoke(entry, null);
         if (entry.Before is { } before) _history.Rewrite(entry, before, null);
         ShowChosen();
         // De uma sessao anterior nao se sabe a traducao que havia: pede outra, se der.
