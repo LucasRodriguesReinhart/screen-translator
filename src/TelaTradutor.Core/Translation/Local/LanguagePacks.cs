@@ -15,6 +15,8 @@ public sealed record LanguagePack(string Source, string Target, string Path, IRe
     private const string Site = "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/";
 
     public string Id => Source + "-" + Target;
+    /// <summary>A lingua do par que nao e o ingles: e por ela que a pessoa conhece o pacote.</summary>
+    public string Foreign => Source == "en" ? Target : Source;
     public long DownloadBytes => Files.Sum(f => f.Packed);
     public string Url(PackFile file) => Site + Path + "/" + file.Name;
 

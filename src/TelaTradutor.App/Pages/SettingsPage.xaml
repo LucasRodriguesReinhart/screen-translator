@@ -116,7 +116,7 @@
             <ScrollViewer Style="{StaticResource Panel}" Visibility="Collapsed">
                 <StackPanel Style="{StaticResource Column}" Margin="36,4,0,28">
                     <TextBlock Style="{StaticResource Label}" Text="Onde mostrar" Margin="0,0,0,7"/>
-                    <app:Segmented x:Name="DisplayBox" Items="Automático|Abaixo do original|No lugar dele" AutomationProperties.Name="Onde mostrar"/>
+                    <app:Segmented x:Name="DisplayBox" Items="No lugar do original|Abaixo dele|Automático" AutomationProperties.Name="Onde mostrar"/>
                     <TextBlock Style="{StaticResource Label}" Text="Cor das legendas"/>
                     <app:Segmented x:Name="CaptionThemeBox" Fit="True" Items="Claras|Escuras" AutomationProperties.Name="Cor das legendas"/>
                     <CheckBox x:Name="MatchColors" Margin="0,10,0,0" Content="Imitar as cores do original" app:Field.Hint="Vale para legendas que ficam no lugar do texto."/>
@@ -149,6 +149,15 @@
                         <TextBlock Style="{StaticResource Label}" Text="Chave de API"/>
                         <PasswordBox x:Name="ApiKey" app:Icon.Glyph="chave-api" AutomationProperties.Name="Chave de API"/>
                         <TextBlock Style="{StaticResource Hint}" Text="Crie a chave gratuita na sua conta do serviço. Guardada criptografada: só este usuário do Windows consegue abrir."/>
+                    </StackPanel>
+                    <StackPanel x:Name="LocalPanel">
+                        <CheckBox x:Name="OnlineRefine" Margin="0,10,0,0" Content="Melhorar com a internet"
+                                  app:Field.Hint="A tradução aparece na hora e, logo depois, é trocada pela do Google. Os textos lidos são enviados a ele."/>
+                        <ToggleButton x:Name="LanguagesOpen" Style="{StaticResource Section}" Content="Idiomas no computador" Click="OnLanguages"/>
+                        <StackPanel x:Name="LanguagesPanel" Visibility="Collapsed">
+                            <TextBlock x:Name="LanguagesHint" Style="{StaticResource Hint}" Margin="0,0,0,4" Text="Cada idioma é baixado uma vez, sozinho, quando aparece na tela. Baixar não envia nenhum texto."/>
+                            <app:LanguageList x:Name="Languages"/>
+                        </StackPanel>
                     </StackPanel>
                     <CheckBox x:Name="WaitForTyping" Margin="0,10,0,0" Content="Esperar a fala aparecer inteira"
                               app:Field.Hint="Em jogos que escrevem letra a letra, traduz só a frase pronta. Evita legendas pela metade."/>

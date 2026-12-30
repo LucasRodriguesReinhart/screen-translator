@@ -2,6 +2,7 @@ using TelaTradutor.Core.Capture;
 using TelaTradutor.Core.Layout;
 using TelaTradutor.Core.Text;
 using TelaTradutor.Core.Translation;
+using TelaTradutor.Core.Translation.Local;
 
 namespace TelaTradutor.Core.Pipeline;
 
@@ -30,6 +31,8 @@ public sealed record Snapshot
     public ServiceHealth Translator { get; init; } = ServiceHealth.Unknown;
     public string TranslatorName { get; init; } = "";
     public string? TranslatorError { get; init; }
+    /// <summary>O idioma que esta sendo baixado para traduzir no computador, se ha um.</summary>
+    public PackProgress? Downloading { get; init; }
     public string Device { get; init; } = "";
     /// <summary>Falhas de captura desde que a traducao ligou, para o diagnostico.</summary>
     public int CaptureFailures { get; init; }

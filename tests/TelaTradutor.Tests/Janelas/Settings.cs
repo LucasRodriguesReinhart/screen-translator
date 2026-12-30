@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation.Peers;
@@ -10,6 +11,7 @@ using TelaTradutor.Core.Layout;
 using TelaTradutor.Core.Ocr;
 using TelaTradutor.Core.Pipeline;
 using TelaTradutor.Core.Translation;
+using TelaTradutor.Core.Translation.Local;
 using static TelaTradutor.Tests.HiddenWindows;
 using static TelaTradutor.Tests.Program;
 
@@ -314,10 +316,52 @@ internal static class SettingsScenarios
             bench.NoErrors();
         });
 
+        Test("ajustes: os idiomas deste computador baixam, mostram o andamento e podem ser apagados", () =>
+        {
+            var folder = Path.Combine(bench.Temp, "idiomas");
+            using var http = new HttpClient(new Refusing(System.Net.HttpStatusCode.ServiceUnavailable));
+            var store = new LanguagePackStore(folder, http) { RetryWaits = [] };
+            var list = new LanguageList();
+            (int Ready, int All) counted = (0, 0);
+            list.Counted += (ready, all) => counted = (ready, all);
+            list.Show(store, "pt-BR");
+            var window = Host(list);
+            window.Show();
+            Pump(60);
+            var rows = list.Children.OfType<Border>().ToList();
+            Assert(rows.Count > 10 && counted == (0, rows.Count), $"{rows.Count} linguas, {counted}");
+            string Said(int row) => string.Join("|", Find<TextBlock>(rows[row]).Where(t => t.IsVisible).Select(t => t.Text));
+            Button Of(int row, string text) => Find<Button>(rows[row]).Single(b => (string)b.Content == text);
+            Assert(Said(0).Contains(" MB") && Of(0, "Baixar").IsVisible, Said(0));
+            // Sem internet: diz na linha e deixa tentar de novo, sem derrubar nada.
+            Click(Of(0, "Baixar"));
+            for (int i = 0; i < 40 && !Find<Button>(rows[0]).Any(b => (string)b.Content == "Tentar de novo"); i++) Pump(50);
+            Assert(Of(0, "Tentar de novo").IsVisible, Said(0));
+            // O idioma chega (aqui, posto na pasta) e a linha acompanha.
+            int english = LangOption.Sources.Where(l => l.Code != "auto").Select(l => l.Code).ToList().IndexOf("en");
+            foreach (var file in LanguagePack.Route("en", "pt-BR")!.Single().Files)
+            {
+                Directory.CreateDirectory(Path.Combine(folder, "en-pt"));
+                using var made = File.Create(Path.Combine(folder, "en-pt", file.FileName));
+                made.SetLength(file.Bytes);
+            }
+            list.Show(store, "es");
+            list.Show(store, "pt-BR");
+            Pump(60);
+            rows = list.Children.OfType<Border>().ToList();
+            Assert(Said(english).Contains("Pronto") && counted.Ready == 1, Said(english));
+            Click(Of(english, "Apagar"));
+            Pump(60);
+            Assert(counted.Ready == 0 && Of(english, "Baixar").IsVisible, "apagado");
+            window.Close();
+            bench.NoErrors();
+        });
+
         Test("ajustes: trocar de servico guarda a chave protegida e pede a permissao de novo", () =>
         {
             var file = Path.Combine(bench.Temp, "servico.json");
             var service = new SettingsService(file);
+            service.Current.Provider = ProviderKind.GoogleWeb;
             service.Current.OnlineConsent = true;
             service.Save();
             With(service, page =>
@@ -328,7 +372,7 @@ internal static class SettingsScenarios
                 var note = Named<FrameworkElement>(page, "ProviderNote");
                 Equal(Visibility.Collapsed, Named<FrameworkElement>(page, "KeyPanel").Visibility, "o Google gratuito nao pede chave");
                 Equal(Visibility.Collapsed, note.Visibility, "sem trocar de servico, nenhum aviso");
-                provider.SelectedIndex = 1;
+                provider.SelectedIndex = 2;
                 Equal(Visibility.Visible, Named<FrameworkElement>(page, "KeyPanel").Visibility, "o DeepL pede a chave");
                 Equal(Visibility.Visible, note.Visibility, "trocar de servico avisa que a permissao sera pedida de novo");
                 Named<PasswordBox>(page, "ApiKey").Password = "chave-de-teste:fx";
@@ -339,8 +383,8 @@ internal static class SettingsScenarios
                 Equal(Visibility.Collapsed, note.Visibility, "gravado, o aviso some");
                 Assert(Named<CheckBox>(page, "Consent").IsChecked == false, "a chave da permissao mostra o que ficou gravado");
                 // Voltar ao Google e ao DeepL de novo: a chave digitada continua la.
-                provider.SelectedIndex = 0;
                 provider.SelectedIndex = 1;
+                provider.SelectedIndex = 2;
                 Equal("chave-de-teste:fx", Named<PasswordBox>(page, "ApiKey").Password, "a chave fica guardada por servico");
                 Assert(!page.Dirty, "ir e voltar nao muda nada");
             });

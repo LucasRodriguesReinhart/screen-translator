@@ -66,6 +66,9 @@ public partial class SettingsPage : UserControl, IShellPage
             Lights.Children.Add(swatch);
         }
         VersionText.Text = MainWindow.Product;
+        Languages.Release = () => session?.Local.Rest();
+        Languages.Counted += (ready, all) => LanguagesOpen.Content = $"Idiomas no computador ({ready} de {all})";
+        if (session != null) Languages.Show(session.Local.Packs, settings.Current.TargetLanguage);
         ShowShortcuts(Array.Empty<string>());
         Reset();
 
@@ -104,6 +107,8 @@ public partial class SettingsPage : UserControl, IShellPage
     {
         if (_filled != Current) Reset();
         if (_settings.LoadError == null) _unwritten = false;
+        // A lingua que a pessoa le e escolhida noutra pagina, e e dela que a lista parte.
+        if (_session != null) Languages.Show(_session.Local.Packs, Current.TargetLanguage);
         // A permissao de envio tambem muda fora daqui (na pergunta ao ligar): o rascunho acompanha.
         if (Current.OnlineConsent != _savedConsent) Consent.IsChecked = _savedConsent = Current.OnlineConsent;
         ForgetButton.Visibility = Visibility.Visible;
@@ -197,7 +202,7 @@ public partial class SettingsPage : UserControl, IShellPage
             (PerformanceProfile.Precision, "Precisão"), (PerformanceProfile.Performance, "Desempenho"));
         Choose(Device, s.Device, (ComputeDevice.Auto, "Automático (placa de vídeo quando possível)"), (ComputeDevice.Cpu, "Somente o processador"),
             (ComputeDevice.Gpu, "Placa de vídeo"));
-        Choose(Provider, s.Provider, (ProviderKind.GoogleWeb, "Google gratuito, com reserva MyMemory (sem chave)"),
+        Choose(Provider, s.Provider, (ProviderKind.Local, "Neste computador, sem internet (na hora)"), (ProviderKind.GoogleWeb, "Google gratuito, com reserva MyMemory (sem chave)"),
             (ProviderKind.DeepL, "DeepL API Free (chave gratuita)"));
 
         ThemeBox.Selected = (int)s.Theme;
@@ -216,6 +221,7 @@ public partial class SettingsPage : UserControl, IShellPage
         ShowOriginal.IsChecked = s.ShowOriginal;
         ShowReading.IsChecked = s.ShowReading;
 
+        OnlineRefine.IsChecked = s.OnlineRefine;
         WaitForTyping.IsChecked = s.WaitForTyping;
         RememberTranslations.IsChecked = s.RememberTranslations;
         (AiUrl.Text, AiModel.Text, AiKey.Password) = (s.ContextAiBaseUrl, s.ContextAiModelName, s.ContextAiKey ?? "");
@@ -267,7 +273,7 @@ public partial class SettingsPage : UserControl, IShellPage
         ConfidenceValue.Text = $"{Confidence.Value:P0}";
         SensitivityValue.Text = $"{Sensitivity.Value:F2}";
         IntervalValue.Text = $"{Interval.Value:F0} ms";
-        ProviderNote.Visibility = Value<ProviderKind>(Provider) == Current.Provider ? Visibility.Collapsed : Visibility.Visible;
+        ProviderNote.Visibility = Value<ProviderKind>(Provider) == Current.Provider || Value<ProviderKind>(Provider) == ProviderKind.Local ? Visibility.Collapsed : Visibility.Visible;
         ForgetNote.Visibility = Current.RememberTranslations && RememberTranslations.IsChecked != true ? Visibility.Visible : Visibility.Collapsed;
         PendingText.Text = _unwritten ? "Não foi gravado" : UrlProblem != null ? "Corrija o endereço" : ModelProblem != null ? "Falta o modelo" : _live ? "Salvar reinicia a tradução" : "Mudanças por salvar";
         ShowPendingText();
@@ -309,19 +315,23 @@ public partial class SettingsPage : UserControl, IShellPage
 
     private void Remember()
     {
-        if (_provider != ProviderKind.GoogleWeb) _keys[_provider] = ApiKey.Password;
+        if (_provider == ProviderKind.DeepL) _keys[_provider] = ApiKey.Password;
     }
 
     private void ShowProvider()
     {
         ApiKey.Password = _keys.GetValueOrDefault(_provider, "");
-        KeyPanel.Visibility = _provider == ProviderKind.GoogleWeb ? Visibility.Collapsed : Visibility.Visible;
+        KeyPanel.Visibility = _provider == ProviderKind.DeepL ? Visibility.Visible : Visibility.Collapsed;
+        LocalPanel.Visibility = _provider == ProviderKind.Local ? Visibility.Visible : Visibility.Collapsed;
         ProviderInfo.Text = _provider switch
         {
+            ProviderKind.Local => "A mais rápida e a mais reservada: nenhum texto sai do computador, não há limite de uso e funciona sem internet.",
             ProviderKind.DeepL => "API oficial, plano gratuito com cota mensal. Só são aceitas chaves do plano Free (terminam em “:fx”), que nunca cobram. Se ele falhar, se a cota acabar ou em “Traduzir de novo”, os textos vão para o Google gratuito.",
             _ => "Funciona sem cadastro e sem custo. Não é uma API oficial: pode limitar ou falhar. Se falhar, ou em “Traduzir de novo”, os textos vão para o MyMemory (gratuito, com limite diário).",
         };
     }
+
+    private void OnLanguages(object sender, RoutedEventArgs e) => LanguagesPanel.Visibility = LanguagesOpen.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
 
     // ---- servidor proprio de IA ----
 
@@ -431,6 +441,7 @@ public partial class SettingsPage : UserControl, IShellPage
         s.Accent = _accent;
         s.ReduceMotion = ReduceMotion.IsChecked == true;
         s.ShowIntro = ShowIntro.IsChecked == true;
+        s.OnlineRefine = OnlineRefine.IsChecked == true;
         s.WaitForTyping = WaitForTyping.IsChecked == true;
         s.RememberTranslations = RememberTranslations.IsChecked == true;
         s.IntervalMs = (int)Interval.Value;
@@ -443,7 +454,9 @@ public partial class SettingsPage : UserControl, IShellPage
         s.Sensitivity = (float)Sensitivity.Value;
         // Trocar de servico exige novo consentimento.
         var provider = Value<ProviderKind>(Provider);
-        bool consent = Consent.IsChecked == true && (provider == s.Provider || !s.OnlineConsent);
+        bool consent = Consent.IsChecked == true && (provider == s.Provider || provider == ProviderKind.Local || !s.OnlineConsent);
+        // Tirar a permissao tambem desliga a segunda opiniao do Google: senao o programa perguntaria de novo na hora.
+        if (s.OnlineConsent && !consent && provider == ProviderKind.Local) s.OnlineRefine = false;
         s.Provider = provider;
         s.OnlineConsent = consent;
         // A chave so e regravada quando muda: cada gravacao a cifra de um jeito diferente.

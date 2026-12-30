@@ -41,7 +41,7 @@ internal static class SettingsRender
 
         Shot("ajustes-5", 1);
         Shot("ajustes-9", 1, scroll: 1);
-        HiddenWindows.Find<RadioButton>((Segmented)page.FindName("DisplayBox")).ElementAt(2).IsChecked = true;
+        HiddenWindows.Find<RadioButton>((Segmented)page.FindName("DisplayBox")).ElementAt(1).IsChecked = true;
         Shot("ajustes-7", 1);
         discard.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         // Ao vivo, a barra avisa que salvar reinicia a traducao.

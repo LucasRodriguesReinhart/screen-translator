@@ -87,7 +87,7 @@ public sealed class LiveTranslator : IAsyncDisposable
     public LiveTranslator(AppSettings settings, OcrHost ocrHost, ITranslationProvider provider,
         LruCache<string, TranslationResult> translationCache, ITextMeasurer measurer, DiagnosticsService diagnostics,
         Func<PixelBuffer?>? frameSource = null, MonitorInfo? testMonitor = null, GameContext? game = null,
-        ContextRefiner? refiner = null)
+        ContextRefiner? refiner = null, ITranslationProvider? second = null)
     {
         _refiner = refiner;
         _game = game ?? new GameContext();
@@ -100,7 +100,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         _diagnostics = diagnostics;
         var source = settings.SourceLanguage == "auto" ? null : settings.SourceLanguage;
         // Lotes menores em paralelo: as primeiras legendas aparecem antes.
-        _translation = new TranslationService(provider, source, settings.TargetLanguage, translationCache, concurrency: 3, game: _game);
+        _translation = new TranslationService(provider, source, settings.TargetLanguage, translationCache, concurrency: 3, game: _game, second: second, improve: settings.OnlineRefine);
         _translation.Changed += Arrived;
         _translation.BatchTimed += (ms, _) =>
         {
@@ -1066,7 +1066,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         Publish(Compose(_translation.Pending > 0 ? EngineState.Processing : EngineState.Running, message, layout.Captions, layout.NotShown));
     }
 
-    private string StatusKey() => $"{_translation.Health}|{_translation.Pending > 0}|{_translation.LastError}|{_blocks.Count}|{_capture?.FailedRecently}|{_ocrHost.Degraded}";
+    private string StatusKey() => $"{_translation.Health}|{_translation.Pending > 0}|{_translation.LastError}|{_blocks.Count}|{_capture?.FailedRecently}|{_ocrHost.Degraded}|{_translation.Downloading?.Share:F2}";
 
     private Snapshot Compose(EngineState state, string message, IReadOnlyList<Caption> captions, Dictionary<long, string> notShown)
     {
@@ -1097,6 +1097,7 @@ public sealed class LiveTranslator : IAsyncDisposable
             Translator = _translation.Health,
             TranslatorName = _translation.ProviderName,
             TranslatorError = _translation.LastError,
+            Downloading = _translation.Downloading,
             Device = _engine == null ? "" : $"{(_engine.UsingGpu ? "GPU (DirectML)" : "CPU")}, modelo {(_engine.Profile == OcrProfile.Accurate ? "preciso" : "rápido")}",
         };
     }

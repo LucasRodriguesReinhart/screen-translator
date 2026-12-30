@@ -17,7 +17,7 @@ public readonly record struct PackProgress(LanguagePack Pack, long Done, long To
 public sealed class LanguagePackStore
 {
     private readonly string _folder;
-    private readonly string? _bundled;
+    private readonly Lazy<string?> _bundled;
     private readonly HttpClient _http;
     private readonly object _gate = new();
     private readonly Dictionary<string, Task> _running = new(StringComparer.Ordinal);
@@ -30,12 +30,12 @@ public sealed class LanguagePackStore
     /// <summary>Um download comecou, andou ou terminou, ou um idioma foi apagado. Chega em qualquer thread.</summary>
     public event Action? Changed;
 
-    /// <param name="bundled">Pasta dos idiomas que vieram com o programa; so leitura.</param>
-    public LanguagePackStore(string folder, HttpClient http, string? bundled = null)
+    /// <param name="bundled">Diz a pasta dos idiomas que vieram com o programa; so leitura. Perguntada uma vez, no primeiro uso.</param>
+    public LanguagePackStore(string folder, HttpClient http, Func<string?>? bundled = null)
     {
         _folder = folder;
         _http = http;
-        _bundled = bundled;
+        _bundled = new(bundled ?? (() => null));
     }
 
     private static string? Whole(string? root, LanguagePack pack)
@@ -46,11 +46,11 @@ public sealed class LanguagePackStore
     }
 
     /// <summary>A pasta do idioma, se ele esta inteiro no computador.</summary>
-    public string? FolderOf(LanguagePack pack) => Whole(_bundled, pack) ?? Whole(_folder, pack);
+    public string? FolderOf(LanguagePack pack) => Whole(_bundled.Value, pack) ?? Whole(_folder, pack);
 
     public bool Has(LanguagePack pack) => FolderOf(pack) != null;
     /// <summary>Veio com o programa: nao da para apagar.</summary>
-    public bool IsBundled(LanguagePack pack) => Whole(_bundled, pack) != null;
+    public bool IsBundled(LanguagePack pack) => Whole(_bundled.Value, pack) != null;
 
     /// <summary>O que falta baixar para traduzir de uma lingua para a outra; null se o programa nao sabe.</summary>
     public IReadOnlyList<LanguagePack>? Missing(string source, string target) => LanguagePack.Route(source, target)?.Where(p => !Has(p)).ToList();

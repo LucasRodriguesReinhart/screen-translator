@@ -7,6 +7,9 @@ public sealed record LangOption(string Code, string Name)
     /// <summary>Nome curto, para o estado no pe ("japonês para português"): sem o pais entre parenteses.</summary>
     public string Short => Name.Split(" (")[0];
 
+    /// <summary>O nome curto de um codigo ("pt" vale "pt-BR"); de um que o programa nao conhece, o proprio codigo.</summary>
+    public static string NameOf(string code) => (Targets.FirstOrDefault(t => t.Code == code) ?? Targets.FirstOrDefault(t => t.Code.Split('-')[0] == code.Split('-')[0]))?.Short ?? code;
+
     public static readonly LangOption[] Targets =
     {
         new("pt-BR", "Português (Brasil)"), new("en", "Inglês"), new("es", "Espanhol"), new("ja", "Japonês"),

@@ -74,6 +74,8 @@ internal static class ShellScenarios
     public static void Run(Bench bench)
     {
         var service = new SettingsService(Path.Combine(bench.Temp, "janela.json"));
+        // Quase tudo aqui passa pela pergunta da internet: o servico de partida e um que pergunta.
+        service.Current.Provider = ProviderKind.GoogleWeb;
         MainWindow window = null!;
         var engine = new FakeEngine();
         bool ended = false;
@@ -479,7 +481,7 @@ internal static class ShellScenarios
             Equal("es", ((LangOption)Named<ComboBox>(translate, "TargetBox").SelectedItem).Code, "a pagina Traduzir le as preferencias de novo");
 
             // Trocar de servico cancela a permissao: para de enviar e pergunta na hora.
-            Named<ComboBox>(page, "Provider").SelectedIndex = 1;
+            Named<ComboBox>(page, "Provider").SelectedIndex = 2;
             Click(Named<Button>(page, "Save"));
             Pump(80);
             Equal(before + 1, engine.Started.Count, "nada vai para o servico novo sem permissao");
@@ -504,10 +506,59 @@ internal static class ShellScenarios
             Equal(before + 2, engine.Started.Count);
 
             service.Current.TargetLanguage = "pt-BR";
-            Named<ComboBox>(page, "Provider").SelectedIndex = 0;
+            Named<ComboBox>(page, "Provider").SelectedIndex = 1;
             Click(Named<Button>(page, "Save"));
             window.Navigate(ShellPage.Translate);
             Pump(80);
+            bench.NoErrors();
+        });
+
+        Test("janela principal: traduzindo neste computador liga sem perguntar; a segunda opiniao do Google pergunta, e recusar ainda liga", () =>
+        {
+            var (power, panel, yes) = (Named<Button>(window, "Power"), Named<FrameworkElement>(window, "Consent"), Named<Button>(window, "ConsentYes"));
+            var no = Find<Button>(panel).Single(b => b != yes);
+            window.Session.TurnOff();
+            (service.Current.Provider, service.Current.OnlineConsent, service.Current.OnlineRefine) = (ProviderKind.Local, false, false);
+            window.Navigate(ShellPage.Translate);
+            Pump(60);
+            int before = engine.Started.Count;
+            Click(power);
+            Pump(60);
+            Equal(Visibility.Collapsed, panel.Visibility, "nada sai do computador: nada a perguntar");
+            Equal(before + 1, engine.Started.Count, "ligou na hora");
+            Click(power);
+
+            service.Current.OnlineRefine = true;
+            Click(power);
+            Pump(60);
+            Equal(Visibility.Visible, panel.Visibility, "melhorar pela internet pergunta");
+            Assert(Named<TextBlock>(window, "ConsentService").Text.Contains("Google Tradutor"), "para onde vai");
+            // Sair da pagina nao e resposta: nada liga e a escolha continua.
+            window.Navigate(ShellPage.History);
+            Pump(60);
+            Assert(service.Current.OnlineRefine && engine.Started.Count == before + 1, "so saiu da pagina");
+            Click(power);
+            Pump(60);
+            Click(no);
+            Pump(60);
+            Equal(before + 2, engine.Started.Count, "recusar traduz sem a internet");
+            Assert(!service.Current.OnlineRefine && !service.Current.OnlineConsent, "e nada foi permitido");
+            Click(power);
+
+            service.Current.OnlineRefine = true;
+            Click(power);
+            Pump(60);
+            Click(yes);
+            Pump(60);
+            Assert(service.Current is { OnlineRefine: true, OnlineConsent: true } && engine.Started.Count == before + 3, "permitir liga com ela");
+            // Enquanto um idioma baixa o pe diz qual, no lugar de parecer parado.
+            var pack = Core.Translation.Local.LanguagePack.All.First(p => p.Source == "ja");
+            window.Show(DiagnosticsScenarios.Reading(12) with { Downloading = new(pack, 12_000_000, 40_000_000) });
+            Assert(Word() == "Baixando japonês" && Detail().Contains("30"), Word() + " " + Detail());
+            window.Session.TurnOff();
+            (service.Current.Provider, service.Current.OnlineConsent, service.Current.OnlineRefine) = (ProviderKind.GoogleWeb, false, false);
+            window.Show(Snapshot.Idle(EngineState.Off, ""));
+            Pump(400);
             bench.NoErrors();
         });
 

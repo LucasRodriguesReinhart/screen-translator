@@ -35,9 +35,14 @@ internal sealed class LanguageGuess
     private readonly object _gate = new();
     /// <summary>A lingua da ultima frase que nao deixou duvida.</summary>
     private string? _last;
+    /// <summary>Lingua que falta baixar e apareceu numa frase curta: a segunda frase nela confirma.</summary>
+    private string? _doubt;
 
-    /// <summary>A lingua do texto; <paramref name="target"/> desempata a favor de "ainda precisa traduzir".</summary>
-    public string Of(string text, string target)
+    /// <summary>
+    /// A lingua do texto; <paramref name="target"/> desempata a favor de "ainda precisa traduzir". Uma lingua que falta
+    /// baixar (<paramref name="ready"/> diz que nao) pede mais provas: duas palavras parecidas nao valem um download.
+    /// </summary>
+    public string Of(string text, string target, Func<string, bool>? ready = null)
     {
         var script = ByScript(text);
         if (script != null)
@@ -45,9 +50,13 @@ internal sealed class LanguageGuess
             // So ideogramas, sem nenhum que seja so do chines, logo depois de japones: e japones ("最高", "説明書").
             lock (_gate) return _last = script.StartsWith("zh", StringComparison.Ordinal) && _last == "ja" && !SessionLanguage.IsChinese(text) ? "ja" : script;
         }
-        var (best, sure) = ByWords(text);
+        var (best, sure, score) = ByWords(text);
+        bool absent = best != null && score < 3 && ready?.Invoke(best) == false;
+        bool missing = sure && absent;
         lock (_gate)
         {
+            if (missing && _doubt != best) (_doubt, best, sure) = (best, null, false);
+            else if (absent && !sure) best = null;
             if (best != null && sure) return _last = best;
             // Uma palavra so que tambem existe na lingua de quem le ("Menu", "Final") nao prova nada: vale o que veio antes.
             return _last ?? best ?? (LanguagePack.Code(target) == "en" ? "es" : "en");
@@ -62,7 +71,7 @@ internal sealed class LanguageGuess
     };
 
     /// <summary>sure: ha sinal bastante para a frase valer tambem pelas curtas que vierem depois.</summary>
-    internal static (string? Best, bool Sure) ByWords(string text)
+    internal static (string? Best, bool Sure, double Score) ByWords(string text)
     {
         var words = text.ToLowerInvariant().Replace('’', '\'').Split(Breaks, StringSplitOptions.RemoveEmptyEntries);
         string? best = null;
@@ -79,7 +88,7 @@ internal sealed class LanguageGuess
             if (score > top) (second, top, best) = (top, score, code);
             else if (score > second) second = score;
         }
-        return (best, top >= 2 && top >= second * 1.25 && top >= words.Length * 0.15);
+        return (best, top >= 2 && top >= second * 1.25 && top >= words.Length * 0.15, top);
     }
 
     private static readonly char[] Breaks = " \t\r\n.,;:!?\"“”«»()[]{}…—–-/\\|*#<>0123456789".ToCharArray();

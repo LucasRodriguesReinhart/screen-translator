@@ -20,14 +20,14 @@ public sealed class LocalEngine : IDisposable
     public LocalEngine(LanguagePackStore packs) => Packs = packs;
 
     /// <summary>A lingua em que o texto esta; as que nao mudam na traducao tambem saem daqui.</summary>
-    public string LanguageOf(string text, string target) => _guess.Of(text, target);
+    public string LanguageOf(string text, string target) => _guess.Of(text, target, from => Packs.Missing(from, target) is { Count: 0 });
 
     /// <summary>
     /// Traduz cada texto. source null = descobrir. Idioma que falta e baixado antes; falha vira TranslationException.
     /// </summary>
     public async Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<string> texts, string? source, string target, CancellationToken ct = default)
     {
-        var languages = texts.Select(t => source ?? _guess.Of(t, target)).ToArray();
+        var languages = texts.Select(t => source ?? LanguageOf(t, target)).ToArray();
         var routes = new Dictionary<string, IReadOnlyList<LanguagePack>>(StringComparer.Ordinal);
         foreach (var language in languages.Distinct())
         {

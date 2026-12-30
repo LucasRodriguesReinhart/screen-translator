@@ -384,7 +384,7 @@ internal static class CaptionTests
             for (int step = 0; step <= 22; step++)
             {
                 float scale = 0.7f + step * 0.05f;
-                var caption = CaptionPreview.Arrange(new RectI(0, 0, 468, 96), line, new AppSettings { TargetLanguage = "pt-BR", FontScale = scale }).Single();
+                var caption = CaptionPreview.Arrange(new RectI(0, 0, 468, 96), line, new AppSettings { TargetLanguage = "pt-BR", Display = DisplayMode.Below, FontScale = scale }).Single();
                 Assert(!caption.Replaces && caption.Box.Y >= line.Bounds.Bottom, $"letra {scale:P0}: embaixo do original");
                 Assert(caption.FontPx > before && caption.Box.W > width, $"letra {scale:P0}: {caption.FontPx} px, {caption.Box.W} de largura, antes {before} e {width}");
                 // Na janela estreita a previa perde 12 px em cima e embaixo.

@@ -89,6 +89,8 @@ public partial class MainWindow : Window
     private bool? _powerLit;
     private bool _sparked;
     private bool _closing, _closed;
+    /// <summary>A pergunta da permissao fechou porque a pessoa foi para outra pagina.</summary>
+    private bool _walkedAway;
     /// <summary>Como a janela estava antes de ir para a barra de tarefas: normal ou maximizada.</summary>
     private WindowState _standing;
 
@@ -201,7 +203,8 @@ public partial class MainWindow : Window
     {
         EndIntro();
         if (Host.Content != null && page == _page) return;
-        // Sair da pagina com a pergunta aberta e responder "Agora nao".
+        // Sair da pagina com a pergunta aberta e responder "Agora nao", e nada liga.
+        _walkedAway = Asking;
         CloseConsent(false);
         Consent.Visibility = Visibility.Collapsed;
         int before = (int)_page;
@@ -229,7 +232,7 @@ public partial class MainWindow : Window
                 created = translate;
                 break;
             case ShellPage.History:
-                created = new HistoryPage(_history, _session.Game, _session.RetranslateAsync) { Reserve = () => ReserveName(Current.Provider) };
+                created = new HistoryPage(_history, _session.Game, _session.RetranslateAsync) { Reserve = () => ReserveName(Current) };
                 break;
             case ShellPage.Context:
                 var context = new ContextPage(_settings, _session);
@@ -276,10 +279,10 @@ public partial class MainWindow : Window
         Show(_session.Current);
         // Sem a permissao (desmarcada, ou perdida ao trocar de servico) nada mais sai: a traducao para, e
         // com outro servico a pergunta aparece na hora.
-        if (_session.Provider is { } used && !Current.OnlineConsent)
+        if (_session.Provider is { } used && Current.NeedsConsent)
         {
             _session.TurnOff();
-            if (used != Current.Provider) TogglePower();
+            if (used != Current.Provider || Current.OnlineRefine) TogglePower();
         }
         else _session.Restart();
     }
@@ -303,7 +306,7 @@ public partial class MainWindow : Window
         {
             // Com a sessao aberta e parada num erro o botao diz "Tentar de novo": desliga e liga, com a IA de pe.
             bool retry = Reading.Of(_session, _shown).Failed;
-            if (retry && Current.OnlineConsent)
+            if (retry && !Current.NeedsConsent)
             {
                 _session.Restart();
                 return;
@@ -311,12 +314,15 @@ public partial class MainWindow : Window
             _session.TurnOff();
             if (!retry) return;
         }
-        if (!Current.OnlineConsent)
+        // Traduzindo neste computador nada sai dele, e nao ha o que perguntar.
+        if (Current.NeedsConsent)
         {
             // A pergunta aparece na janela principal, que pode estar na barra compacta, minimizada ou atras do jogo.
             BringToFront();
-            if (!await AskConsent()) return;
-            Current.OnlineConsent = true;
+            if (await AskConsent()) Current.OnlineConsent = true;
+            // Sem a segunda opiniao do Google a traducao deste computador funciona do mesmo jeito.
+            else if (Current.Provider == ProviderKind.Local && !_closing && !_walkedAway) Current.OnlineRefine = false;
+            else return;
             _settings.Save();
         }
         _session.TurnOn();
@@ -330,8 +336,11 @@ public partial class MainWindow : Window
     internal Task<bool> AskConsent()
     {
         Navigate(ShellPage.Translate);
+        _walkedAway = false;
         _consent = new TaskCompletionSource<bool>();
-        ConsentService.Text = $"Os textos lidos na tela serão enviados pela internet ao serviço gratuito {ProviderName(Current.Provider)} para serem traduzidos."
+        ConsentService.Text = (Current.Provider == ProviderKind.Local
+                ? "A tradução aparece na hora, feita neste computador. Para melhorá-la, os textos lidos na tela serão enviados pela internet ao Google Tradutor."
+                : $"Os textos lidos na tela serão enviados pela internet ao serviço gratuito {ProviderName(Current.Provider)} para serem traduzidos.")
             + (Current.ContextAi == ContextAiMode.Custom ? " Vão também para o servidor próprio de IA que você indicou." : "");
         // A pagina fica atras do painel: nem o mouse nem o teclado a alcancam.
         Host.IsEnabled = false;
@@ -381,6 +390,9 @@ public partial class MainWindow : Window
 
     private static string ReserveName(ProviderKind kind) => kind == ProviderKind.DeepL ? "Google Tradutor" : "MyMemory";
 
+    /// <summary>Quem mais recebe o texto em "Traduzir de novo"; null = ninguem: o tradutor deste computador daria a mesma resposta.</summary>
+    private static string? ReserveName(AppSettings s) => s.Provider != ProviderKind.Local ? ReserveName(s.Provider) : s.OnlineConsent ? "Google Tradutor" : null;
+
     // ---- estado ----
 
     /// <summary>No modo Regiao sem area marcada nao ha o que ler: o Ligar espera.</summary>
@@ -405,6 +417,7 @@ public partial class MainWindow : Window
             VisualMode.Paused => ("Em pausa", Reason(s.Message), ""),
             VisualMode.Problem when reading.TranslatorDown => ("Tradutor fora do ar", Cause(s.Translator, s.TranslatorError), ""),
             VisualMode.Problem => ("Algo deu errado", Failure(s.Message), ""),
+            _ when s.Downloading is { } coming => ("Baixando " + LangOption.NameOf(coming.Pack.Foreign).ToLower(Portuguese), $"{coming.Share:P0} · só na primeira vez", $"{coming.Share:P0}"),
             _ when hidden => ("Ao vivo", "Legendas escondidas" + (Works(CaptionKeys) ? $" · {CaptionKeys} mostra" : ""), "Escondidas"),
             _ => ("Ao vivo", Pace(s, narrow: false), Pace(s, narrow: true)),
         };
@@ -500,6 +513,9 @@ public partial class MainWindow : Window
         // O servico sem chave que barra o pedido descansa como num limite, mas a causa e outra.
         ServiceHealth.RateLimited => error?.Contains("recusou o pedido") == true ? "O serviço recusou" : "Limite de uso atingido",
         ServiceHealth.BadCredentials => "Chave de API recusada",
+        _ when error?.Contains("baixar o idioma") == true => "O idioma não foi baixado",
+        _ when error?.Contains("guardar o idioma") == true => "O disco está cheio",
+        _ when error?.Contains("neste computador não abriu") == true => "O idioma não abriu",
         _ when error?.Contains("sem conexão") == true => "Sem conexão",
         _ when error?.Contains("demorou demais") == true => "Demorou para responder",
         // Resposta estranha, erro do servidor: culpar a internet mandaria a pessoa conferir o que esta bom.

@@ -4,7 +4,7 @@ using TelaTradutor.Core;
 
 namespace TelaTradutor.App;
 
-/// <summary>Localiza os modelos de OCR; extrai os embutidos no .exe na primeira execucao.</summary>
+/// <summary>Localiza os modelos de leitura e os idiomas que vem com o programa; extrai os embutidos no .exe na primeira execucao.</summary>
 public static class ModelStore
 {
     /// <summary>Mude so quando os modelos mudarem: cada conjunto ocupa 190 MB no disco.</summary>
@@ -15,14 +15,30 @@ public static class ModelStore
         var beside = Path.Combine(AppContext.BaseDirectory, "models");
         if (File.Exists(Path.Combine(beside, "PP-OCRv6_small_det", "inference.onnx"))) return beside;
 
-        var assembly = Assembly.GetExecutingAssembly();
         var root = Path.Combine(UserFolders.Local, "models-" + ModelSet);
-        var names = assembly.GetManifestResourceNames().Where(n => n.StartsWith("models/", StringComparison.Ordinal)).ToList();
-        if (names.Count == 0) throw new InvalidOperationException("Este executavel foi gerado sem os modelos de OCR.");
+        return Extract("models/", root) ? root : throw new InvalidOperationException("Este executavel foi gerado sem os modelos de OCR.");
+    }
 
+    /// <summary>A pasta dos idiomas que vem com o programa, ou null se ele foi gerado sem nenhum: ai todos sao baixados.</summary>
+    /// <param name="local">Onde fica o que e so deste computador.</param>
+    public static string? ResolveLanguages(string local)
+    {
+        var beside = Path.Combine(AppContext.BaseDirectory, "models", "idiomas");
+        if (Directory.Exists(beside)) return beside;
+        var root = Path.Combine(local, "idiomas-do-programa");
+        try { return Extract("idiomas/", root) ? root : null; }
+        // Sem lugar para gravar: o download explica o problema a pessoa.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>Copia para a pasta o que o executavel traz com este prefixo e ainda nao esta la. False = ele nao traz nada.</summary>
+    private static bool Extract(string prefix, string root)
+    {
+        var assembly = Assembly.GetExecutingAssembly();
+        var names = assembly.GetManifestResourceNames().Where(n => n.StartsWith(prefix, StringComparison.Ordinal)).ToList();
         foreach (var name in names)
         {
-            var target = Path.Combine(root, name["models/".Length..].Replace('/', Path.DirectorySeparatorChar));
+            var target = Path.Combine(root, name[prefix.Length..].Replace('/', Path.DirectorySeparatorChar));
             using var source = assembly.GetManifestResourceStream(name)!;
             if (File.Exists(target) && new FileInfo(target).Length == source.Length) continue;
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -30,6 +46,6 @@ public static class ModelStore
             using (var destination = File.Create(temp)) source.CopyTo(destination);
             File.Move(temp, target, overwrite: true);
         }
-        return root;
+        return names.Count > 0;
     }
 }

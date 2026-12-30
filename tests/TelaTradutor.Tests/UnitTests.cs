@@ -373,7 +373,7 @@ public static class UnitTests
         {
             var source = new RectI(200, 200, 220, 30);
             var layout = LayoutEngine.Arrange(new RectI(0, 0, 1920, 1080),
-                new[] { Block("今日はいい天気ですね", source, "Hoje o tempo está bom, não é?") }, Measurer, new LayoutOptions());
+                new[] { Block("今日はいい天気ですね", source, "Hoje o tempo está bom, não é?") }, Measurer, new LayoutOptions { Mode = DisplayMode.Auto });
             var c = layout.Captions.Single();
             Assert(!c.Replaces && c.Box.Y >= source.Bottom && c.Box.Y <= source.Bottom + 4, "posicao " + c.Box);
         });
@@ -385,7 +385,7 @@ public static class UnitTests
                 Block("first line of text", new RectI(100, 100, 200, 22), "primeira linha"),
                 Block("second line of text", new RectI(100, 124, 200, 22), "segunda linha"),
             };
-            var layout = LayoutEngine.Arrange(new RectI(0, 0, 800, 600), blocks, Measurer, new LayoutOptions());
+            var layout = LayoutEngine.Arrange(new RectI(0, 0, 800, 600), blocks, Measurer, new LayoutOptions { Mode = DisplayMode.Auto });
             var first = layout.Captions.Single(c => c.BlockId == blocks[0].Id);
             Assert(first.Replaces || first.Box.Bottom <= 100, "nao pode cobrir a linha de baixo: " + first.Box);
             NoOverlap(layout);
@@ -510,11 +510,22 @@ public static class UnitTests
             Assert(ProviderFactory.Create(ProviderKind.DeepL, new HttpClient(), "abc:fx", null).Name.Contains("Free"), "chave gratuita");
         });
 
-        Test("traducao: opcoes pagas antigas viram o Google gratuito", () =>
+        Test("preferencias: quem ja usava passa ao tradutor do computador e a legenda no lugar, uma vez so", () =>
         {
             var path = Path.Combine(Path.GetTempPath(), "tt-" + Guid.NewGuid() + ".json");
-            File.WriteAllText(path, "{ \"Provider\": \"Azure\" }");
-            Equal(ProviderKind.GoogleWeb, new SettingsService(path).Current.Provider);
+            foreach (var (stored, provider, display) in new[]
+            {
+                ("{ \"Provider\": \"Azure\" }", ProviderKind.Local, DisplayMode.Replace),
+                ("{ \"Version\": 2, \"Provider\": \"GoogleWeb\", \"Display\": \"Auto\" }", ProviderKind.Local, DisplayMode.Replace),
+                ("{ \"Version\": 2, \"Provider\": \"DeepL\", \"Display\": \"Below\" }", ProviderKind.DeepL, DisplayMode.Below),
+                // Depois da mudanca a escolha e da pessoa.
+                ("{ \"Version\": 3, \"Provider\": \"GoogleWeb\", \"Display\": \"Auto\" }", ProviderKind.GoogleWeb, DisplayMode.Auto),
+            })
+            {
+                File.WriteAllText(path, stored);
+                var opened = new SettingsService(path).Current;
+                Equal((provider, display), (opened.Provider, opened.Display), stored);
+            }
             File.Delete(path);
         });
 
@@ -572,6 +583,7 @@ public static class UnitTests
         });
 
         TranslationTests.Run();
+        LocalTranslationTests.Run();
         ContextTests.Run();
         ContextEdgeTests.Run();
 
@@ -654,7 +666,7 @@ public static class UnitTests
             var path = Path.Combine(Path.GetTempPath(), "tt-" + Guid.NewGuid() + ".json");
             File.WriteAllText(path, "{ \"Version\": 2, \"Accent\": \"Lilac\", \"Theme\": \"Dark\", \"ExcludedProcesses\": [\"MeuBanco\"], \"Display\": { \"novo\": 1 } }");
             var newer = new SettingsService(path);
-            Equal((AccentColor.Blue, AppTheme.Dark, Core.Layout.DisplayMode.Auto), (newer.Current.Accent, newer.Current.Theme, newer.Current.Display));
+            Equal((AccentColor.Blue, AppTheme.Dark, Core.Layout.DisplayMode.Replace), (newer.Current.Accent, newer.Current.Theme, newer.Current.Display));
             Assert(newer.LoadError == null && newer.Current.ExcludedProcesses.Single() == "MeuBanco", "o resto vale");
 
             foreach (var broken in new[] { "{ \"TargetLanguage\": \"es\", quebrado", "{ \"IntervalMs\": \"muito\" }", "{ \"Region\": null, \"Region\": null }", "", "[]" })

@@ -13,6 +13,8 @@ public sealed partial class LocalProvider(LocalEngine engine, string? source, st
     public int MaxChars => 4000;
     public bool AppliesTerms => true;
 
+    public PackProgress? Downloading => engine.Packs.Downloading;
+
     public Task WarmUpAsync(CancellationToken ct) => engine.WarmUpAsync(source, target, ct);
 
     public Task<IReadOnlyList<TranslationResult>> TranslateAsync(IReadOnlyList<string> texts, string? source, string target, CancellationToken ct) =>

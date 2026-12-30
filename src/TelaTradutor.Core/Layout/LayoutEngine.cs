@@ -2,7 +2,8 @@ using TelaTradutor.Core.Text;
 
 namespace TelaTradutor.Core.Layout;
 
-public enum DisplayMode { Auto, Below, Replace }
+/// <summary>Onde a traducao aparece. No lugar do original e o padrao: e a leitura mais confortavel.</summary>
+public enum DisplayMode { Replace, Below, Auto }
 
 public interface ITextMeasurer
 {
@@ -15,7 +16,7 @@ public interface ITextMeasurer
 
 public sealed record LayoutOptions
 {
-    public DisplayMode Mode { get; init; } = DisplayMode.Auto;
+    public DisplayMode Mode { get; init; } = DisplayMode.Replace;
     public float FontScale { get; init; } = 1f;
     /// <summary>0 = automatico (segue a altura do original).</summary>
     public float FixedFontPx { get; init; }

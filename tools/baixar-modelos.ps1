@@ -1,6 +1,9 @@
-# Baixa os modelos de OCR (PaddleOCR, licenca Apache-2.0) do Hugging Face para models\.
-# Cerca de 200 MB. Necessario antes de compilar.
+# Baixa para models\ os modelos de OCR (PaddleOCR, licenca Apache-2.0, do Hugging Face) e o idioma que vai com o
+# programa, ingles para portugues (Mozilla, licenca MPL 2.0). Cerca de 240 MB. Necessario antes de compilar; sem o
+# idioma o programa tambem funciona, e o baixa na primeira traducao.
 # So aceita os arquivos com que esta versao foi testada: a soma SHA-256 de cada um esta na tabela.
+# -SoIdioma baixa so o idioma (36 MB): e o que os testes automaticos usam.
+param([switch]$SoIdioma)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $root = Split-Path $PSScriptRoot
@@ -23,7 +26,8 @@ $models = [ordered]@{
         '21368419e6c016c31db55d316d59e11c128e1913e6e6fe10287084710043d3a6'
 }
 $files = 'inference.onnx', 'inference.yml'
-foreach ($name in $models.Keys) {
+if ($SoIdioma) { $models.Clear() }
+foreach ($name in @($models.Keys)) {
     $dir = Join-Path $root "models\$name"
     New-Item -ItemType Directory -Force $dir | Out-Null
     for ($i = 0; $i -lt $files.Count; $i++) {
@@ -40,5 +44,30 @@ foreach ($name in $models.Keys) {
         Move-Item $temp $target -Force
         '{0}/{1}  {2:N1} MB' -f $name, $files[$i], ((Get-Item $target).Length / 1MB)
     }
+}
+# O idioma vem comprimido (.gz); a soma e a do arquivo aberto. Os mesmos arquivos estao em LanguagePacks.cs.
+$from = 'https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-pt/retrain_hr_fix_names_Vnb0RUXTTd67hR-oLHM3eg/exported'
+$language = [ordered]@{
+    'model.enpt.intgemm.alphas.bin' = '07892fd2544ee79dcb643615d8f2debb9793fae16842e87c328e27a3dd26a770'
+    'vocab.enpt.spm' = 'd9f46182823d5bbc84201252b2dfcac28f63e561f0ec827ed858f241864c9def'
+    'lex.50.50.enpt.s2t.bin' = 'ccb4c31c9e1899d77a200e71a86958e6ef6c8649627d0bbf3f873b57d9f236bd'
+}
+$dir = Join-Path $root 'models\idiomas\en-pt'
+New-Item -ItemType Directory -Force $dir | Out-Null
+foreach ($name in $language.Keys) {
+    $target = Join-Path $dir $name
+    if ((Test-Path $target) -and (Get-FileHash $target -Algorithm SHA256).Hash -eq $language[$name]) { continue }
+    $temp = "$target.parte"
+    Invoke-WebRequest "$from/$name.gz" -OutFile "$temp.gz" -UseBasicParsing
+    $in = New-Object IO.Compression.GZipStream([IO.File]::OpenRead("$temp.gz"), [IO.Compression.CompressionMode]::Decompress)
+    $out = [IO.File]::Create($temp)
+    try { $in.CopyTo($out) } finally { $out.Dispose(); $in.Dispose() }
+    Remove-Item "$temp.gz"
+    if ((Get-FileHash $temp -Algorithm SHA256).Hash -ne $language[$name]) {
+        Remove-Item $temp
+        throw "en-pt/$name veio diferente do arquivo testado (soma SHA-256)."
+    }
+    Move-Item $temp $target -Force
+    '{0}/{1}  {2:N1} MB' -f 'en-pt', $name, ((Get-Item $target).Length / 1MB)
 }
 'Modelos prontos em ' + (Join-Path $root 'models')

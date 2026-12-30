@@ -24,7 +24,7 @@ public sealed class AppSettings
 {
     /// <summary>Versao das preferencias salvas (para ajustar padroes antigos). Arquivo sem o campo = versao 1.</summary>
     public int Version { get; set; } = 1;
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     // Captura
     public CaptureMode CaptureMode { get; set; } = CaptureMode.Monitor;
@@ -48,7 +48,9 @@ public sealed class AppSettings
 
     // Traducao
     public string TargetLanguage { get; set; } = "pt-BR";
-    public ProviderKind Provider { get; set; } = ProviderKind.GoogleWeb;
+    public ProviderKind Provider { get; set; } = ProviderKind.Local;
+    /// <summary>Com o tradutor deste computador: depois da legenda, o texto vai ao Google e ela e trocada pela resposta dele.</summary>
+    public bool OnlineRefine { get; set; }
     public string AzureRegion { get; set; } = "";
     /// <summary>Chaves protegidas por DPAPI (so este usuario do Windows consegue ler).</summary>
     public Dictionary<string, string> ProtectedKeys { get; set; } = new();
@@ -81,7 +83,7 @@ public sealed class AppSettings
     public string? ContextAiKey { get => Unprotect(nameof(ContextAi)); set => Protect(nameof(ContextAi), value); }
 
     // Exibicao
-    public DisplayMode Display { get; set; } = DisplayMode.Auto;
+    public DisplayMode Display { get; set; } = DisplayMode.Replace;
     public float FontScale { get; set; } = 1f;
     public float FixedFontSize { get; set; }
     public float BackgroundOpacity { get; set; } = 1f; // abaixo disso o original transparece
@@ -118,6 +120,13 @@ public sealed class AppSettings
 
     /// <summary>Liga ou desliga a IA com contexto. Ligada, um servidor proprio com endereco vale no lugar da IA local.</summary>
     public void UseContextAi(bool on) => ContextAi = !on ? ContextAiMode.Off : ContextAiBaseUrl.Length > 0 ? ContextAiMode.Custom : ContextAiMode.Local;
+
+    /// <summary>Com estas escolhas algum texto lido sai pela internet para ser traduzido.</summary>
+    [JsonIgnore]
+    public bool SendsTexts => Provider != ProviderKind.Local || OnlineRefine;
+    /// <summary>Falta a permissao para o que as escolhas pedem: o programa pergunta antes de ligar.</summary>
+    [JsonIgnore]
+    public bool NeedsConsent => SendsTexts && !OnlineConsent;
 
     public string? GetKey(ProviderKind provider) => Unprotect(provider.ToString());
 
@@ -245,7 +254,15 @@ public sealed class SettingsService
         s.MinFontSize = Math.Clamp(s.MinFontSize, 7f, 16f);
         s.ProtectedKeys ??= new();
         // Versoes anteriores aceitavam servicos pagos.
-        if (s.Provider is ProviderKind.Azure or ProviderKind.GoogleCloud) s.Provider = ProviderKind.GoogleWeb;
+        if (s.Provider is ProviderKind.Azure or ProviderKind.GoogleCloud || !Enum.IsDefined(s.Provider)) s.Provider = ProviderKind.Local;
+        // Ate a versao 2 o padrao era o Google, com a legenda onde coubesse: quem nunca mexeu passa a traduzir no proprio
+        // computador, com a traducao no lugar do original.
+        if (s.Version < 3)
+        {
+            if (s.Provider == ProviderKind.GoogleWeb) s.Provider = ProviderKind.Local;
+            if (s.Display == DisplayMode.Auto) s.Display = DisplayMode.Replace;
+        }
+        if (!Enum.IsDefined(s.Display)) s.Display = DisplayMode.Replace;
         s.ExcludedProcesses ??= new();
         s.SensitiveTitles ??= new();
         if (s.Region is { Length: not 4 }) s.Region = null;

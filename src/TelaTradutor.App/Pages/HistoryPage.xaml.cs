@@ -76,10 +76,13 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
 
     public bool CanCorrect => _game != null;
     public bool Editing => _editing;
-    public bool CanTranslateAgain => _on && !_working;
-    public string? AgainTip => !_on ? "Ligue a tradução para traduzir de novo." : Reserve == null ? null : $"Pode enviar o texto ao {Reserve()}, o serviço de reserva.";
+    public bool CanTranslateAgain => _on && !_working && !Alone;
+    /// <summary>So ha o tradutor deste computador, que da sempre a mesma resposta.</summary>
+    private bool Alone => Reserve != null && Reserve() == null;
+    public string? AgainTip => Alone ? "Pede a tradução ao Google. Para usar, permita o envio dos textos em Ajustes > Privacidade."
+        : !_on ? "Ligue a tradução para traduzir de novo." : Reserve == null ? null : $"Pode enviar o texto ao {Reserve()}.";
     /// <summary>O nome do outro servico, que "Traduzir de novo" tambem procura.</summary>
-    internal Func<string>? Reserve { get; init; }
+    internal Func<string?>? Reserve { get; init; }
     public Visibility AgainVisibility => _corrected ? Visibility.Collapsed : Visibility.Visible;
     public Visibility UncorrectVisibility => _corrected ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>A correcao em andamento. Fica aqui, e nao no campo: a linha pode ser redesenhada enquanto a pessoa escreve.</summary>

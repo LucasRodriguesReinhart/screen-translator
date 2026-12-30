@@ -5,7 +5,7 @@ namespace TelaTradutor.Tests;
 
 /// <summary>
 /// Uso: (sem argumentos) testes de logica; --janelas abre as janelas fora da area visivel;
-/// --so-ia so os da IA local; --render pasta desenha cada estado das janelas em imagens, sem mostrar nada;
+/// --nome texto roda so os que tem isso no nome (varios separados por |); --so-ia so os da IA local; --render pasta desenha cada estado das janelas em imagens, sem mostrar nada;
 /// --legendas-tempo mede o desenho das legendas; --offline ciclo completo com imagens; --integration cenarios na tela real;
 /// --rede conferencia da rede do tradutor (servidor de mentira; "--rede real" usa o Google);
 /// --page modo interno que exibe a janela de teste em outro processo.
@@ -13,6 +13,7 @@ namespace TelaTradutor.Tests;
 public static class Program
 {
     private static int _passed, _failed;
+    private static string[]? _only;
 
     [STAThread]
     public static int Main(string[] args)
@@ -20,6 +21,7 @@ public static class Program
         if (args.Contains("--page")) return TestPageHost.Run();
         if (args.Contains("--jogo")) return FakeGame.Run();
         Console.OutputEncoding = Encoding.UTF8;
+        if (Array.IndexOf(args, "--nome") is >= 0 and var at) _only = args[at + 1].Split('|');
         if (args.FirstOrDefault(a => a.StartsWith("--ia-")) is { } ai) return AiModes.Run(ai, args);
         if (args.Contains("--offline")) return Away(Offline.Run(args));
         if (args.Contains("--rede")) return NetworkCheck.Run(args);
@@ -44,6 +46,7 @@ public static class Program
 
     public static void Test(string name, Action action)
     {
+        if (_only != null && !_only.Any(o => name.Contains(o, StringComparison.OrdinalIgnoreCase))) return;
         try
         {
             action();

@@ -9,5 +9,6 @@
     <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.24.4" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.9.0" />
     <PackageReference Include="Vortice.DXGI" Version="3.9.0" />
+    <InternalsVisibleTo Include="TelaTradutor.Tests" />
   </ItemGroup>
 </Project>
