@@ -2,6 +2,7 @@ package com.lnstudios.telatradutor.nucleo
 
 import java.nio.ByteBuffer
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * A aparencia do texto original, para a traducao sair igual. As cores sao 0xRRGGBB.
@@ -13,9 +14,9 @@ class Look(val background: Int, val foreground: Int, val outline: Int, val stem:
         private set
 
     companion object {
-        // Na Inter: 0,088 na letra comum, 0,126 na 600 e 0,146 na 700. As outras fontes comuns ficam perto disso.
+        // Medido: letra comum de 0,082 a 0,102 em todas; Inter 600, 0,121; negrito da Roboto e da Arial, 0,134; da Inter, 0,139.
         private const val MEDIUM = .107f
-        private const val BOLD = .1365f
+        private const val BOLD = .1275f
 
         /**
          * O peso das letras. Texto corrido em negrito e raro, e um paragrafo comum desenhado em negrito cansa: ali so com certeza.
@@ -100,28 +101,47 @@ class Mesh(val columns: Int, val rows: Int, val colors: IntArray) {
 class Pixels(val data: ByteBuffer, val width: Int, val height: Int, val stride: Int) {
     init { require(data.isDirect && data.capacity() >= stride.toLong() * (height - 1) + width * 4L) }
 
-    /** Pinta o circulo que cabe em [box] com a cor mais comum em volta dele. */
+    /**
+     * Apaga o circulo que cabe em [box]: cada pedaco dele continua o que ha do lado de fora naquela direcao. Um balao que passa por
+     * baixo segue balao, e o desenho segue desenho.
+     */
     fun erase(box: Box) {
         val r = minOf(box.w, box.h) / 2
         if (r < 2) return
-        val around = ArrayList<Int>(RING)
+        val around = IntArray(RING)
+        val there = BooleanArray(RING)
         for (i in 0 until RING) {
             val angle = i * 2 * Math.PI / RING
-            val x = box.centerX + ((r + 2) * Math.cos(angle)).toInt()
-            val y = box.centerY + ((r + 2) * Math.sin(angle)).toInt()
-            if (x in 0 until width && y in 0 until height) around += data.getInt(y * stride + x * 4)
+            val x = box.centerX + ((r + 2) * Math.cos(angle)).roundToInt()
+            val y = box.centerY + ((r + 2) * Math.sin(angle)).roundToInt()
+            if (x !in 0 until width || y !in 0 until height) continue
+            around[i] = data.getInt(y * stride + x * 4)
+            there[i] = true
         }
-        if (around.isEmpty()) return
-        // A do meio, por claridade: e uma cor que existe na pagina, e uma letra ou uma borda por perto nao a mudam.
-        val color = around.sortedBy { ((it ushr 24 and 255) * 2 + (it ushr 16 and 255) * 5 + (it ushr 8 and 255)) }[around.size / 2]
+        if (there.none { it }) return
+        // A do meio entre as vizinhas, por claridade: e uma cor que existe na pagina, e as letras que chegam ate o botao nao viram riscos.
+        val ring = IntArray(RING) { i ->
+            var reach = NEAR
+            var some = emptyList<Int>()
+            while (some.isEmpty()) { some = (-reach..reach).map { (i + it).mod(RING) }.filter { there[it] }.map { around[it] }; reach *= 2 }
+            some.sortedBy { (it ushr 24 and 255) * 2 + (it ushr 16 and 255) * 5 + (it ushr 8 and 255) }[some.size / 2]
+        }
         for (y in maxOf(0, box.centerY - r)..minOf(height - 1, box.centerY + r)) {
             val dy = y - box.centerY
             val half = Math.sqrt((r * r - dy * dy).toDouble()).toInt()
-            for (x in maxOf(0, box.centerX - half)..minOf(width - 1, box.centerX + half)) data.putInt(y * stride + x * 4, color)
+            for (x in maxOf(0, box.centerX - half)..minOf(width - 1, box.centerX + half)) {
+                val at = (Math.atan2(dy.toDouble(), (x - box.centerX).toDouble()) * RING / (2 * Math.PI)).roundToInt().mod(RING)
+                data.putInt(y * stride + x * 4, ring[at])
+            }
         }
     }
 
-    private companion object { const val RING = 64 }
+    private companion object {
+        const val RING = 96
+
+        /** Vizinhas de cada lado que decidem a cor: uns 30 graus, mais do que ocupa uma linha de texto. */
+        const val NEAR = 8
+    }
 }
 
 /** A parte do motor em C++ que olha os pontos da imagem: cores, fundo e o que mudou de um quadro para o outro. */

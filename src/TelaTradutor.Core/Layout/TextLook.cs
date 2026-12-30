@@ -332,9 +332,10 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
     /// O peso das letras, pela largura das hastes comparada com o tamanho delas. Texto corrido em negrito e raro, e um paragrafo
     /// comum desenhado em negrito cansa: ali so com certeza.
     /// </summary>
-    internal static int Heft(float stem, bool prose) => stem <= 0 ? prose ? 400 : 600 : stem < (prose ? Bold : Medium) ? 400 : stem < Bold * 1.06f ? 600 : 700;
+    internal static int Heft(float stem, bool prose) => stem <= 0 ? prose ? 400 : 600 : stem < (prose ? Bold : Medium) ? 400 : stem < Bold * 1.09f ? 600 : 700;
 
-    private const float Medium = 0.112f, Bold = 0.134f; // ver --letras, nos testes
+    // Ver --letras, nos testes. O negrito da Roboto e da Arial, o de quase toda pagina da internet, mede de 0,134 a 0,147.
+    private const float Medium = 0.112f, Bold = 0.13f;
 
     /// <summary>A partir de quantas alturas de linha de comprimento um trecho e texto corrido: umas 45 letras.</summary>
     internal const int Prose = 16;

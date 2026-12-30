@@ -175,6 +175,10 @@ class ScreenTest {
         assertEquals("de outra cor, fica o que se mediu", 600, other.look!!.weight)
         assertTrue(body.all { it.look!!.weight == 400 })
 
+        // O negrito da Roboto, a letra do Android, e o da Arial medem .134: um balao inteiro com ela saia com a letra fina.
+        assertEquals(700, text(.132f, 900).look!!.weight)
+        assertEquals(400, text(.124f, 900).look!!.weight)
+
         // O titulo de varias linhas de uma noticia e corrido no comprimento, e nao na letra.
         fun lines(stem: Float, h: Int, count: Int) = Block(List(count) { Line(Box(60, 100 + it * h * 3 / 2, 900, h), "words that go on for the whole line") }, false).also { it.look = Look(0xFFFFFF, 0x202020, -1, stem, it.box, 0, it.prose) }
         val page = lines(.1f, 40, 6)
@@ -182,7 +186,7 @@ class ScreenTest {
         val key = lines(.134f, 40, 2)
         assertTrue(headline.prose && key.prose)
         Look.agree(listOf(page, headline, key))
-        assertEquals(listOf(400, 600, 600), listOf(page, headline, key).map { it.look!!.weight })
+        assertEquals(listOf(400, 700, 700), listOf(page, headline, key).map { it.look!!.weight })
     }
 
     @Test fun `quem comeca numa margem continua nela, e uma linha so continua uma`() {

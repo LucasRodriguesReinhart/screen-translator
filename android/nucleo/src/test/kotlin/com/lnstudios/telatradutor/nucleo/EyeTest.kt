@@ -5,6 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.awt.BasicStroke
 import java.awt.Color
+import java.awt.Font
 import java.awt.GradientPaint
 import java.awt.Graphics2D
 import java.awt.Paint
@@ -331,5 +332,35 @@ class EyeTest {
         assertEquals("a letra ao lado fica", 0, at(60, 144))
         // Encostado na borda da tela, como ele costuma ficar.
         page.erase(Box(250, 260, 100, 100))
+    }
+
+    @Test fun `embaixo do botao cada lado continua como era`() {
+        // O canto de um balao embaixo do botao, com uma linha de letras que vai ate ele: o balao nao pode ganhar uma mordida da cor do
+        // desenho, nem um risco da cor da letra. Era o que sobrava do lado do botao depois da traducao.
+        val image = BufferedImage(600, 400, BufferedImage.TYPE_INT_RGB)
+        val g = image.createGraphics()
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+        g.color = Color(0x6A5A50)
+        g.fillRect(0, 0, 600, 400)
+        g.color = Color(0xFFF4C9)
+        g.fillRoundRect(60, 120, 440, 200, 90, 90)
+        g.color = Color(0x3A2C12)
+        g.font = Font(Font.SANS_SERIF, Font.BOLD, 38)
+        val text = "trying to find the"
+        val wide = g.fontMetrics.stringWidth(text)
+        g.drawString(text, 446 - wide, 200)
+        g.color = Color(0x0A5FE8)
+        g.fillOval(445, 95, 110, 110)
+        val page = pixels(image)
+        val button = Box(440, 90, 120, 120)
+        page.erase(button)
+        fun at(x: Int, y: Int) = page.data.let { d -> (y * page.stride + x * 4).let { i -> intArrayOf(d.get(i).toInt() and 255, d.get(i + 1).toInt() and 255, d.get(i + 2).toInt() and 255) } }
+        fun near(x: Int, y: Int, color: Int) = at(x, y).let { (r, g, b) -> maxOf(Math.abs(r - (color shr 16 and 255)), Math.abs(g - (color shr 8 and 255)), Math.abs(b - (color and 255))) < 12 }
+        for (y in 150..196 step 2) for (x in 450..470 step 2) assertTrue("balao em $x $y", near(x, y, 0xFFF4C9))
+        for (y in 100..200 step 4) for (x in 530..550 step 4) assertTrue("desenho em $x $y", near(x, y, 0x6A5A50))
+        val line = Line(Box(446 - wide, 166, wide, 44), text)
+        val block = Block(listOf(line), false).also { it.look = Eye.look(page, Block(listOf(line), false)) }
+        val mesh = Eye.behind(page, Box(446 - wide, 160, wide + 16, 56), block)
+        for (c in mesh.colors) assertTrue("fundo %06x".format(c and 0xFFFFFF), Math.abs((c shr 16 and 255) - 0xFF) < 16 && Math.abs((c and 255) - 0xC9) < 16)
     }
 }
