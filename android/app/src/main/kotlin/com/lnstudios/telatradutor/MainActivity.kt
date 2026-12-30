@@ -68,15 +68,27 @@ class MainActivity : Activity() {
     private fun motionOn() = android.animation.ValueAnimator.areAnimatorsEnabled()
 
     private fun playIntro() {
-        val cover = Intro(this, first = !app.prefs.introSeen) {
+        val page = stage
+        val cover = Intro(this, first = !app.prefs.introSeen, behind = { ready -> page.visibility = View.VISIBLE; holder.onceDrawn(ready) }) {
+            page.visibility = View.VISIBLE
             holder.removeView(intro)
             intro = null
             app.prefs.introSeen = true
         }
         intro = cover
+        // Ate a marca estar inteira, a tela inicial ja tem lugar e tamanho, mas nao e desenhada: ela pesa, e o Android 16 tira a tela
+        // branca dele sem esperar o primeiro quadro acabar. Com ela no quadro, um aparelho lento mostrava preto antes da marca.
+        page.visibility = View.INVISIBLE
         holder.addView(cover, FrameLayout.LayoutParams(MATCH, MATCH))
-        // Espera a primeira tela estar pronta embaixo: o movimento nao disputa o processador com ela.
-        cover.postOnAnimation { cover.postOnAnimation(cover::play) }
+        holder.onceDrawn(cover::play)
+    }
+
+    /** Chama [ready] quando o proximo quadro da janela estiver desenhado. Se ela nao desenhar (outra tela na frente), nao espera para sempre. */
+    private fun View.onceDrawn(ready: () -> Unit) {
+        var told = false
+        val tell = Runnable { if (!told) { told = true; ready() } }
+        if (Build.VERSION.SDK_INT >= 29) viewTreeObserver.registerFrameCommitCallback { post(tell) } else postOnAnimation { postOnAnimation(tell) }
+        postDelayed(tell, 2500)
     }
 
     // ---- tema ----

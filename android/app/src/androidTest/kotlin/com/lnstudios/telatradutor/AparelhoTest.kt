@@ -87,6 +87,9 @@ class AparelhoTest {
         tools.runOnMainSync { Live.stop(context) }
         until("desligar", 10) { !Live.on }
         shell("input keyevent KEYCODE_HOME")
+        // Num aparelho lento o Inicio chega depois, por cima da pagina que o proximo teste ja abriu.
+        until("a tela de inicio do aparelho", 20) { shell("dumpsys activity activities").lines().any { "ResumedActivity" in it && "auncher" in it } }
+        SystemClock.sleep(500)
     }
 
     /** As linhas como o ML Kit as devolve, antes de [com.lnstudios.telatradutor.nucleo.Ink.fit]. */

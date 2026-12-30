@@ -2,6 +2,10 @@ package com.lnstudios.telatradutor
 
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import com.lnstudios.telatradutor.nucleo.Book
 import com.lnstudios.telatradutor.ui.Intro
 import com.lnstudios.telatradutor.pages.HomePage
@@ -12,6 +16,7 @@ import com.lnstudios.telatradutor.pages.ReadingPage
 import com.lnstudios.telatradutor.pages.Starter
 import com.lnstudios.telatradutor.pages.TextPage
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -58,6 +63,30 @@ class TelasTest(private val tone: String) {
         val home = window.stage.home as HomePage
         shot("1-traduzir")
         for ((i, name) in listOf("2-leitor", "3-historico", "4-ajustes").withIndex()) { home.go(i + 1); Palco.pass(1500); shot(name) }
+    }
+
+    @Test fun `atras da abertura a tela inicial so e desenhada quando a marca esta inteira`() {
+        app.prefs.introSeen = false
+        app.prefs.intro = true
+        val holder = window.stage.parent as ViewGroup
+        assertEquals("a abertura por cima", 2, holder.childCount)
+        assertEquals("nada para desenhar atras", View.INVISIBLE, window.stage.visibility)
+        assertTrue("mas ja com o tamanho certo", window.stage.width > 0 && window.stage.height > 0)
+        Palco.pass(9000)
+        assertEquals("a abertura acabou", 1, holder.childCount)
+        assertEquals(View.VISIBLE, window.stage.visibility)
+        assertTrue(app.prefs.introSeen)
+    }
+
+    @Test fun `um toque pula a abertura`() {
+        app.prefs.intro = true
+        val holder = window.stage.parent as ViewGroup
+        val now = SystemClock.uptimeMillis()
+        holder.getChildAt(1).dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 300f, 900f, 0))
+        assertEquals(1, holder.childCount)
+        assertEquals(View.VISIBLE, window.stage.visibility)
+        Palco.pass(9000)
+        assertEquals("nada volta depois", 1, holder.childCount)
     }
 
     @Test fun `a abertura da empresa, e as cores exatas explicadas`() {

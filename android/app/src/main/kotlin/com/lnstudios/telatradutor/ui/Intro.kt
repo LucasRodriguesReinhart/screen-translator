@@ -73,9 +73,12 @@ internal class IntroFrame(t: Double) {
 /**
  * A abertura da empresa: cobre a tela, faz o movimento da marca (o canto, a luz, o nome) e sai com o corte do N, que revela o
  * aplicativo pronto embaixo. Um toque pula. No fim ela se tira da tela.
+ *
+ * [behind]: a marca esta inteira e parada, e o que ela vai revelar precisa ficar pronto; o corte espera o aviso. Desenhar a tela
+ * inicial e o mais pesado da abertura, e aqui ninguem percebe a espera.
  */
 @SuppressLint("ViewConstructor")
-class Intro(context: Context, first: Boolean, private val finished: () -> Unit) : View(context) {
+class Intro(context: Context, first: Boolean, private val behind: (ready: () -> Unit) -> Unit = { it() }, private val finished: () -> Unit) : View(context) {
     private val motion = if (first) FIRST else AGAIN
     private var run: ValueAnimator? = null
     private var seconds = 0.0
@@ -86,14 +89,10 @@ class Intro(context: Context, first: Boolean, private val finished: () -> Unit) 
 
     init { contentDescription = "LN STUDIOS"; isClickable = true }
 
-    fun play() {
-        val total = motion + REVEAL
-        run = ValueAnimator.ofFloat(0f, total.toFloat()).apply {
-            duration = (total * 1000).toLong()
-            interpolator = LinearInterpolator()
-            addUpdateListener { seek((it.animatedValue as Float).toDouble()); if (it.animatedFraction >= 1f) finish() }
-            start()
-        }
+    fun play() = move(0.0, motion) { behind { move(motion, motion + REVEAL, ::finish) } }
+
+    private fun move(from: Double, to: Double, then: () -> Unit) {
+        if (!over) run = Motion.run(((to - from) * 1000).toLong(), LinearInterpolator(), from.toFloat(), to.toFloat(), then) { seek(it.toDouble()) }
     }
 
     /** Um instante parado, em segundos desde o comeco. */
