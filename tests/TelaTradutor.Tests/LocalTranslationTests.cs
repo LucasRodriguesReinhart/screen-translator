@@ -124,6 +124,9 @@ public static class LocalTranslationTests
             Equal("pt", english.Of("as casas", "pt-BR"), "o que e da pessoa continua sendo");
             foreach (var few in new[] { "la casa de", "el rey está", "HUH?", "MANA", "KIM DOKJA", "Sung Jin-Woo" })
                 Assert(new LanguageGuess().Of(few, "pt-BR", l => l == "en") is "en" or "pt", "nao vale um download: " + few);
+            // O balao de uma ou duas palavras comuns do ingles ficava sem traduzir.
+            foreach (var few in new[] { "LIAR.", "Escape!", "Grandpa, come in.", "Dad?", "Die!", "A decade ago.", "I do, daddy.", "DESTROY IT!", "Don't climb." }) Equal("en", new LanguageGuess().Of(few, "pt-BR"), few);
+            foreach (var few in new[] { "Mais chocolate!", "Ele mora ali.", "Corra!", "Final feliz", "Não, Will!", "Me ajude", "Sou eu.", "Que dia!" }) Equal("pt", new LanguageGuess().Of(few, "pt-BR"), few);
             Equal("es", new LanguageGuess().Of("la casa de el rey no es muy grande", "pt-BR", l => l == "en"), "uma frase inteira basta");
         });
 
@@ -158,6 +161,7 @@ public static class LocalTranslationTests
                 ("I’m so tired rn", "I’m so tired right now"),
                 ("Are you hitting  on me?", "Are you flirting with me?"),
                 ("Now the tables have turned.", "Now the situation has changed."),
+                ("Blood drained from her face.", "She turned pale."), ("He let out a breath he didn't know he was holding.", "He sighed with relief."), ("It dawned on me that I was alone.", "I realized that I was alone."),
                 ("He's a pain in the neck.", "He's very annoying."), ("I have a pain in the neck.", "I have a pain in the neck."), ("She might have a point.", "She might be right."), ("It's coming this way!", "It's coming toward us!"),
                 ("I fell for her.", "I fell in love with her."),
                 ("We can beat it together.", "We can beat it together."),
@@ -284,6 +288,22 @@ public static class LocalTranslationTests
                 ("I don't think that's a good idea.", "Não acho que seja uma boa ideia.", "Não acho que seja uma boa ideia."), ("I don't think running is an option.", "Acho que não correr é uma opção.", "Acho que correr não é uma opção."),
                 ("Why ice skates?", "Porquê patins de gelo?", "Por que patins de gelo?"), ("Why, what's wrong?", "Porquê, o que há de errado?", "Por quê, o que há de errado?"), ("I'm still stuck on the why.", "Ainda estou preso no porquê.", "Ainda estou preso no porquê."), ("I don't know why he left.", "Não sei porque é que ele foi embora.", "Não sei por que ele foi embora."),
                 ("Nobody gets hurt.", "Ninguém se magoa.", "Ninguém se machuca."), ("You hurt my feelings.", "Você me magoou.", "Você me magoou."), ("Did you get hurt?", "Você se magoou?", "Você se machucou?"), ("He shrugged.", "Ele encolheu as mãos.", "Ele deu de ombros."),
+                ("The Whispering Forest", "A Floresta Sussurrando", "A Floresta Sussurrante"),
+                ("Whispering winds", "Ventos sussurrando", "Ventos sussurrantes"),
+                ("She is whispering something.", "Ela está sussurrando algo.", "Ela está sussurrando algo."),
+                ("Hold to climb", "Segura para subir", "Segure para subir"),
+                ("There were so many red flags.", "Havia tantas bandeiras vermelhas.", "Havia tantos sinais de alerta."),
+                ("He is waving a red flag.", "Ele está acenando uma bandeira vermelha.", "Ele está acenando uma bandeira vermelha."),
+                ("The burning house collapsed.", "A casa queimada desabou.", "A casa em chamas desabou."),
+                ("She deserves better.", "Ela merece melhor.", "Ela merece coisa melhor."),
+                ("She leaned against the wall, arms crossed.", "Ela se inclinou contra a parede, braços cruzados.", "Ela se encostou na parede, braços cruzados."),
+                ("The old man looked up from his newspaper.", "O velho olhou para cima do jornal.", "O velho levantou os olhos do jornal."),
+                ("She nodded slowly.", "Ela acenava devagar.", "Ela assentiu devagar."),
+                ("She waved at me.", "Ela acenou para mim.", "Ela acenou para mim."),
+                ("She smirked.", "Ela sorriu.", "Ela sorriu de lado."),
+                ("My stomach rumbled.", "Meu estômago murmurou.", "Meu estômago roncou."),
+                ("Nothing would ever be the same again.", "Nada seria o mesmo de novo.", "Nada mais seria como antes."),
+                ("He ran a hand through his hair.", "Ele correu uma mão pelo cabelo.", "Ele passou a mão pelo cabelo."),
                 ("They kidnapped my sister.", "Eles raptaram a minha irmã.", "Eles sequestraram a minha irmã."), ("I was reincarnated as a slime.", "Fui reencarnado como um lodo.", "Fui reencarnado como um slime."), ("The pond is full of slime.", "A lagoa está cheia de lodo.", "A lagoa está cheia de lodo."),
                 ("It costs a lot of money.", "Custo muito dinheiro.", "Custa muito dinheiro."), ("It cost a fortune.", "Custou uma fortuna.", "Custou uma fortuna."),
                 ("Edited 2 hours ago", "Edição de 2 horas atrás", "Editado há 2 horas"), ("Take my upvote and leave.", "Pegue meu voto ascendente e vá embora.", "Pegue meu voto positivo e vá embora."), ("I've been looking all over for you.", "Procurei você por todo o lado.", "Procurei você em toda parte."),

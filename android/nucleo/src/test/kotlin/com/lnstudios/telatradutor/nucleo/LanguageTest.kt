@@ -45,6 +45,9 @@ class LanguageTest {
         assertEquals("uma palavra do ingles e nenhuma do portugues", "en", english.of("THE LAST TRAIN", "pt-BR"))
         assertEquals("o que e da pessoa continua sendo", "pt", english.of("as casas", "pt-BR"))
         for (few in listOf("la casa de", "el rey está", "HUH?", "MANA", "KIM DOKJA", "Sung Jin-Woo")) assertTrue("nao vale um download: $few", LanguageGuess().of(few, "pt-BR") { it == "en" } in listOf("en", "pt"))
+        // O balao de uma ou duas palavras comuns do ingles ficava sem traduzir.
+        for (few in listOf("LIAR.", "Escape!", "Grandpa, come in.", "Dad?", "Die!", "A decade ago.", "I do, daddy.", "DESTROY IT!", "Don't climb.")) assertEquals(few, "en", LanguageGuess().of(few, "pt-BR"))
+        for (few in listOf("Mais chocolate!", "Ele mora ali.", "Corra!", "Final feliz", "Não, Will!", "Me ajude", "Sou eu.", "Que dia!")) assertEquals(few, "pt", LanguageGuess().of(few, "pt-BR"))
         assertEquals("uma frase inteira basta", "es", LanguageGuess().of("la casa de el rey no es muy grande", "pt-BR") { it == "en" })
     }
 
@@ -81,6 +84,9 @@ class LanguageTest {
             "I’m so tired rn" to "I’m so tired right now",
             "Are you hitting  on me?" to "Are you flirting with me?",
             "Now the tables have turned." to "Now the situation has changed.",
+            "Blood drained from her face." to "She turned pale.",
+            "He let out a breath he didn't know he was holding." to "He sighed with relief.",
+            "It dawned on me that I was alone." to "I realized that I was alone.",
             "He's a pain in the neck." to "He's very annoying.",
             "I have a pain in the neck." to "I have a pain in the neck.",
             "She might have a point." to "She might be right.",
@@ -193,6 +199,22 @@ class LanguageTest {
             Triple("But I don't think our friend is telling us the truth.", "Mas acho que o nosso amigo nos diz a verdade.", "Mas não acho que o nosso amigo nos diz a verdade."), Triple("I don't think he's coming.", "Acho que ele não vem.", "Acho que ele não vem."),
             Triple("I don't think that's a good idea.", "Não acho que seja uma boa ideia.", "Não acho que seja uma boa ideia."), Triple("I don't think running is an option.", "Acho que não correr é uma opção.", "Acho que correr não é uma opção."),
             Triple("Why ice skates?", "Porquê patins de gelo?", "Por que patins de gelo?"), Triple("Why, what's wrong?", "Porquê, o que há de errado?", "Por quê, o que há de errado?"), Triple("I'm still stuck on the why.", "Ainda estou preso no porquê.", "Ainda estou preso no porquê."), Triple("I don't know why he left.", "Não sei porque é que ele foi embora.", "Não sei por que ele foi embora."), Triple("Nobody gets hurt.", "Ninguém se magoa.", "Ninguém se machuca."), Triple("You hurt my feelings.", "Você me magoou.", "Você me magoou."), Triple("Did you get hurt?", "Você se magoou?", "Você se machucou?"), Triple("He shrugged.", "Ele encolheu as mãos.", "Ele deu de ombros."),
+            Triple("The Whispering Forest", "A Floresta Sussurrando", "A Floresta Sussurrante"),
+            Triple("Whispering winds", "Ventos sussurrando", "Ventos sussurrantes"),
+            Triple("She is whispering something.", "Ela está sussurrando algo.", "Ela está sussurrando algo."),
+            Triple("Hold to climb", "Segura para subir", "Segure para subir"),
+            Triple("There were so many red flags.", "Havia tantas bandeiras vermelhas.", "Havia tantos sinais de alerta."),
+            Triple("He is waving a red flag.", "Ele está acenando uma bandeira vermelha.", "Ele está acenando uma bandeira vermelha."),
+            Triple("The burning house collapsed.", "A casa queimada desabou.", "A casa em chamas desabou."),
+            Triple("She deserves better.", "Ela merece melhor.", "Ela merece coisa melhor."),
+            Triple("She leaned against the wall, arms crossed.", "Ela se inclinou contra a parede, braços cruzados.", "Ela se encostou na parede, braços cruzados."),
+            Triple("The old man looked up from his newspaper.", "O velho olhou para cima do jornal.", "O velho levantou os olhos do jornal."),
+            Triple("She nodded slowly.", "Ela acenava devagar.", "Ela assentiu devagar."),
+            Triple("She waved at me.", "Ela acenou para mim.", "Ela acenou para mim."),
+            Triple("She smirked.", "Ela sorriu.", "Ela sorriu de lado."),
+            Triple("My stomach rumbled.", "Meu estômago murmurou.", "Meu estômago roncou."),
+            Triple("Nothing would ever be the same again.", "Nada seria o mesmo de novo.", "Nada mais seria como antes."),
+            Triple("He ran a hand through his hair.", "Ele correu uma mão pelo cabelo.", "Ele passou a mão pelo cabelo."),
             Triple("They kidnapped my sister.", "Eles raptaram a minha irmã.", "Eles sequestraram a minha irmã."),
             Triple("I was reincarnated as a slime.", "Fui reencarnado como um lodo.", "Fui reencarnado como um slime."),
             Triple("The pond is full of slime.", "A lagoa está cheia de lodo.", "A lagoa está cheia de lodo."),

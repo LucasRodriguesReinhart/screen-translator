@@ -83,6 +83,7 @@ internal sealed class LanguageGuess
                 if (code == own && letters >= 5 && Cousin(own) is { } cousin) points += chances[Array.IndexOf(Tongues.Codes, cousin)] / 2;
                 if (points > most) (most, best) = (points, code);
             }
+            if (best != usual && usual == "en" && Spelling.Common(words)) best = usual;
             int index = Array.IndexOf(Tongues.Codes, best);
             if (best != own && index >= 0 && Believable(index, chances, words, ready)) _last = best;
             return best;

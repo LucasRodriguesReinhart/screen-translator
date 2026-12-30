@@ -49,6 +49,25 @@ internal object Spelling {
     // "thinkin'", "DOIN'": o apostrofo no lugar do "g".
     private val dropped = Regex("(?<![\\p{L}\\p{N}'’-])([A-Za-z]{2,}in)['’](?!\\p{L})", RegexOption.IGNORE_CASE)
 
+    private val brief = ("a i ago hey huh ugh uh um ah oh ow ouch hmm mhm die dad mom son bro sis gun war lie run eat boy sir mad hit try bad guy god kid man men big far few job lot set sad sit red win pay end day old new sun sky sea ice hot dog cat pig cow car bus bed bag box cup egg arm " +
+        "leg eye ear lip hip toe gas oil law tax art age air bet bit cut dig dry fat fit fix fly fun hat hug ill key kit kiss map mud net nut odd pen pet pie pit pop pot raw rat rib rob rub rug sew shy sin sip six ten tea tie tip top toy van wet wig yep yeah nope wow").split(' ').toHashSet()
+
+    /**
+     * Se todas as palavras sao comuns em ingles. Uma palavra so quase nao diz a lingua: "Liar.", "Escape!" e "Grandpa" passavam por
+     * portugues, e o balao ficava sem traduzir.
+     */
+    fun common(words: List<String>): Boolean {
+        var seen = 0
+        for (said in words) {
+            val cut = said.indexOf('\'')
+            if (cut >= 0 && said.substring(cut + 1) !in tails) return false
+            val word = if (cut < 0) said else if (said.endsWith("n't")) continue else said.substring(0, cut)
+            if (word in brief || word.length > 3 && grade(word, 0, lines.size - 2) > RARE) seen += word.length else if (word !in small) return false
+        }
+        return seen > 1
+    }
+    private val tails = setOf("s", "m", "re", "ll", "ve", "d", "t", "em")
+
     fun mend(text: String): String = word.replace(dropped.replace(text) { found ->
         val said = found.groupValues[1]
         if (drops(said.lowercase())) said + if (said.last() == 'N') "G" else "g" else found.value

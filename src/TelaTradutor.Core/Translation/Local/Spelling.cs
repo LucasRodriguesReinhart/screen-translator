@@ -60,6 +60,29 @@ internal static partial class Spelling
     [GeneratedRegex(@"(?<![\p{L}\p{N}'’-])([A-Za-z]{2,}in)['’](?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Dropped();
 
+    private static readonly HashSet<string> Brief = new(("a i ago hey huh ugh uh um ah oh ow ouch hmm mhm die dad mom son bro sis gun war lie run eat boy sir mad hit try bad guy god kid man men big far few job lot set sad sit red win pay end day old new sun sky sea ice hot dog cat pig cow car bus bed bag box cup egg arm " +
+        "leg eye ear lip hip toe gas oil law tax art age air bet bit cut dig dry fat fit fix fly fun hat hug ill key kit kiss map mud net nut odd pen pet pie pit pop pot raw rat rib rob rub rug sew shy sin sip six ten tea tie tip top toy van wet wig yep yeah nope wow").Split(' '));
+    private static readonly HashSet<string> Tails = new(["s", "m", "re", "ll", "ve", "d", "t", "em"]);
+
+    /// <summary>
+    /// Se todas as palavras sao comuns em ingles. Uma palavra so quase nao diz a lingua: "Liar.", "Escape!" e "Grandpa" passavam por
+    /// portugues, e o balao ficava sem traduzir.
+    /// </summary>
+    public static bool Common(List<string> words)
+    {
+        int seen = 0;
+        foreach (var said in words)
+        {
+            int cut = said.IndexOf('\'');
+            if (cut >= 0 && !Tails.Contains(said[(cut + 1)..])) return false;
+            if (said.EndsWith("n't", StringComparison.Ordinal)) continue;
+            var word = cut < 0 ? said : said[..cut];
+            if (Brief.Contains(word) || word.Length > 3 && Grade(word, 0, Lines.Length - 2) > Rare) seen += word.Length;
+            else if (!Small.Contains(word)) return false;
+        }
+        return seen > 1;
+    }
+
     public static string Mend(string text) => Word().Replace(Dropped().Replace(text, found =>
     {
         var said = found.Groups[1].Value;

@@ -136,6 +136,7 @@ class LanguageGuess {
             val points = chances[i] * weight + if (code == own && words.sumOf { it.length } >= 5) chances.getOrElse(Tongues.codes.indexOf(COUSINS[own])) { 0f } / 2 else 0f
             if (points > most) { most = points; best = code }
         }
+        if (best != usual && usual == "en" && Spelling.common(words)) best = usual
         val index = Tongues.codes.indexOf(best)
         if (best != own && index >= 0 && believable(index, chances, words, ready)) last = best
         return best
