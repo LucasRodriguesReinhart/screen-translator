@@ -265,21 +265,29 @@ fun Context.roundButton(icon: String, says: String, side: Float = 36f, tint: Int
 
 /** A roda de quem espera: doze tracos, como a do iOS. Parada quando nao se ve. */
 class Spinner(context: Context, private val size: Float = 20f, private val tint: Int? = null) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(dp(size), dp(size))
     override fun onDraw(canvas: Canvas) {
-        val c = width / 2f
-        val color = tint ?: palette.dim
-        val step = (drawingTime / 83 % 12).toInt()
-        paint.strokeWidth = width * .085f
-        for (i in 0 until 12) {
-            paint.color = fade(color, 1f - ((step - i + 12) % 12) / 12f * .85f)
-            canvas.save()
-            canvas.rotate(i * 30f, c, c)
-            canvas.drawLine(c, width * .06f, c, width * .26f, paint)
-            canvas.restore()
+        spokes(canvas, paint, width / 2f, height / 2f, width.toFloat(), tint ?: palette.dim, drawingTime)
+        if (isShown) postInvalidateDelayed(SPOKE)
+    }
+
+    companion object {
+        /** Quanto cada raio fica aceso: doze passos por segundo, como no iOS, e nao um desenho novo a cada quadro da tela. */
+        const val SPOKE = 83L
+
+        fun spokes(canvas: Canvas, paint: Paint, x: Float, y: Float, size: Float, color: Int, time: Long) {
+            val step = (time / SPOKE % 12).toInt()
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeWidth = size * .085f
+            for (i in 0 until 12) {
+                paint.color = fade(color, 1f - ((step - i + 12) % 12) / 12f * .85f)
+                canvas.save()
+                canvas.rotate(i * 30f, x, y)
+                canvas.drawLine(x, y - size * .44f, x, y - size * .24f, paint)
+                canvas.restore()
+            }
         }
-        if (isShown) postInvalidateDelayed(83)
     }
 }
 

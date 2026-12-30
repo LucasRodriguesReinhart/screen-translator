@@ -6,6 +6,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.os.Build
 import android.view.Gravity
@@ -27,13 +28,14 @@ import kotlin.math.roundToInt
 
 /** O botao que fica por cima dos outros aplicativos: toque traduz, segurar abre o menu, arrastar o leva para outro canto. */
 @SuppressLint("ViewConstructor")
-class Bubble(context: Context, private var right: Boolean, private var level: Float, private val tap: () -> Unit, private val hold: () -> Unit, private val moved: (Boolean, Float) -> Unit) : View(context) {
+open class Bubble(context: Context, private var right: Boolean, private var level: Float, private val tap: () -> Unit, private val hold: () -> Unit, private val moved: (Boolean, Float) -> Unit) : View(context) {
     private var layer = Layer(context)
     private val side = dp(SIDE)
     private val params = layer.of(floating(side, side, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE))
     private var screen = Box(0, 0, 1, 1)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shine = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val dusk = Paint(Paint.ANTI_ALIAS_FLAG)
     private var run: ValueAnimator? = null
     private var calm: ValueAnimator? = null
     private var shown = 1f
@@ -160,24 +162,24 @@ class Bubble(context: Context, private var right: Boolean, private var level: Fl
         val c = side / 2f
         val r = dpf(23f)
         val a = (shown * 255).toInt()
-        // Sem elevation: a sombra desenhada custa menos que uma janela maior com sombra de verdade.
-        for (i in 4 downTo 1) { paint.color = fade(0x12000000, shown); canvas.drawCircle(c, c + dpf(1.5f), r + dpf(i * 1.1f), paint) }
-        if (shine.shader == null) shine.shader = LinearGradient(0f, c - r, 0f, c + r, 0xFF4B95FF.toInt(), 0xFF0A5FE8.toInt(), Shader.TileMode.CLAMP)
+        if (shine.shader == null) {
+            // Sem elevation: a sombra desenhada custa menos que uma janela maior com sombra de verdade.
+            val far = r + dpf(5.5f)
+            val near = r / far
+            dusk.shader = RadialGradient(c, c + dpf(1f), far, intArrayOf(0x46000000, 0x46000000, 0x1E000000, 0x08000000, 0), floatArrayOf(0f, near * .97f, near + (1 - near) * .35f, near + (1 - near) * .7f, 1f), Shader.TileMode.CLAMP)
+            shine.shader = LinearGradient(0f, c - r, 0f, c + r, 0xFF4B95FF.toInt(), 0xFF0A5FE8.toInt(), Shader.TileMode.CLAMP)
+        }
+        dusk.alpha = a
+        canvas.drawCircle(c, c + dpf(1f), r + dpf(5.5f), dusk)
         shine.alpha = a
         canvas.drawCircle(c, c, r, shine)
         val icon = dpf(25f)
-        Icons.draw(canvas, "conversa", c - icon / 2, c - icon / 2 + dpf(.6f), icon, fade(-1, shown), 2f)
+        // Passo a passo, e nao a cada quadro: cada desenho nosso faz o Android compor e copiar a tela inteira de novo, bem na hora de ler.
         if (busy) {
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = dpf(3f)
-            paint.strokeCap = Paint.Cap.ROUND
-            paint.color = palette.orange
-            val turn = drawingTime % 900 / 900f * 360
-            val sweep = 90 + 60 * kotlin.math.sin(drawingTime % 1500 / 1500.0 * 2 * Math.PI).toFloat()
-            canvas.drawArc(c - r - dpf(1f), c - r - dpf(1f), c + r + dpf(1f), c + r + dpf(1f), turn, sweep, false, paint)
-            paint.style = Paint.Style.FILL
-            if (isShown) postInvalidateOnAnimation()
-        } else if (live) {
+            Spinner.spokes(canvas, paint, c, c, dpf(28f), -1, drawingTime)
+            if (isShown) postInvalidateDelayed(Spinner.SPOKE)
+        } else Icons.draw(canvas, "conversa", c - icon / 2, c - icon / 2 + dpf(.6f), icon, fade(-1, shown), 2f)
+        if (live) {
             val x = c + r * .7f * if (right) -1 else 1
             val y = c - r * .7f
             paint.color = fade(-1, shown)

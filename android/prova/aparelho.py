@@ -5,7 +5,7 @@ uso: aparelho.py PASTA_DOS_APKS PASTA_DAS_FOTOS
 1. A versao de testes, com AparelhoTest: leitor de texto, captura da tela, legendas e tempos.
 2. A versao de publicar, encolhida, usada como a pessoa a usa: abrir, ligar pelo atalho da barra, ler outro aplicativo.
 """
-import base64, io, pathlib, re, subprocess, sys, time
+import base64, io, pathlib, re, subprocess, sys, threading, time
 
 APP = "com.lnstudios.telatradutor"
 apks, photos = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
@@ -72,8 +72,19 @@ print("Android", shell("getprop ro.build.version.release").strip(), "API", api)
 print(adb("install", "-r", "-t", find("app-x86_64-debug.apk")).strip())
 print(adb("install", "-r", "-t", find("app-debug-androidTest.apk")).strip())
 shell("logcat -G 8M; logcat -c")
+# Quem usa o processador enquanto a tela e lida: num aparelho virtual, quase tudo e o desenho feito sem placa de video.
+loads, over = [], threading.Event()
+def sample():
+    while not over.wait(9):
+        lines = [" ".join(line.split()) for line in shell("top -b -n 1 -m 6 -q -o %CPU,ARGS -s 1").splitlines() if line.strip()]
+        loads.append("  ".join(line[:46] for line in lines if re.match(r"[\d.]+ ", line)))
+watcher = threading.Thread(target=sample, daemon=True)
+watcher.start()
 result = shell(f"am instrument -w {APP}.test/androidx.test.runner.AndroidJUnitRunner")
+over.set()
+watcher.join(20)
 print(result)
+print("processador, uma linha a cada 10 s:", *loads, sep="\n  ")
 check("OK (" in result, "testes no aparelho")
 adb("pull", f"/sdcard/Android/data/{APP}/files/provas/.", str(photos))
 

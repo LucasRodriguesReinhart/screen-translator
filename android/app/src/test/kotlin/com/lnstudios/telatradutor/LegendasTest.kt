@@ -11,6 +11,7 @@ import com.lnstudios.telatradutor.nucleo.Line
 import com.lnstudios.telatradutor.nucleo.Pixels
 import com.lnstudios.telatradutor.nucleo.Shade
 import com.lnstudios.telatradutor.nucleo.TranslationException
+import com.lnstudios.telatradutor.screen.Bubble
 import com.lnstudios.telatradutor.screen.Follower
 import com.lnstudios.telatradutor.screen.Hands
 import com.lnstudios.telatradutor.screen.Menu
@@ -179,6 +180,26 @@ class LegendasTest {
             Palco.save("menu-$theme", whole)
             menu.remove()
         }
+    }
+
+    @Test fun `o botao, parado e lendo, desenha pouco`() {
+        var draws = 0
+        val whole = Bitmap.createBitmap(3 * 174, 174, Bitmap.Config.ARGB_8888).also { it.eraseColor(0xFFE6E6EA.toInt()) }
+        val bubble = object : Bubble(themed(app), true, .5f, {}, {}, { _, _ -> }) { override fun onDraw(canvas: Canvas) { draws++; super.onDraw(canvas) } }
+        bubble.place(Box(0, 108, 1179, 2388))
+        bubble.live = true
+        Palco.pass(1000)
+        Canvas(whole).drawBitmap(Palco.picture(bubble), 0f, 0f, null)
+        bubble.busy = true
+        Palco.pass(200)
+        Canvas(whole).drawBitmap(Palco.picture(bubble), 174f, 0f, null)
+        draws = 0
+        Palco.pass(2000)
+        assertTrue("$draws desenhos em 2 segundos", draws <= 30)
+        Canvas(whole).drawBitmap(Palco.picture(bubble), 348f, 0f, null)
+        Palco.save("botao", whole)
+        bubble.busy = false
+        bubble.remove()
     }
 
     /** Comparar com a legenda opaca: quanto o limite do Android tira do desenho. */
