@@ -7,7 +7,8 @@ namespace TelaTradutor.Tests;
 /// <summary>
 /// Passa imagens (capturas de tela salvas) pelo programa inteiro: leitura, agrupamento, traducao neste computador e desenho das
 /// legendas por cima, sem abrir nada na tela.
-/// Uso: --preview entrada.png saida.png; ou --paginas pasta, para as paginas conhecidas (PageTests), com a conferencia do que saiu errado.
+/// Uso: --preview entrada.png saida.png; ou --paginas pasta [preciso], para as paginas conhecidas (PageTests), com a conferencia do que
+/// saiu errado. Le como o perfil Automatico, o de quase todo mundo, ou como o de Precisao.
 /// </summary>
 public static class ImagePreview
 {
@@ -20,11 +21,11 @@ public static class ImagePreview
     }
 
     /// <summary>As paginas conhecidas, lidas de verdade. No fim, as linhas lidas, para virar o linhas.txt da conferencia rapida.</summary>
-    public static int Pages(string folder)
+    public static int Pages(string folder, bool precise, int part, int parts)
     {
-        using var reader = new Reader();
+        using var reader = new Reader(precise);
         var wrong = new List<string>();
-        foreach (var file in Directory.GetFiles(PageTests.Folder, "*.jpg").Order())
+        foreach (var file in Directory.GetFiles(PageTests.Folder, "*.jpg").Order().Where((_, i) => i % parts == part))
         {
             string name = Path.GetFileNameWithoutExtension(file);
             Console.WriteLine($"== {name}");
@@ -46,11 +47,11 @@ public static class ImagePreview
         private readonly LocalEngine _engine;
         public List<OcrLine> Lines { get; private set; } = [];
 
-        public Reader()
+        public Reader(bool precise = false)
         {
             var root = AppContext.BaseDirectory;
             while (!Directory.Exists(Path.Combine(root, "models"))) root = Path.GetDirectoryName(root.TrimEnd('\\'))!;
-            _ocr = new OcrEngine(Path.Combine(root, "models"), OcrProfile.Accurate, ComputeDevice.Auto);
+            _ocr = new OcrEngine(Path.Combine(root, "models"), precise ? OcrProfile.Accurate : OcrProfile.Fast, ComputeDevice.Auto);
             _engine = new LocalEngine(new LanguagePackStore(Path.Combine(Path.GetTempPath(), "TelaTradutor-previa"), _http, LocalTranslationTests.RealLanguages));
         }
 

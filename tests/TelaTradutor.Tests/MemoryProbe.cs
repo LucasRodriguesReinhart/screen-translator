@@ -12,7 +12,7 @@ public static class MemoryProbe
     {
         var root = AppContext.BaseDirectory;
         while (!Directory.Exists(Path.Combine(root, "models"))) root = Path.GetDirectoryName(root.TrimEnd('\\'))!;
-        var profile = args.Contains("fast") ? OcrProfile.Fast : args.Contains("balanced") ? OcrProfile.Balanced : OcrProfile.Accurate;
+        var profile = args.Contains("fast") ? OcrProfile.Fast : OcrProfile.Accurate;
         var device = args.Contains("cpu") ? ComputeDevice.Cpu : ComputeDevice.Auto;
         int side = int.Parse(args.SkipWhile(a => a != "side").Skip(1).FirstOrDefault() ?? "2560");
 

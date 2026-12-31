@@ -1,5 +1,8 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Text;
+using TelaTradutor.Core.Text;
 
 namespace TelaTradutor.Core.Ocr;
 
@@ -204,16 +207,26 @@ public sealed class TextRecognizer : IDisposable
     public TextRecognizer(string modelDir, ComputeDevice device, int ownSlots = 0, Func<SessionFactory, SessionFactory>? sessions = null,
         Func<long>? freeMb = null)
     {
-        _model = new OnnxModel(Path.Combine(modelDir, "inference.onnx"), device, ownSlots, sessions, freeMb);
+        _model = new OnnxModel(Path.Combine(modelDir, "inference.onnx"), device, ownSlots, sessions, freeMb, many: true);
         _chars = CharDictionary.Load(Path.Combine(modelDir, "inference.yml"));
         _notJapanese = NotJapanese(_chars);
         _japanese = MaskFor(s => !(s.Length == 1 && _notJapanese.Contains(s[0])));
+        var at = Enumerable.Range(0, _chars.Count).Where(i => _chars[i].Length == 1).GroupBy(i => _chars[i][0]).ToDictionary(g => g.Key, g => g.First() + 1);
+        _widths = new int[_chars.Count + 1];
+        foreach (var (c, i) in at)
+            if (c is >= '!' and <= '~' && at.TryGetValue((char)(c + 0xFEE0), out int wide)) (_widths[i], _widths[wide]) = (wide, i);
+        _shapes = Enumerable.Range(0, _chars.Count).Where(i => _chars[i].Length == 1 && Kana.IsKatakana(Kana.Shape(_chars[i][0])))
+            .GroupBy(i => Kana.Shape(_chars[i][0])).ToDictionary(g => g.Key, g => g.Select(i => i + 1).ToArray());
     }
 
     // O modelo le chines e japones juntos; em imagem borrada troca ideogramas japoneses
     // por formas do chines simplificado (勉強 -> 勉强, 約 -> 约, 電話 -> 電话).
     private readonly HashSet<char> _notJapanese;
     private readonly bool[] _japanese;
+    /// <summary>De cada katakana, as classes do modelo que tem o desenho dele. Ver AsKatakana.</summary>
+    private readonly Dictionary<char, int[]> _shapes;
+    /// <summary>De cada sinal, a classe do mesmo sinal na outra largura ("?" e "？"); 0 = nao ha.</summary>
+    private readonly int[] _widths;
 
     private static bool IsIdeograph(char c) => c is >= '一' and <= '鿿' or >= '㐀' and <= '䶿';
 
@@ -277,9 +290,17 @@ public sealed class TextRecognizer : IDisposable
     /// </summary>
     private const int OwnMaxWidth = 960;
 
+    /// <summary>No processador: o vazio depois da ultima letra, e de quanto em quanto a largura cresce.</summary>
+    private const int Tail = 24, Grain = 32;
+
     public RecognizedText[] Recognize(IReadOnlyList<LineImage> lines, CancellationToken ct = default, bool[]? allowed = null)
     {
         var results = new RecognizedText[lines.Count];
+        if (!_model.UsingGpu)
+        {
+            ReadApart(lines, results, allowed, ct);
+            return results;
+        }
         // Lotes por faixa de largura. Testado e descartado: misturar larguras para encher
         // lotes (mais lento e lia pior) e faixas mais finas (mais execucoes).
         foreach (var group in Enumerable.Range(0, lines.Count).GroupBy(i => Bucket(lines[i].Width)))
@@ -292,6 +313,33 @@ public sealed class TextRecognizer : IDisposable
             }
         }
         return results;
+    }
+
+    /// <summary>
+    /// No processador nao ha formato a compilar: cada linha vai sozinha, na largura dela, e varias ao mesmo tempo, uma por nucleo.
+    /// Medido (40 linhas, 4 nucleos): 368 ms, contra 630 em lotes por faixa de largura, que gastam com o vazio do fim das linhas.
+    /// </summary>
+    private void ReadApart(IReadOnlyList<LineImage> lines, RecognizedText[] results, bool[]? allowed, CancellationToken ct)
+    {
+        if (lines.Count == 0) return;
+        int cores = Math.Min(OrtSession.Cores, lines.Count);
+        void One(int i)
+        {
+            int width = (lines[i].Width + Tail + Grain - 1) / Grain * Grain;
+            Run(lines, new[] { i }, 1, width, new float[3 * LineImage.Height * width], results, allowed, 1.0 / cores);
+        }
+        // As compridas primeiro: nenhuma sobra para o fim, com os outros nucleos parados.
+        var order = Enumerable.Range(0, lines.Count).OrderByDescending(i => lines[i].Width).ToList();
+        if (cores == 1)
+        {
+            foreach (int i in order) { ct.ThrowIfCancellationRequested(); One(i); }
+            return;
+        }
+        try
+        {
+            Parallel.ForEach(Partitioner.Create(order, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = cores, CancellationToken = ct }, One);
+        }
+        catch (AggregateException ex) { ExceptionDispatchInfo.Throw(ex.InnerExceptions[0]); }
     }
 
     private void RunBatch(IReadOnlyList<LineImage> lines, int[] indexes, int width, int batchSize, RecognizedText[] results, bool[]? allowed)
@@ -316,7 +364,7 @@ public sealed class TextRecognizer : IDisposable
         Run(lines, indexes, n, width, new float[n * 3 * h * width], results, allowed);
     }
 
-    private void Run(IReadOnlyList<LineImage> lines, int[] indexes, int n, int width, float[] input, RecognizedText[] results, bool[]? allowed)
+    private void Run(IReadOnlyList<LineImage> lines, int[] indexes, int n, int width, float[] input, RecognizedText[] results, bool[]? allowed, double share = 1)
     {
         const int h = LineImage.Height;
         long start = Stopwatch.GetTimestamp();
@@ -328,7 +376,7 @@ public sealed class TextRecognizer : IDisposable
                 for (int y = 0; y < h; y++)
                     Array.Copy(line.Data, (c * h + y) * line.Width, input, ((b * 3 + c) * h + y) * width, copy);
         }
-        _prepareMs += Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        lock (_single) _prepareMs += Stopwatch.GetElapsedTime(start).TotalMilliseconds * share;
 
         _model.Run(input, new[] { n, 3, h, width }, (data, shape) =>
         {
@@ -340,10 +388,14 @@ public sealed class TextRecognizer : IDisposable
                 // so com caracteres japoneses; o modelo costuma ter o certo logo atras.
                 if (allowed == null && LooksMixedJapanese(read.Text))
                     read = Decode(data, b * steps * classes, steps, classes, _japanese);
+                else if (allowed == null && Kana.Short(read.Text))
+                    read = AsKatakana(data, b * steps * classes, steps, classes, read);
+                else if (allowed == null && read.Text is ("え" or "元"))
+                    read = AsSurprise(data, b * steps * classes, steps, classes, read);
                 results[indexes[b]] = read;
             }
             return indexes.Length;
-        });
+        }, share);
     }
 
     private RecognizedText Decode(ReadOnlySpan<float> data, int offset, int steps, int classes, bool[]? allowed = null)
@@ -372,6 +424,8 @@ public sealed class TextRecognizer : IDisposable
                 {
                     // Com mascara, a confianca e medida so entre os caracteres permitidos.
                     float p = row[best];
+                    // "?" e "？" sao a mesma letra em duas larguras, e o modelo divide a certeza entre elas.
+                    if (allowed == null && best < _widths.Length && _widths[best] is > 0 and var other) p += row[other];
                     if (allowed != null)
                     {
                         float total = 0;
@@ -384,6 +438,58 @@ public sealed class TextRecognizer : IDisposable
             previous = best;
         }
         return new RecognizedText(ArabicOrder(sb.ToString().Trim()), count == 0 ? 0 : (float)(sum / count));
+    }
+
+    /// <summary>Com quanto de certeza, no minimo, o modelo tem de ter pensado no katakana para ele valer: ao lado de outro katakana, e sem nenhum.</summary>
+    private const double Hint = 0.004, AloneHint = 0.012;
+
+    /// <summary>
+    /// Uma palavra curta em katakana. ミ e 三, カ e 力, ロ e 口 tem o mesmo desenho, e o modelo divide a certeza entre os dois: "ミカ" saia com 56% e
+    /// era recusada. A certeza que conta e a do desenho, a soma dos dois. A letra trocada volta a ser katakana se o modelo pensou nele.
+    /// </summary>
+    private RecognizedText AsKatakana(ReadOnlySpan<float> data, int offset, int steps, int classes, RecognizedText read)
+    {
+        var text = new StringBuilder();
+        double sure = 0, hint = 0;
+        int changed = 0, previous = 0;
+        for (int t = 0; t < steps; t++)
+        {
+            var row = data.Slice(offset + t * classes, classes);
+            int best = System.Numerics.Tensors.TensorPrimitives.IndexOfMax(row);
+            if (best != 0 && best != previous && best - 1 < _chars.Count && _chars[best - 1] is { Length: 1 } seen)
+            {
+                char kana = Kana.Shape(seen[0]);
+                double own = 0, all = 0;
+                foreach (int k in _shapes.GetValueOrDefault(kana, [best]))
+                {
+                    all += row[k];
+                    if (_chars[k - 1][0] == kana) own = row[k];
+                }
+                if (kana != seen[0]) { hint += Math.Log(Math.Max(own, 1e-9)); changed++; }
+                text.Append(kana);
+                sure += all;
+            }
+            previous = best;
+        }
+        if (text.Length == 0 || changed > 0 && Math.Exp(hint / changed) < (read.Text.Any(Kana.IsKatakana) ? Hint : AloneHint)) return read;
+        return new RecognizedText(text.ToString(), (float)(sure / text.Length));
+    }
+
+    /// <summary>
+    /// "え" sozinho, um susto que comeca tanta fala, sai como "元" ou dividido com ele: 13 de 14 eram recusados. Medido em 7 letras: onde esta escrito
+    /// "元", o modelo quase nao pensa em "え" (menos de 0,0005); onde esta escrito "え", pensa sempre (0,003 ou mais).
+    /// </summary>
+    private RecognizedText AsSurprise(ReadOnlySpan<float> data, int offset, int steps, int classes, RecognizedText read)
+    {
+        int e = _chars.IndexOf("え") + 1, origin = _chars.IndexOf("元") + 1;
+        if (e == 0 || origin == 0) return read;
+        var (kana, both) = (0f, 0f);
+        for (int t = 0; t < steps; t++)
+        {
+            var row = data.Slice(offset + t * classes, classes);
+            if (row[e] + row[origin] > both) (kana, both) = (row[e], row[e] + row[origin]);
+        }
+        return new RecognizedText(kana >= 0.002f ? "え" : "元", both);
     }
 
     private static bool IsArabic(char c) => c is >= '؀' and <= 'ۿ' or >= 'ݐ' and <= 'ݿ' or >= 'ﭐ' and <= '﻿';

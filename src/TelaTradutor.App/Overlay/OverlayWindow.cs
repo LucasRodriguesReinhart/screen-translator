@@ -216,6 +216,16 @@ public static class OverlayText
         }
     }
 
+    /// <summary>
+    /// Abre as letras e o compositor de texto do WPF antes da primeira legenda: a frio, isso sozinho segurava a primeira traducao por mais de meio segundo.
+    /// </summary>
+    public static void WarmUp(string targetLanguage)
+    {
+        bool rightToLeft = IsRightToLeft(targetLanguage);
+        foreach (int weight in (int[])[400, 600, 700, TextLook.Comic, TextLook.Shout, 400 | TextLook.Serif, 700 | TextLook.Serif])
+            Inspect("Uma página, não duas.", 24, 160, rightToLeft, breakWords: true, weight);
+    }
+
     private static int LongestWord(string text)
     {
         int longest = 0, run = 0;
@@ -329,6 +339,8 @@ public sealed class OverlayWindow : IDisposable
         // Quem so mudou de lugar aproveita o desenho que ja tinha.
         var pixels = new Dictionary<Caption, int[]>();
         var missing = new List<Caption>();
+        // E nao se abre de novo: numa pagina que rola, a legenda so anda.
+        var standing = _pixels;
         foreach (var look in next.Select(Look))
             if (!pixels.ContainsKey(look))
             {
@@ -347,7 +359,7 @@ public sealed class OverlayWindow : IDisposable
             bool uncovered = removed.Any(r => r.Box.Intersects(c.Box));
             if (!fresh && !uncovered) continue;
             // Texto que so mudou no mesmo lugar troca direto: abrir de novo pareceria piscar.
-            if (fresh && animate && !uncovered && !c.Badge)
+            if (fresh && animate && !uncovered && !c.Badge && !standing.ContainsKey(Look(c)))
             {
                 _opening.Add((CaptionPainter.Ground(c, style), pixels[Look(c)], c.Box, c.Paper != null));
                 continue;

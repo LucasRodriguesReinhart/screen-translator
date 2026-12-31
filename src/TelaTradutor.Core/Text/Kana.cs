@@ -214,9 +214,30 @@ public static class Kana
         ['夕'] = 'タ', ['卜'] = 'ト', ['八'] = 'ハ', ['匕'] = 'ヒ', ['才'] = 'オ', ['千'] = 'チ',
     };
 
+    /// <summary>As outras letras que o leitor leve ve no lugar de um katakana: "ヒO" e ヒロ, "エ川" e エミ. So valem numa palavra curta. Ver Short.</summary>
+    private static readonly Dictionary<char, char> Shapes = new(Lookalikes)
+    {
+        ['川'] = 'ミ', ['O'] = 'ロ', ['o'] = 'ロ', ['□'] = 'ロ', ['H'] = 'エ', ['T'] = 'ト', ['U'] = 'コ',
+    };
+
+    /// <summary>O katakana de desenho igual ao desta letra, ou ela mesma.</summary>
+    public static char Shape(char c) => Shapes.TryGetValue(c, out var kana) ? kana : c;
+
+    /// <summary>
+    /// Uma palavra curta que e, ou pode ser, toda em katakana: e onde o leitor mais se divide entre duas letras de desenho igual. Ele ainda precisa
+    /// ter visto um katakana ou um dos kanji parecidos: "TO" e "OUT" sao so letras latinas.
+    /// </summary>
+    public static bool Short(string text) => text.Length is >= 2 and <= 6 && text[0] is not ('一' or 'ー') &&
+        text.All(c => IsKatakana(c) || Shapes.ContainsKey(c)) && text.Any(c => c != 'ー' && (IsKatakana(c) || Lookalikes.ContainsKey(c))) &&
+        (text.Length <= 4 || text.Any(IsKatakana));
+
     public static string FixKatakanaLookalikes(string text)
     {
-        if (text.Length < 2 || !text.Any(IsKatakana)) return text;
+        if (text.Length < 2) return text;
+        if (!text.Any(IsKatakana))
+            // "三力": nenhum vizinho diz que e katakana, mas palavra nenhuma se escreve so com kanji destes. E ミカ.
+            return text.Length <= 4 && text[0] != '一' && text.All(Lookalikes.ContainsKey) && text.Any(c => c is '力' or '工' or '卜' or '匕')
+                ? string.Concat(text.Select(c => Lookalikes[c])) : text;
         var chars = text.ToCharArray();
         for (int i = 0; i < chars.Length; i++)
         {

@@ -15,7 +15,7 @@ public static class TypingGate
     /// <summary>Texto que nunca para de crescer (creditos, registro): traduz mesmo assim.</summary>
     public const int MaxHoldMs = 6000;
     /// <summary>
-    /// Quanto a legenda do comeco (TextBlock.Held) espera a da fala inteira, contado da ultima letra. O tradutor ja teria
+    /// Quanto a legenda do comeco (TextBlock.Held) espera a do texto inteiro, contado da ultima letra. O tradutor ja teria
     /// respondido (o pior tempo medido foi 3,2 s): depois disso, meia legenda engana mais do que ajuda.
     /// </summary>
     public const int MaxHeldMs = 5000;

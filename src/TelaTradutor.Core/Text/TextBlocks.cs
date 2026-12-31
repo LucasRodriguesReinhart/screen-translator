@@ -45,8 +45,14 @@ public sealed class TextBlock
     public bool AwaitsTranslator { get; set; }
     /// <summary>Legenda rapida: o comeco deste texto ja estava na tela, e as letras do fim chegaram depois. Ver TypingGate.Continues.</summary>
     public bool Typed { get; set; }
-    /// <summary>Legenda rapida: a legenda do comeco desta fala, que o jogo parou no meio. Fica ate sair a da fala inteira, em vez de sumir.</summary>
+    /// <summary>
+    /// A legenda do comeco deste texto, que fica ate sair a do texto inteiro, em vez de sumir: a fala que o jogo parou no meio (na
+    /// legenda rapida) ou o paragrafo que a rolagem acabou de mostrar todo.
+    /// </summary>
     public string? Held { get; set; }
+    public long HeldAt { get; set; }
+    /// <summary>Mudou algo nele ou ao lado dele, e ele esta sendo lido de novo: ate la, nenhuma traducao nova aparece nele.</summary>
+    public bool Rereading { get; set; }
     /// <summary>O que o layout escreve para este trecho, ou null.</summary>
     public string? Caption => State == BlockState.Translated ? Translation : State == BlockState.Rejected ? null : Held;
     /// <summary>Legenda rapida: e alguem falando, ainda que sem ponto final. Ver SpokenLine.</summary>
@@ -82,11 +88,25 @@ public sealed class TextBlock
     public (RectI Box, bool Paper, Layout.Backdrop Colors)? Behind { get; set; }
 
     public TextBlock Clone() => (TextBlock)MemberwiseClone();
+
+    /// <summary>A pagina rolou, e o trecho foi junto, "down" pontos para baixo.</summary>
+    public void Move(int down, List<OcrLine> lines)
+    {
+        Bounds = Bounds.Offset(0, down);
+        Room = Room.Offset(0, down);
+        Lines = lines;
+        Balloon = lines.Select(l => l.Balloon).FirstOrDefault(b => b != null);
+        if (Behind is { } known) Behind = (known.Box.Offset(0, down), known.Paper, known.Colors);
+    }
 }
 
 /// <summary>Junta linhas da mesma frase ou paragrafo sem fundir itens independentes.</summary>
-public static class TextGrouper
+public static partial class TextGrouper
 {
+    /// <summary>"12", "1.2K": uma contagem, e nao o fim de uma frase.</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\d[\d.,]*\s?(?:[KkMm]|mil|mi)?$")]
+    private static partial System.Text.RegularExpressions.Regex Tally();
+
     public static bool IsCjk(char c) =>
         c is >= '぀' and <= 'ヿ' or >= '㐀' and <= '鿿' or >= '豈' and <= '﫿' or >= '＀' and <= '￯' or >= '　' and <= '〿';
 
@@ -97,10 +117,15 @@ public static class TextGrouper
     public static void Look(PixelBuffer frame, IReadOnlyList<OcrLine> lines)
     {
         var found = Layout.Balloon.Find(frame, lines.Select(l => l.Bounds).ToList());
-        for (int i = 0; i < lines.Count; i++)
+        for (int i = 0; i < lines.Count; i++) lines[i].Balloon = lines[i].Vertical || lines[i].GridCell ? null : found[i];
+        Measure(frame, lines);
+    }
+
+    /// <summary>O tamanho da letra das linhas que ainda nao foram medidas.</summary>
+    public static void Measure(PixelBuffer frame, IReadOnlyList<OcrLine> lines)
+    {
+        foreach (var line in lines)
         {
-            var line = lines[i];
-            line.Balloon = line.Vertical || line.GridCell ? null : found[i];
             if (line.Letter > 0 || line.Vertical || line.GridCell || line.Text.Length < 2 || line.Text.Any(IsCjk)) continue;
             var (seen, at) = line.Leans ? (frame.Straighten([line.Box], out var rows), rows[0]) : (frame, line.Bounds);
             line.Letter = Layout.TextLook.Of(seen, at, [], at.H, texts: [line.Text]).Letter;
@@ -251,8 +276,8 @@ public static class TextGrouper
     {
         var last = a[^1].Bounds;
         var first = b[0].Bounds;
-        int h = Math.Min(last.H, first.H);
-        if (Math.Max(last.H, first.H) > h * 1.3 || Parted(a[^1], b[0]) || Ratio(a[^1], b[0]) > (Math.Abs(last.X - first.X) <= h * 0.3 && !LeansOn(a[^1].Text) ? 1.18f : 1.3f)) return false;
+        int h = Math.Min(a[^1].Tall, b[0].Tall);
+        if (Math.Max(a[^1].Tall, b[0].Tall) > h * 1.3 || Parted(a[^1], b[0]) || Ratio(a[^1], b[0]) > (Math.Abs(last.X - first.X) <= h * 0.3 && !LeansOn(a[^1].Text) ? 1.18f : 1.3f)) return false;
         int gap = first.Y - last.Bottom;
         if (gap > h * 0.7 || gap < -h * 0.3) return false;
         bool left = Math.Abs(last.X - first.X) <= h * 1.2;
@@ -273,7 +298,10 @@ public static class TextGrouper
         var b = line.Bounds;
         if (Parted(above, line) || TextFilters.IsByline(above.Text) || TextFilters.IsByline(line.Text)) return false;
         if (above.Leans && line.Leans) return Follows(above, line);
-        int h = Math.Min(last.H, b.H), tall = Math.Max(last.H, b.H), gap = b.Y - last.Bottom;
+        // O numero de curtidas embaixo de uma postagem, ao lado do desenho dele.
+        if (Tally().IsMatch(line.Text) && Math.Abs(last.X - b.X) > b.H * 0.3 && Math.Abs(last.CenterX - b.CenterX) > b.H) return false;
+        // Uma linha curta torta em 2 graus ja tem a caixa reta bem mais alta que a letra.
+        int h = Math.Min(above.Tall, line.Tall), tall = Math.Max(above.Tall, line.Tall), gap = b.Y - last.Bottom;
         float sizes = Ratio(above, line);
         bool starts = Math.Abs(last.X - b.X) <= h * 0.3, capital = line.Text.FirstOrDefault(c => !char.IsWhiteSpace(c)) is var first && char.IsUpper(first) && !LeansOn(above.Text);
         // No mesmo balao, uma linha no meio da outra: e uma fala so, com quantas frases tiver.

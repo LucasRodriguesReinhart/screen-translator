@@ -38,6 +38,27 @@ public static class PageTests
             Assert(wrong.Count == 0, wrong.Count + ":\n" + string.Join("\n", wrong));
         });
 
+        Test("paginas: um ponto a mais ou a menos na caixa nao muda a cor de um titulo em cima de uma foto", () =>
+        {
+            var lines = File.ReadAllLines(Path.Combine(Folder, "linhas.txt")).Select(l => l.Split('|', 3)).Where(p => Inks.ContainsKey(p[2].Trim())).ToList();
+            Assert(lines.Count >= 4, $"so {lines.Count} titulos");
+            var lost = new List<string>();
+            foreach (var line in lines)
+            {
+                var (image, ink) = (Load(line[0]), Inks[line[2].Trim()]);
+                foreach (var (left, top, right, bottom) in from l in new[] { -2, 0, 2 } from t in new[] { -2, 0, 2 } from r in new[] { -2, 0, 2 } from b in new[] { -2, 0, 2 } select (l, t, r, b))
+                {
+                    var box = line[1].Split(',');
+                    (box[0], box[1]) = ($"{int.Parse(box[0]) + left}", $"{int.Parse(box[1]) + top}");
+                    (box[2], box[3]) = ($"{int.Parse(box[2]) + right - left}", $"{int.Parse(box[3]) + bottom - top}");
+                    var block = TextGrouper.Group([LineOf(string.Join(',', box), line[2])]).Single();
+                    LiveTranslator.ReadLook(image, block);
+                    if (!Alike(block.Foreground, ink.Letter) || block.Outline < 0 || !Alike(block.Outline, ink.Edge)) lost.Add($"{line[2]} {left},{top},{right},{bottom}: cor {block.Foreground:X6}, contorno {block.Outline:X6}");
+                }
+            }
+            Assert(lost.Count == 0, lost.Count + ":\n" + string.Join("\n", lost));
+        });
+
         Test("paginas: o desenho atras de um grito volta, mesmo quando ele tem quase a cor do contorno", () =>
         {
             var image = Load("25-historia");
@@ -89,6 +110,24 @@ public static class PageTests
             var box = Balloon.Find(Draw(dc => { dc.DrawRectangle(Brushes.SteelBlue, null, new(0, 0, 600, 400)); dc.DrawRectangle(Brushes.White, ink, new(150, 120, 300, 160)); }), [line])[0];
             Assert(box is { Round: false }, "uma caixa de narracao: " + box?.Fill);
             Assert(Balloon.Find(Draw(dc => dc.DrawRectangle(Brushes.White, null, new(0, 0, 600, 400))), [line])[0] == null, "numa pagina lisa nao ha balao");
+            // Cortado pela barra do site, logo em cima da primeira linha: as tres linhas seguem no mesmo.
+            var cut = Balloon.Find(Draw(dc =>
+            {
+                dc.DrawRectangle(Brushes.SteelBlue, null, new(0, 0, 600, 400));
+                dc.DrawEllipse(Brushes.White, ink, new(300, 160), 250, 130);
+                dc.DrawRectangle(Brushes.Black, null, new(0, 0, 600, 90));
+            }), [new(180, 92, 240, 41), new(126, 137, 348, 38), new(175, 180, 250, 34)]);
+            // Cortado no meio das letras, com um texto na barra: a tinta preta delas encosta na barra, e o papel do balao nao.
+            var letters = Balloon.Find(Draw(dc =>
+            {
+                dc.DrawRectangle(Brushes.SteelBlue, null, new(0, 0, 600, 400));
+                dc.DrawEllipse(Brushes.White, ink, new(300, 160), 250, 130);
+                for (int x = 200; x < 400; x += 24) dc.DrawRectangle(Brushes.Black, null, new(x, 70, 12, 52));
+                dc.DrawRectangle(Brushes.Black, null, new(0, 0, 600, 90));
+                for (int x = 30; x < 200; x += 24) dc.DrawRectangle(Brushes.White, null, new(x, 30, 8, 30));
+            }), [new(26, 26, 180, 38), new(196, 88, 208, 38), new(175, 140, 250, 38)]);
+            Assert(letters[0] == null && letters[1] != null && letters[1] == letters[2], "balao cortado no meio das letras: " + string.Join(", ", letters.Select(b => b == null ? "nenhum" : $"{b.Top} a {b.Bottom}")));
+            Assert(cut[0] != null && cut[0] == cut[1] && cut[1] == cut[2], "balao cortado em cima: " + string.Join(", ", cut.Select(b => b == null ? "nenhum" : $"{b.Top} a {b.Bottom}")));
             Assert(Balloon.Find(Draw(dc => { dc.DrawRectangle(Brushes.White, null, new(0, 0, 600, 400)); dc.DrawEllipse(null, ink, new(300, 200), 150, 80); }), [line])[0] is { Round: true }, "o contorno sozinho ja e um balao");
         });
     }
@@ -160,6 +199,8 @@ public static class PageTests
         ["HOW DARE YOU LAY A HAND ON THE YOUNG MASTER!"] = (0xF63636, 0xFCFAF9), ["ARE YOU PICKING A FIGHT WITH ME?!"] = (0xFCFAFA, 0xB5001C),
     };
 
+    private static bool Alike(int a, int b) => Math.Abs((a >> 16 & 255) - (b >> 16 & 255)) + Math.Abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.Abs((a & 255) - (b & 255)) < 40;
+
     /// <summary>O que falta ou saiu errado numa das paginas conhecidas (verdade.json).</summary>
     internal static List<string> Check(string name, Page page)
     {
@@ -196,7 +237,6 @@ public static class PageTests
         }
         return wrong;
 
-        static bool Alike(int a, int b) => Math.Abs((a >> 16 & 255) - (b >> 16 & 255)) + Math.Abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.Abs((a & 255) - (b & 255)) < 90;
         static double Near(string a, string b)
         {
             static string Letters(string s) => string.Concat(s.ToLowerInvariant().Replace('0', 'o').Where(char.IsLetterOrDigit));

@@ -50,8 +50,12 @@ internal sealed class OrtSession : IModelSession
         _outputs = new[] { session.OutputMetadata.Keys.First() };
     }
 
+    /// <summary>Quantos nucleos a leitura pode ocupar no processador: metade, para o jogo ou o navegador nao parar.</summary>
+    public static int Cores => Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
+
     /// <summary>A fabrica das sessoes de um arquivo de modelo.</summary>
-    public static SessionFactory Factory(string path)
+    /// <param name="many">No processador, quem chama roda varias entradas ao mesmo tempo: cada uma fica com um nucleo so.</param>
+    public static SessionFactory Factory(string path, bool many = false)
     {
         if (!File.Exists(path)) throw new FileNotFoundException("Modelo de OCR ausente: " + path);
         return gpu =>
@@ -61,11 +65,11 @@ internal sealed class OrtSession : IModelSession
                 GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
                 LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR,
             };
-            // Sem isto, as threads do ONNX ficavam girando em vazio entre uma leitura e
-            // outra, disputando CPU com o jogo.
-            o.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
             if (gpu)
             {
+                // Sem isto, as threads do ONNX ficavam girando em vazio entre uma leitura e
+                // outra, disputando CPU com o jogo.
+                o.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
                 // Na placa de video a CPU so prepara os dados.
                 o.IntraOpNumThreads = 2;
                 o.EnableMemoryPattern = false;
@@ -75,8 +79,9 @@ internal sealed class OrtSession : IModelSession
             {
                 // Sem a arena, a memoria dos quadros grandes volta ao sistema apos cada leitura.
                 o.EnableCpuMemArena = false;
-                // Deixa nucleos livres para o jogo/aplicativo em uso.
-                o.IntraOpNumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
+                o.IntraOpNumThreads = many ? 1 : Cores;
+                // Durante a leitura as threads esperam girando (medido: 10 a 25% mais rapido); acabou, param na hora.
+                o.AddSessionConfigEntry("session.force_spinning_stop", "1");
             }
             return new OrtSession(new InferenceSession(path, o));
         };

@@ -15,10 +15,14 @@ public static class KanaGrid
 
     private sealed record Run(OcrLine Line, bool Vertical, int Count, double Pitch, double Cross);
 
-    public static List<OcrLine> Split(PixelBuffer image, IReadOnlyList<OcrLine> lines, TextRecognizer recognizer,
-        bool[] kanaMask, CancellationToken ct = default, LruCache<ulong, RecognizedText[]>? cache = null)
+    /// <summary>Estas linhas podem ser parte de uma grade de letras? Ela so se separa em casas com todas as linhas lidas.</summary>
+    public static bool Suspects(IReadOnlyList<OcrLine> lines) => lines.Any(l => l.GridCell) || LooksLikeTable(Runs(lines));
+
+    private static bool LooksLikeTable(List<Run> runs) => runs.Count >= 3 && runs.Average(r => Kana.TableLikeness(r.Line.Text)) >= 0.55;
+
+    /// <summary>As linhas de letras com passo regular, como as casas de uma grade.</summary>
+    private static List<Run> Runs(IReadOnlyList<OcrLine> lines)
     {
-        var anchors = lines.Where(l => l.GridCell).ToList();
         var runs = new List<Run>();
         foreach (var line in lines)
         {
@@ -33,11 +37,18 @@ public static class KanaGrid
             if (pitch < cross * 0.8 || pitch > cross * 1.45) continue;
             runs.Add(new Run(line, vertical, text.Length, pitch, cross));
         }
+        return runs;
+    }
+
+    public static List<OcrLine> Split(PixelBuffer image, IReadOnlyList<OcrLine> lines, TextRecognizer recognizer,
+        bool[] kanaMask, CancellationToken ct = default, LruCache<ulong, RecognizedText[]>? cache = null)
+    {
+        var anchors = lines.Where(l => l.GridCell).ToList();
+        var runs = Runs(lines);
 
         // Texto vertical comum (romance, manga) tambem tem colunas regulares de kana; so
         // uma tabela de letras tem vizinhas com a mesma vogal ou consoante.
-        if (anchors.Count < 6 && (runs.Count < 3 || runs.Average(r => Kana.TableLikeness(r.Line.Text)) < 0.55))
-            return lines.ToList();
+        if (anchors.Count < 6 && !LooksLikeTable(runs)) return lines.ToList();
 
         double cell, step;
         if (runs.Count >= 3)

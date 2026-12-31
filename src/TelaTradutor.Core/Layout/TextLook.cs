@@ -181,12 +181,8 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
                 if (before && after) side.Inside++;
                 for (int x = from; x < to; x++)
                 {
-                    if (Math.Abs((int)far[x]) < side.Top * 0.9f) continue;
                     int i = (y * frame.Width + box.X + x) * 4;
-                    side.Blue += frame.Data[i];
-                    side.Green += frame.Data[i + 1];
-                    side.Red += frame.Data[i + 2];
-                    side.Solid++;
+                    (Math.Abs((int)far[x]) < side.Top * 0.9f ? side.Rest : side.Solid).Add(frame.Data[i + 2] << 16 | frame.Data[i + 1] << 8 | frame.Data[i]);
                 }
             }
             ArrayPool<short>.Shared.Return(far);
@@ -195,7 +191,7 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
         var main = light.Strong >= dark.Strong ? light : dark;
         var other = main == light ? dark : light;
         int outline = -1;
-        if (other.Solid > 0 && main.Solid > 0 && Math.Min(light.Top, dark.Top) > Ink * 1.6)
+        if (other.Solid.Count > 0 && main.Solid.Count > 0 && Math.Min(light.Top, dark.Top) > Ink * 1.6)
         {
             // A letra esta entre dois pedacos do contorno, e nenhum pedaco dele esta longe de uma letra. Uma sombra tambem esta sempre
             // ao lado de uma letra; o desenho que aparece entre as letras, so em parte delas.
@@ -212,8 +208,8 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
                 outline = other.Color;
             }
         }
-        if (outline < 0 && main.Solid > 0 && Inside(frame, lines, main.Color, widest) is >= 0 and var fill) return new(fill, main.Color, main.First, 1);
-        return new(main.Solid > 0 ? main.Color : -1, outline, Math.Min(main.Solid > 0 ? main.First : int.MaxValue, outline >= 0 ? other.First : int.MaxValue), main.Share(main.Inside)) { Two = Math.Min(light.Top, dark.Top) > Ink * 1.6 };
+        if (outline < 0 && main.Solid.Count > 0 && Inside(frame, lines, main.Color, widest) is >= 0 and var fill) return new(fill, main.Color, main.First, 1);
+        return new(main.Solid.Count > 0 ? main.Color : -1, outline, Math.Min(main.Solid.Count > 0 ? main.First : int.MaxValue, outline >= 0 ? other.First : int.MaxValue), main.Share(main.Inside)) { Two = Math.Min(light.Top, dark.Top) > Ink * 1.6 };
     }
 
     /// <summary>
@@ -335,11 +331,15 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
     private sealed class Side
     {
         private readonly int[] _levels = new int[766];
-        public int Total, Strong, Solid;
+        public int Total, Strong;
         /// <summary>Quantos tracos, quantos deles tem a outra tinta colada, e quantos a tem dos dois lados.</summary>
         public int Strokes, Beside, Inside;
         public int First = int.MaxValue;
-        public long Red, Green, Blue;
+        /// <summary>As cores dos pontos de tinta cheia.</summary>
+        public readonly List<int> Solid = [];
+        /// <summary>As dos outros pontos dos tracos.</summary>
+        public readonly List<int> Rest = [];
+        private int _color = -1;
         /// <summary>A distancia da tinta cheia, sem contar meia duzia de pontos fora da curva.</summary>
         public int Top;
 
@@ -357,7 +357,33 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
 
         public float Share(int strokes) => strokes / (float)Math.Max(1, Strokes);
 
-        public int Color => (int)(Red / Solid) << 16 | (int)(Green / Solid) << 8 | (int)(Blue / Solid);
+        public int Color => _color >= 0 ? _color : _color = Usual();
+
+        /// <summary>
+        /// A cor da tinta. Entre as letras de um titulo em cima de uma foto aparecem pontos claros dela, tao longe do papel quanto as letras:
+        /// a media das duas coisas nao e a cor de nenhuma. Vale entao a cor mais comum. E o miolo das letras pode estar mais perto do papel que a
+        /// borda delas, como o amarelo em cima do laranja: o que tem a mesma cor conta tambem.
+        /// </summary>
+        private int Usual()
+        {
+            int mean = Mean(Solid);
+            if (Solid.TrueForAll(rgb => Backdrop.Alike(rgb, mean))) return mean;
+            int most = 0, usual = mean, step = 1 + Solid.Count / 300;
+            for (int i = 0; i < Solid.Count; i += step * 5)
+            {
+                int count = 0;
+                for (int n = 0; n < Solid.Count; n += step) if (Backdrop.Alike(Solid[i], Solid[n])) count++;
+                if (count > most) (most, usual) = (count, Solid[i]);
+            }
+            return Mean([.. Solid.Concat(Rest).Where(rgb => Backdrop.Alike(rgb, usual))]);
+        }
+
+        private static int Mean(List<int> colors)
+        {
+            long r = 0, g = 0, b = 0;
+            foreach (int rgb in colors) (r, g, b) = (r + (rgb >> 16 & 255), g + (rgb >> 8 & 255), b + (rgb & 255));
+            return (int)(r / colors.Count) << 16 | (int)(g / colors.Count) << 8 | (int)(b / colors.Count);
+        }
     }
 
     /// <summary>

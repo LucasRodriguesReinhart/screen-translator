@@ -18,13 +18,27 @@ public sealed class OcrLine
     /// <summary>Escrita inclinada, como um grito de quadrinho: a caixa reta em volta dela e bem mais alta que a linha.</summary>
     public bool Leans => !Vertical && Math.Abs(Box.Angle) > 0.05f;
     /// <summary>A altura da linha, sem o que a inclinacao soma.</summary>
-    public int Tall => Leans ? Math.Min(Bounds.H, (int)MathF.Round(Box.Height)) : Bounds.H;
+    public int Tall => Vertical || Box.Angle == 0 ? Bounds.H : Math.Min(Bounds.H, (int)MathF.Ceiling(Box.Height));
     /// <summary>Uma casa de grade de letras (tela de digitar nome).</summary>
     public bool GridCell { get; init; }
     public OcrScript Script { get; init; } = OcrScript.Universal;
+    /// <summary>Leitura duvidosa que ainda nao passou pelos modelos das outras escritas. Ver OcrEngine.Consult.</summary>
+    public bool Owes { get; init; }
     /// <summary>O balao em que a linha esta, e o tamanho da nossa letra que parece igual a dela (0 = nao se mediu). Ver TextGrouper.Look.</summary>
     public Layout.Balloon? Balloon { get; set; }
     public float Letter { get; set; }
+
+    private OcrLine With(RectI bounds, RotatedBox box, Layout.Balloon? balloon, bool owes) => new()
+    {
+        Bounds = bounds, Box = box, Text = Text, Confidence = Confidence, DetectionScore = DetectionScore, Vertical = Vertical, GridCell = GridCell,
+        Script = Script, Owes = owes, Balloon = balloon, Letter = Letter,
+    };
+
+    /// <summary>A mesma linha, "down" pontos mais embaixo: a pagina rolou.</summary>
+    public OcrLine Moved(int down, Layout.Balloon? balloon) => With(Bounds.Offset(0, down), Box with { Cy = Box.Cy + down }, balloon, Owes);
+
+    /// <summary>A mesma linha, ja sem nada a consultar.</summary>
+    public OcrLine Settled() => With(Bounds, Box, Balloon, owes: false);
 }
 
 public sealed record OcrOptions
@@ -32,8 +46,8 @@ public sealed record OcrOptions
     /// <summary>Fator aplicado antes da deteccao (1 = resolucao nativa).</summary>
     public float DetectScale { get; init; } = 1.0f;
     /// <summary>
-    /// Ao vivo: quando coreano, cirilico e arabe nao aparecem, os modelos extras (CPU) sao
-    /// consultados so de tempos em tempos. Ver OcrEngine.ExtrasDeferred.
+    /// Ao vivo: a leitura nao espera os modelos extras (coreano, cirilico, arabe). A linha duvidosa volta marcada (OcrLine.Owes),
+    /// e quem chama os consulta depois; se eles nunca ajudam, so de tempos em tempos. Ver OcrEngine.Consult.
     /// </summary>
     public bool ThrottleExtras { get; init; }
     public int MaxDetectSide { get; init; } = 2560;

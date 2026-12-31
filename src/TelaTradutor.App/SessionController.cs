@@ -113,6 +113,7 @@ public sealed class SessionController : IAsyncDisposable
             var watch = System.Diagnostics.Stopwatch.StartNew();
             try
             {
+                OverlayText.WarmUp(settings.TargetLanguage);
                 ocr.Preload(settings, LiveTranslator.PickMonitor(settings, DesktopInfo.Monitors()), ct);
                 Diagnostics.Log($"Reconhecimento carregado antes de ligar em {watch.ElapsedMilliseconds} ms.");
                 if (settings.Provider == ProviderKind.Local)

@@ -29,7 +29,7 @@ public static class Program
         if (args.Contains("--offline")) return Away(Offline.Run(args));
         if (args.Contains("--rede")) return NetworkCheck.Run(args);
         if (args.Contains("--preview")) return ImagePreview.Run(args[^2], args[^1]);
-        if (args.Contains("--paginas")) return ImagePreview.Pages(args[Array.IndexOf(args, "--paginas") + 1]);
+        if (args.Contains("--paginas")) return ImagePreview.Pages(args[Array.IndexOf(args, "--paginas") + 1], args.Contains("preciso"), _part, _parts);
         if (args.Contains("--render")) return Away(RenderPreview.Run(args[Array.IndexOf(args, "--render") + 1], args.ElementAtOrDefault(Array.IndexOf(args, "--render") + 2)));
         if (args.Contains("--legendas-tempo")) return CaptionBench.Run(args.Length > 1 ? int.Parse(args[^1]) : 200);
         if (args.Contains("--memory")) return MemoryProbe.Run(args);

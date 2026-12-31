@@ -199,7 +199,7 @@ public partial class SettingsPage : UserControl, IShellPage
     {
         _ready = false;
         Choose(Profile, s.Profile, (PerformanceProfile.Automatic, "Automático"),
-            (PerformanceProfile.Precision, "Precisão (para imagens borradas; usa mais memória)"), (PerformanceProfile.Performance, "Desempenho (para computadores simples)"));
+            (PerformanceProfile.Precision, "Precisão (imagem borrada e letra miúda; mais lento)"), (PerformanceProfile.Performance, "Desempenho (para computadores simples)"));
         Choose(Device, s.Device, (ComputeDevice.Auto, "Automático (placa de vídeo quando possível)"), (ComputeDevice.Cpu, "Somente o processador"),
             (ComputeDevice.Gpu, "Placa de vídeo"));
         Choose(Provider, s.Provider, (ProviderKind.Local, "Neste computador, sem internet (na hora)"), (ProviderKind.GoogleWeb, "Google gratuito, com reserva MyMemory (sem chave)"),

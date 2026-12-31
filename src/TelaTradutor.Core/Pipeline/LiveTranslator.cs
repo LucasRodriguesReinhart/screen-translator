@@ -16,7 +16,7 @@ namespace TelaTradutor.Core.Pipeline;
 /// Ciclo ao vivo: capturar, perceber mudancas, ler apenas o que mudou, traduzir e
 /// posicionar. Todo o estado das regioes pertence a uma unica thread.
 /// </summary>
-public sealed class LiveTranslator : IAsyncDisposable
+public sealed partial class LiveTranslator : IAsyncDisposable
 {
     private readonly AppSettings _settings;
     private readonly OcrHost _ocrHost;
@@ -33,7 +33,7 @@ public sealed class LiveTranslator : IAsyncDisposable
     private PixelBuffer? _frame;
     private RectI _area;
     private List<OcrLine> _lines = new();
-    /// <summary>Quadro em que _lines foi lido (para saber quais casas de grade nao mudaram).</summary>
+    /// <summary>O quadro a que se referem os lugares de _lines e _blocks.</summary>
     private PixelBuffer? _linesFrame;
     private List<TextBlock> _blocks = new();
     private OcrEngine? _engine;
@@ -371,27 +371,39 @@ public sealed class LiveTranslator : IAsyncDisposable
 
         // Tela parada: a captura nao entrega quadro novo e nao ha o que comparar.
         bool compare = _unseen || !_changes.HasReference, reread = false;
-        var change = compare
+        // Quem esta rolando quase sempre continua: olha isso primeiro, e poupa a outra conta.
+        bool followed = _unseen && Moving && Follow(_frame);
+        var change = compare && !followed
             ? _changes.Compare(_frame, _area, _frameSource == null ? OwnWindows() : null)
             : ChangeDetector.None;
+        if (change.Any && !followed && Follow(_frame)) (followed, change) = (true, ChangeDetector.None);
         _unseen = false;
         if (_dropped.Count > 0)
         {
             change = new FrameChange(Math.Max(change.ChangedFraction, 0.001), change.Bands.Concat(_dropped).ToList());
             _dropped.Clear();
         }
-        if (change.Any) _quietSince = Environment.TickCount64;
+        if (change.Any || followed) (_quietSince, _changeStamp) = (Environment.TickCount64, Stopwatch.GetTimestamp());
         else if (_engine!.ExtrasDeferred && Environment.TickCount64 - _quietSince > 1600)
         {
-            // A tela parou e sobrou texto sem passar pelos modelos de outras escritas: rele uma vez.
+            // A tela parou e sobrou texto sem passar pelos modelos de outras escritas: consulta uma vez.
             _quietSince = Environment.TickCount64;
-            change = new FrameChange(1, new List<RectI> { _area });
+            ConsultLater(ct);
             reread = true;
+        }
+        if (_scrolled)
+        {
+            // A pagina ainda anda, e as legendas andam com ela: o que apareceu e lido quando ela parar.
+            if (LeftToRead(change) is not { } left)
+            {
+                _quiet = true;
+                return SettleMs;
+            }
+            change = left;
         }
         _quiet = !compare && !reread;
         if (change.Any)
         {
-            _changeStamp = Stopwatch.GetTimestamp();
             if (_arrived) ShowArrived();
             var before = _blocks.Select(b => b.Text).ToHashSet();
             ReadChanges(change, ct);
@@ -458,100 +470,7 @@ public sealed class LiveTranslator : IAsyncDisposable
     /// O trecho continua na tela como foi lido, sem letras novas ao lado? Texto direto sobre video nunca
     /// passa (nao da para separar letra nova de fundo mexendo): ele espera a leitura.
     /// </summary>
-    private bool StillThere(TextBlock block) => !HasChanged(_frame!, block) && _linesFrame != null && !GrewSince(_linesFrame, _frame!, block);
-
-    private void ReadChanges(FrameChange change, CancellationToken ct)
-    {
-        var frame = _frame!;
-
-        // 1) Tira o que ja nao confere com a tela. Numa troca grande (pagina, rolagem)
-        //    some na hora; em mudancas locais espera a releitura para nao piscar.
-        var previous = _blocks.ToList();
-        _blocks.RemoveAll(b => HasChanged(frame, b));
-        _dirty |= _blocks.Count != previous.Count;
-        if (change.ChangedFraction > 0.3 && _blocks.Count != previous.Count) ArrangeAndPublish();
-
-        // 2) Decide onde reler.
-        var rois = PlanRegions(change);
-        var watch = Stopwatch.StartNew();
-        var work = _engine!.DetectionWork;
-        var boxes = new List<DetectedBox>();
-        foreach (var roi in rois)
-        {
-            ct.ThrowIfCancellationRequested();
-            foreach (var box in _engine!.Detect(frame, roi, _options))
-                if (!boxes.Any(other => other.Box.Bounds.IoU(box.Box.Bounds) > 0.5)) boxes.Add(box);
-        }
-        _diagnostics.Record(Stage.Detect, watch.Elapsed.TotalMilliseconds);
-        RecordWork(_engine.DetectionWork - work, Stage.DetectPrepare, Stage.DetectRun, Stage.DetectDecode, Counter.DetectRuns, Counter.DetectSlowRuns);
-
-        // Casa de grade com os mesmos pixels fica, mesmo dentro da faixa: so a casa sob o
-        // cursor e lida de novo (a grade usa as casas mantidas como ancoras).
-        var linesFrame = _linesFrame;
-        bool sameSize = linesFrame != null && linesFrame.Width == frame.Width && linesFrame.Height == frame.Height;
-        var kept = _lines.Where(l => !rois.Any(r => r.Intersects(Core(l.Bounds))) ||
-            (l.GridCell && sameSize && linesFrame!.HashRegion(l.Bounds) == frame.HashRegion(l.Bounds))).ToList();
-        // Pedaco de uma linha mantida, cortado na borda da faixa, nao e linha nova.
-        var pendingBoxes = boxes.Where(b => !kept.Any(l => l.Bounds.IoU(b.Box.Bounds) > 0.4 ||
-            l.Bounds.Intersect(b.Box.Bounds).Area > b.Box.Bounds.Area * 0.5)).ToList();
-        watch.Restart();
-        work = _engine.RecognitionWork;
-        var timings = new OcrTimings();
-        var read = _engine!.Recognize(frame, pendingBoxes, _options, timings, ct);
-        // A releitura das casas de grade de kana tambem e reconhecimento: entra na conta.
-        _lines = _engine!.SplitGrids(frame, kept.Concat(read).ToList(), _options, ct);
-        _linesFrame = frame;
-        _diagnostics.Record(Stage.Recognize, watch.Elapsed.TotalMilliseconds);
-        RecordWork(_engine.RecognitionWork - work, Stage.RecognizePrepare, Stage.RecognizeRun, Stage.RecognizeDecode, Counter.RecognizeRuns, Counter.RecognizeSlowRuns);
-        _diagnostics.Count(Counter.LinesRead, timings.Recognized);
-        _diagnostics.Count(Counter.CacheHits, timings.CacheHits);
-        Rebuild(frame, previous);
-
-        // 3) A tela pode ter mudado durante a leitura: nada atrasado e exibido.
-        //    O quadro novo fica guardado e sera comparado no proximo passo.
-        var latest = CaptureFrame();
-        foreach (var b in _blocks)
-            // Nada novo ao lado enquanto lia: a fala ja estava parada desde que o quadro foi capturado.
-            if (b.GrewAt != 0 && b.GrewAt >= _frameAt && (latest == null || !GrewSince(frame, latest, b))) b.GrewAt = _frameAt;
-            // Apareceram letras ao lado de um trecho novo enquanto ele era lido: e o primeiro pedaco de uma fala.
-            else if (b.GrewAt == 0 && latest != null && b.State == BlockState.Recognized && _settings.WaitForTyping &&
-                     !previous.Contains(b) && FreshLetters.Appeared(frame, latest, b)) b.GrewAt = b.GrowingSince = Environment.TickCount64;
-        if (latest != null)
-        {
-            _frame = latest;
-            _unseen = true;
-            _frameAt = Environment.TickCount64;
-            foreach (var b in _blocks.Where(b => HasChanged(latest, b)).ToList())
-            {
-                _blocks.Remove(b);
-                _dropped.Add(RectI.FromEdges(_area.X, b.Bounds.Y - 24, _area.Right, b.Bounds.Bottom + 24).Intersect(_area));
-            }
-        }
-    }
-
-    /// <summary>Onde foi o tempo dos modelos nesta leitura (so quando algum rodou).</summary>
-    private void RecordWork(ModelWork work, Stage prepare, Stage run, Stage decode, Counter runs, Counter slowRuns)
-    {
-        if (work.Runs == 0) return;
-        _diagnostics.Record(prepare, work.PrepareMs);
-        _diagnostics.Record(run, work.RunMs);
-        _diagnostics.Record(decode, work.DecodeMs);
-        _diagnostics.Count(runs, work.Runs);
-        _diagnostics.Count(slowRuns, work.SlowRuns);
-    }
-
-    private static bool HasChanged(PixelBuffer frame, TextBlock block) =>
-        PixelBuffer.ThumbDifference(block.Thumbprint, frame.Thumbprint(block.Bounds)) > 0.12;
-
-    /// <summary>Apareceram letras depois do fim do trecho (a direita ou na linha de baixo)?</summary>
-    private static bool GrewSince(PixelBuffer before, PixelBuffer now, TextBlock b)
-    {
-        if (before.Width != now.Width || before.Height != now.Height) return true;
-        int h = Math.Max(8, b.LineHeight);
-        var around = RectI.FromEdges(b.Bounds.X, b.Bounds.Y, b.Bounds.Right + h * 3, b.Bounds.Bottom + h * 2);
-        if (b.Vertical) around = RectI.FromEdges(b.Bounds.X - h * 2, b.Bounds.Y, b.Bounds.Right, b.Bounds.Bottom + h * 3);
-        return before.HashRegion(around) != now.HashRegion(around);
-    }
+    private bool StillThere(TextBlock block) => !block.Rereading && !HasChanged(_frame!, block) && _linesFrame != null && !GrewSince(_linesFrame, _frame!, block);
 
     /// <summary>
     /// Animacoes do proprio TelaTradutor nao contam como mudanca de tela. So valem as
@@ -570,116 +489,6 @@ public sealed class LiveTranslator : IAsyncDisposable
             if (onTop) list.Add(r.Offset(-ox, -oy));
         }
         return list;
-    }
-
-    /// <summary>
-    /// Metade central da altura de uma linha. Linhas vizinhas (casas de uma grade, por
-    /// exemplo) se tocam por 1 ou 2 px: sem isso, a faixa crescia de vizinha em vizinha
-    /// ate cobrir a tela inteira e cada passo do cursor relia tudo.
-    /// </summary>
-    private static RectI Core(RectI r) => r.Inflate(0, -r.H / 4);
-
-    /// <summary>Faixas a reler, com alturas em degraus de 256 px (formatos estaveis na GPU).</summary>
-    private List<RectI> PlanRegions(FrameChange change)
-    {
-        if (change.ChangedFraction > 0.45 || _lines.Count == 0) return new List<RectI> { _area };
-
-        var bands = new List<RectI>(change.Bands);
-        for (int i = 0; i < bands.Count; i++)
-        {
-            var band = bands[i];
-            bool grew;
-            do
-            {
-                grew = false;
-                foreach (var line in _lines)
-                {
-                    if (!Core(line.Bounds).Intersects(band) || (line.Bounds.Y >= band.Y && line.Bounds.Bottom <= band.Bottom)) continue;
-                    band = RectI.FromEdges(band.X, Math.Min(band.Y, line.Bounds.Y - 8), band.Right, Math.Max(band.Bottom, line.Bounds.Bottom + 8));
-                    grew = true;
-                }
-            } while (grew);
-
-            int height = (band.H + 255) / 256 * 256;
-            if (height >= _area.H * 3 / 4) return new List<RectI> { _area };
-            int y = Math.Clamp(band.Y - (height - band.H) / 2, _area.Y, _area.Bottom - height);
-            bands[i] = new RectI(_area.X, y, _area.W, height);
-        }
-
-        var merged = new List<RectI>();
-        foreach (var band in bands.OrderBy(b => b.Y))
-        {
-            if (merged.Count > 0 && band.Y <= merged[^1].Bottom) merged[^1] = merged[^1].Union(band);
-            else merged.Add(band);
-        }
-        if (merged.Sum(m => m.H) > _area.H * 0.6) return new List<RectI> { _area };
-        // Uma faixa fundida pode voltar a ter altura "estranha": arredonda de novo.
-        return merged.Select(m =>
-        {
-            int h = Math.Min(_area.H, (m.H + 255) / 256 * 256);
-            return new RectI(m.X, Math.Clamp(m.Y, _area.Y, _area.Bottom - h), m.W, h);
-        }).ToList();
-    }
-
-    private void Rebuild(PixelBuffer frame, List<TextBlock> old)
-    {
-        TextGrouper.Look(frame, _lines);
-        var next = _game.Labels.Group(_lines, (a, b) => LanguageGuess.Differ(a.Text, b.Text, _settings.TargetLanguage));
-        var result = new List<TextBlock>(next.Count);
-        var used = new HashSet<long>();
-
-        foreach (var block in next)
-        {
-            // Mesma frase no mesmo lugar mantem o identificador e a traducao (sem piscar).
-            var match = old.FirstOrDefault(o => !used.Contains(o.Id) && o.Text == block.Text && o.Bounds.IoU(block.Bounds) > 0.5);
-            TextBlock item;
-            var placedAt = match?.Bounds;
-            if (match != null)
-            {
-                used.Add(match.Id);
-                match.Bounds = block.Bounds;
-                match.Lines = block.Lines;
-                match.LineHeight = block.LineHeight;
-                match.Balloon = block.Balloon;
-                match.Recheck |= match.Speaker != block.Speaker || match.IsLabel != block.IsLabel;
-                (match.Speaker, match.IsLabel) = (block.Speaker, block.IsLabel);
-                item = match;
-            }
-            else
-            {
-                item = block;
-                _awaited[block.Id] = _changeStamp;
-                if (TextFilters.RejectReason(block, _settings.MinConfidence) is { } reason) Reject(block, reason);
-                else if (TextFilters.GuessLanguage(block.Text) == BaseLanguage(_settings.TargetLanguage)
-                         && BaseLanguage(_settings.TargetLanguage) is "ko" or "ru" or "ar" or "ja")
-                    Reject(block, TargetReason);
-                item.Uncertain = TextFilters.IsUncertain(block);
-                if (block.ReadingOnly && block.State != BlockState.Rejected && !_settings.ShowReading)
-                    Reject(block, "Letra solta (leitura desligada em Ajustes)");
-                bool mayGrow = _settings.WaitForTyping && !old.Any(o => TypingGate.IsCounter(o, block));
-                if (mayGrow && block.State != BlockState.Rejected &&
-                    old.FirstOrDefault(o => !used.Contains(o.Id) && TypingGate.IsGrowth(o, block)) is { } shorter)
-                {
-                    block.GrewAt = Environment.TickCount64;
-                    block.GrowingSince = shorter.GrowingSince != 0 ? shorter.GrowingSince : block.GrewAt;
-                    if (_refiner?.Fast == true && TypingGate.Continues(shorter, block))
-                        // A leitura de uma letra solta ("e" para え) nao e a legenda do comeco da fala.
-                        (block.Typed, block.Held) = (true, shorter.ReadingOnly ? null : shorter.Caption);
-                    _game.Corners.Remember(block);
-                }
-                else if (mayGrow && block.State == BlockState.Recognized && _game.Corners.IsFirstPiece(block))
-                    block.GrewAt = block.GrowingSince = Environment.TickCount64;
-            }
-            var thumb = frame.Thumbprint(item.Bounds);
-            // A aparencia so e lida de novo quando algo nela mudou: um video atras do texto nao faz a legenda piscar.
-            if (match == null || match.Bounds != placedAt || PixelBuffer.ThumbDifference(item.Thumbprint, thumb, LookTolerance) > 0)
-                ReadLook(frame, item);
-            item.Thumbprint = thumb;
-            ApplyOwnership(item);
-            result.Add(item);
-        }
-        _blocks = result;
-        _dirty = true;
     }
 
     private static void Reject(TextBlock block, string reason)
@@ -863,7 +672,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         : result.DetectedLanguage != null && BaseLanguage(result.DetectedLanguage) == BaseLanguage(_settings.TargetLanguage) ? TargetReason : null;
 
     /// <summary>A fala continuou enquanto era lida: o que se leu dela e so um pedaco.</summary>
-    private bool WentOn(TextBlock block) => _unseen && _settings.WaitForTyping && block.State != BlockState.Translated && _linesFrame != null &&
+    private bool WentOn(TextBlock block) => block.Rereading || _unseen && _settings.WaitForTyping && block.State != BlockState.Translated && _linesFrame != null &&
         FreshLetters.Appeared(_linesFrame, _frame!, block);
 
     /// <summary>Poe a legenda na fala, como a pessoa vai ver, e na conversa.</summary>
@@ -991,7 +800,7 @@ public sealed class LiveTranslator : IAsyncDisposable
             wanted.Add((text, priority));
             // A legenda que ja esta na tela fica como esta ate a nova chegar: nada pisca.
             if (block.State == BlockState.Translated) continue;
-            if (block.Held != null && now - block.GrewAt > TypingGate.MaxHeldMs) { block.Held = null; _dirty = true; }
+            if (block.Held != null && now - block.HeldAt > TypingGate.MaxHeldMs) { block.Held = null; _dirty = true; }
 
             bool pending = _translation.IsPending(text);
             var state = pending ? BlockState.Translating
@@ -1031,6 +840,8 @@ public sealed class LiveTranslator : IAsyncDisposable
         _lines = new();
         _linesFrame = null;
         _changes.Reset();
+        _map.Reset();
+        _scrolled = _followed = false;
         _translation.SetWanted(Array.Empty<string>());
         _refiner?.Look(_blocks);
         if (had) _lastPublished = "";
@@ -1143,7 +954,7 @@ public sealed class LiveTranslator : IAsyncDisposable
             TranslatorName = _translation.ProviderName,
             TranslatorError = _translation.LastError,
             Downloading = _translation.Downloading,
-            Device = _engine == null ? "" : $"{(_engine.UsingGpu ? "GPU (DirectML)" : "CPU")}, modelo {(_engine.Profile switch { OcrProfile.Fast => "rápido", OcrProfile.Balanced => "equilibrado", _ => "preciso" })}",
+            Device = _engine?.Device ?? "",
         };
     }
 

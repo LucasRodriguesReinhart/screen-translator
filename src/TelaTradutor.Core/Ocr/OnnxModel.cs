@@ -27,15 +27,19 @@ public sealed class OnnxModel : IDisposable
     private readonly int _ownSlots;
     private readonly Func<long> _freeMb;
     private readonly object _gate = new();
+    /// <summary>A conta do trabalho tem a sua trava: a outra fica presa enquanto a placa de video roda, e quem so quer o numero nao espera.</summary>
+    private readonly object _count = new();
     private Task _tending = Task.CompletedTask;
     private ModelWork _work;
+    /// <summary>Execucoes em andamento no processador: la uma sessao roda varias ao mesmo tempo, fora da trava.</summary>
+    private int _running;
     private bool _disposed;
 
     public bool UsingGpu { get; private set; }
     public string? GpuFailure { get; private set; }
 
     /// <summary>Trabalho acumulado desde a criacao (rodar e ler a saida).</summary>
-    public ModelWork Work { get { lock (_gate) return _work; } }
+    public ModelWork Work { get { lock (_count) return _work; } }
 
     /// <summary>O modelo esta na placa de video e pode manter sessoes proprias.</summary>
     public bool Pooled => UsingGpu && _ownSlots > 0;
@@ -46,8 +50,9 @@ public sealed class OnnxModel : IDisposable
     /// <param name="ownSlots">Quantas sessoes proprias o modelo pode manter na placa de video.</param>
     /// <param name="sessions">Troca as sessoes de verdade, nos testes.</param>
     /// <param name="freeMb">Troca a folga de memoria de video medida, nos testes.</param>
-    public OnnxModel(string path, ComputeDevice device, int ownSlots = 0, Func<SessionFactory, SessionFactory>? sessions = null, Func<long>? freeMb = null)
-        : this(sessions?.Invoke(OrtSession.Factory(path)) ?? OrtSession.Factory(path), device, ownSlots, freeMb ?? VideoMemory.SlackMb) { }
+    /// <param name="many">Ver <see cref="OrtSession.Factory"/>.</param>
+    public OnnxModel(string path, ComputeDevice device, int ownSlots = 0, Func<SessionFactory, SessionFactory>? sessions = null, Func<long>? freeMb = null, bool many = false)
+        : this(sessions?.Invoke(OrtSession.Factory(path, many)) ?? OrtSession.Factory(path, many), device, ownSlots, freeMb ?? VideoMemory.SlackMb) { }
 
     /// <param name="freeMb">Folga de memoria de video em MB (ver <see cref="VideoMemory"/>).</param>
     public OnnxModel(SessionFactory create, ComputeDevice device, int ownSlots, Func<long> freeMb)
@@ -83,8 +88,10 @@ public sealed class OnnxModel : IDisposable
         lock (_gate) return UsingGpu && _plan.OneByOne(shape, lines, mayOwn);
     }
 
-    public T Run<T>(float[] input, int[] shape, Reader<T> read)
+    /// <param name="share">Que parte do tempo desta execucao conta: das que andam juntas no processador, so o que a espera de quem le aumentou.</param>
+    public T Run<T>(float[] input, int[] shape, Reader<T> read, double share = 1)
     {
+        if (!UsingGpu) return RunOnCpu(input, shape, read, share);
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -119,6 +126,37 @@ public sealed class OnnxModel : IDisposable
         }
     }
 
+    private T RunOnCpu<T>(float[] input, int[] shape, Reader<T> read, double share)
+    {
+        IModelSession session;
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            session = _session;
+            _running++;
+        }
+        long start = Stopwatch.GetTimestamp(), ran = start, end = start;
+        try
+        {
+            var result = session.Run(input, shape, (data, dims) =>
+            {
+                ran = Stopwatch.GetTimestamp();
+                return read(data, dims);
+            });
+            end = Stopwatch.GetTimestamp();
+            return result;
+        }
+        finally
+        {
+            Count(Stopwatch.GetElapsedTime(start, ran).TotalMilliseconds * share, Stopwatch.GetElapsedTime(ran, Math.Max(ran, end)).TotalMilliseconds * share, slow: false);
+            lock (_gate)
+            {
+                _running--;
+                Monitor.PulseAll(_gate);
+            }
+        }
+    }
+
     private T Timed<T>(IModelSession session, float[] input, int[] shape, Reader<T> read, bool slow)
     {
         long start = Stopwatch.GetTimestamp(), ran = 0;
@@ -127,11 +165,13 @@ public sealed class OnnxModel : IDisposable
             ran = Stopwatch.GetTimestamp();
             return read(data, dims);
         });
-        _work.RunMs += Stopwatch.GetElapsedTime(start, ran).TotalMilliseconds;
-        _work.DecodeMs += Stopwatch.GetElapsedTime(ran).TotalMilliseconds;
-        _work.Runs++;
-        if (slow) _work.SlowRuns++;
+        Count(Stopwatch.GetElapsedTime(start, ran).TotalMilliseconds, Stopwatch.GetElapsedTime(ran).TotalMilliseconds, slow);
         return result;
+    }
+
+    private void Count(double run, double decode, bool slow)
+    {
+        lock (_count) _work += new ModelWork(0, run, decode, 1, slow ? 1 : 0);
     }
 
     /// <summary>
@@ -240,6 +280,7 @@ public sealed class OnnxModel : IDisposable
         Task.WaitAny(new[] { tending }, CloseWaitMs);
         lock (_gate)
         {
+            while (_running > 0) Monitor.Wait(_gate);
             foreach (var session in _own.Values) session.Dispose();
             _own.Clear();
             _session.Dispose();

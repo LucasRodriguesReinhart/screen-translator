@@ -4,8 +4,8 @@ using TelaTradutor.Core.Text;
 
 namespace TelaTradutor.Core.Ocr;
 
-/// <summary>Pequeno para achar e para ler; pequeno para achar e medio para ler (o de sempre, com placa de video); medio nos dois.</summary>
-public enum OcrProfile { Fast, Balanced, Accurate }
+/// <summary>Os modelos pequenos (os de sempre) ou os medios, para achar e para ler.</summary>
+public enum OcrProfile { Fast, Accurate }
 
 /// <summary>
 /// Deteccao + reconhecimento, com reaproveitamento por conteudo: um recorte de
@@ -18,13 +18,20 @@ public sealed class OcrEngine : IDisposable
     private readonly TextDetector _detector;
     private readonly TextRecognizer _universal;
     private readonly Dictionary<OcrScript, TextRecognizer> _extra = new();
-    private readonly LruCache<ulong, (RecognizedText Text, OcrScript Script, bool Vertical)> _cache = new(4000);
+    private readonly LruCache<ulong, Reading> _cache = new(4000);
     private string _cacheSignature = "";
     private readonly LruCache<ulong, RecognizedText[]> _gridCache = new(2000);
     private Task _tending = Task.CompletedTask;
 
+    /// <summary>O que se leu de uma linha. Owes: duvidoso, e os modelos das outras escritas ainda nao foram consultados.</summary>
+    private readonly record struct Reading(RecognizedText Text, OcrScript Script, bool Vertical, bool Owes = false);
+
     public OcrProfile Profile { get; }
-    public bool UsingGpu => _detector.UsingGpu && _universal.UsingGpu;
+    /// <summary>Tudo o que devia estar na placa de video esta la.</summary>
+    public bool UsingGpu => _detector.UsingGpu && (_universal.UsingGpu || _readsOnCpu);
+    private readonly bool _readsOnCpu;
+    /// <summary>Onde ele roda e com que modelo, para o diagnostico.</summary>
+    public string Device => $"{(!UsingGpu ? "CPU" : _readsOnCpu ? "GPU (DirectML) para achar o texto, CPU para ler" : "GPU (DirectML)")}, modelo {(Profile == OcrProfile.Fast ? "leve" : "preciso")}";
     public string? GpuFailure => _detector.GpuFailure ?? _universal.GpuFailure;
 
     public OcrEngine(string modelsDir, OcrProfile profile, ComputeDevice device, string? detModel = null, string? recModel = null,
@@ -36,11 +43,14 @@ public sealed class OcrEngine : IDisposable
         var (det, rec) = ModelNames(profile);
         det = detModel ?? det;
         rec = recModel ?? rec;
-        _detector = new TextDetector(Path.Combine(modelsDir, det), device, sessions, freeMb);
+        // Achar o texto rende mais na placa de video; ler, com o modelo pequeno, no processador: 40 linhas saem em uns 370 ms com
+        // 4 nucleos, sem compilar formato nenhum nem disputar a placa com o jogo. Quem escolheu a placa a mao fica com ela nos dois.
+        _readsOnCpu = profile == OcrProfile.Fast && device == ComputeDevice.Auto;
+        _detector = new TextDetector(Path.Combine(modelsDir, det), device, sessions, freeMb, spare: _readsOnCpu, grain: profile == OcrProfile.Fast);
         // O ultimo numero diz quantas larguras de linha podem ter sessao propria na placa de video. Medido (RX 6600):
         // cada uma segura de 90 a 150 MB. Duas cobrem as larguras de quase toda leitura; quem escolhe Precisao aceita
         // pagar por tres. O detector nao tem nenhuma: uma so custaria de 330 MB (faixa) a 1,1 GB (tela cheia).
-        _universal = new TextRecognizer(Path.Combine(modelsDir, rec), device, profile == OcrProfile.Accurate ? 3 : 2, sessions, freeMb);
+        _universal = new TextRecognizer(Path.Combine(modelsDir, rec), _readsOnCpu ? ComputeDevice.Cpu : device, profile == OcrProfile.Accurate ? 3 : 2, sessions, freeMb);
     }
 
     /// <summary>Trabalho acumulado dos modelos (preparar, rodar, ler a saida), para o diagnostico.</summary>
@@ -76,11 +86,10 @@ public sealed class OcrEngine : IDisposable
         return _tending;
     }
 
-    // Em imagens limpas os dois detectores empatam (57 de 57 linhas), e o pequeno segura 1,1 GB a menos: ele e o de
-    // sempre. Em imagens borradas ou comprimidas o medio acha mais (73% -> 80% de acerto): fica para quem escolhe Precisao.
+    // Medido nas 26 paginas de prova: os dois pequenos leem 473 linhas com 20 diferencas para os medios, quase todas de espaco, e nenhum
+    // texto sai errado, num sexto do tempo. Os medios ganham em imagem muito borrada ou comprimida: ficam para quem escolhe Precisao.
     public static (string Det, string Rec) ModelNames(OcrProfile profile) =>
-        (profile == OcrProfile.Accurate ? "PP-OCRv6_medium_det" : "PP-OCRv6_small_det",
-         profile == OcrProfile.Fast ? "PP-OCRv6_small_rec" : "PP-OCRv6_medium_rec");
+        profile == OcrProfile.Accurate ? ("PP-OCRv6_medium_det", "PP-OCRv6_medium_rec") : ("PP-OCRv6_small_det", "PP-OCRv6_small_rec");
 
     private TextRecognizer Recognizer(OcrScript script)
     {
@@ -134,22 +143,23 @@ public sealed class OcrEngine : IDisposable
         _extra.Clear();
     }
 
-    private TextRecognizer Open(OcrScript script)
+    private string FolderOf(OcrScript script) => Path.Combine(_modelsDir, script switch
     {
-        var name = script switch
-        {
-            OcrScript.Korean => "korean_PP-OCRv5_mobile_rec",
-            OcrScript.Cyrillic => "eslav_PP-OCRv5_mobile_rec",
-            _ => "arabic_PP-OCRv5_mobile_rec",
-        };
-        // Os extras leem poucas linhas: na CPU nao reservam memoria de video.
-        return new TextRecognizer(Path.Combine(_modelsDir, name), ComputeDevice.Cpu, sessions: _sessions);
-    }
+        OcrScript.Korean => "korean_PP-OCRv5_mobile_rec",
+        OcrScript.Cyrillic => "eslav_PP-OCRv5_mobile_rec",
+        _ => "arabic_PP-OCRv5_mobile_rec",
+    });
+
+    private bool HasModel(OcrScript script) => File.Exists(Path.Combine(FolderOf(script), "inference.onnx"));
+
+    // Os extras leem poucas linhas: na CPU nao reservam memoria de video.
+    private TextRecognizer Open(OcrScript script) => new(FolderOf(script), ComputeDevice.Cpu, sessions: _sessions);
 
     /// <summary>
     /// Na GPU cada sessao so guarda compilado o primeiro formato que roda: a faixa de
     /// mudanca no detector e o lote de linhas curtas no reconhecedor. A tela inteira roda
-    /// uma vez para a primeira leitura nao pagar a reserva de memoria dela.
+    /// uma vez para a primeira leitura nao pagar a reserva de memoria dela. No processador basta
+    /// uma faixa: a primeira execucao de cada modelo e a mais lenta.
     /// </summary>
     public void Warmup(int width, int height, OcrOptions options, CancellationToken ct = default)
     {
@@ -157,17 +167,30 @@ public sealed class OcrEngine : IDisposable
         foreach (int h in new[] { 256, blank.Height })
         {
             ct.ThrowIfCancellationRequested();
-            if (h <= blank.Height) _detector.Detect(blank, new RectI(0, 0, blank.Width, h), options);
+            if (h <= blank.Height && (_detector.UsingGpu || h == 256)) _detector.Detect(blank, new RectI(0, 0, blank.Width, h), options);
         }
+        _detector.Warmup(blank, new RectI(0, 0, blank.Width, Math.Min(256, blank.Height)), options);
         ct.ThrowIfCancellationRequested();
         Recognizer(options.ForcedScript ?? OcrScript.Universal).Warmup();
     }
+
+    /// <summary>Ver <see cref="TextDetector.AnyShape"/>.</summary>
+    public bool AnyShape => _detector.AnyShape;
+
+    /// <summary>Quantas linhas ler antes de mostrar o que ja se leu: o bastante para ocupar os nucleos, ou um lote cheio na placa de video.</summary>
+    public int Stretch => _universal.UsingGpu ? 32 : Math.Clamp(OrtSession.Cores * 2, 6, 16);
+
+    /// <summary>Esta caixa ja foi lida, com os mesmos pontos: sai na hora.</summary>
+    public bool Knows(PixelBuffer image, DetectedBox box) => _cache.TryGet(image.HashRegion(box.Box.Bounds), out _);
 
     public const double NoiseThreshold = 3.0;
 
     public List<DetectedBox> Detect(PixelBuffer image, RectI roi, OcrOptions options)
     {
         var boxes = _detector.Detect(image, roi, options);
+        // Uma caixa de fala vazia ou uma sombra ja saiu como uma "linha" de meia tela de altura, e o texto dentro dela sumia.
+        int most = Math.Max(240, Math.Min(image.Width, image.Height) * 2 / 5);
+        boxes.RemoveAll(b => Math.Min(b.Box.Width, b.Box.Height) > most);
         // A passada suavizada so ajuda com granulado (camera, video ruim). Medido: telas
         // e imagens limpas ficam abaixo de 1,5; granuladas, perto de 19.
         if (options.DenoiseDetect && image.NoiseLevel(roi) > NoiseThreshold)
@@ -204,7 +227,7 @@ public sealed class OcrEngine : IDisposable
         var signature = options.ForcedScript + "|" + string.Join(",", options.ExtraScripts) + "|" + options.VerticalText;
         if (signature != _cacheSignature) { _cache.Clear(); _cacheSignature = signature; }
 
-        var results = new (RecognizedText Text, OcrScript Script, bool Vertical)?[boxes.Count];
+        var results = new Reading?[boxes.Count];
         var keys = new ulong[boxes.Count];
         var pending = new List<int>();
         for (int i = 0; i < boxes.Count; i++)
@@ -227,25 +250,23 @@ public sealed class OcrEngine : IDisposable
             var columnCandidates = columns.Select(i => (Index: i, Images: ColumnCandidates(image, boxes[i].Box))).ToList();
             var all = lineImages.Concat(columnCandidates.SelectMany(c => c.Images)).ToList();
             var texts = rec.Recognize(all, ct);
-            for (int k = 0; k < normal.Count; k++) results[normal[k]] = (texts[k], script, false);
+            for (int k = 0; k < normal.Count; k++) results[normal[k]] = new Reading(texts[k], script, false);
             int offset = normal.Count;
             foreach (var (index, images) in columnCandidates)
             {
                 var reads = texts.Skip(offset).Take(images.Count).ToArray();
                 offset += images.Count;
                 var best = reads.OrderByDescending(r => r.Confidence * Math.Min(r.Text.Length + 2, 8)).First();
-                results[index] = (best, script, images.Count == 1 || best.Text.Length > 1);
+                results[index] = new Reading(best, script, images.Count == 1 || best.Text.Length > 1);
             }
 
             // Testado e descartado: reler linhas fracas de uma copia suavizada (granulado
             // ficou igual, +34 ms por pagina). A suavizacao so ajuda na deteccao.
-            var deferred = new HashSet<int>();
-            if (options.ForcedScript == null && options.ExtraScripts.Count > 0)
-                deferred = TryOtherScripts(image, boxes, normal, results, options, ct);
-
-            // Linha que ainda deve uma consulta aos modelos extras nao entra no cache.
-            foreach (int i in pending)
-                if (!deferred.Contains(i)) _cache.Add(keys[i], results[i]!.Value);
+            if (options.ForcedScript == null && options.ExtraScripts.Any(CanOpen))
+                foreach (int i in normal)
+                    // Numero ou simbolo lido com folga ("120 / 300", "→") nao e duvida.
+                    if (results[i]!.Value is var read && read.Text.Confidence < Sure) results[i] = read with { Owes = true };
+            foreach (int i in pending) _cache.Add(keys[i], results[i]!.Value);
         }
 
         var lines = new List<OcrLine>(boxes.Count);
@@ -256,13 +277,15 @@ public sealed class OcrEngine : IDisposable
             {
                 Box = boxes[i].Box,
                 Bounds = boxes[i].Box.Bounds.Intersect(image.Bounds),
-                Text = Kana.FixKatakanaLookalikes(r.Text.Text),
+                Text = Tidy.Line(r.Text.Text),
                 Confidence = r.Text.Confidence,
                 DetectionScore = boxes[i].Score,
                 Script = r.Script,
                 Vertical = r.Vertical,
+                Owes = r.Owes,
             });
         }
+        if (!options.ThrottleExtras) lines = Ask(image, lines, options, ct);
         if (timings != null)
         {
             timings.RecognizeMs += sw.Elapsed.TotalMilliseconds;
@@ -290,55 +313,71 @@ public sealed class OcrEngine : IDisposable
     private long _extraRanAt;
     private const int ExtraPatience = 24, ExtraProbeMs = 1500;
 
-    /// <summary>Alguma linha foi lida sem consultar os modelos extras: vale reler com a tela calma.</summary>
+    /// <summary>Abaixo disto a leitura e duvidosa, e os modelos das outras escritas tambem opinam.</summary>
+    private const float Sure = 0.85f;
+
+    /// <summary>A escrita que respondeu por ultimo vai primeiro: numa pagina em coreano, as outras nem sao abertas para ler.</summary>
+    private OcrScript _helped = OcrScript.Korean;
+
+    /// <summary>Ficou linha sem passar pelos modelos das outras escritas: vale consultar com a tela calma.</summary>
     public bool ExtrasDeferred { get; private set; }
 
-    /// <summary>Devolve as linhas cuja consulta ficou para depois.</summary>
-    private HashSet<int> TryOtherScripts(PixelBuffer image, IReadOnlyList<DetectedBox> boxes, List<int> indexes,
-        (RecognizedText Text, OcrScript Script, bool Vertical)?[] results, OcrOptions options, CancellationToken ct)
+    private bool CanOpen(OcrScript script) => script != OcrScript.Universal && !_unable.Contains(script) && (_extra.ContainsKey(script) || HasModel(script));
+
+    /// <summary>
+    /// Da para consultar os modelos das outras escritas agora? Nao, se eles ainda estao abrindo ou se ha pouco nao ajudaram em
+    /// nada: desenhos animados parecem letras e passavam pelos tres modelos a cada quadro (medido: 70% de um nucleo).
+    /// </summary>
+    public bool ExtrasNow(OcrOptions options) => options.ForcedScript == null && options.ExtraScripts.Count > 0 &&
+        (_extraMisses < ExtraPatience || Environment.TickCount64 - _extraRanAt >= ExtraProbeMs) && ExtrasReady(options.ExtraScripts);
+
+    /// <summary>
+    /// Ao vivo, depois da leitura: as linhas duvidosas passam pelos modelos das outras escritas, se der agora. Devolve as linhas com o que
+    /// eles leram; as que ficaram para depois continuam devendo.
+    /// </summary>
+    public List<OcrLine> Consult(PixelBuffer image, IReadOnlyList<OcrLine> lines, OcrOptions options, CancellationToken ct = default)
     {
-        var scripts = options.ExtraScripts;
-        // Numero ou simbolo lido com folga ("120 / 300", "→") nao e duvida.
-        var doubtful = indexes.Where(i => results[i]!.Value.Text.Confidence < 0.85f).ToList();
-        if (doubtful.Count == 0) return new();
-        // Desenhos animados parecem letras e passavam pelos tres modelos a cada quadro
-        // (medido: 70% de um nucleo). Depois de muitas tentativas em vao, uma por vez basta.
-        long now = Environment.TickCount64;
-        if (options.ThrottleExtras && _extraMisses >= ExtraPatience && now - _extraRanAt < ExtraProbeMs)
-        {
-            ExtrasDeferred = true;
-            return doubtful.ToHashSet();
-        }
-        if (options.ThrottleExtras && !ExtrasReady(scripts))
-        {
-            ExtrasDeferred = true;
-            return doubtful.ToHashSet();
-        }
-        ExtrasDeferred = false;
-        _extraRanAt = now;
+        ExtrasDeferred = lines.Any(l => l.Owes) && !ExtrasNow(options);
+        return ExtrasDeferred ? lines.ToList() : Ask(image, lines, options, ct);
+    }
+
+    private List<OcrLine> Ask(PixelBuffer image, IReadOnlyList<OcrLine> lines, OcrOptions options, CancellationToken ct)
+    {
+        var result = lines.ToList();
+        var doubtful = Enumerable.Range(0, lines.Count).Where(i => lines[i].Owes).ToList();
+        if (doubtful.Count == 0) return result;
+        _extraRanAt = Environment.TickCount64;
         bool helped = false;
-        var images = doubtful.Select(i => LineImage.FromBox(image, boxes[i].Box)).ToList();
-        foreach (var script in scripts)
+        var images = doubtful.ToDictionary(i => i, i => LineImage.FromBox(image, lines[i].Box));
+        var left = doubtful.ToList();
+        foreach (var script in options.ExtraScripts.Where(CanOpen).OrderByDescending(s => s == _helped).ToList())
         {
-            if (script == OcrScript.Universal || _unable.Contains(script)) continue;
-            var texts = Recognizer(script).Recognize(images, ct);
-            for (int k = 0; k < doubtful.Count; k++)
+            if (left.Count == 0) break;
+            var texts = Recognizer(script).Recognize(left.Select(i => images[i]).ToList(), ct);
+            for (int k = left.Count - 1; k >= 0; k--)
             {
-                int i = doubtful[k];
                 // So troca quando o outro modelo le a escrita dele com folga. Se o
                 // principal nao leu letra nenhuma, basta uma leitura razoavel.
-                var current = results[i]!.Value.Text;
+                var current = result[left[k]];
                 float needed = current.Text.Any(char.IsLetter) ? current.Confidence + 0.08f : 0.6f;
-                if (texts[k].Confidence > needed && ContainsScript(texts[k].Text, script))
+                if (texts[k].Confidence <= needed || !ContainsScript(texts[k].Text, script)) continue;
+                result[left[k]] = new OcrLine
                 {
-                    results[i] = (texts[k], script, false);
-                    // Um circulo tambem e lido como "О" russo: uma letra so nao prova nada.
-                    helped |= texts[k].Text.Count(char.IsLetter) >= 2;
-                }
+                    Box = current.Box, Bounds = current.Bounds, Text = texts[k].Text, Confidence = texts[k].Confidence, DetectionScore = current.DetectionScore,
+                    Script = script, Balloon = current.Balloon, Letter = current.Letter, Owes = true,
+                };
+                // Um circulo tambem e lido como "О" russo: uma letra so nao prova nada.
+                if (texts[k].Text.Count(char.IsLetter) >= 2) (helped, _helped) = (true, script);
+                if (texts[k].Confidence >= Sure) left.RemoveAt(k);
             }
         }
+        foreach (int i in doubtful)
+        {
+            var line = result[i] = result[i].Settled();
+            _cache.Add(image.HashRegion(line.Box.Bounds), new Reading(new RecognizedText(line.Text, line.Confidence), line.Script, line.Vertical));
+        }
         _extraMisses = helped ? 0 : Math.Min(_extraMisses + doubtful.Count, 10_000);
-        return new();
+        return result;
     }
 
     public static bool ContainsScript(string text, OcrScript script)

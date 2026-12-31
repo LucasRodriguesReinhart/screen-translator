@@ -1,5 +1,76 @@
 # Relatório de testes
 
+## Versão 9.2 (computador) — 31/12/2026
+
+Feita porque a 9.1, usada em um PC de verdade com placa de vídeo, lia certo e estava lenta demais. A versão de celular foi usada em um celular de verdade pela mesma pessoa, foi aprovada, e não mudou.
+
+### O que o PC de verdade mostrou na 9.1
+
+Números do relatório de diagnóstico do próprio programa, em milissegundos:
+
+| | Média | Metade das vezes até | 95% das vezes até |
+|---|---|---|---|
+| Achar o texto na tela | 425 | 145 | 3475 |
+| Ler o texto | 1016 | 415 | 4076 |
+| Traduzir | 138 | 67 | 457 |
+| **Da mudança na tela até a tradução** | **1531** | **911** | **3803** |
+
+O tempo ia quase todo para achar e ler o texto, e os piores casos eram a placa de vídeo ocupada com outra coisa. As causas e o que mudou estão em [Velocidade](ARQUITETURA.md#velocidade-92).
+
+### Antes e depois
+
+As duas versões no mesmo computador, um Linux na nuvem com 4 núcleos, sem placa de vídeo, rodando o programa pelo Wine. O cenário `rolagem` abre duas páginas de prova compridas e rola. O tempo é do último movimento até tudo estar traduzido, em milissegundos.
+
+| | Notícia e fórum, 9.1 | Notícia e fórum, 9.2 | Quadrinho, 9.1 | Quadrinho, 9.2 |
+|---|---|---|---|---|
+| Abrir a página | 3502 | 3253 | 1136 | 930 |
+| Rolar um pouco (120 pontos) | 1136 | 31 | 896 | 9 |
+| Rolar mais (400) | 1252 | 825 | 911 | 393 |
+| Rolar devagar (900, em 1,5 s) | 2193 | 530 | 1053 | 858 |
+| Rolar depressa (1500, em 0,5 s) | 2068 | 1021 | 1352 | 705 |
+| Voltar (700) | 1308 | 731 | 998 | 653 |
+
+- Sem placa de vídeo, a 9.1 já usava o leitor leve. Por isso abrir a página quase não mudou aqui: o ganho desta tabela é o da rolagem. No PC com placa, soma-se o do leitor, que não foi medido.
+- O leitor leve contra o anterior, os dois no processador, em uma tela cheia: achar o texto, 594 contra 3032 ms; ler, 562 contra 2225 ms.
+- Em um **Windows de verdade** (o servidor de provas do GitHub, sem placa de vídeo), a 9.2 mostrou a tradução em 6 ms ao rolar 120 pontos no quadrinho, e em 0,8 s ao abrir a página.
+- São uma ou duas rodadas de cada. De uma para outra, o mesmo cenário variou até um terço.
+
+### O leitor leve erra mais?
+
+| | Leve | Anterior |
+|---|---|---|
+| Páginas de prova certas | 26 de 26 | 26 de 26 |
+| Textos em letras latinas, limpos | 22 de 22 | 22 de 22 |
+| Textos em japonês, limpos | 23 de 27 | 25 de 27 |
+| Textos em japonês, letra muito pequena | 16 de 29 | 22 de 29 |
+| Palavras japonesas curtas, como nomes e botões | 1470 de 1512 | 1437 de 1512 |
+
+As palavras curtas são 36, em 7 tipos de letra, 3 tamanhos e 2 cores; antes das correções abaixo, o leve acertava 1378. "Certo", nas outras linhas de textos, é idêntico em cada sinal. Nos textos japoneses limpos, a diferença é o tipo do ponto de interrogação e um "ズ". Para letra muito pequena ou borrada, o anterior continua em **Ajustes**, no modo **Precisão**.
+
+### Erros que as provas acharam pelo caminho
+
+| O que acontecia | Agora |
+|---|---|
+| Uma caixa de fala vazia era tida como uma linha de texto gigante, e a fala que aparecia dentro dela nunca era lida | Uma caixa dessa altura não é linha, e o que não tem letra não esconde o que vem depois |
+| Um pedaço da fala aparecia traduzido depois de ela já ter continuado | O programa olha a tela antes de mostrar o que chegou |
+| O nome "ミカ" era lido como "三力", ou recusado por falta de certeza | Volta a ser katakana, e a certeza dos dois desenhos iguais é somada |
+| Uma letra "え" sozinha, um susto, era recusada em 13 de 14 vezes | É aceita |
+| Numa tela quase vazia, de fundo liso colorido ou cinza, o leitor leve não via uma palavra sozinha: 154 perdidas em 432 | 2 perdidas em 432. Fundo branco, preto, foto e desenho são lidos como antes, e nenhuma frase perdeu o ponto final |
+| Uma linha curta lida um pouco torta era separada do resto da fala | Fica junto |
+| Um balão cortado pela barra do site virava duas falas | É uma só |
+| Reticências, parênteses e o ponto do meio saíam trocados | São desfeitos antes de traduzir |
+| Num título em cima de uma foto, a cor da letra saía apagada se a caixa do leitor mudasse 2 pontos | É a cor mais comum entre as letras. Conferido com 81 caixas em volta de cada título das páginas de prova |
+| O total de curtidas se juntava ao texto do post de cima | Fica à parte |
+| A primeira tradução esperava mais de meio segundo só para o Windows abrir as letras | Elas abrem junto com o programa |
+
+A palavra recusada, a letra sozinha, a tela quase vazia e a linha torta só apareceram com as letras do Windows de verdade e com outras sete letras japonesas: na primeira rodada, com uma letra só, as provas passavam.
+
+### Não testado na 9.2
+
+- **O PC com placa de vídeo que mostrou o problema.** O que acontece com a placa ocupada foi testado com uma placa de mentira, que demora de propósito.
+- Jogos, e páginas de manhwa de verdade.
+- Coreano, russo e árabe com o leitor novo só rodam nas provas do GitHub.
+
 ## Versão 9.1 — 30/12/2026
 
 Feita a partir do que se viu ao usar a 9.0: balões sem tradução ou fora do lugar, títulos de post ignorados, manhwa em inglês mal lido no celular e tradução fraca. As máquinas são as mesmas da 9.0: um **Windows Server** e **aparelhos virtuais** com Android 8, 12 e 16. **Nenhum celular de verdade e nenhuma pessoa** participaram destas provas.
