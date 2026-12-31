@@ -22,7 +22,7 @@ Em Settings > Pages, escolha **GitHub Actions** em Source. Rode o fluxo **Site**
 
 ## As páginas de exemplo
 
-O quadrinho, o livro, a notícia, os posts e a receita foram inventados e desenhados aqui, em `ferramentas/arte.mjs`. O português deles é o que o aplicativo de computador escreveu, sem retoque. Para refazer:
+O quadrinho, o livro, a notícia, os posts e a receita foram inventados para o site. As ilustrações e as fotos, em `ferramentas/artes/`, foram geradas por inteligência artificial; `ferramentas/arte.mjs` monta os quadros, os balões e os textos em inglês em volta delas. O português deles é o que o aplicativo de computador escreveu, sem retoque. Para refazer:
 
 1. Ponha as fontes em `site/ferramentas/fontes/` (arquivos woff2 dos pacotes `@fontsource` Bangers, Comic Neue, Inter, Libre Franklin, Merriweather e Noto Serif) e rode `node site/ferramentas/arte.mjs`, com o Playwright instalado.
 2. Passe cada imagem pelo aplicativo: `TelaTradutor.Tests.exe --preview ORIGINAL.png PORTUGUES.png`, com os modelos de leitura em `models/`.
