@@ -59,6 +59,7 @@ As palavras curtas são 36, em 7 tipos de letra, 3 tamanhos e 2 cores; antes das
 | Uma linha curta lida um pouco torta era separada do resto da fala | Fica junto |
 | Um balão cortado pela barra do site virava duas falas | É uma só |
 | Reticências, parênteses e o ponto do meio saíam trocados | São desfeitos antes de traduzir |
+| Num título em cima de uma foto, a cor da letra saía apagada se a caixa do leitor mudasse 2 pontos | É a cor mais comum entre as letras. Conferido com 81 caixas em volta de cada título das páginas de prova |
 | O total de curtidas se juntava ao texto do post de cima | Fica à parte |
 | A primeira tradução esperava mais de meio segundo só para o Windows abrir as letras | Elas abrem junto com o programa |
 
