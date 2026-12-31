@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- O fundo da abertura da LN STUDIOS: a tela que o Android mostra antes dela ja nasce com a mesma cor. -->
+    <color name="abertura">#FFFFFF</color>
+    <bool name="claro">true</bool>
+</resources>

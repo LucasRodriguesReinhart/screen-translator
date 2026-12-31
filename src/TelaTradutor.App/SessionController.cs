@@ -5,8 +5,10 @@ using TelaTradutor.Core;
 using TelaTradutor.Core.Capture;
 using TelaTradutor.Core.Context;
 using TelaTradutor.Core.Context.Ai;
+using TelaTradutor.Core.Ocr;
 using TelaTradutor.Core.Pipeline;
 using TelaTradutor.Core.Translation;
+using TelaTradutor.Core.Translation.Local;
 
 namespace TelaTradutor.App;
 
@@ -19,6 +21,10 @@ public sealed class SessionController : IAsyncDisposable
     private readonly Dispatcher _dispatcher;
     private readonly SettingsService _settings;
     private readonly HttpClient _http = TranslationHttp.Create(MainWindow.Product.Replace(' ', '/'));
+    /// <summary>So para baixar idiomas: um arquivo de 30 MB leva mais que o prazo de um pedido de traducao.</summary>
+    private readonly HttpClient _downloads;
+    /// <summary>O tradutor deste computador, um para o programa inteiro.</summary>
+    public LocalEngine Local { get; }
     private readonly LruCache<string, TranslationResult> _cache = new(8000);
     private readonly TranslationMemory _memory;
     private bool _remembered;
@@ -73,6 +79,9 @@ public sealed class SessionController : IAsyncDisposable
         _settings = settings;
         Diagnostics = diagnostics;
         // Tudo o que e da pessoa fica junto das preferencias dela: com elas em outra pasta (testes), nada de verdade e tocado.
+        _downloads = new HttpClient(TranslationHttp.CreateHandler()) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+        _downloads.DefaultRequestHeaders.UserAgent.ParseAdd(MainWindow.Product.Replace(' ', '/'));
+        Local = new LocalEngine(new LanguagePackStore(System.IO.Path.Combine(settings.LocalFolder, "idiomas"), _downloads, () => ModelStore.ResolveLanguages(settings.LocalFolder)));
         _memory = new TranslationMemory(System.IO.Path.Combine(settings.LocalFolder, TranslationMemory.FileName));
         var ui = new DispatcherSynchronizationContext(dispatcher);
         Game = new GameContext(new ProfileStore(System.IO.Path.Combine(settings.Folder, "perfis")), ui);
@@ -89,11 +98,12 @@ public sealed class SessionController : IAsyncDisposable
 
     /// <summary>
     /// Carrega os modelos e aquece a placa de video em segundo plano ao abrir a janela
-    /// (tudo local, nada vai para a internet). Ao ligar, a leitura comeca na hora.
+    /// (tudo local, nada vai para a internet). Ao ligar, a leitura comeca na hora. Vale tambem quando a janela volta para
+    /// a frente depois de um tempo desligada, com os modelos ja fora da memoria.
     /// </summary>
     public void Preload()
     {
-        if (_live != null || !_preload.IsCompleted) return;
+        if (_live != null || !_preload.IsCompleted || _ocr is { Loaded: true }) return;
         var settings = _settings.Current.Clone();
         _ocr ??= new OcrHost(ModelStore.Resolve, Diagnostics);
         var ocr = _ocr;
@@ -104,11 +114,23 @@ public sealed class SessionController : IAsyncDisposable
             try
             {
                 ocr.Preload(settings, LiveTranslator.PickMonitor(settings, DesktopInfo.Monitors()), ct);
-                Diagnostics.Log($"Reconhecimento carregado ao abrir o programa em {watch.ElapsedMilliseconds} ms.");
+                Diagnostics.Log($"Reconhecimento carregado antes de ligar em {watch.ElapsedMilliseconds} ms.");
+                if (settings.Provider == ProviderKind.Local)
+                    Local.WarmUpAsync(settings.SourceLanguage == "auto" ? null : settings.SourceLanguage, settings.TargetLanguage, ct).Wait(ct);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { Diagnostics.Log("Falha ao pré-carregar o reconhecimento", ex); }
         });
+    }
+
+    /// <summary>O texto de uma imagem aberta no Leitor, em qualquer lingua que o programa le.</summary>
+    internal Task<List<OcrLine>> ReadImageAsync(PixelBuffer image, CancellationToken ct)
+    {
+        var settings = _settings.Current.Clone();
+        (settings.SourceLanguage, settings.ExtraScripts, settings.VerticalText) = ("auto", true, true);
+        var ocr = _ocr ??= new OcrHost(ModelStore.Resolve, Diagnostics);
+        bool busy = _live != null;
+        return Task.Run(() => ocr.ReadImage(image, settings, LiveTranslator.PickMonitor(settings, DesktopInfo.Monitors()), busy, ct), ct);
     }
 
     public void TurnOn()
@@ -132,14 +154,14 @@ public sealed class SessionController : IAsyncDisposable
 
     private IAsyncDisposable StartEngine(AppSettings settings, Action<Snapshot> publish)
     {
-        var provider = ProviderFactory.Create(settings.Provider, _http, settings.GetKey(settings.Provider), settings.AzureRegion);
+        var provider = ProviderFactory.Create(settings, _http, Local);
         _ocr ??= new OcrHost(ModelStore.Resolve, Diagnostics);
         _overlay ??= new OverlayWindow();
         if (!_overlay.ExcludedFromCapture)
             throw new InvalidOperationException("O Windows não permitiu excluir as legendas da captura (exige Windows 10 versão 2004 ou mais nova).");
 
         Remember(settings.RememberTranslations);
-        var live = new LiveTranslator(settings, _ocr, provider, _cache, new WpfTextMeasurer(settings.TargetLanguage), Diagnostics, game: Game, refiner: _ai.Refiner);
+        var live = new LiveTranslator(settings, _ocr, provider, _cache, new WpfTextMeasurer(settings.TargetLanguage), Diagnostics, game: Game, refiner: _ai.Refiner, second: ProviderFactory.Second(settings, _http));
         live.Updated += publish;
         live.Start();
         return live;
@@ -184,10 +206,13 @@ public sealed class SessionController : IAsyncDisposable
         _overlay?.ClearNow();
         if (!_restarting) _ai.TranslationOff();
         Set(Snapshot.Idle(EngineState.Off, "Tradução desligada."));
+        bool restarting = _restarting;
         _closing = Task.Run(async () =>
         {
             try { await live.DisposeAsync(); }
             catch (Exception ex) { Diagnostics.Log("Falha ao encerrar", ex); }
+            // Desligado, os idiomas saem da memoria. Religar os abre de novo em menos de meio segundo.
+            if (!restarting && _live == null) Local.Rest();
         });
     }
 
@@ -273,6 +298,8 @@ public sealed class SessionController : IAsyncDisposable
         }
         // So libera os modelos se nenhuma sessao ainda estiver usando.
         if (_ocr != null && _ocr.Gate.Wait(TimeSpan.FromSeconds(2))) _ocr.Dispose();
+        Local.Dispose();
+        _downloads.Dispose();
         _http.Dispose();
     }
 }

@@ -1,0 +1,4 @@
+# O tradutor que vai dentro dos aplicativos: a soma de cada arquivo e conferida, entao nenhum byte pode mudar.
+dados/idiomas/** binary
+# Lida em bytes: no Windows as linhas tambem terminam so com \n.
+dados/palavras.txt text eol=lf linguist-generated

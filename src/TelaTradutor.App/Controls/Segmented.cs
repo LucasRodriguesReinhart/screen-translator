@@ -3,22 +3,23 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Shapes;
+using System.Windows.Media;
 
 namespace TelaTradutor.App;
 
 /// <summary>
-/// Escolha entre poucas opcoes. Normal: o segmentado da marca, com contorno de 1,5 px e a
-/// escolhida cheia de Tinta. Com Tabs: abas de texto, a atual com a barra acesa embaixo.
+/// Escolha entre poucas opcoes: um trilho cinza e, sobre a escolhida, um polegar que desliza ate a seguinte com mola.
+/// Com Tabs serve de abas: letra menor e cada opcao com a largura do seu texto.
 /// </summary>
 public sealed class Segmented : Grid
 {
     private static int _groups;
     private readonly List<RadioButton> _buttons = new();
     private readonly string _group = "seg" + _groups++;
+    private readonly TranslateTransform _at = new();
     private string _items = "";
-    private bool _applying;
-    private Border? _outline;
+    private bool _applying, _placed;
+    private Border? _thumb;
     private Grid? _row;
 
     public static readonly DependencyProperty SelectedProperty = DependencyProperty.Register(nameof(Selected), typeof(int), typeof(Segmented),
@@ -41,7 +42,7 @@ public sealed class Segmented : Grid
     /// <summary>O que o leitor de tela diz de cada opcao, quando o texto dela sozinho nao diz (um traco).</summary>
     public string? Spoken { get; set; }
 
-    /// <summary>Opcoes separadas por "|". Um icone da marca pode vir antes do texto: "tela:Tela".</summary>
+    /// <summary>Opcoes separadas por "|". Um icone pode vir antes do texto: "tela:Tela".</summary>
     public string Items
     {
         get => _items;
@@ -60,31 +61,61 @@ public sealed class Segmented : Grid
         _applying = true;
         _buttons[Selected].IsChecked = true;
         _applying = false;
+        Place(slide: true);
     }
 
     protected override void OnInitialized(EventArgs e)
     {
         base.OnInitialized(e);
         Build();
-        IsEnabledChanged += (_, _) => ShowEnabled();
+        IsEnabledChanged += (_, _) => { if (_thumb != null) _thumb.Opacity = IsEnabled ? 1 : .5; };
     }
 
-    /// <summary>Todo desabilitado, o contorno e as divisorias tambem apagam; com uma opcao so, ficam como estao.</summary>
-    private void ShowEnabled()
+    /// <summary>Leva o polegar ate a opcao escolhida: deslizando quando ela mudou a vista, de uma vez quando a largura mudou ou a pagina acabou de aparecer.</summary>
+    private void Place(bool slide)
     {
-        if (_outline == null) return;
-        string line = IsEnabled ? "Tinta" : "Linha";
-        _outline.SetResourceReference(Border.BorderBrushProperty, line);
-        foreach (var button in _buttons) button.SetResourceReference(Control.BorderBrushProperty, line);
+        if (_thumb == null || _row == null || Selected < 0 || Selected >= _buttons.Count) return;
+        var to = _buttons[Selected];
+        if (to.ActualWidth <= 0 || !to.IsArrangeValid) return;
+        double x = to.TranslatePoint(default, _row).X;
+        if (slide && _placed && IsVisible)
+        {
+            Motion.To(_at, TranslateTransform.XProperty, x, 400, Motion.Mola);
+            Motion.To(_thumb, WidthProperty, to.ActualWidth, 300, Motion.Sai);
+        }
+        else
+        {
+            Motion.Set(_at, TranslateTransform.XProperty, x);
+            Motion.Set(_thumb, WidthProperty, to.ActualWidth);
+        }
+        _placed = true;
     }
 
-    /// <summary>O vao entre as abas: 26 px, ou 20 na janela estreita (a pagina tem 280 px a menos que a janela).</summary>
-    protected override void OnRenderSizeChanged(SizeChangedInfo info)
+    /// <summary>As abas apertam o espaco de dentro na janela estreita, para caberem todas.</summary>
+    protected override Size MeasureOverride(Size constraint)
     {
-        base.OnRenderSizeChanged(info);
-        if (!Tabs || _row == null || !info.WidthChanged) return;
-        double gap = info.NewSize.Width < MainWindow.NarrowWidth - 280 ? 20 : 26;
-        for (int i = 1; i < _row.ColumnDefinitions.Count - 1; i += 2) _row.ColumnDefinitions[i].MaxWidth = gap;
+        if (Tabs && !double.IsInfinity(constraint.Width))
+        {
+            Squeeze(null);
+            double wide = base.MeasureOverride(constraint with { Width = double.PositiveInfinity }).Width;
+            if (wide > constraint.Width && _buttons.Count > 0)
+            {
+                double side = Math.Max(4, _buttons[0].Padding.Left - (wide - constraint.Width) / _buttons.Count / 2 - .5);
+                Squeeze(side);
+            }
+        }
+        return base.MeasureOverride(constraint);
+    }
+
+    /// <summary>A folga dos lados de cada opcao; null = a do estilo. O WPF so mede de novo quem tem o Padding trocado se alguem pedir.</summary>
+    private void Squeeze(double? side)
+    {
+        foreach (var button in _buttons)
+        {
+            var padding = button.Padding;
+            if (side is { } room) button.Padding = new Thickness(room, 0, room, 0); else button.ClearValue(Control.PaddingProperty);
+            if (button.Padding != padding) button.InvalidateMeasure();
+        }
     }
 
     /// <summary>Com nome, o leitor de tela diz do que e a escolha antes da opcao.</summary>
@@ -94,12 +125,14 @@ public sealed class Segmented : Grid
     {
         Children.Clear();
         _buttons.Clear();
-        if (Small) Height = 36;
-        var row = _row = new Grid { HorizontalAlignment = Fit || Small ? HorizontalAlignment.Left : HorizontalAlignment.Stretch };
+        _placed = false;
+        bool fit = Fit || Small || Tabs;
+        var row = _row = new Grid();
         var items = _items.Split('|');
         var spoken = Spoken?.Split('|');
         if (Small)
         {
+            Height = 36;
             KeyboardNavigation.SetTabNavigation(row, KeyboardNavigationMode.Once);
             KeyboardNavigation.SetDirectionalNavigation(row, KeyboardNavigationMode.Contained);
         }
@@ -110,7 +143,6 @@ public sealed class Segmented : Grid
             var button = new RadioButton { Content = parts[^1], GroupName = _group };
             button.SetResourceReference(StyleProperty, Tabs ? "Tab" : Small ? "SegmentSmall" : "Segment");
             if (parts.Length == 2) Icon.SetGlyph(button, parts[0]);
-            if (!Tabs && i > 0) button.BorderThickness = new Thickness(1.5, 0, 0, 0);
             AutomationProperties.SetName(button, spoken?[i] ?? parts[^1]);
             button.Checked += (_, _) =>
             {
@@ -118,30 +150,26 @@ public sealed class Segmented : Grid
                 SetCurrentValue(SelectedProperty, index);
                 Picked?.Invoke(index);
             };
-            // Entre as abas, um espaco que so encolhe alem do normal quando nem assim elas cabem.
-            if (Tabs && i > 0) row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1000, GridUnitType.Star), MaxWidth = 26 });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = Tabs || Fit || Small ? GridLength.Auto : new GridLength(1, GridUnitType.Star) });
-            SetColumn(button, row.ColumnDefinitions.Count - 1);
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = fit ? GridLength.Auto : new GridLength(1, GridUnitType.Star) });
+            SetColumn(button, i);
             _buttons.Add(button);
             row.Children.Add(button);
         }
-        if (Tabs)
-        {
-            // O que sobra da largura fica depois da ultima aba.
-            row.ColumnDefinitions.Add(new ColumnDefinition());
-            var line = new Rectangle { Height = 1, VerticalAlignment = VerticalAlignment.Bottom };
-            line.SetResourceReference(Shape.FillProperty, "Linha");
-            Children.Add(line);
-        }
-        Children.Add(row);
-        if (!Tabs)
-        {
-            var outline = _outline = new Border { BorderThickness = new Thickness(1.5), IsHitTestVisible = false, HorizontalAlignment = row.HorizontalAlignment };
-            // Com a largura do texto, o contorno acompanha a fileira de opcoes.
-            if (Fit || Small) outline.SetBinding(WidthProperty, new System.Windows.Data.Binding(nameof(ActualWidth)) { Source = row });
-            Children.Add(outline);
-            ShowEnabled();
-        }
+        double round = Small ? 10 : 13;
+        _thumb = new Border { CornerRadius = new CornerRadius(round - 3), HorizontalAlignment = HorizontalAlignment.Left, Width = 0, RenderTransform = _at, Margin = new Thickness(0, 0, 0, 1) };
+        _thumb.SetResourceReference(Border.BackgroundProperty, "Polegar");
+        // A sombra e um segundo retangulo, um pixel abaixo: um efeito de sombra custaria uma camada por controle.
+        var shade = new Border { CornerRadius = new CornerRadius(round - 3), HorizontalAlignment = HorizontalAlignment.Left, RenderTransform = _at, Margin = new Thickness(0, 1, 0, 0), Opacity = .14, Background = Brushes.Black };
+        shade.SetBinding(WidthProperty, new System.Windows.Data.Binding(nameof(Width)) { Source = _thumb });
+        // O polegar e as opcoes na mesma caixa: a posicao de uma vale para o outro.
+        var box = new Grid { Children = { shade, _thumb, row } };
+        var track = new Border { CornerRadius = new CornerRadius(round), Padding = new Thickness(3), Child = box, HorizontalAlignment = fit ? HorizontalAlignment.Left : HorizontalAlignment.Stretch };
+        track.SetResourceReference(Border.BackgroundProperty, "Campo");
+        Children.Add(track);
+        row.SizeChanged += (_, _) => Place(slide: false);
+        foreach (var button in _buttons) button.SizeChanged += (_, _) => Place(slide: false);
+        // Escondida, a opcao mudou sem o polegar andar.
+        IsVisibleChanged += (_, _) => Dispatcher.BeginInvoke(() => Place(slide: false), System.Windows.Threading.DispatcherPriority.Loaded);
         Apply();
     }
 }

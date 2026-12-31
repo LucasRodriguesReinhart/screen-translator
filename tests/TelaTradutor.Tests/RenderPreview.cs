@@ -70,7 +70,7 @@ public static class RenderPreview
                 foreach (var (name, draw) in new (string, Action<Sheet>)[]
                 {
                     ("diagnostico", DiagnosticsRender.Run), ("componentes", ComponentRender.Run), ("principal", ShellRender.Run), ("abertura", IntroRender.Run), ("historico", HistoryRender.Run), ("contexto", ContextRender.Run),
-                    ("ajustes", SettingsRender.Run), ("compacta", CompactRender.Run), ("regiao", RegionRender.Run), ("legendas", CaptionsRender.Run),
+                    ("ajustes", SettingsRender.Run), ("termos", TermsRender.Run), ("leitor", ReaderRender.Run), ("compacta", CompactRender.Run), ("regiao", RegionRender.Run), ("legendas", CaptionsRender.Run),
                 })
                     if (only == null || only == name) draw(sheet);
             }

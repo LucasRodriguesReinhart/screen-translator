@@ -2,23 +2,17 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:app="clr-namespace:TelaTradutor.App"
-        Style="{StaticResource BrandWindow}" Title="TelaTradutor" Icon="app.ico" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Style="{StaticResource BrandWindow}" Title="Tela Tradutor" Icon="app.ico" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" Topmost="True" TextOptions.TextRenderingMode="Grayscale" ShowActivated="False" SizeToContent="WidthAndHeight">
-    <!-- Barra para deixar por cima do jogo: o estado, ligar, esconder as legendas e voltar a janela.
-         E a placa Noite da marca, escura nos dois temas, de 336 x 44, com a ponta direita cortada na inclinacao
-         do N. Largura fixa: os botoes nao andam quando a palavra muda. A placa inteira arrasta. -->
+    <!-- Barra para deixar por cima do que se le: o estado, ligar, esconder as legendas e voltar a janela. Uma capsula
+         escura nos dois temas, de 336 x 44. Largura fixa: os botoes nao andam quando a palavra muda. Ela inteira arrasta. -->
     <Grid x:Name="Root" Width="336" Height="44" Cursor="SizeAll">
-        <!-- Contorno de 1 px por dentro (sem ele a placa some sobre um jogo preto): o traco tem 2 px e o
-             recorte, igual a placa, fica com a metade de dentro. -->
-        <Polygon Points="0,0 302.2,0 336,44 0,44" Fill="{StaticResource Noite}" Stroke="{DynamicResource Linha}" StrokeThickness="2">
-            <Polygon.Clip><PathGeometry Figures="M0,0 L302.2,0 L336,44 L0,44 Z"/></Polygon.Clip>
-        </Polygon>
-        <app:StateMark x:Name="Mark" HorizontalAlignment="Left" Margin="14,0,0,0" VerticalAlignment="Center"/>
+        <!-- O contorno de 1 px a separa de uma tela preta. -->
+        <Border CornerRadius="22" Background="{StaticResource Placa}" BorderBrush="{StaticResource PlacaLinha}" BorderThickness="1"/>
+        <app:StateMark x:Name="Mark" HorizontalAlignment="Left" Margin="18,0,0,0" VerticalAlignment="Center"/>
         <!-- A dica da palavra traz o titulo e a mensagem inteiros. -->
-        <TextBlock x:Name="StateText" Width="117" HorizontalAlignment="Left" Margin="37,0,0,0" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource Tinta}"
+        <TextBlock x:Name="StateText" Width="150" HorizontalAlignment="Left" Margin="40,0,0,0" FontWeight="SemiBold" Foreground="{DynamicResource Tinta}"
                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
-            <!-- 1 px acima do meio da linha: e onde a palavra fica no meio da placa. -->
-            <TextBlock.RenderTransform><TranslateTransform Y="-1"/></TextBlock.RenderTransform>
             <TextBlock.ToolTip>
                 <ToolTip>
                     <StackPanel>
@@ -28,15 +22,14 @@
                 </ToolTip>
             </TextBlock.ToolTip>
         </TextBlock>
-        <!-- Tres botoes de icone de 44 x 44 colados, de 160 a 292; os 44 px da ponta sao so para arrastar. -->
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="160,0,0,0" VerticalAlignment="Center">
-            <Button x:Name="PowerButton" Style="{StaticResource IconButton}" Height="44" Cursor="Arrow" Click="OnPower" AutomationProperties.Name="Ligar ou desligar a tradução">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,2,0" VerticalAlignment="Center">
+            <Button x:Name="PowerButton" Style="{StaticResource IconButton}" Height="44" Padding="4" Cursor="Arrow" Click="OnPower" AutomationProperties.Name="Ligar ou desligar a tradução">
                 <Button.ToolTip><app:KeyTip x:Name="PowerTip" Combo="Ctrl+Alt+T"/></Button.ToolTip>
             </Button>
-            <Button x:Name="HideButton" Style="{StaticResource IconButton}" Height="44" Cursor="Arrow" Click="OnCaptions">
+            <Button x:Name="HideButton" Style="{StaticResource IconButton}" Height="44" Padding="4" Cursor="Arrow" Click="OnCaptions">
                 <Button.ToolTip><app:KeyTip x:Name="HideTip" Combo="Ctrl+Alt+H"/></Button.ToolTip>
             </Button>
-            <Button Style="{StaticResource IconButton}" Height="44" Cursor="Arrow" app:Icon.Glyph="ampliar" Click="OnExpand" AutomationProperties.Name="Abrir a janela">
+            <Button Style="{StaticResource IconButton}" Height="44" Padding="4" Cursor="Arrow" app:Icon.Glyph="ampliar" Click="OnExpand" AutomationProperties.Name="Abrir a janela">
                 <Button.ToolTip><app:KeyTip x:Name="ExpandTip" Text="Abrir a janela" Combo="Ctrl+Alt+M"/></Button.ToolTip>
             </Button>
         </StackPanel>

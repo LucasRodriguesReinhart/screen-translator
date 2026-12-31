@@ -5,8 +5,7 @@ using System.Windows.Media;
 namespace TelaTradutor.App;
 
 /// <summary>
-/// Desenha um icone da marca na cor do texto de quem o contem. Aceso, a parte de luz ganha
-/// a cor Luz; apagado, o icone inteiro fica em uma cor.
+/// Desenha um icone na cor do texto de quem o contem. Aceso, ganha a cor escolhida pela pessoa.
 /// </summary>
 public sealed class Icon : FrameworkElement
 {
@@ -39,7 +38,7 @@ public sealed class Icon : FrameworkElement
     public Icon()
     {
         IsHitTestVisible = false;
-        SetResourceReference(LightProperty, "Luz");
+        SetResourceReference(LightProperty, "LuzTexto");
     }
 
     protected override Size MeasureOverride(Size availableSize) => new(Size, Size);
@@ -48,11 +47,15 @@ public sealed class Icon : FrameworkElement
     {
         if (Kind is not { Length: > 0 } kind) return;
         var drawing = Icons.Get(kind);
-        dc.PushGuidelineSet(drawing.Guides(Size / 24));
+        var ink = Lit ? (Brush)GetValue(LightProperty) : Foreground;
         dc.PushTransform(new ScaleTransform(Size / 24, Size / 24));
-        dc.DrawGeometry(Foreground, null, drawing.Base);
-        if (drawing.Light != null) dc.DrawGeometry(Lit ? (Brush)GetValue(LightProperty) : Foreground, null, drawing.Light);
-        dc.Pop();
+        if (drawing.Stroke != null)
+        {
+            // O traco nao afina na mesma medida que o icone: num de 16 ele sumiria.
+            var pen = new Pen(ink, Math.Max(1.75, 30 / Size)) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+            dc.DrawGeometry(null, pen, drawing.Stroke);
+        }
+        if (drawing.Fill != null) dc.DrawGeometry(ink, null, drawing.Fill);
         dc.Pop();
     }
 }

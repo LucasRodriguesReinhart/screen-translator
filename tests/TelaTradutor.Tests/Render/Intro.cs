@@ -28,29 +28,8 @@ internal static class IntroRender
         // Os instantes em que o corte andou 25%, 50% e 80% do caminho.
         foreach (double part in new[] { 0.25, 0.5, 0.8 }) At(IntroLayer.First + IntroLayer.Reveal * When(part));
 
-        // O N segue a luz escolhida.
-        ThemeManager.Apply(sheet.Theme, AccentColor.Coral);
-        At(1.8, "abertura-coral");
-        ThemeManager.Apply(sheet.Theme, AccentColor.Blue);
-
         if (sheet.Theme == AppTheme.Light) Measure(intro, host);
         intro.Finish();
-
-        // O meio do caminho de Ligar (principal-22): o botao e o titulo a meio corte e a linha acesa no pe.
-        window.Show(Snapshot.Idle(EngineState.Starting, "Carregando o reconhecimento de texto..."));
-        Layout(host);
-        Halfway((FrameworkElement)window.FindName("Power"));
-        Halfway((FrameworkElement)((FrameworkElement)((ContentControl)window.FindName("Host")).Content).FindName("TitleText"));
-        Motion.Set((TranslateTransform)window.FindName("SparkShift"), TranslateTransform.XProperty, (host.Width - 160) / 2);
-        sheet.Shot("ligar-meio", host);
-        window.Show(Snapshot.Idle(EngineState.Off, ""));
-        Pump(400);
-    }
-
-    private static void Halfway(FrameworkElement element)
-    {
-        if (element.Clip is not { } clip) return; // animacoes desligadas no Windows
-        Motion.Set((TranslateTransform)((TransformGroup)clip.Transform).Children[1], TranslateTransform.XProperty, (element.ActualWidth - Cut.Slope * element.ActualHeight) / 2);
     }
 
     /// <summary>Em que fracao do tempo a curva do corte chega a esta fracao do caminho.</summary>

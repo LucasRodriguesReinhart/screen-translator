@@ -16,15 +16,15 @@ using BrandIcon = TelaTradutor.App.Icon;
 namespace TelaTradutor.App;
 
 /// <summary>
-/// A janela e a moldura em L da marca: haste (nome, menu e saude das etapas), pe (estado e
-/// ligar) e o vazio, onde mora a pagina atual. Cuida so do que e da janela inteira: sessao,
-/// atalhos globais, navegacao, barra compacta e encerramento.
+/// A janela: a barra lateral (nome, menu e saude das etapas), a barra de baixo (estado e ligar) e, entre
+/// elas, a pagina atual. Cuida so do que e da janela inteira: sessao, atalhos globais, navegacao, barra
+/// compacta e encerramento.
 /// </summary>
 public partial class MainWindow : Window
 {
     internal enum VisualMode { Off, Starting, On, Busy, Paused, Problem }
 
-    /// <summary>O estado da sessao para quem olha: a mesma leitura vale para o pe, a pagina Traduzir e a barra compacta.</summary>
+    /// <summary>O estado da sessao para quem olha: a mesma leitura vale para a barra de baixo, a pagina Traduzir e a barra compacta.</summary>
     internal readonly record struct Reading(VisualMode Mode, bool On, bool TranslatorDown)
     {
         public static Reading Of(SessionController session, Snapshot s)
@@ -42,7 +42,7 @@ public partial class MainWindow : Window
             return new Reading(mode, on, translatorDown);
         }
 
-        /// <summary>O quadrado de estado: contorno = desligado ou preparando, cheio de Luz = ao vivo, meio cheio = em pausa, Coral = com problema.</summary>
+        /// <summary>O ponto de estado: contorno = desligado ou preparando, laranja = ao vivo, meio cheio = em pausa, vermelho = com problema.</summary>
         public MarkKind Mark => Mode switch
         {
             VisualMode.Off or VisualMode.Starting => MarkKind.Off,
@@ -67,8 +67,10 @@ public partial class MainWindow : Window
     internal static readonly string Product = "TelaTradutor " + typeof(MainWindow).Assembly.GetName().Version!.ToString(2);
     /// <summary>Abaixo desta largura a janela e estreita: o detalhe do estado encurta e a pagina Traduzir se rearruma.</summary>
     internal const double NarrowWidth = 900;
-    /// <summary>O painel de permissao deixa livre um triangulo no canto de cima a direita: 176 px no topo, com a inclinacao do N.</summary>
-    private const double ConsentCorner = 176;
+    /// <summary>A barra lateral com a folga dos lados: o que sobra da largura e da pagina.</summary>
+    internal const double Side = 232;
+    /// <summary>De um item do menu ao seguinte.</summary>
+    private const double MenuStep = 46;
 
     internal const string PowerKeys = "Ctrl+Alt+T", CaptionKeys = "Ctrl+Alt+H", CompactKeys = "Ctrl+Alt+M";
 
@@ -87,8 +89,11 @@ public partial class MainWindow : Window
     private Snapshot _shown;
     private IntroLayer? _intro;
     private bool? _powerLit;
-    private bool _sparked;
     private bool _closing, _closed;
+    /// <summary>O Windows desenha o contorno e os cantos redondos da janela.</summary>
+    private bool _framed;
+    /// <summary>A pergunta da permissao fechou porque a pessoa foi para outra pagina.</summary>
+    private bool _walkedAway;
     /// <summary>Como a janela estava antes de ir para a barra de tarefas: normal ou maximizada.</summary>
     private WindowState _standing;
 
@@ -110,8 +115,6 @@ public partial class MainWindow : Window
         _quiet = quiet;
         Motion.Reduced = Current.ReduceMotion;
         ThemeManager.Apply(Current.Theme, Current.Accent);
-        Dress();
-        ThemeManager.Changed += Dress;
         _session = new SessionController(Dispatcher, settings, diagnostics, start, ai);
         _session.Changed += Show;
         _shown = _session.Current;
@@ -122,24 +125,28 @@ public partial class MainWindow : Window
             new Hotkey(0x5456, 0x4D, CompactKeys, ToggleCompact),
         };
 
+        Terms.Opened += () => Reach(false);
+        Terms.Closed += () => Reach(true);
         Navigate(ShellPage.Translate);
         Show(_session.Current);
+        if (!quiet) AskTerms();
         SourceInitialized += OnSourceInitializedWindow;
         StateChanged += (_, _) => OnStateChanged();
         Root.SizeChanged += (_, e) =>
         {
             // Na primeira medida ainda nao ha tamanho anterior: a janela pode ja abrir estreita.
             if (e.PreviousSize.Width > 0 && e.PreviousSize.Width < NarrowWidth == e.NewSize.Width < NarrowWidth) return;
-            ConsentTitle.SetResourceReference(StyleProperty, e.NewSize.Width < NarrowWidth ? "Title34" : "Title40");
             Show(_shown);
         };
-        Consent.SizeChanged += (_, _) => { if (Asking) CutConsent(); };
         // Depois que a janela aparece: carrega o reconhecimento enquanto o usuario olha, sem
         // disputar a placa de video com o primeiro desenho.
         if (!quiet) ContentRendered += async (_, _) =>
         {
             await Settled();
-            if (!_closing) _session.Preload();
+            if (_closing) return;
+            _session.Preload();
+            // Desligada por muito tempo, a traducao fecha os modelos: a pessoa voltou, e eles voltam antes de ela ligar.
+            Activated += (_, _) => _session.Preload();
         };
     }
 
@@ -155,6 +162,8 @@ public partial class MainWindow : Window
 
     private AppSettings Current => _settings.Current;
     internal SessionController Session => _session;
+    /// <summary>Tradutor, leitor de imagens e voz de mentira para o Leitor, nos testes.</summary>
+    internal ReaderTools? ReaderParts { get; set; }
 
     /// <summary>
     /// Poe a abertura por cima da janela. O movimento so comeca depois do primeiro desenho, com a janela
@@ -183,34 +192,30 @@ public partial class MainWindow : Window
     /// </summary>
     private void EndIntro() => _intro?.Finish();
 
-    /// <summary>A haste e o pe usam os tons da moldura, que mudam com o tema.</summary>
-    private void Dress()
-    {
-        ThemeManager.Dress(Stem);
-        ThemeManager.Dress(Foot);
-    }
-
     // ---- paginas ----
 
     private void OnMenu(object sender, RoutedEventArgs e) => Navigate((ShellPage)Menu.Children.IndexOf((UIElement)sender));
 
     private void OnHealth(object sender, RoutedEventArgs e) => Navigate(ShellPage.Diagnostics);
 
-    /// <summary>Troca a pagina do vazio (ela entra com o corte) e leva a barra acesa do menu ate o item.</summary>
+    /// <summary>Troca a pagina, que entra do lado para onde o menu andou, e leva a capsula do menu ate o item.</summary>
     internal void Navigate(ShellPage page)
     {
         EndIntro();
         if (Host.Content != null && page == _page) return;
-        // Sair da pagina com a pergunta aberta e responder "Agora nao".
+        // Sair da pagina com a pergunta aberta e responder "Agora nao", e nada liga.
+        _walkedAway = _consent != null;
         CloseConsent(false);
         Consent.Visibility = Visibility.Collapsed;
         int before = (int)_page;
         _page = page;
         ((RadioButton)Menu.Children[(int)page]).IsChecked = true;
-        Motion.To(MenuLight, TranslateTransform.YProperty, (int)page * 45, 250, Motion.Vai, from: before * 45);
+        bool first = Host.Content == null;
+        if (first) Motion.Set(MenuLight, TranslateTransform.YProperty, (int)page * MenuStep);
+        else Motion.To(MenuLight, TranslateTransform.YProperty, (int)page * MenuStep, 420, Motion.Mola, from: before * MenuStep);
         var view = Page(page);
         Host.Content = view;
-        Cut.Reveal(Host, 280);
+        if (!first) Motion.Enter(Host, dy: (int)page > before ? 18 : -18);
         view.Enter();
         view.Update(_shown);
         ShowPower();
@@ -228,8 +233,11 @@ public partial class MainWindow : Window
                 translate.Changed += () => Show(_session.Current);
                 created = translate;
                 break;
+            case ShellPage.Reader:
+                created = new ReaderPage(_settings, ReaderParts ?? ReaderTools.Of(_session));
+                break;
             case ShellPage.History:
-                created = new HistoryPage(_history, _session.Game, _session.RetranslateAsync) { Reserve = () => ReserveName(Current.Provider) };
+                created = new HistoryPage(_history, _session.Game, _session.RetranslateAsync) { Reserve = () => ReserveName(Current), Learned = Learn };
                 break;
             case ShellPage.Context:
                 var context = new ContextPage(_settings, _session);
@@ -250,6 +258,8 @@ public partial class MainWindow : Window
                     ShowPower();
                     ShowPending(settings.Dirty);
                 };
+                settings.ReadRequested += Terms.Read;
+                settings.Notebook = () => Notebook;
                 settings.ShowShortcuts(_busyHotkeys);
                 created = settings;
                 break;
@@ -276,10 +286,10 @@ public partial class MainWindow : Window
         Show(_session.Current);
         // Sem a permissao (desmarcada, ou perdida ao trocar de servico) nada mais sai: a traducao para, e
         // com outro servico a pergunta aparece na hora.
-        if (_session.Provider is { } used && !Current.OnlineConsent)
+        if (_session.Provider is { } used && Current.NeedsConsent)
         {
             _session.TurnOff();
-            if (used != Current.Provider) TogglePower();
+            if (used != Current.Provider || Current.OnlineRefine) TogglePower();
         }
         else _session.Restart();
     }
@@ -303,7 +313,7 @@ public partial class MainWindow : Window
         {
             // Com a sessao aberta e parada num erro o botao diz "Tentar de novo": desliga e liga, com a IA de pe.
             bool retry = Reading.Of(_session, _shown).Failed;
-            if (retry && Current.OnlineConsent)
+            if (retry && !Current.NeedsConsent)
             {
                 _session.Restart();
                 return;
@@ -311,34 +321,94 @@ public partial class MainWindow : Window
             _session.TurnOff();
             if (!retry) return;
         }
-        if (!Current.OnlineConsent)
+        // Traduzindo neste computador nada sai dele, e nao ha o que perguntar.
+        if (Current.NeedsConsent)
         {
             // A pergunta aparece na janela principal, que pode estar na barra compacta, minimizada ou atras do jogo.
             BringToFront();
-            if (!await AskConsent()) return;
-            Current.OnlineConsent = true;
+            if (await AskConsent()) Current.OnlineConsent = true;
+            // Sem a segunda opiniao do Google a traducao deste computador funciona do mesmo jeito.
+            else if (Current.Provider == ProviderKind.Local && !_closing && !_walkedAway) Current.OnlineRefine = false;
+            else return;
             _settings.Save();
         }
         _session.TurnOn();
     }
 
+    // ---- termos e caderno de treino ----
+
+    /// <summary>Na primeira abertura, e quando os textos mudam: o programa so anda depois de a pessoa concordar.</summary>
+    internal void AskTerms()
+    {
+        if (Current.AgreedTerms >= Legal.Version) return;
+        Terms.Ask(again: Current.AgreedTerms > 0, Current.Training, (agreed, training) =>
+        {
+            if (!agreed)
+            {
+                Close();
+                return;
+            }
+            (Current.AgreedTerms, Current.Training) = (Legal.Version, training);
+            _settings.Save();
+        });
+    }
+
+    /// <summary>Com uma folha aberta, nem o mouse nem o teclado alcancam o resto da janela.</summary>
+    private void Reach(bool on)
+    {
+        Host.IsEnabled = Stem.IsEnabled = on;
+        ShowPower();
+    }
+
+    private TrainingNotebook? _notebook;
+    /// <summary>So nasce quando alguem precisa dele: sem a permissao, nem a pasta e tocada.</summary>
+    internal TrainingNotebook Notebook { get => _notebook ??= new(); set => _notebook = value; }
+    private IReadOnlyList<RegionReport>? _noted;
+
+    /// <summary>
+    /// A traducao na tela foi feita por este computador. As do Google, do DeepL e de outras IAs nao entram no caderno: os termos
+    /// desses servicos nao deixam treinar outro tradutor com elas.
+    /// </summary>
+    private bool OwnTranslation => Current is { Provider: ProviderKind.Local, ContextAi: ContextAiMode.Off } && !(Current.OnlineRefine && Current.OnlineConsent);
+
+    /// <summary>Com a permissao, anota o que acabou de ser traduzido.</summary>
+    private void NoteDown(Snapshot s)
+    {
+        if (!Current.Training || !OwnTranslation || s.Regions.Count == 0 || ReferenceEquals(s.Regions, _noted)) return;
+        _noted = s.Regions;
+        string from = Current.SourceLanguage == "auto" ? "" : Current.SourceLanguage;
+        Notebook.Note(s.Regions.Where(r => r.Translation is { Length: > 0 }).Select(r => new Lesson(r.Original, r.Translation!, null, r.Language ?? from, s.Target)));
+    }
+
+    /// <summary>A pessoa corrigiu uma traducao ("right"), ou desfez a correcao (null). Com a permissao, o caderno acompanha.</summary>
+    private void Learn(HistoryEntry entry, string? right)
+    {
+        if (!Current.Training) return;
+        if (right == null) Notebook.Uncorrect(entry.Original, entry.Target);
+        else Notebook.Correct(new Lesson(entry.Original, OwnTranslation ? entry.Before ?? entry.Translation : "", right, entry.Language ?? "", entry.Target));
+    }
+
     // ---- permissao de envio ----
 
-    private bool Asking => _consent != null;
+    private bool Asking => _consent != null || Terms.IsOpen;
 
     /// <summary>Pergunta, por cima da pagina Traduzir, se os textos lidos podem ir para a internet.</summary>
     internal Task<bool> AskConsent()
     {
         Navigate(ShellPage.Translate);
+        _walkedAway = false;
         _consent = new TaskCompletionSource<bool>();
-        ConsentService.Text = $"Os textos lidos na tela serão enviados pela internet ao serviço gratuito {ProviderName(Current.Provider)} para serem traduzidos."
+        ConsentService.Text = (Current.Provider == ProviderKind.Local
+                ? "A tradução aparece na hora, feita neste computador. Para melhorá-la, os textos lidos na tela serão enviados pela internet ao Google Tradutor."
+                : $"Os textos lidos na tela serão enviados pela internet ao serviço gratuito {ProviderName(Current.Provider)} para serem traduzidos.")
             + (Current.ContextAi == ContextAiMode.Custom ? " Vão também para o servidor próprio de IA que você indicou." : "");
-        // A pagina fica atras do painel: nem o mouse nem o teclado a alcancam.
-        Host.IsEnabled = false;
+        // O resto fica atras da folha: nem o mouse nem o teclado o alcancam.
+        Host.IsEnabled = Stem.IsEnabled = false;
         Consent.Visibility = Visibility.Visible;
         Consent.IsHitTestVisible = true;
         Consent.UpdateLayout();
-        Motion.To(CutConsent(), TranslateTransform.XProperty, Consent.ActualWidth - ConsentCorner, 320, Motion.Vai, from: -Cut.Slope * Consent.ActualHeight);
+        Motion.To(Veil, OpacityProperty, 1, 260, Motion.Sai, from: 0);
+        Motion.To(SheetShift, TranslateTransform.YProperty, 0, 520, Motion.Mola, from: Sheet.ActualHeight + 48);
         ConsentYes.Focus();
         ShowPower();
         return _consent.Task;
@@ -348,13 +418,14 @@ public partial class MainWindow : Window
     {
         if (_consent is not { } pending) return;
         _consent = null;
-        // O painel sai pela mesma diagonal. A resposta ja vale e a pagina ja esta em uso enquanto ele sai.
+        // A folha desce por onde subiu. A resposta ja vale e a pagina ja esta em uso enquanto ela sai.
         Consent.IsHitTestVisible = false;
-        Motion.To(CutConsent(), TranslateTransform.XProperty, -Cut.Slope * Consent.ActualHeight, 200, Motion.Sai, done: () =>
+        Motion.To(Veil, OpacityProperty, 0, 220, Motion.Sai);
+        Motion.To(SheetShift, TranslateTransform.YProperty, Sheet.ActualHeight + 48, 260, Motion.Sai, done: () =>
         {
-            if (!Asking) Consent.Visibility = Visibility.Collapsed;
+            if (_consent == null) Consent.Visibility = Visibility.Collapsed;
         });
-        Host.IsEnabled = true;
+        Host.IsEnabled = Stem.IsEnabled = true;
         ShowPower();
         pending.TrySetResult(answer);
     }
@@ -362,24 +433,14 @@ public partial class MainWindow : Window
     private void OnConsentYes(object sender, RoutedEventArgs e) => CloseConsent(true);
     private void OnConsentNo(object sender, RoutedEventArgs e) => CloseConsent(false);
 
-    /// <summary>O recorte do painel: a diagonal do N, parada a 176 px do canto. Devolve o que a move: ela vem da esquerda e volta para la.</summary>
-    private TranslateTransform CutConsent()
-    {
-        double width = Consent.ActualWidth, height = Consent.ActualHeight;
-        var move = new TranslateTransform(width - ConsentCorner, 0);
-        Consent.Clip = Cut.Edge(width, height, move);
-        // A borda cortada: uma tira de Tinta de 1,5 px que acompanha a diagonal por dentro do recorte.
-        double lean = Cut.Slope * height;
-        ConsentEdge.Points = new PointCollection { new(-1.9, 0), new(0, 0), new(lean, height), new(lean - 1.9, height) };
-        ConsentEdge.RenderTransform = move;
-        return move;
-    }
-
     /// <summary>Todos os que podem receber os textos: a permissao vale para o servico e para a reserva dele (ProviderFactory).</summary>
     internal static string ProviderName(ProviderKind kind) =>
         $"{(kind == ProviderKind.DeepL ? "DeepL API Free" : "Google Tradutor")} (se ele falhar, {ReserveName(kind)})";
 
     private static string ReserveName(ProviderKind kind) => kind == ProviderKind.DeepL ? "Google Tradutor" : "MyMemory";
+
+    /// <summary>Quem mais recebe o texto em "Traduzir de novo"; null = ninguem: o tradutor deste computador daria a mesma resposta.</summary>
+    private static string? ReserveName(AppSettings s) => s.Provider != ProviderKind.Local ? ReserveName(s.Provider) : s.OnlineConsent ? "Google Tradutor" : null;
 
     // ---- estado ----
 
@@ -394,7 +455,7 @@ public partial class MainWindow : Window
         var reading = Reading.Of(_session, s);
         bool hidden = _session.CaptionsHidden && reading.Captioning;
         // O detalhe e uma linha so: traz a causa em poucas palavras e, na janela estreita, so o que cabe (o
-        // tempo, o atalho). Nunca cita um atalho que outro programa tomou.
+        // atalho). Nunca cita um atalho que outro programa tomou.
         bool narrow = Root.ActualWidth is > 0 and < NarrowWidth;
         var (word, detail, brief) = reading.Mode switch
         {
@@ -405,8 +466,9 @@ public partial class MainWindow : Window
             VisualMode.Paused => ("Em pausa", Reason(s.Message), ""),
             VisualMode.Problem when reading.TranslatorDown => ("Tradutor fora do ar", Cause(s.Translator, s.TranslatorError), ""),
             VisualMode.Problem => ("Algo deu errado", Failure(s.Message), ""),
+            _ when s.Downloading is { } coming => ("Baixando " + LangOption.NameOf(coming.Pack.Foreign).ToLower(Portuguese), $"{coming.Share:P0} · só na primeira vez", $"{coming.Share:P0}"),
             _ when hidden => ("Ao vivo", "Legendas escondidas" + (Works(CaptionKeys) ? $" · {CaptionKeys} mostra" : ""), "Escondidas"),
-            _ => ("Ao vivo", Pace(s, narrow: false), Pace(s, narrow: true)),
+            _ => ("Ao vivo", Languages(s), ""),
         };
         StateSquare.Kind = reading.Mark;
         StateWord.Text = word;
@@ -441,22 +503,14 @@ public partial class MainWindow : Window
             "Tradutor: desligado", "Tradutor: esperando");
         AutomationProperties.SetName(HealthBlock, $"Abrir o diagnóstico. {CaptureRow.ToolTip}. {ReadingRow.ToolTip}. {TranslatorRow.ToolTip}.");
 
-        // A linha acesa corre uma vez a cada vez que se liga, junto com a luz que sai do botao; voltar de uma
-        // pausa ou de um erro nao a repete.
-        if (reading.Mode == VisualMode.Off) _sparked = false;
-        else if (!_sparked && reading.Running)
-        {
-            _sparked = true;
-            RunSpark();
-        }
-
         _history.Add(s, _session.Game.Current?.Key);
+        NoteDown(s);
         // Na barra compacta ou minimizada ninguem ve a pagina: ela so se atualiza ao voltar.
         if (_compact == null && WindowState != WindowState.Minimized) _pages[_page].Update(s);
         _compact?.Update(reading, word, whole, hidden);
     }
 
-    /// <summary>Uma linha da saude: o quadrado, na dica o estado por extenso (nunca so a cor) e, fora do normal, ele tambem depois do nome, ate a virgula.</summary>
+    /// <summary>Uma linha da saude: o ponto, na dica o estado por extenso (nunca so a cor) e, fora do normal, ele tambem depois do nome, ate a virgula.</summary>
     private static void Health(FrameworkElement row, StateMark mark, TextBlock text, MarkKind kind, string stopped, string attention)
     {
         string name = stopped.Split(':')[0];
@@ -500,6 +554,9 @@ public partial class MainWindow : Window
         // O servico sem chave que barra o pedido descansa como num limite, mas a causa e outra.
         ServiceHealth.RateLimited => error?.Contains("recusou o pedido") == true ? "O serviço recusou" : "Limite de uso atingido",
         ServiceHealth.BadCredentials => "Chave de API recusada",
+        _ when error?.Contains("baixar o idioma") == true => "O idioma não foi baixado",
+        _ when error?.Contains("guardar o idioma") == true => "O disco está cheio",
+        _ when error?.Contains("neste computador não abriu") == true => "O idioma não abriu",
         _ when error?.Contains("sem conexão") == true => "Sem conexão",
         _ when error?.Contains("demorou demais") == true => "Demorou para responder",
         // Resposta estranha, erro do servidor: culpar a internet mandaria a pessoa conferir o que esta bom.
@@ -507,8 +564,8 @@ public partial class MainWindow : Window
     };
 
     /// <summary>
-    /// O botao de ligar. Desligado, e a unica coisa acesa da vista; ligado, a luz passa para o que esta
-    /// sendo lido. Tambem perde a luz enquanto a pagina tem outra coisa acesa ("Salvar", nos Ajustes com
+    /// O botao de ligar. Desligado, e a unica coisa acesa da vista; ligado, a cor passa para o que esta
+    /// sendo lido. Tambem perde a cor enquanto a pagina tem outra coisa acesa ("Salvar", nos Ajustes com
     /// mudanca por salvar, ou o que resolve a IA, em Nomes e contexto) e espera, com a barra compacta,
     /// enquanto a pergunta esta aberta.
     /// </summary>
@@ -516,10 +573,11 @@ public partial class MainWindow : Window
     {
         var reading = Reading.Of(_session, _shown);
         CompactButton.IsEnabled = !Asking;
+        // Na janela pequena a folha dos termos chega embaixo dele.
+        CompactButton.Visibility = Terms.IsOpen ? Visibility.Hidden : Visibility.Visible;
         Power.IsEnabled = !Asking && (reading.On || !AreaMissing);
         string power = reading.Failed ? "Tentar de novo" : !reading.On ? "Ligar" : reading.Mode == VisualMode.Starting ? "Cancelar" : "Desligar";
         bool changed = Power.Content as string != power;
-        if (changed) Cut.Keep(Power, PowerBefore);
         bool lit = !reading.Running && !_pages[_page].Lit;
         if (lit != _powerLit)
         {
@@ -530,33 +588,21 @@ public partial class MainWindow : Window
         if (!changed) return;
         Power.Content = PowerTip.Text = power;
         BrandIcon.SetGlyph(Power, power switch { "Ligar" => "jogar", "Desligar" => "pausar", _ => null });
-        // A luz sai do botao, ou volta a ele, pelo corte. Desligar e mais curto que ligar.
-        Cut.Reveal(Power, power == "Ligar" ? 200 : 300, before: PowerBefore);
+        Motion.Swap(Power);
     }
 
-    /// <summary>O ritmo ao vivo: quanto leva da mudanca na tela ate a legenda, e de que idioma para qual.</summary>
-    private string Pace(Snapshot s, bool narrow)
+    /// <summary>De que idioma para qual. Quanto demora fica no Diagnostico: quem esta lendo nao precisa de milesimos de segundo.</summary>
+    private string Languages(Snapshot s)
     {
-        var pace = _session.Diagnostics.Stats(Stage.Total);
-        if (narrow) return pace != null ? $"{pace.P50:F0} ms" : "";
         string source = Current.SourceLanguage;
         if (source == "auto")
             source = s.Regions.Where(r => r.Language != null).GroupBy(r => r.Language!).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? "";
         string? from = LangOption.Sources.FirstOrDefault(l => l.Code != "auto" && Base(l.Code) == Base(source))?.Short;
         string to = (LangOption.Targets.FirstOrDefault(l => l.Code == Current.TargetLanguage) ?? LangOption.Targets[0]).Short;
-        string languages = ((from != null ? from + " " : "") + "para " + to).ToLower(Portuguese);
-        return pace != null ? $"{pace.P50:F0} ms · {languages}" : languages;
+        return ((from != null ? from + " " : "") + "para " + to).ToLower(Portuguese);
     }
 
     private static string Base(string language) => language.Split('-')[0];
-
-    private void RunSpark()
-    {
-        if (!Motion.Enabled || Foot.ActualWidth <= 0) return;
-        Spark.Visibility = Visibility.Visible;
-        Motion.To(SparkShift, TranslateTransform.XProperty, Foot.ActualWidth, 450, Motion.Vai, from: -Spark.Width,
-            done: () => Spark.Visibility = Visibility.Collapsed);
-    }
 
     private void OnCaptions(object sender, RoutedEventArgs e) => ToggleCaptions();
 
@@ -623,7 +669,7 @@ public partial class MainWindow : Window
         // Maximizada, a janela passa da borda do monitor a largura da borda de redimensionar.
         bool maximized = WindowState == WindowState.Maximized;
         Root.Margin = new Thickness(maximized ? ResizeFrame() : 0);
-        Outline.BorderThickness = new Thickness(maximized ? 0 : 1);
+        Outline.BorderThickness = new Thickness(maximized || _framed ? 0 : 1);
         bool minimized = WindowState == WindowState.Minimized;
         if (!minimized) _standing = WindowState;
         // Para o WPF a janela minimizada continua visivel: esconder a pagina para os relogios e a luz que anda.
@@ -651,9 +697,10 @@ public partial class MainWindow : Window
     {
         var handle = new WindowInteropHelper(this).Handle;
         HwndSource.FromHwnd(handle)?.AddHook(Hook);
-        // No Windows 11 as janelas nascem de canto redondo; a marca e de canto vivo (o 10 ignora o pedido).
-        int square = 1;
-        Win32.DwmSetWindowAttribute(handle, 33, ref square, sizeof(int));
+        // O Windows 11 arredonda os cantos e desenha o contorno; o 10 recusa o pedido e o contorno fica o nosso.
+        int round = 2;
+        _framed = Win32.DwmSetWindowAttribute(handle, 33, ref round, sizeof(int)) == 0;
+        OnStateChanged();
         if (_quiet) return;
         FitMonitor(handle);
         // Ctrl+Alt+tecla, sem repeticao automatica. O que outro programa ja usa aparece marcado nos Ajustes.
@@ -736,9 +783,9 @@ public partial class MainWindow : Window
             var handle = new WindowInteropHelper(this).Handle;
             foreach (var hotkey in _hotkeys) Win32.UnregisterHotKey(handle, hotkey.Id);
             Hide();
-            ThemeManager.Changed -= Dress;
             if (_compact is { } compact) CloseCompact(compact);
             _settings.Save();
+            _notebook?.Flush();
             await _session.DisposeAsync();
         }
         catch (Exception ex) { _session.Diagnostics.Log("Falha ao fechar", ex); }

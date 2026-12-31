@@ -15,6 +15,8 @@ using TelaTradutor.Core.Layout;
 using TelaTradutor.Core.Native;
 using TelaTradutor.Core.Pipeline;
 using TelaTradutor.Core.Translation;
+using TelaTradutor.Core.Translation.Local;
+using TelaTradutor.Tests.Render;
 using static TelaTradutor.Tests.Program;
 using CaptureMode = TelaTradutor.Core.CaptureMode;
 using RectI = TelaTradutor.Core.RectI;
@@ -79,7 +81,8 @@ public static class Integration
             ("captura", "Captura DXGI e GDI", CaptureScenario),
             ("camada", "Camada: fora da captura e transparente ao mouse", OverlayScenario),
             ("japones", "B. Imagens com texto japones (OCR + traducao real + posicao)", JapaneseScenario),
-            ("navegador", "A. Textos em ingles (traducao real)", EnglishScenario),
+            ("navegador", "A. Textos em ingles (tradutor deste computador)", EnglishScenario),
+            ("leitura", "Livro e quadrinho, do ponto na tela a legenda (tradutor deste computador)", ReadingScenario),
             ("muitos", "F. Tela com 100 textos", ManyScenario),
             ("video", "C. Legendas que mudam sobre fundo em movimento", VideoScenario),
             ("jogo", "D. Aplicativo grafico animado", GameScenario),
@@ -377,10 +380,37 @@ public static class Integration
         Assert(problems.Count == 0, string.Join("; ", problems));
     }
 
+    /// <summary>O tradutor que vem ligado, com o idioma que vai com o programa.</summary>
+    private static LocalProvider Local => _local ??= new(new LocalEngine(new LanguagePackStore(Path.Combine(_root, ".tools", "idiomas"), Http, LocalTranslationTests.RealLanguages)), null, "pt-BR");
+    private static LocalProvider? _local;
+
+    private static void ReadingScenario()
+    {
+        foreach (var (name, texts, scene) in new[] { ("livro", 7, ReadingScene.Book(night: false)), ("livro-noite", 7, ReadingScene.Book(night: true)), ("quadrinho", 5, ReadingScene.Comic()) })
+        {
+            var path = Path.Combine(_pages, "leitura-" + name + ".png");
+            _app.Dispatcher.Invoke(() => Save(ReadingScene.Frame(GameScene.Bitmap(ReadingScene.Width, ReadingScene.Height, scene.Draw)), path));
+            Command("blank");
+            Thread.Sleep(300);
+            using var session = new Session(Local);
+            session.Wait(s => s.State == EngineState.Running, 30000, "motor pronto");
+            var watch = Stopwatch.StartNew();
+            Command("image " + path);
+            session.Wait(s => Settled(s) && s.Translated >= texts - 1, 30000, "a pagina traduzida");
+            Log($"-- {name}: pagina traduzida em {watch.ElapsedMilliseconds} ms");
+            var snapshot = WaitSettled(session, texts - 1);
+            Describe(snapshot);
+            CheckPositions(snapshot, PageArea());
+            Evidence(snapshot, "tela-" + name);
+            Assert(snapshot.Blocks == texts, $"{name}: {snapshot.Blocks} trechos, e a pagina tem {texts}");
+            Assert(snapshot.Captions.All(c => c.Replaces), name + ": legenda fora do lugar do original");
+        }
+    }
+
     private static void EnglishScenario()
     {
         Command("blank");
-        using var session = new Session(new GoogleWebProvider(Http));
+        using var session = new Session(Local);
         session.Wait(s => s.State == EngineState.Running, 30000, "motor pronto");
         var watch = Stopwatch.StartNew();
         Command("english");
@@ -582,7 +612,7 @@ public static class Integration
         Log($"   handles do processo: inicio {handles[4]}, meio {handles[14]}, fim {handles[^1]}");
         Assert(memory[^1] - memory[9] < 150, "memoria crescendo");
         Assert(handles[^1] - handles[9] < 100, "handles crescendo");
-        var errors = _diagnostics.Recent().Where(l => l.Contains("Exception")).ToList();
+        var errors = _diagnostics.Recent().Where(l => l.Contains("Exception") && !l.Contains("GPU indisponível para OCR")).ToList(); // sem placa de video, o registro diz isso uma vez
         foreach (var e in errors.Take(3)) Log("   log: " + e);
         Equal(0, errors.Count, "excecoes no registro");
     }

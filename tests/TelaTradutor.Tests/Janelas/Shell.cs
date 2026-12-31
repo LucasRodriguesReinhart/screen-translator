@@ -69,11 +69,13 @@ internal static class ShellScenarios
         }
     }
 
-    private static Color Tone(FrameworkElement element, string key) => ((SolidColorBrush)element.Resources[key]).Color;
+    private static Color Tone(FrameworkElement element, string key) => ((SolidColorBrush)element.FindResource(key)).Color;
 
     public static void Run(Bench bench)
     {
         var service = new SettingsService(Path.Combine(bench.Temp, "janela.json"));
+        // Quase tudo aqui passa pela pergunta da internet: o servico de partida e um que pergunta.
+        service.Current.Provider = ProviderKind.GoogleWeb;
         MainWindow window = null!;
         var engine = new FakeEngine();
         bool ended = false;
@@ -109,7 +111,7 @@ internal static class ShellScenarios
             Equal("Tradutor: desligado", Tip("TranslatorRow"), "a saude diz o estado por extenso");
             Assert(Named<Button>(window, "Captions") is { Visibility: Visibility.Visible, IsEnabled: false }, "o botao das legendas fica no pe mesmo desligado, sem o que fazer");
             Equal("Ligar", Named<KeyTip>(window, "PowerTip").Text, "dica do Ligar");
-            Equal("TRADUZIR\nA TELA", Named<TextBlock>((TranslatePage)Host().Content, "TitleText").Text, "titulo");
+            Equal("Traduzir a tela", Named<TextBlock>((TranslatePage)Host().Content, "TitleText").Text, "titulo");
             bench.NoErrors();
         });
 
@@ -157,7 +159,7 @@ internal static class ShellScenarios
             {
                 ("ligar", () => Click(Named<Button>(window, "Power"))),
                 ("legendas", () => Click(Named<Button>(window, "Captions"))),
-                ("menu", () => ((RadioButton)Named<Panel>(window, "Menu").Children[1]).IsChecked = true),
+                ("menu", () => ((RadioButton)Named<Panel>(window, "Menu").Children[(int)ShellPage.History]).IsChecked = true),
             })
             {
                 window.Cover(IntroLayer.Again).Play();
@@ -173,57 +175,31 @@ internal static class ShellScenarios
             bench.NoErrors();
         });
 
-        Test("janela principal: ao ligar, a luz sai do botao pelo corte e volta por ele", () =>
+        Test("janela principal: ao ligar, o botao troca de rosto no mesmo lugar e nada fica andando", () =>
         {
-            if (!Motion.Enabled) return;
             var power = Named<Button>(window, "Power");
-            var before = Named<System.Windows.Shapes.Rectangle>(window, "PowerBefore");
-            // A cor da foto num ponto do botao que nao tem letra nem icone.
-            Color Kept()
+            double width = power.ActualWidth;
+            Assert(Lit(), "comeca aceso");
+            foreach (var (state, lit) in new[]
             {
-                var picture = (System.Windows.Media.Imaging.BitmapSource)((ImageBrush)before.Fill).ImageSource;
-                var pixel = new byte[4];
-                picture.CopyPixels(new Int32Rect(picture.PixelWidth - 8, 8, 1, 1), pixel, 4, 0);
-                return Color.FromArgb(pixel[3], pixel[2], pixel[1], pixel[0]);
-            }
-            var light = ((SolidColorBrush)window.FindResource("Luz")).Color;
-            void Gone(string why) => Assert(before.Visibility == Visibility.Collapsed && before.Fill == null && power.Clip == null, why + ": so o botao novo fica");
-
-            Assert(Lit() && power.Clip == null, "comeca aceso e parado");
-            window.Show(Snapshot.Idle(EngineState.Starting, ""));
-            Assert(!Lit() && before.Visibility == Visibility.Visible, "o botao novo ja vale e o antigo ainda se ve");
-            Equal(light, Kept(), "o antigo com a luz");
-            // No meio do caminho cada lado da diagonal mostra um dos dois, e nenhum ponto fica sem dono.
-            var move = (TranslateTransform)((TransformGroup)power.Clip!.Transform).Children[1];
-            Motion.Set(move, TranslateTransform.XProperty, 40);
-            foreach (double y in new[] { 2.0, 22, 42 })
+                (Snapshot.Idle(EngineState.Starting, ""), false), (DiagnosticsScenarios.Reading(12), false),
+                // Desligar e ligar no mesmo instante, como ao salvar os ajustes.
+                (Snapshot.Idle(EngineState.Off, ""), true), (Snapshot.Idle(EngineState.Starting, ""), false), (Snapshot.Idle(EngineState.Off, ""), true),
+            })
             {
-                double edge = 40 + Cut.Slope * y;
-                Assert(power.Clip.FillContains(new Point(edge - 1, y)) && !before.Clip.FillContains(new Point(edge - 1, y)), "a esquerda, o novo");
-                Assert(!power.Clip.FillContains(new Point(edge + 1, y)) && before.Clip.FillContains(new Point(edge + 1, y)), "a direita, o antigo");
+                window.Show(state);
+                Assert(Lit() == lit, "o botao novo ja vale: " + state.State);
+                Assert(power.IsHitTestVisible && power.ActualWidth == width, "no mesmo lugar e do mesmo tamanho");
             }
-
-            // Desligar e ligar no mesmo instante, como ao salvar os ajustes: o Ligar aceso do meio nao pisca.
-            window.Show(DiagnosticsScenarios.Reading(12));
             Pump(500);
-            Gone("ligado");
-            window.Show(Snapshot.Idle(EngineState.Off, ""));
-            window.Show(Snapshot.Idle(EngineState.Starting, ""));
-            Assert(Kept() != light, "a foto e do Desligar, sem luz");
-            Pump(500);
-            Gone("reiniciado");
-
-            window.Show(Snapshot.Idle(EngineState.Off, ""));
-            Assert(Lit() && Kept() != light, "ao desligar o antigo e o apagado");
-            Pump(500);
-            Gone("desligado");
+            Assert(power is { HasAnimatedProperties: false, Opacity: 1 }, "parado e inteiro");
             bench.NoErrors();
         });
 
         Test("janela principal: o menu, a saude e o atalho do historico trocam a pagina e as paginas ficam guardadas", () =>
         {
             var menu = Named<Panel>(window, "Menu");
-            var types = new[] { typeof(TranslatePage), typeof(HistoryPage), typeof(ContextPage), typeof(SettingsPage), typeof(DiagnosticsPage) };
+            var types = new[] { typeof(TranslatePage), typeof(ReaderPage), typeof(HistoryPage), typeof(ContextPage), typeof(SettingsPage), typeof(DiagnosticsPage) };
             var seen = new List<object>();
             for (int i = types.Length - 1; i >= 0; i--)
             {
@@ -243,7 +219,7 @@ internal static class ShellScenarios
 
             window.Navigate(ShellPage.Translate);
             Pump(120);
-            Click(Find<Button>(Host()).First(b => b.Content as string == "Ver histórico"));
+            Click(Find<Button>(Host()).First(b => b.Content as string == "Ver tudo"));
             Pump(120);
             Assert(Host().Content is HistoryPage, "ver historico");
             Assert(((RadioButton)menu.Children[(int)ShellPage.History]).IsChecked == true, "o menu acompanha");
@@ -299,23 +275,17 @@ internal static class ShellScenarios
             var yes = Named<Button>(window, "ConsentYes");
             var answer = window.AskConsent();
             // Ate a animacao assentar: com a maquina cheia ela passa dos 350 ms.
-            for (int i = 0; i < 40 && Math.Abs(Named<System.Windows.Shapes.Polygon>(window, "ConsentEdge").RenderTransform.Value.OffsetX - (panel.ActualWidth - 176)) > 1e-6; i++) Pump(50);
+            var sheet = Named<Border>(window, "Sheet");
+            for (int i = 0; i < 40 && Math.Abs(sheet.RenderTransform.Value.OffsetY) > 1e-6; i++) Pump(50);
             Equal(Visibility.Visible, panel.Visibility, "a pergunta aparece por cima da pagina");
             Assert(!power.IsEnabled && !compact.IsEnabled, "com a pergunta aberta, o Ligar e a barra compacta esperam");
             Assert(!Host().IsEnabled, "a pagina atras do painel nao responde");
             Assert(Named<TextBlock>(window, "ConsentService").Text.Contains("Google Tradutor (se ele falhar, MyMemory)"), "diz para onde os textos vao");
-            Equal(((SolidColorBrush)window.FindResource("PadraoFundo")).Color, ((SolidColorBrush)((Panel)panel).Background).Color, "placa do tema, nao da moldura");
+            Equal(((SolidColorBrush)window.FindResource("Folha")).Color, ((SolidColorBrush)sheet.Background).Color, "folha do tema");
             Equal("Agora não|Permitir e ligar", string.Join("|", Find<Button>(panel).Select(b => ((KeyTip)b.ToolTip).Text)), "as dicas trazem as teclas");
-            // A borda cortada: uma tira por dentro do recorte, no prumo da diagonal.
-            var strip = Named<System.Windows.Shapes.Polygon>(window, "ConsentEdge");
-            double shift = strip.RenderTransform.Value.OffsetX;
-            foreach (double y in new[] { 1.0, 100, 228 })
-            {
-                double edge = shift + Cut.Slope * y;
-                Assert(strip.RenderedGeometry.FillContains(new Point(edge - 1 - shift, y)), "a tira acompanha a diagonal em " + y);
-                Assert(panel.Clip!.FillContains(new Point(edge - .5, y)) && !panel.Clip.FillContains(new Point(edge + .5, y)), "o painel acaba nela em " + y);
-            }
-            Equal(panel.ActualWidth - 176, shift, "e para a 176 px do canto");
+            // A folha fica inteira dentro da janela, no meio, com folga embaixo.
+            var place = sheet.TransformToAncestor(window).TransformBounds(new Rect(sheet.RenderSize));
+            Assert(place.Top > 24 && place.Bottom <= window.ActualHeight - 20 && Math.Abs(place.Left + place.Right - window.ActualWidth) < 2, "a folha: " + place);
             Assert(yes.IsDefault && Find<Button>(panel).Single(b => b != yes).IsCancel, "Enter aceita e Esc recusa");
             window.CloseConsent(false);
             Equal(false, answer.GetAwaiter().GetResult());
@@ -325,7 +295,7 @@ internal static class ShellScenarios
             var again = window.AskConsent();
             Pump(500);
             Assert(panel.Visibility == Visibility.Visible && panel.IsHitTestVisible && !again.IsCompleted, "a pergunta nova fica");
-            Assert(panel.InputHitTest(new Point(100, panel.ActualHeight / 2)) != null, "inteira, sem o corte no meio");
+            Assert(Math.Abs(sheet.RenderTransform.Value.OffsetY) < 1 && panel.InputHitTest(new Point(100, panel.ActualHeight / 2)) != null, "inteira, no lugar, e o veu pega o mouse");
             window.CloseConsent(false);
             Pump(400);
             Equal(Visibility.Collapsed, panel.Visibility, "a pergunta some");
@@ -345,6 +315,42 @@ internal static class ShellScenarios
             Assert(Host().Content is TranslatePage, "a pergunta traz a pagina Traduzir de volta");
             Click(yes);
             Assert(third.IsCompleted && third.Result, "Permitir e ligar responde que sim");
+            bench.NoErrors();
+        });
+
+        Test("janela principal: sem concordar com os termos nada anda, e o caderno so nasce com a permissao", () =>
+        {
+            var power = Named<Button>(window, "Power");
+            var terms = Named<LegalLayer>(window, "Terms");
+            var book = window.Notebook = new TrainingNotebook(Path.Combine(bench.Temp, "caderno-janela.txt"));
+            Snapshot Seen(string original, string translation) => new() { State = EngineState.Running, Target = "pt-BR", Regions = new[] { new RegionReport(1, new RectI(0, 0, 100, 40), original, translation, "Exibido", null, 1, "en") } };
+            int started = engine.Started.Count;
+            window.AskTerms();
+            Pump(600);
+            Assert(terms.IsVisible && terms.Asking, "a pergunta aparece");
+            Assert(!power.IsEnabled && !Named<Button>(window, "CompactButton").IsEnabled && !Host().IsEnabled, "o resto da janela espera");
+            Click(power);
+            Equal(started, engine.Started.Count, "nada liga");
+            Click((Button)terms.FindName("Yes"));
+            Pump(500);
+            Assert(!terms.IsVisible && power.IsEnabled && Host().IsEnabled, "depois de concordar, tudo volta");
+            Equal($"{Legal.Version} False", $"{service.Current.AgreedTerms} {service.Current.Training}", "concordar nao e permitir o treino");
+            Equal(Legal.Version, new SettingsService(Path.Combine(bench.Temp, "janela.json")).Current.AgreedTerms, "fica gravado");
+            window.AskTerms();
+            Assert(!terms.IsOpen, "nao pergunta duas vezes");
+
+            var provider = service.Current.Provider;
+            window.Show(Seen("I never said that.", "Eu nunca disse isso."));
+            Equal(0, book.Count, "sem a permissao nada e anotado");
+            (service.Current.Training, service.Current.Provider) = (true, ProviderKind.GoogleWeb);
+            window.Show(Seen("The gate opens at dawn.", "O portão abre ao amanhecer."));
+            Equal(0, book.Count, "a traducao de outro servico nao ensina o nosso");
+            service.Current.Provider = ProviderKind.Local;
+            window.Show(Seen("The hunters left before sunrise.", "Os caçadores partiram antes do nascer do sol."));
+            Equal("The hunters left before sunrise.", book.All.Single().Original);
+            (service.Current.Training, service.Current.Provider) = (false, provider);
+            window.Show(new Snapshot { State = EngineState.Off });
+            Pump(60);
             bench.NoErrors();
         });
 
@@ -479,7 +485,7 @@ internal static class ShellScenarios
             Equal("es", ((LangOption)Named<ComboBox>(translate, "TargetBox").SelectedItem).Code, "a pagina Traduzir le as preferencias de novo");
 
             // Trocar de servico cancela a permissao: para de enviar e pergunta na hora.
-            Named<ComboBox>(page, "Provider").SelectedIndex = 1;
+            Named<ComboBox>(page, "Provider").SelectedIndex = 2;
             Click(Named<Button>(page, "Save"));
             Pump(80);
             Equal(before + 1, engine.Started.Count, "nada vai para o servico novo sem permissao");
@@ -504,10 +510,59 @@ internal static class ShellScenarios
             Equal(before + 2, engine.Started.Count);
 
             service.Current.TargetLanguage = "pt-BR";
-            Named<ComboBox>(page, "Provider").SelectedIndex = 0;
+            Named<ComboBox>(page, "Provider").SelectedIndex = 1;
             Click(Named<Button>(page, "Save"));
             window.Navigate(ShellPage.Translate);
             Pump(80);
+            bench.NoErrors();
+        });
+
+        Test("janela principal: traduzindo neste computador liga sem perguntar; a segunda opiniao do Google pergunta, e recusar ainda liga", () =>
+        {
+            var (power, panel, yes) = (Named<Button>(window, "Power"), Named<FrameworkElement>(window, "Consent"), Named<Button>(window, "ConsentYes"));
+            var no = Find<Button>(panel).Single(b => b != yes);
+            window.Session.TurnOff();
+            (service.Current.Provider, service.Current.OnlineConsent, service.Current.OnlineRefine) = (ProviderKind.Local, false, false);
+            window.Navigate(ShellPage.Translate);
+            Pump(60);
+            int before = engine.Started.Count;
+            Click(power);
+            Pump(60);
+            Equal(Visibility.Collapsed, panel.Visibility, "nada sai do computador: nada a perguntar");
+            Equal(before + 1, engine.Started.Count, "ligou na hora");
+            Click(power);
+
+            service.Current.OnlineRefine = true;
+            Click(power);
+            Pump(60);
+            Equal(Visibility.Visible, panel.Visibility, "melhorar pela internet pergunta");
+            Assert(Named<TextBlock>(window, "ConsentService").Text.Contains("Google Tradutor"), "para onde vai");
+            // Sair da pagina nao e resposta: nada liga e a escolha continua.
+            window.Navigate(ShellPage.History);
+            Pump(60);
+            Assert(service.Current.OnlineRefine && engine.Started.Count == before + 1, "so saiu da pagina");
+            Click(power);
+            Pump(60);
+            Click(no);
+            Pump(60);
+            Equal(before + 2, engine.Started.Count, "recusar traduz sem a internet");
+            Assert(!service.Current.OnlineRefine && !service.Current.OnlineConsent, "e nada foi permitido");
+            Click(power);
+
+            service.Current.OnlineRefine = true;
+            Click(power);
+            Pump(60);
+            Click(yes);
+            Pump(60);
+            Assert(service.Current is { OnlineRefine: true, OnlineConsent: true } && engine.Started.Count == before + 3, "permitir liga com ela");
+            // Enquanto um idioma baixa o pe diz qual, no lugar de parecer parado.
+            var pack = Core.Translation.Local.LanguagePack.All.First(p => p.Source == "ja");
+            window.Show(DiagnosticsScenarios.Reading(12) with { Downloading = new(pack, 12_000_000, 40_000_000) });
+            Assert(Word() == "Baixando japonês" && Detail().Contains("30"), Word() + " " + Detail());
+            window.Session.TurnOff();
+            (service.Current.Provider, service.Current.OnlineConsent, service.Current.OnlineRefine) = (ProviderKind.GoogleWeb, false, false);
+            window.Show(Snapshot.Idle(EngineState.Off, ""));
+            Pump(400);
             bench.NoErrors();
         });
 
@@ -521,7 +576,7 @@ internal static class ShellScenarios
             using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None)) Assert(!service.Save(), "o arquivo esta preso");
             window.Show(window.Session.Current);
             Equal(service.LoadError, Named<TextBlock>(page, "Sentence").Text, "a frase da pagina diz");
-            Equal(Visibility.Visible, Named<FrameworkElement>(page, "ProblemMark").Visibility, "com o quadrado Coral");
+            Equal(Visibility.Visible, Named<FrameworkElement>(page, "ProblemMark").Visibility, "com o ponto vermelho");
             Assert(service.Save(), "solto");
             window.Show(window.Session.Current);
             Equal(usual, Named<TextBlock>(page, "Sentence").Text, "gravou: volta a frase de sempre");
@@ -594,34 +649,6 @@ internal static class ShellScenarios
             bench.NoErrors();
         });
 
-        Test("janela principal: a linha acesa corre uma vez ao ligar, nao a cada volta de uma pausa", () =>
-        {
-            var spark = Named<FrameworkElement>(window, "Spark");
-            var reading = DiagnosticsScenarios.Reading(12);
-            // Com as animacoes desligadas no Windows ela nunca corre.
-            var runs = Motion.Enabled ? Visibility.Visible : Visibility.Collapsed;
-            window.Show(Snapshot.Idle(EngineState.Off, ""));
-            Pump(900);
-            window.Show(Snapshot.Idle(EngineState.Starting, ""));
-            Equal(runs, spark.Visibility, "ligou: corre junto com o botao, sem esperar os modelos");
-            Pump(900);
-            Equal(Visibility.Collapsed, spark.Visibility, "uma volta so");
-            window.Show(reading);
-            Equal(Visibility.Collapsed, spark.Visibility, "a leitura comecar nao repete a linha");
-            foreach (var pause in new[] { reading with { State = EngineState.Paused }, reading with { Translator = ServiceHealth.Offline }, reading with { State = EngineState.Error } })
-            {
-                window.Show(pause);
-                window.Show(reading);
-                Equal(Visibility.Collapsed, spark.Visibility, "voltar nao repete a linha");
-            }
-            window.Show(Snapshot.Idle(EngineState.Off, ""));
-            window.Show(reading);
-            Equal(runs, spark.Visibility, "ligado de novo, com os modelos prontos, corre de novo");
-            window.Show(Snapshot.Idle(EngineState.Off, ""));
-            Pump(900);
-            bench.NoErrors();
-        });
-
         Test("janela principal: minimizada nada trabalha, e ela volta do tamanho que estava", () =>
         {
             var handle = new WindowInteropHelper(window).Handle;
@@ -642,14 +669,16 @@ internal static class ShellScenarios
                 Equal(WindowState.Minimized, window.WindowState);
                 Equal(Visibility.Hidden, Host().Visibility, "minimizada, a pagina sai de vista: relogios e luz param");
                 window.Show(reading with { Blocks = 30 });
-                Equal("11 de 12 na tela", Preview(), "e nao se atualiza");
+                Equal("11 de 12 textos na tela", Preview(), "e nao se atualiza");
                 window.Restore();
                 Equal(WindowState.Maximized, window.WindowState, "volta maximizada");
                 Tell(Maximized);
                 Equal(Visibility.Visible, Host().Visibility, "de volta");
-                Equal("11 de 30 na tela", Preview(), "com o estado de agora");
+                Equal("11 de 30 textos na tela", Preview(), "com o estado de agora");
                 Tell(Restored);
-                Assert(Named<Border>(window, "Outline").BorderThickness.Left == 1 && Named<Grid>(window, "Root").Margin.Left == 0, "normal: contorno de 1 px na borda");
+                // No Windows 11 o contorno e do sistema, que tambem arredonda os cantos; no 10, o nosso.
+                bool ours = Environment.OSVersion.Version.Build < 22000;
+                Assert(Named<Border>(window, "Outline").BorderThickness.Left == (ours ? 1 : 0) && Named<Grid>(window, "Root").Margin.Left == 0, "normal: um contorno so, na borda");
                 Tell(Minimized);
                 window.Restore();
                 Equal(WindowState.Normal, window.WindowState, "quem estava normal volta normal");
@@ -679,8 +708,8 @@ internal static class ShellScenarios
 
         Test("janela principal: o Tab segue a tela: haste, pagina, pe e botoes da janela", () =>
         {
-            var stem = Named<Panel>(window, "Stem");
-            var foot = Named<Panel>(window, "Foot");
+            var stem = Named<FrameworkElement>(window, "Stem");
+            var foot = Named<FrameworkElement>(window, "Foot");
             // Por onde o Tab passa, a partir do comeco da janela.
             List<Control> Walk()
             {
@@ -696,7 +725,7 @@ internal static class ShellScenarios
             }
             string Area(Control c) => stem.IsAncestorOf(c) ? "haste" : foot.IsAncestorOf(c) ? "pe" : Host().IsAncestorOf(c) ? "pagina" : "janela";
             string Said(Control c) => c is ContentControl { Content: string text } ? text : c.Name;
-            foreach (var target in new[] { ShellPage.Translate, ShellPage.History, ShellPage.Context, ShellPage.Settings, ShellPage.Diagnostics })
+            foreach (var target in new[] { ShellPage.Translate, ShellPage.Reader, ShellPage.History, ShellPage.Context, ShellPage.Settings, ShellPage.Diagnostics })
             {
                 window.Navigate(target);
                 // Com textos, os botoes de limpar e copiar do historico ligam.
@@ -707,7 +736,7 @@ internal static class ShellScenarios
                 Equal("haste pagina pe janela", string.Join(" ", stops.Select(Area).Aggregate(new List<string>(), (areas, area) => { if (areas.LastOrDefault() != area) areas.Add(area); return areas; })), "areas em " + target);
                 Equal("Legendas|Desligar", string.Join("|", stops.Where(c => Area(c) == "pe").Select(Said)), "pe");
                 var last = string.Join("|", stops.Where(c => Area(c) == "pagina").Select(Said));
-                string expected = target switch { ShellPage.History => "Limpar|Copiar tudo", ShellPage.Settings => "Restaurar padrões|Descartar|Salvar", ShellPage.Context => "Ir para Traduzir", ShellPage.Diagnostics => "Congelar a lista|Abrir pasta de registros|Copiar relatório", _ => "Ver histórico" };
+                string expected = target switch { ShellPage.History => "Search|Limpar|Copiar tudo||", ShellPage.Settings => "Descartar|Salvar", ShellPage.Context => "Ir para Traduzir", ShellPage.Reader => "Abrir arquivo|Colar", ShellPage.Diagnostics => "Congelar a lista|Abrir pasta de registros|Copiar relatório", _ => "Ver tudo" };
                 Assert(last.EndsWith(expected), $"fim da pagina {target}: {last}");
                 if (target == ShellPage.Settings) Click(Named<Button>((SettingsPage)Host().Content, "Discard"));
             }
@@ -761,7 +790,7 @@ internal static class ShellScenarios
             Equal("Carregando o reconhecimento de texto...", Tip("StateBlock"), "a mensagem inteira fica na dica");
             Equal("Cancelar", PowerText());
             Assert(!Lit(), "ligado, o botao principal nao fica aceso");
-            Equal("PREPARANDO", Title());
+            Equal("Preparando", Title());
             Equal("Carregando o reconhecimento de texto.", Sentence());
             Equal(MarkKind.Off, Mark("StateSquare"), "preparando: o quadrado ainda e contorno");
             Equal(Visibility.Visible, Named<FrameworkElement>(page, "Pattern").Visibility, "preparando: o padrao fica");
@@ -777,7 +806,7 @@ internal static class ShellScenarios
             Pump(60);
             Equal("Ao vivo", Word());
             Equal("Desligar", PowerText());
-            Equal("TRADUZINDO\nA TELA", Title());
+            Equal("Traduzindo a tela", Title());
             Equal(MarkKind.Live, Mark("StateSquare"), "quadrado aceso");
             Equal(MarkKind.Working, Mark("TranslatorMark"), "tradutor funcionando");
             Equal("Tradutor: funcionando", Tip("TranslatorRow"));
@@ -785,7 +814,7 @@ internal static class ShellScenarios
             Assert(captions.IsEnabled, "ao vivo o botao Legendas responde");
             Equal("Desligar|Esconder as legendas", Named<KeyTip>(window, "PowerTip").Text + "|" + Named<KeyTip>(window, "CaptionsTip").Text, "dicas dos dois botoes");
             Equal(Visibility.Visible, Named<FrameworkElement>(page, "Map").Visibility, "ao vivo: o mapa do que e lido");
-            Equal("11 de 12 na tela", Named<TextBlock>(page, "PreviewText").Text);
+            Equal("11 de 12 textos na tela", Named<TextBlock>(page, "PreviewText").Text);
             Assert(Detail().EndsWith("japonês para português"), "ritmo: " + Detail());
             window.Show(reading with { Translator = ServiceHealth.Unknown });
             Equal(MarkKind.Working, Mark("TranslatorMark"), "tudo veio das traducoes guardadas: o tradutor nao precisou responder");
@@ -794,7 +823,7 @@ internal static class ShellScenarios
             window.Show(reading with { CaptureFailures = 3 });
             Equal(MarkKind.Working, Mark("CaptureMark"), "falhas antigas, ja recuperadas, nao acusam nada");
             window.Show(reading with { Displayed = 12, CaptureFailures = 3, CaptureUnstable = true });
-            Equal("12 na tela", Named<TextBlock>(page, "PreviewText").Text, "todos na tela");
+            Equal("12 textos na tela", Named<TextBlock>(page, "PreviewText").Text, "todos na tela");
             Equal(MarkKind.Attention, Mark("CaptureMark"), "captura com falhas contadas");
             Equal("Captura: com falhas", Tip("CaptureRow"));
             window.Show(reading with { ReadingOnCpu = true });
@@ -823,7 +852,7 @@ internal static class ShellScenarios
             Equal("Em pausa", Word());
             Equal("Uma janela sensível está na frente", Detail(), "o motivo, sem repetir a palavra do estado");
             Equal("Pausado: janela sensível em foco (Banco). A tradução volta quando ela sair.", Tip("StateBlock"), "a mensagem inteira fica na dica");
-            Equal("EM PAUSA", Title());
+            Equal("Em pausa", Title());
             Equal("Uma janela sensível está na frente. A tradução volta quando ela sair.", Sentence());
             Equal("Em pausa, nada é lido.", Named<TextBlock>(page, "PreviewText").Text);
             Equal("Desligar", PowerText());
@@ -838,9 +867,9 @@ internal static class ShellScenarios
             Equal(MarkKind.Problem, Mark("TranslatorMark"), "tradutor com problema");
             Equal("Tradutor: fora do ar", Tip("TranslatorRow"));
             Equal("Captura|Leitura|Tradutor · fora do ar", HealthWords());
-            Equal("TRADUZINDO\nA TELA", Title(), "a leitura continua");
+            Equal("Traduzindo a tela", Title(), "a leitura continua");
             Equal("Google: sem conexão. Verifique a internet. O programa tenta de novo sozinho.", Sentence(), "o erro vai para a pagina, com o que acontece agora");
-            Equal(Visibility.Visible, Named<FrameworkElement>(page, "ProblemMark").Visibility, "com o quadrado Coral");
+            Equal(Visibility.Visible, Named<FrameworkElement>(page, "ProblemMark").Visibility, "com o ponto vermelho");
             Equal("Desligar", PowerText());
             foreach (var (error, cause) in new[] { ("Google: o serviço demorou demais para responder.", "Demorou para responder"), ("Google: resposta inválida.", "O serviço falhou"), ("Google: erro HTTP 503.", "O serviço falhou") })
             {
@@ -864,7 +893,7 @@ internal static class ShellScenarios
             Equal("O modelo de leitura não abriu", MainWindow.Failure("Não foi possível iniciar: o modelo de leitura não abriu."), "sem repetir que nao iniciou");
             Equal("O reconhecimento não iniciou", MainWindow.Failure("Não foi possível iniciar o reconhecimento de texto. Veja o registro em Diagnóstico."), "curto, para caber no pe");
             Equal("Não foi possível capturar a tela. Tente o modo janela.", Sentence(), "a mensagem inteira fica na pagina");
-            Equal("ALGO DEU\nERRADO", Title());
+            Equal("Algo deu errado", Title());
             Equal("Tentar de novo", PowerText(), "falhou ao ligar: o botao tenta de novo");
             Assert(Lit(), "e e a unica coisa acesa");
             Equal(MarkKind.Off, Mark("CaptureMark"), "desligado, a saude apaga");
@@ -873,7 +902,7 @@ internal static class ShellScenarios
             Pump(60);
             Equal("Desligado", Word());
             Equal("Ligar", PowerText());
-            Equal("TRADUZIR\nA TELA", Title());
+            Equal("Traduzir a tela", Title());
             Equal("Ligue para ver o que é lido.", Named<TextBlock>(page, "PreviewText").Text);
 
             // Janela estreita: no pe so a parte curta do detalhe.
@@ -898,9 +927,9 @@ internal static class ShellScenarios
                     window.Show(state);
                     Pump(40);
                     var (captions, power) = (Named<Button>(window, "Captions"), Named<Button>(window, "Power"));
-                    Equal("248 616 132x44 760 148x44", $"{X("StateSquare")} {X("Captions") + shift} {captions.ActualWidth}x{captions.ActualHeight} {X("Power") + shift} {power.ActualWidth}x{power.ActualHeight}", Word() + " em " + width);
+                    Equal("20 396 136x44 540 148x44", $"{X("StateSquare")} {X("Captions") + shift} {captions.ActualWidth}x{captions.ActualHeight} {X("Power") + shift} {power.ActualWidth}x{power.ActualHeight}", Word() + " em " + width);
                     var detail = Named<TextBlock>(window, "StateDetail");
-                    Assert(detail.TranslatePoint(new Point(detail.ActualWidth, 0), foot).X <= 604.5 - shift, "o detalhe para 12 px antes do botao, em " + Word());
+                    Assert(detail.TranslatePoint(new Point(detail.ActualWidth, 0), foot).X <= 384.5 - shift, "o detalhe para 12 px antes do botao, em " + Word());
                 }
             }
             window.Width = 940;
@@ -944,10 +973,10 @@ internal static class ShellScenarios
             Equal("1920,40,900,500", Placed(new Rect(1900, 0, 940, 600), new Rect(1920, 40, 900, 500)), "no monitor em que ela esta");
         });
 
-        Test("janela principal: salvar os ajustes troca a luz e o tema da moldura na hora", () =>
+        Test("janela principal: salvar os ajustes troca a luz e o tema da janela na hora", () =>
         {
             var stem = Named<FrameworkElement>(window, "Stem");
-            Equal(Color.FromRgb(0x05, 0x08, 0x1A), Tone(stem, "Fundo"), "moldura de dia");
+            Equal(Colors.White, Tone(stem, "Fundo"), "barra lateral no claro");
             window.Navigate(ShellPage.Settings);
             Pump(120);
             var page = (SettingsPage)Host().Content;
@@ -965,11 +994,11 @@ internal static class ShellScenarios
             Pump(60);
             Assert(Lit(), "descartado, o Ligar acende de novo");
             Assert(!Field.GetPending(entry) && entry.ToolTip == null, "e a marca do menu sai");
-            Find<RadioButton>(Named<Segmented>(page, "ThemeBox")).First(b => b.Content as string == "Noite").IsChecked = true;
+            Find<RadioButton>(Named<Segmented>(page, "ThemeBox")).First(b => b.Content as string == "Escuro").IsChecked = true;
             ((RadioButton)Named<Panel>(page, "Lights").Children[(int)AccentColor.Coral]).IsChecked = true;
             Pump(60);
-            Equal(Color.FromRgb(0x15, 0x1B, 0x40), Tone(stem, "Fundo"), "moldura de noite");
-            Equal(Color.FromRgb(0xFF, 0x52, 0x36), ((SolidColorBrush)Application.Current.FindResource("Luz")).Color, "luz coral");
+            Assert(Tone(stem, "Fundo") is { R: < 50, G: < 50, B: < 55 }, "barra lateral no escuro");
+            Equal(Color.FromRgb(0xFF, 0x8A, 0x1F), ((SolidColorBrush)Application.Current.FindResource("Luz")).Color, "laranja");
             Click(Named<Button>(page, "Save"));
             Pump(60);
             Equal(AppTheme.Dark, service.Current.Theme, "tema gravado");

@@ -4,7 +4,7 @@ namespace TelaTradutor.App;
 
 /// <summary>
 /// Os desenhos do logo da LN STUDIOS. O N vem primeiro e o L por cima; o L nunca acende e o
-/// N nunca apaga. Com a moldura em L na janela, so o nome aparece (no pe).
+/// N nunca apaga. Aparece na abertura e, so o nome, no fim de Ajustes, Aparencia.
 /// </summary>
 public static class Logo
 {

@@ -13,8 +13,8 @@ public sealed class KeyTip : ToolTip
     {
         SetResourceReference(StyleProperty, typeof(ToolTip));
         var row = new StackPanel { Orientation = Orientation.Horizontal, Children = { _text, _keys } };
-        // A dica e uma placa Noite nos dois temas: as teclas usam os tons da placa.
-        ThemeManager.Dress(row, plate: true);
+        // A dica e uma placa escura nos dois temas: as teclas usam os tons dela.
+        ThemeManager.Dress(row);
         Content = row;
     }
 

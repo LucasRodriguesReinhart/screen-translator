@@ -201,6 +201,19 @@ public static class UnitTests
             Equal("Press the button to open the door.", blocks[0].Text);
         });
 
+        Test("agrupamento: a frase que para no meio segue na linha de baixo, mesmo lida com maiuscula", () =>
+        {
+            OcrLine Row(string text, int y, int w, float letter)
+            {
+                var line = Line(text, 65, y, w, 48);
+                line.Letter = letter;
+                return line;
+            }
+            string Texts(params OcrLine[] lines) => string.Join('|', TextGrouper.Group(lines).Select(b => b.Text));
+            Equal("other side of the ocean, and asked her to Come back.", Texts(Row("other side of the ocean, and asked her to", 1322, 862, 38), Row("Come back.", 1386, 227, 46)));
+            Equal("The lighthouse keeper|Every evening the ships went home.", Texts(Row("The lighthouse keeper", 1322, 862, 46), Row("Every evening the ships went home.", 1386, 700, 38)), "um titulo e o texto dele");
+        });
+
         Test("kana: leitura em romaji", () =>
         {
             Equal("kimi", Kana.Romaji("キミ"));
@@ -309,6 +322,9 @@ public static class UnitTests
             Equal("「こんにちは」", TextFilters.CleanForTranslation("「こんにちは」"));
             Equal("こんにちは", TextFilters.CleanForTranslation("こんにちは」"));
             Equal("(tsu)", TextFilters.CleanForTranslation("(tsu)"));
+            Equal("“I would have waited.\"", TextFilters.CleanForTranslation("“I would have waited.\""), "a aspa que abriu a fala fica");
+            Equal("“And then he left.", TextFilters.CleanForTranslation("“And then he left."));
+            Equal("こんにちは", TextFilters.CleanForTranslation("“こんにちは"));
             Equal("Settings were saved.", TextFilters.ForTranslation("Settings were saved."));
         });
 
@@ -316,6 +332,7 @@ public static class UnitTests
         {
             Equal("Game over", TextFilters.ForTranslation("GAME OVER"));
             Equal("NPC", TextFilters.ForTranslation("NPC"));
+            Equal("It wasn't me. I swear I'm innocent!", TextFilters.ForTranslation("IT WASN'T ME. I SWEAR I'M INNOCENT!"), "cada frase comeca com maiuscula");
             Equal("Press E", TextFilters.ForTranslation("Press E"));
         });
 
@@ -323,8 +340,11 @@ public static class UnitTests
         {
             Assert(TextFilters.RejectReason(Block("12:45 / 100%", new(0, 0, 90, 20)), 0.5f) != null, "numeros");
             Assert(TextFilters.RejectReason(Block("https://exemplo.com/a", new(0, 0, 90, 20)), 0.5f) != null, "url");
+            foreach (var line in new[] { "Nora Bell @norabell 2h", "Daily Science @dailysci · 4h", "Theo @theo _draws 6h", "u/ana · 3 h", "Mira Lee @mira.reads", "Daily Science@dailysci·4h" }) Assert(TextFilters.RejectReason(Block(line, new(0, 0, 300, 20)), 0.5f) != null, line);
+            foreach (var text in new[] { "and/or", "Thanks @ana", "I love this @ana", "w/ milk and sugar" }) Assert(TextFilters.RejectReason(Block(text, new(0, 0, 300, 20)), 0.5f) == null, text);
             Assert(TextFilters.RejectReason(Block("出", new(0, 0, 20, 20)), 0.5f) == null, "kanji unico e traduzivel");
-            Equal("Número ou medida", TextFilters.RejectReason(Block("200m", new(0, 0, 40, 20)), 0.5f));
+            foreach (var time in new[] { "200m", "3:47 A.M.", "3:47 A.M,", "11 pm", "7.30pm" }) Equal("Número ou medida", TextFilters.RejectReason(Block(time, new(0, 0, 40, 20)), 0.5f), time);
+            foreach (var text in new[] { "I am", "3:47 A.M. again", "2 AM club" }) Assert(TextFilters.RejectReason(Block(text, new(0, 0, 300, 20)), 0.5f) == null, text);
             Assert(TextFilters.IsUncertain(Block("出", new(0, 0, 20, 20))), "kanji unico e incerto");
             var weak = Block("abc", new(0, 0, 20, 20));
             weak.Confidence = 0.3f;
@@ -373,7 +393,7 @@ public static class UnitTests
         {
             var source = new RectI(200, 200, 220, 30);
             var layout = LayoutEngine.Arrange(new RectI(0, 0, 1920, 1080),
-                new[] { Block("今日はいい天気ですね", source, "Hoje o tempo está bom, não é?") }, Measurer, new LayoutOptions());
+                new[] { Block("今日はいい天気ですね", source, "Hoje o tempo está bom, não é?") }, Measurer, new LayoutOptions { Mode = DisplayMode.Auto });
             var c = layout.Captions.Single();
             Assert(!c.Replaces && c.Box.Y >= source.Bottom && c.Box.Y <= source.Bottom + 4, "posicao " + c.Box);
         });
@@ -385,7 +405,7 @@ public static class UnitTests
                 Block("first line of text", new RectI(100, 100, 200, 22), "primeira linha"),
                 Block("second line of text", new RectI(100, 124, 200, 22), "segunda linha"),
             };
-            var layout = LayoutEngine.Arrange(new RectI(0, 0, 800, 600), blocks, Measurer, new LayoutOptions());
+            var layout = LayoutEngine.Arrange(new RectI(0, 0, 800, 600), blocks, Measurer, new LayoutOptions { Mode = DisplayMode.Auto });
             var first = layout.Captions.Single(c => c.BlockId == blocks[0].Id);
             Assert(first.Replaces || first.Box.Bottom <= 100, "nao pode cobrir a linha de baixo: " + first.Box);
             NoOverlap(layout);
@@ -510,11 +530,22 @@ public static class UnitTests
             Assert(ProviderFactory.Create(ProviderKind.DeepL, new HttpClient(), "abc:fx", null).Name.Contains("Free"), "chave gratuita");
         });
 
-        Test("traducao: opcoes pagas antigas viram o Google gratuito", () =>
+        Test("preferencias: quem ja usava passa ao tradutor do computador e a legenda no lugar, uma vez so", () =>
         {
             var path = Path.Combine(Path.GetTempPath(), "tt-" + Guid.NewGuid() + ".json");
-            File.WriteAllText(path, "{ \"Provider\": \"Azure\" }");
-            Equal(ProviderKind.GoogleWeb, new SettingsService(path).Current.Provider);
+            foreach (var (stored, provider, display) in new[]
+            {
+                ("{ \"Provider\": \"Azure\" }", ProviderKind.Local, DisplayMode.Replace),
+                ("{ \"Version\": 2, \"Provider\": \"GoogleWeb\", \"Display\": \"Auto\" }", ProviderKind.Local, DisplayMode.Replace),
+                ("{ \"Version\": 2, \"Provider\": \"DeepL\", \"Display\": \"Below\" }", ProviderKind.DeepL, DisplayMode.Below),
+                // Depois da mudanca a escolha e da pessoa.
+                ("{ \"Version\": 3, \"Provider\": \"GoogleWeb\", \"Display\": \"Auto\" }", ProviderKind.GoogleWeb, DisplayMode.Auto),
+            })
+            {
+                File.WriteAllText(path, stored);
+                var opened = new SettingsService(path).Current;
+                Equal((provider, display), (opened.Provider, opened.Display), stored);
+            }
             File.Delete(path);
         });
 
@@ -572,7 +603,10 @@ public static class UnitTests
         });
 
         TranslationTests.Run();
+        LocalTranslationTests.Run();
+        PageTests.Run();
         ContextTests.Run();
+        LearningTests.Run();
         ContextEdgeTests.Run();
 
         Test("mudancas: quadro igual nao reprocessa; mudanca local gera faixa", () =>
@@ -654,7 +688,7 @@ public static class UnitTests
             var path = Path.Combine(Path.GetTempPath(), "tt-" + Guid.NewGuid() + ".json");
             File.WriteAllText(path, "{ \"Version\": 2, \"Accent\": \"Lilac\", \"Theme\": \"Dark\", \"ExcludedProcesses\": [\"MeuBanco\"], \"Display\": { \"novo\": 1 } }");
             var newer = new SettingsService(path);
-            Equal((AccentColor.Blue, AppTheme.Dark, Core.Layout.DisplayMode.Auto), (newer.Current.Accent, newer.Current.Theme, newer.Current.Display));
+            Equal((AccentColor.Blue, AppTheme.Dark, Core.Layout.DisplayMode.Replace), (newer.Current.Accent, newer.Current.Theme, newer.Current.Display));
             Assert(newer.LoadError == null && newer.Current.ExcludedProcesses.Single() == "MeuBanco", "o resto vale");
 
             foreach (var broken in new[] { "{ \"TargetLanguage\": \"es\", quebrado", "{ \"IntervalMs\": \"muito\" }", "{ \"Region\": null, \"Region\": null }", "", "[]" })
@@ -1020,6 +1054,8 @@ public static class UnitTests
         });
 
         CaptionTests.Run();
+        LookTests.Run();
+        ReadingTests.Run();
 
         Test("legenda: a nova se abre, a que so mudou troca direto", () =>
         {
@@ -1029,15 +1065,16 @@ public static class UnitTests
             var style = new CaptionStyle(1);
             var a = new Caption(1, new RectI(10, 10, 300, 30), "Primeira", 16, false, default, 0, 0, false);
             overlay.Render(new[] { a }, style, animate: true);
-            Assert(overlay.PixelAt(20, 25) != LayeredWindow.KeyColor, "o comeco ja aparece");
-            Equal(LayeredWindow.KeyColor, overlay.PixelAt(300, 25), "o fim ainda nao");
+            int At(int height) => Enumerable.Range(10, 300).Count(x => overlay.PixelAt(x, height) == 0x0B0B0F);
+            Assert(overlay.PixelAt(200, 25) == 0xFFFFFF && overlay.PixelAt(300, 25) == 0xFFFFFF, "o original ja se apagou");
+            Equal(0, At(25), "as letras ainda estao aparecendo");
             var b = a with { Text = "Primeira fala" };
             overlay.Render(new[] { b }, style, animate: true);
-            Assert(overlay.PixelAt(300, 25) != LayeredWindow.KeyColor, "troca no mesmo lugar e imediata");
+            Assert(At(25) > 0, "troca no mesmo lugar e imediata");
             var c = new Caption(2, new RectI(10, 100, 300, 30), "Outra", 16, false, default, 0, 0, false);
             overlay.Render(new[] { b, c }, style, animate: true);
             overlay.Render(new[] { b, c }, style, animate: true);
-            Assert(overlay.PixelAt(300, 115) != LayeredWindow.KeyColor, "nova leitura termina a abertura pendente");
+            Assert(At(115) > 0, "nova leitura termina a abertura pendente");
             overlay.Render(new[] { b }, style, animate: true);
             Equal(LayeredWindow.KeyColor, overlay.PixelAt(20, 115), "a que saiu some por inteiro");
         });

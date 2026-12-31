@@ -69,8 +69,8 @@ internal readonly record struct IntroFrame(double Top, double Foot, double Left,
 }
 
 /// <summary>
-/// A abertura: cobre a janela com Noite, faz o movimento da marca (primeiro o canto, depois a luz,
-/// depois o nome) e sai com o corte do N, que revela a janela pronta embaixo. Um clique ou uma tecla
+/// A abertura da empresa: cobre a janela (de branco no tema claro, do azul da noite no escuro), faz o
+/// movimento da marca (primeiro o canto, depois a luz, depois o nome) e sai com o corte do N, que revela a janela pronta embaixo. Um clique ou uma tecla
 /// pula. No fim ela se tira da janela e nada dela continua andando.
 /// </summary>
 internal sealed class IntroLayer : FrameworkElement
@@ -80,11 +80,12 @@ internal sealed class IntroLayer : FrameworkElement
 
     private static readonly DependencyProperty SecondsProperty = DependencyProperty.Register("Seconds", typeof(double), typeof(IntroLayer),
         new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
-    private static readonly DependencyProperty LightProperty = DependencyProperty.Register("Light", typeof(Brush), typeof(IntroLayer),
-        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    /// <summary>A abertura e de noite nos dois temas.</summary>
-    private static readonly Brush Night = Frozen(Color.FromRgb(0x05, 0x08, 0x1A));
+    /// <summary>As cores da marca: a luz do N e sempre a dela, seja qual for a cor escolhida no programa.</summary>
+    internal static readonly Brush Light = Frozen(Color.FromRgb(0x2A, 0x4D, 0xFF)), Night = Frozen(Color.FromRgb(0x05, 0x08, 0x1A));
+
+    /// <summary>O fundo e o desenho (o L e o nome) trocam de lugar com o tema.</summary>
+    private readonly Brush _ground = ThemeManager.IsDark ? Night : Brushes.White, _ink = ThemeManager.IsDark ? Brushes.White : Night;
 
     /// <summary>A largura do bloco da marca nas medidas dele, e a altura ate a linha de base do nome.</summary>
     private const double BlockWidth = 441.27, BlockHeight = 556.43, NameTop = 496.43;
@@ -109,12 +110,11 @@ internal sealed class IntroLayer : FrameworkElement
         !settings.ShowIntro || !motion || called ? null
         : settings.IntroSeen ? Again : First;
 
-    /// <summary>Cobre a janela. Fica parada, toda em Noite, ate Play.</summary>
+    /// <summary>Cobre a janela. Fica parada, so o fundo, ate Play.</summary>
     public IntroLayer(Window window, Grid root, double motion)
     {
         (_window, _root, _motion) = (window, root, motion);
         ClipToBounds = true;
-        SetResourceReference(LightProperty, "Luz");
         // Sem isto a faixa de arrastar da janela ficaria com o clique que pula.
         System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(this, true);
         Grid.SetRowSpan(this, Math.Max(1, root.RowDefinitions.Count));
@@ -192,28 +192,28 @@ internal sealed class IntroLayer : FrameworkElement
         double left = Snap((width - side) / 2), top = Snap((height - BlockHeight * scale) / 2);
 
         // O corte: a camada fica parada e perde o que esta a esquerda da diagonal. O bloco sai uma haste do L
-        // na frente da janela, para o L branco nao se misturar com ela.
+        // na frente da janela, para o L nao se misturar com ela.
         bool cut = seconds > _motion;
         double lean = Cut.Slope * height, edge = 0;
         if (cut)
         {
             edge = (width + lean) * Motion.Vai.Ease(Math.Min(1, (seconds - _motion) / Reveal)) - lean;
-            dc.DrawGeometry(Night, null, Right(edge));
+            dc.DrawGeometry(_ground, null, Right(edge));
             dc.PushClip(Right(edge + side * 33 / 120));
         }
-        else dc.DrawRectangle(Night, null, new Rect(0, 0, width, height));
+        else dc.DrawRectangle(_ground, null, new Rect(0, 0, width, height));
 
         var frame = IntroFrame.At(seconds / _motion);
         dc.PushTransform(new TranslateTransform(left, top));
         dc.PushTransform(new ScaleTransform(side / 120, side / 120));
-        dc.DrawGeometry((Brush)GetValue(LightProperty), null, frame.N());
-        dc.DrawGeometry(Brushes.White, null, frame.L());
+        dc.DrawGeometry(Light, null, frame.N());
+        dc.DrawGeometry(_ink, null, frame.L());
         dc.Pop();
         if (frame.Name > 0)
         {
             dc.PushTransform(new ScaleTransform(scale, scale));
             if (frame.Name < 1) dc.PushClip(NameClip(frame.Name));
-            dc.DrawGeometry(Brushes.White, null, Logo.BlockStudios);
+            dc.DrawGeometry(_ink, null, Logo.BlockStudios);
             if (frame.Name < 1) dc.Pop();
             dc.Pop();
         }

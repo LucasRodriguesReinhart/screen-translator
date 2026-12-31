@@ -38,7 +38,7 @@ internal static class DiagnosticsScenarios
             var regions = (DataGrid)page.FindName("Regions");
 
             Equal("Desligada", Text("CaptureText"), "desligado: detalhes");
-            Equal("TRADUÇÃO DESLIGADA", Text("EmptyTitle"), "desligado: a tabela vazia diz o que vai aparecer");
+            Equal("Tradução desligada", Text("EmptyTitle"), "desligado: a tabela vazia diz o que vai aparecer");
             Brush Tone(string key) => (Brush)page.FindResource(key);
             Assert(ReferenceEquals(Tone("Tinta"), ((TextBlock)page.FindName("Displayed")).Foreground), "zerado, nenhum numero aceso");
 
@@ -54,7 +54,7 @@ internal static class DiagnosticsScenarios
             page.OpenPage(0);
             Equal("11", Text("Translated"), "traduzidos");
             Equal("11", Text("Displayed"), "na tela");
-            Assert(ReferenceEquals(Tone("Luz"), ((TextBlock)page.FindName("Displayed")).Foreground), "com legenda na tela, so esse numero acende");
+            Assert(ReferenceEquals(Tone("LuzTexto"), ((TextBlock)page.FindName("Displayed")).Foreground), "com legenda na tela, so esse numero acende");
             Equal("1", Text("Hidden_"), "sem exibir");
             Assert(Text("CaptureText").Contains("DXGI") && Text("TranslatorText").Contains("Google"), "detalhes: " + Text("CaptureText") + " / " + Text("TranslatorText"));
             Equal("2 falhas", Text("CaptureNote"), "falhas da captura");
@@ -68,11 +68,11 @@ internal static class DiagnosticsScenarios
             regions.UpdateLayout();
             var reasons = Find<TextBlock>(regions).Where(block => block.Text == "Só números" && block.IsVisible).ToList();
             Equal(1, reasons.Count, "motivo na segunda linha");
-            // A linha escolhida inverte inteira: fundo de Tinta e todo o texto na cor do Fundo.
+            // A linha escolhida ganha a cor bem clara no fundo, e o texto continua o mesmo.
             regions.SelectedIndex = 1;
             Pump(40);
             var chosen = (DataGridRow)regions.ItemContainerGenerator.ContainerFromIndex(1);
-            Assert(Find<TextBlock>(chosen).All(block => ReferenceEquals(Tone("Fundo"), block.Foreground)), "texto da linha escolhida");
+            Assert(Find<Border>(chosen).Any(box => ReferenceEquals(Tone("Escolha"), box.Background)) && Find<TextBlock>(chosen).All(block => !ReferenceEquals(Tone("LuzTinta"), block.Foreground)), "a linha escolhida");
             regions.SelectedIndex = -1;
             // Varias linhas escolhidas (para copiar) continuam escolhidas quando a tabela muda.
             foreach (var row in new[] { high, number }) regions.SelectedItems.Add(row);

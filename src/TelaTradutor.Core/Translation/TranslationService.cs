@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using TelaTradutor.Core.Context;
 using TelaTradutor.Core.Text;
+using TelaTradutor.Core.Translation.Local;
 
 namespace TelaTradutor.Core.Translation;
 
@@ -18,6 +19,9 @@ public sealed class TranslationService : IAsyncDisposable
     private const int MaxTracked = 256;
 
     private readonly ITranslationProvider _provider;
+    /// <summary>A segunda opiniao: responde a "traduzir de novo" e, com _improve, refaz o que o principal ja mostrou. null = nao ha.</summary>
+    private readonly ITranslationProvider? _second;
+    private readonly bool _improve;
     private readonly string? _source;
     private readonly string _target;
     private readonly LruCache<string, TranslationResult> _cache;
@@ -37,6 +41,9 @@ public sealed class TranslationService : IAsyncDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly Task[] _workers;
     private long _blockedUntil;
+    /// <summary>Textos cujo idioma nao pode ser baixado agora, e ate quando esperar para tentar de novo.</summary>
+    private readonly Dictionary<string, long> _held = new(StringComparer.Ordinal);
+    private const int HoldMs = 15_000;
     private readonly Dictionary<string, int> _emptyReplies = new(StringComparer.Ordinal);
     private int _failures;
     private long _lastRequestAt = Environment.TickCount64;
@@ -55,8 +62,10 @@ public sealed class TranslationService : IAsyncDisposable
 
     public TranslationService(ITranslationProvider provider, string? source, string target,
         LruCache<string, TranslationResult> cache, int concurrency = 2, bool sessionLanguage = SessionLanguage.Enabled,
-        GameContext? game = null)
+        GameContext? game = null, ITranslationProvider? second = null, bool improve = false)
     {
+        _second = second;
+        _improve = improve && second != null;
         _game = game;
         _provider = provider;
         _source = source;
@@ -66,9 +75,10 @@ public sealed class TranslationService : IAsyncDisposable
         // chines de um jogo que tambem mostra kana voltaria igual e ficaria sem traducao.
         bool toJapanese = target.Split('-')[0].Equals("ja", StringComparison.OrdinalIgnoreCase);
         _useSession = sessionLanguage && source == null && !toJapanese;
-        _workers = Enumerable.Range(0, concurrency).Select(_ => Task.Run(WorkAsync)).ToArray();
+        _workers = Enumerable.Range(0, concurrency).Select(_ => Task.Run(WorkAsync)).Concat(_improve ? [Task.Run(ImproveAsync)] : []).ToArray();
         // A conexao abre enquanto o reconhecimento de texto carrega: a primeira fala ja a encontra pronta.
         _ = provider.WarmUpAsync(_cts.Token);
+        if (_improve) _ = second!.WarmUpAsync(_cts.Token);
     }
 
     /// <summary>
@@ -93,6 +103,8 @@ public sealed class TranslationService : IAsyncDisposable
     }
 
     public bool UsingBackup => _provider.UsingBackup;
+    /// <summary>O idioma que esta sendo baixado para traduzir, se ha um.</summary>
+    public PackProgress? Downloading => _provider.Downloading;
 
     private Request Plain(string text) => new(text, _source ?? Session?.SourceFor(text), null);
 
@@ -209,14 +221,17 @@ public sealed class TranslationService : IAsyncDisposable
         if (Health == ServiceHealth.RateLimited && Environment.TickCount64 < Volatile.Read(ref _blockedUntil))
             throw new TranslationException(LastError ?? "Limite de uso atingido.", rateLimited: true);
         var request = RequestFor(text);
-        bool other = !first && !(TryGetCached(request, out var current) && current.OtherEngine) && _provider.HasAlternative;
+        var key = Key(text, request);
+        bool other = !first && !(TryGetCached(request, out var current) && current.OtherEngine) && (_provider.HasAlternative || _second != null);
+        // Com a da segunda opiniao ja na tela, a que a pessoa ainda nao viu e a do principal.
+        var second = other && !_provider.HasAlternative && !_cache.TryGet(key + BetterMark, out _) ? _second : null;
         var source = request.Source ?? (TextFilters.GuessLanguage(text) is "ja" or "ko" ? TextFilters.GuessLanguage(text) : null);
         var asked = new[] { new TermedText(text, request.Terms) };
-        var result = (other ? await _provider.AskAlternativeAsync(asked, source, _target, ct).ConfigureAwait(false)
+        var result = (second != null ? await second.AskAsync(asked, source, _target, ct).ConfigureAwait(false)
+            : other && _provider.HasAlternative ? await _provider.AskAlternativeAsync(asked, source, _target, ct).ConfigureAwait(false)
             : await _provider.AskAsync(asked, source, _target, ct).ConfigureAwait(false))[0];
         if (string.IsNullOrWhiteSpace(result.Text)) return null;
         // A do outro servico fica ao lado da primeira, e nao no lugar: e a primeira que vai para o arquivo.
-        var key = Key(text, request);
         if (!other) _cache.Remove(key + OtherMark);
         _cache.Add(other ? key + OtherMark : key, result with { OtherEngine = other, DetectedLanguage = result.DetectedLanguage ?? source });
         Interlocked.Increment(ref _retranslated);
@@ -226,12 +241,14 @@ public sealed class TranslationService : IAsyncDisposable
 
     /// <summary>No fim da chave: a traducao que a pessoa pediu ao outro servico.</summary>
     private const string OtherMark = "\u0005";
+    /// <summary>No fim da chave: a segunda opiniao que veio sozinha, no lugar da primeira.</summary>
+    private const string BetterMark = "\u0006";
     private readonly Dictionary<string, Task<string?>> _asking = new(StringComparer.Ordinal);
 
     private bool TryGetCached(Request request, out TranslationResult result)
     {
         var exact = Key(request.Text, request);
-        if (_cache.TryGet(exact + OtherMark, out result)) return true;
+        if (_cache.TryGet(exact + OtherMark, out result) || _cache.TryGet(exact + BetterMark, out result)) return true;
         if (!_cache.TryGet(exact, out result))
         {
             // O mesmo texto com outros numeros ("HP 119 / 300" depois de "HP 120 / 300"): o molde responde na hora.
@@ -273,6 +290,7 @@ public sealed class TranslationService : IAsyncDisposable
             {
                 var request = RequestFor(text);
                 if (_inFlight.Contains(request) || _queued.Contains(request) || Lookup(text, request, out _)) continue;
+                if (_held.TryGetValue(text, out long until) && until > Environment.TickCount64) continue;
                 if (TemplateKey(request) is { } template && !_noTemplate.Contains(template))
                 {
                     // Um valor so vai ao tradutor; os outros do mesmo molde esperam a resposta dele.
@@ -284,7 +302,7 @@ public sealed class TranslationService : IAsyncDisposable
             }
             queued = _queue.Count;
         }
-        int wake = Math.Min(queued, _workers.Length) - _signal.CurrentCount;
+        int wake = Math.Min(queued, _workers.Length - (_improve ? 1 : 0)) - _signal.CurrentCount;
         if (wake > 0) _signal.Release(wake);
     }
 
@@ -356,6 +374,84 @@ public sealed class TranslationService : IAsyncDisposable
             }
         }
         _cache.Add(Key(request.Text, request), result);
+        if (_improve && !string.IsNullOrWhiteSpace(result.Text) && result.DetectedLanguage?.Split('-')[0] != _target.Split('-')[0]) Improve(request);
+    }
+
+    // ---- segunda opiniao ----
+
+    private readonly LinkedList<Request> _toImprove = new();
+    private readonly SemaphoreSlim _improving = new(0, 1);
+    /// <summary>As falas que aparecem juntas vao num pedido so.</summary>
+    private const int GatherMs = 200, MaxToImprove = 60;
+
+    private void Improve(Request request)
+    {
+        lock (_gate)
+        {
+            _toImprove.AddLast(request);
+            // Lista correndo: o que passou nao precisa mais.
+            if (_toImprove.Count > MaxToImprove) _toImprove.RemoveFirst();
+        }
+        try { _improving.Release(); }
+        catch (SemaphoreFullException) { }
+    }
+
+    /// <summary>A legenda ja apareceu com a traducao do principal; aqui, sem pressa, ela e trocada pela segunda opiniao. Falha nao aparece: a primeira continua valendo.</summary>
+    private async Task ImproveAsync()
+    {
+        var ct = _cts.Token;
+        try
+        {
+            while (true)
+            {
+                await _improving.WaitAsync(ct).ConfigureAwait(false);
+                await Task.Delay(GatherMs, ct).ConfigureAwait(false);
+                while (TakeToImprove() is { Count: > 0 } batch)
+                {
+                    IReadOnlyList<TranslationResult> results;
+                    try { results = await _second!.AskAsync(batch.Select(r => new TermedText(r.Text, r.Terms)).ToList(), batch[0].Source, _target, ct).ConfigureAwait(false); }
+                    catch (Exception ex) when (ex is TranslationException or HttpRequestException)
+                    {
+                        lock (_gate) _toImprove.Clear();
+                        await Task.Delay(30_000, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    bool changed = false;
+                    for (int i = 0; i < batch.Count; i++)
+                    {
+                        var key = Key(batch[i].Text, batch[i]);
+                        if (string.IsNullOrWhiteSpace(results[i].Text) || !_cache.TryGet(key, out var first)) continue;
+                        _cache.Add(key + BetterMark, first with { Text = results[i].Text });
+                        changed |= first.Text != results[i].Text;
+                    }
+                    if (!changed) continue;
+                    Interlocked.Increment(ref _retranslated);
+                    Changed?.Invoke();
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private List<Request> TakeToImprove()
+    {
+        var batch = new List<Request>();
+        int chars = 0;
+        lock (_gate)
+            // As mais novas primeiro: sao as que a pessoa esta lendo.
+            for (var node = _toImprove.Last; node != null && batch.Count < _second!.MaxItems;)
+            {
+                var (before, request) = (node.Previous, node.Value);
+                if (batch.Count > 0 && chars + request.Text.Length > _second.MaxChars) break;
+                if (batch.Count == 0 || request.Source == batch[0].Source)
+                {
+                    _toImprove.Remove(node);
+                    if (!batch.Contains(request)) batch.Add(request);
+                    chars += request.Text.Length;
+                }
+                node = before;
+            }
+        return batch;
     }
 
     private async Task WorkAsync()
@@ -372,7 +468,10 @@ public sealed class TranslationService : IAsyncDisposable
                     if (wait > 0) await Task.Delay((int)Math.Min(wait, 60_000), ct).ConfigureAwait(false);
                     var batch = TakeBatch();
                     if (batch.Count == 0) break;
-                    await TranslateBatchAsync(batch, ct).ConfigureAwait(false);
+                    var work = TranslateBatchAsync(batch, ct);
+                    // Um idioma que esta sendo baixado nao prende a fila: quem o espera fica de lado, e os outros textos passam.
+                    while (!work.IsCompleted && _provider.Downloading == null) await Task.WhenAny(work, Task.Delay(100, ct)).ConfigureAwait(false);
+                    if (work.IsCompleted) await work.ConfigureAwait(false);
                 }
             }
         }
@@ -392,6 +491,7 @@ public sealed class TranslationService : IAsyncDisposable
             bool retry = false;
             for (int i = 0; i < batch.Count; i++)
             {
+                if (results[i].Later) continue;
                 // O servico gratuito as vezes devolve vazio: nao guarda, pede de novo.
                 if (string.IsNullOrWhiteSpace(results[i].Text) && !GiveUpOnEmpty(batch[i].Text)) { retry = true; continue; }
                 Store(batch[i], results[i]);
@@ -407,17 +507,29 @@ public sealed class TranslationService : IAsyncDisposable
         catch (TranslationException ex)
         {
             _failures++;
-            LastError = ex.Message;
+            // O estado antes do motivo: quem ve o motivo, de outra thread, ja encontra o estado certo.
             Health = ex.BadCredentials ? ServiceHealth.BadCredentials : ex.RateLimited ? ServiceHealth.RateLimited : ServiceHealth.Offline;
-            int seconds = ex.BadCredentials ? 60 : ex.RateLimited ? Math.Min(60, 5 << Math.Min(_failures, 4)) : Math.Min(30, 1 << Math.Min(_failures, 5));
-            Volatile.Write(ref _blockedUntil, Environment.TickCount64 + seconds * 1000L);
+            LastError = ex.Message;
+            if (ex.JustThese)
+            {
+                lock (_gate)
+                {
+                    if (_held.Count >= MaxTracked) _held.Clear();
+                    foreach (var request in batch) _held[request.Text] = Environment.TickCount64 + HoldMs;
+                }
+            }
+            else
+            {
+                int seconds = ex.BadCredentials ? 60 : ex.RateLimited ? Math.Min(60, 5 << Math.Min(_failures, 4)) : Math.Min(30, 1 << Math.Min(_failures, 5));
+                Volatile.Write(ref _blockedUntil, Environment.TickCount64 + seconds * 1000L);
+            }
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
             _failures++;
-            LastError = _provider.Name + ": " + ex.Message;
             Health = ServiceHealth.Offline;
+            LastError = _provider.Name + ": " + ex.Message;
             Volatile.Write(ref _blockedUntil, Environment.TickCount64 + 5000);
         }
         finally

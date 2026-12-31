@@ -8,6 +8,7 @@ using TelaTradutor.Core.Native;
 using TelaTradutor.Core.Ocr;
 using TelaTradutor.Core.Text;
 using TelaTradutor.Core.Translation;
+using TelaTradutor.Core.Translation.Local;
 
 namespace TelaTradutor.Core.Pipeline;
 
@@ -87,7 +88,7 @@ public sealed class LiveTranslator : IAsyncDisposable
     public LiveTranslator(AppSettings settings, OcrHost ocrHost, ITranslationProvider provider,
         LruCache<string, TranslationResult> translationCache, ITextMeasurer measurer, DiagnosticsService diagnostics,
         Func<PixelBuffer?>? frameSource = null, MonitorInfo? testMonitor = null, GameContext? game = null,
-        ContextRefiner? refiner = null)
+        ContextRefiner? refiner = null, ITranslationProvider? second = null)
     {
         _refiner = refiner;
         _game = game ?? new GameContext();
@@ -100,7 +101,7 @@ public sealed class LiveTranslator : IAsyncDisposable
         _diagnostics = diagnostics;
         var source = settings.SourceLanguage == "auto" ? null : settings.SourceLanguage;
         // Lotes menores em paralelo: as primeiras legendas aparecem antes.
-        _translation = new TranslationService(provider, source, settings.TargetLanguage, translationCache, concurrency: 3, game: _game);
+        _translation = new TranslationService(provider, source, settings.TargetLanguage, translationCache, concurrency: 3, game: _game, second: second, improve: settings.OnlineRefine);
         _translation.Changed += Arrived;
         _translation.BatchTimed += (ms, _) =>
         {
@@ -622,7 +623,8 @@ public sealed class LiveTranslator : IAsyncDisposable
 
     private void Rebuild(PixelBuffer frame, List<TextBlock> old)
     {
-        var next = _game.Labels.Group(_lines);
+        TextGrouper.Look(frame, _lines);
+        var next = _game.Labels.Group(_lines, (a, b) => LanguageGuess.Differ(a.Text, b.Text, _settings.TargetLanguage));
         var result = new List<TextBlock>(next.Count);
         var used = new HashSet<long>();
 
@@ -631,12 +633,14 @@ public sealed class LiveTranslator : IAsyncDisposable
             // Mesma frase no mesmo lugar mantem o identificador e a traducao (sem piscar).
             var match = old.FirstOrDefault(o => !used.Contains(o.Id) && o.Text == block.Text && o.Bounds.IoU(block.Bounds) > 0.5);
             TextBlock item;
+            var placedAt = match?.Bounds;
             if (match != null)
             {
                 used.Add(match.Id);
                 match.Bounds = block.Bounds;
                 match.Lines = block.Lines;
                 match.LineHeight = block.LineHeight;
+                match.Balloon = block.Balloon;
                 match.Recheck |= match.Speaker != block.Speaker || match.IsLabel != block.IsLabel;
                 (match.Speaker, match.IsLabel) = (block.Speaker, block.IsLabel);
                 item = match;
@@ -666,8 +670,11 @@ public sealed class LiveTranslator : IAsyncDisposable
                 else if (mayGrow && block.State == BlockState.Recognized && _game.Corners.IsFirstPiece(block))
                     block.GrewAt = block.GrowingSince = Environment.TickCount64;
             }
-            item.Thumbprint = frame.Thumbprint(item.Bounds);
-            (item.Background, item.Foreground) = SampleColors(frame, item.Bounds, _settings.MatchColors);
+            var thumb = frame.Thumbprint(item.Bounds);
+            // A aparencia so e lida de novo quando algo nela mudou: um video atras do texto nao faz a legenda piscar.
+            if (match == null || match.Bounds != placedAt || PixelBuffer.ThumbDifference(item.Thumbprint, thumb, LookTolerance) > 0)
+                ReadLook(frame, item);
+            item.Thumbprint = thumb;
             ApplyOwnership(item);
             result.Add(item);
         }
@@ -1043,11 +1050,12 @@ public sealed class LiveTranslator : IAsyncDisposable
             FontScale = _settings.FontScale,
             FixedFontPx = _settings.FixedFontSize,
             MinFontPx = _settings.MinFontSize,
-            MaxFontPx = 40,
             DpiScale = _monitor!.Scale,
             ShowOriginal = _settings.ShowOriginal,
+            MatchLook = _settings.MatchColors,
         };
         var layout = LayoutEngine.Arrange(_area, _blocks, _measurer, options);
+        if ((_linesFrame ?? _frame) is { } behind) Back(layout.Captions, _blocks, behind);
         _diagnostics.Record(Stage.Layout, watch.Elapsed.TotalMilliseconds);
         // Da mudanca na tela ate a legenda, trecho por trecho: cada legenda que sai pela
         // primeira vez conta o seu proprio tempo, sem esperar as outras.
@@ -1066,7 +1074,44 @@ public sealed class LiveTranslator : IAsyncDisposable
         Publish(Compose(_translation.Pending > 0 ? EngineState.Processing : EngineState.Running, message, layout.Captions, layout.NotShown));
     }
 
-    private string StatusKey() => $"{_translation.Health}|{_translation.Pending > 0}|{_translation.LastError}|{_blocks.Count}|{_capture?.FailedRecently}|{_ocrHost.Degraded}";
+    /// <summary>Le na tela a aparencia de um texto, para a traducao dele sair igual.</summary>
+    public static void ReadLook(PixelBuffer frame, TextBlock block)
+    {
+        var texts = block.Lines.Select(l => l.Text).ToList();
+        TextLook look;
+        if (block.Leans)
+        {
+            var straight = frame.Straighten(block.Lines.Select(l => l.Box).ToList(), out var rows);
+            look = TextLook.Of(straight, rows.Aggregate((a, b) => a.Union(b)), rows, block.LineHeight, false, texts, shout: true) with { Room = block.Bounds, Inset = 0 };
+        }
+        else look = TextLook.Of(frame, block.Bounds, block.Lines.Select(l => l.Bounds).ToList(), block.LineHeight, block.Vertical, texts);
+        (block.Background, block.Foreground, block.Outline, block.Weight, block.Room, block.Inset, block.Behind) = (look.Background, look.Foreground, look.Outline, look.Weight, look.Room, look.Inset, null);
+        (block.Letter, block.Stem, block.Contrast) = (look.Letter, look.Stem, look.Contrast);
+    }
+
+    /// <summary>Da a cada legenda o fundo que ha atras dela, sem as letras do original.</summary>
+    public static void Back(List<Caption> captions, IReadOnlyList<TextBlock> blocks, PixelBuffer frame)
+    {
+        var owners = blocks.ToDictionary(b => b.Id);
+        for (int i = 0; i < captions.Count; i++)
+        {
+            var caption = captions[i];
+            if (!owners.TryGetValue(caption.BlockId, out var block)) continue;
+            bool paper = caption.Paper != null;
+            if (block.Behind is not { } known || known.Box != caption.Box || known.Paper != paper)
+            {
+                // O leitor as vezes deixa uma letra de fora; mais longe que isso do original, a tela fica como esta.
+                var text = block.Bounds.Inflate(block.LineHeight * 3 / 5, block.LineHeight / 6);
+                block.Behind = (caption.Box, paper, Backdrop.Behind(frame, caption.Box, block.LineHeight, block.Foreground, block.Outline, text, caption.Paper));
+            }
+            var colors = block.Behind!.Value.Colors;
+            captions[i] = caption with { Behind = colors, Outline = caption.Outline >= 0 || paper ? caption.Outline : colors.Rim(block.Foreground) };
+        }
+    }
+
+    private const int LookTolerance = 10;
+
+    private string StatusKey() => $"{_translation.Health}|{_translation.Pending > 0}|{_translation.LastError}|{_blocks.Count}|{_capture?.FailedRecently}|{_ocrHost.Degraded}|{_translation.Downloading?.Share:F2}";
 
     private Snapshot Compose(EngineState state, string message, IReadOnlyList<Caption> captions, Dictionary<long, string> notShown)
     {
@@ -1097,7 +1142,8 @@ public sealed class LiveTranslator : IAsyncDisposable
             Translator = _translation.Health,
             TranslatorName = _translation.ProviderName,
             TranslatorError = _translation.LastError,
-            Device = _engine == null ? "" : $"{(_engine.UsingGpu ? "GPU (DirectML)" : "CPU")}, modelo {(_engine.Profile == OcrProfile.Accurate ? "preciso" : "rápido")}",
+            Downloading = _translation.Downloading,
+            Device = _engine == null ? "" : $"{(_engine.UsingGpu ? "GPU (DirectML)" : "CPU")}, modelo {(_engine.Profile switch { OcrProfile.Fast => "rápido", OcrProfile.Balanced => "equilibrado", _ => "preciso" })}",
         };
     }
 
@@ -1109,10 +1155,9 @@ public sealed class LiveTranslator : IAsyncDisposable
     }
 
     /// <summary>Cor de fundo ao redor do texto e cor do proprio texto.</summary>
-    public static (int Background, int Foreground) SampleColors(PixelBuffer frame, RectI bounds, bool match)
+    public static (int Background, int Foreground) SampleColors(PixelBuffer frame, RectI bounds)
     {
         const int fallbackBack = 0x101214, fallbackFore = 0xF2F5F4;
-        if (!match) return (fallbackBack, fallbackFore);
         var outer = bounds.Inflate(3, 3).Intersect(frame.Bounds);
         if (outer.IsEmpty) return (fallbackBack, fallbackFore);
 

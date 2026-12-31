@@ -1,0 +1,3211 @@
+{
+"01-comum": [
+{
+"text": "manhwalivre.net/ler/cap-12",
+"lines": 1,
+"box": [
+130,
+97,
+500,
+40
+],
+"kind": "url"
+},
+{
+"text": "WHERE HAVE YOU BEEN? I LOOKED FOR YOU ALL NIGHT!",
+"lines": 4,
+"box": [
+151,
+272,
+296,
+176
+],
+"kind": "fala"
+},
+{
+"text": "I'M FINE. IT'S JUST A SCRATCH.",
+"lines": 3,
+"box": [
+718,
+574,
+202,
+132
+],
+"kind": "fala"
+},
+{
+"text": "HUH?",
+"lines": 1,
+"box": [
+702,
+985,
+114,
+49
+],
+"kind": "fala"
+},
+{
+"text": "YOU'RE STILL AN E-RANK, AREN'T YOU?",
+"lines": 3,
+"box": [
+170,
+1387,
+278,
+126
+],
+"kind": "fala"
+},
+{
+"text": "SO WHAT IF I AM?",
+"lines": 2,
+"box": [
+691,
+1678,
+196,
+84
+],
+"kind": "fala"
+},
+{
+"text": "THERE'S NO WAY I'D LOSE TO SOMEONE LIKE YOU.",
+"lines": 4,
+"box": [
+152,
+1966,
+355,
+168
+],
+"kind": "fala"
+},
+{
+"text": "TCH.",
+"lines": 1,
+"box": [
+809,
+2088,
+100,
+44
+],
+"kind": "fala"
+}
+],
+"02-grito": [
+{
+"text": "manhwalivre.net/ler/cap-12",
+"lines": 1,
+"box": [
+130,
+97,
+500,
+40
+],
+"kind": "url"
+},
+{
+"text": "GET AWAY FROM HER!!",
+"lines": 2,
+"box": [
+350,
+326,
+418,
+188
+],
+"kind": "fala"
+},
+{
+"text": "YOU SHOULD HAVE STAYED IN THE GATE, HUMAN...",
+"lines": 4,
+"box": [
+184,
+872,
+270,
+176
+],
+"kind": "fala"
+},
+{
+"text": "W-WAIT! PLEASE SPARE ME!",
+"lines": 3,
+"box": [
+694,
+1226,
+211,
+147
+],
+"kind": "fala"
+},
+{
+"text": "THAT DAY, I MADE A PROMISE I COULD NEVER TAKE BACK.",
+"lines": 2,
+"box": [
+246,
+1801,
+587,
+98
+],
+"kind": "fala"
+},
+{
+"text": "DAMN IT...",
+"lines": 1,
+"box": [
+453,
+2128,
+173,
+44
+],
+"kind": "fala"
+}
+],
+"03-sistema": [
+{
+"text": "manhwalivre.net/ler/cap-12",
+"lines": 1,
+"box": [
+130,
+97,
+500,
+40
+],
+"kind": "url"
+},
+{
+"text": "QUEST INFO",
+"lines": 1,
+"box": [
+398,
+344,
+283,
+51
+],
+"kind": "titulo"
+},
+{
+"text": "DAILY QUEST: STRENGTH TRAINING HAS ARRIVED. FAILURE TO COMPLETE IT WILL RESULT IN A PENALTY.",
+"lines": 4,
+"box": [
+244,
+454,
+590,
+201
+],
+"kind": "sistema"
+},
+{
+"text": "[YOU HAVE LEVELED UP!]",
+"lines": 1,
+"box": [
+288,
+932,
+502,
+55
+],
+"kind": "sistema"
+},
+{
+"text": "YOU HAVE ACQUIRED THE QUALIFICATIONS TO BE A PLAYER. WILL YOU ACCEPT?",
+"lines": 3,
+"box": [
+239,
+1281,
+600,
+157
+],
+"kind": "sistema"
+},
+{
+"text": "YES",
+"lines": 1,
+"box": [
+286,
+1695,
+86,
+49
+],
+"kind": "botao"
+},
+{
+"text": "NO",
+"lines": 1,
+"box": [
+717,
+1695,
+64,
+49
+],
+"kind": "botao"
+},
+{
+"text": "COULD IT BE... THAT I'M THE ONLY ONE WHO CAN SEE THIS?",
+"lines": 4,
+"box": [
+398,
+1932,
+283,
+176
+],
+"kind": "fala"
+}
+],
+"04-narracao": [
+{
+"text": "manhwalivre.net/ler/cap-12",
+"lines": 1,
+"box": [
+130,
+97,
+500,
+40
+],
+"kind": "url"
+},
+{
+"text": "IT'S BEEN TEN YEARS SINCE THE GATES FIRST APPEARED.",
+"lines": 2,
+"box": [
+238,
+369,
+603,
+102
+],
+"kind": "narracao"
+},
+{
+"text": "AND YET NOTHING HAS CHANGED.",
+"lines": 3,
+"box": [
+175,
+896,
+309,
+168
+],
+"kind": "narracao"
+},
+{
+"text": "MY NAME IS SEO-JUN.",
+"lines": 1,
+"box": [
+506,
+1476,
+427,
+47
+],
+"kind": "narracao"
+},
+{
+"text": "HYUNG, WHAT ARE WE GOING TO DO?",
+"lines": 3,
+"box": [
+260,
+1814,
+278,
+132
+],
+"kind": "fala"
+},
+{
+"text": "BOOM!",
+"lines": 1,
+"box": [
+634,
+2045,
+391,
+190
+],
+"kind": "som"
+}
+],
+"05-miudo": [
+{
+"text": "manhwalivre.net/ler/cap-12",
+"lines": 1,
+"box": [
+130,
+97,
+500,
+40
+],
+"kind": "url"
+},
+{
+"text": "MY LADY, THE DUKE HAS ARRIVED.",
+"lines": 2,
+"box": [
+148,
+330,
+243,
+60
+],
+"kind": "fala"
+},
+{
+"text": "ALREADY? TELL HIM I'M NOT FEELING WELL TODAY.",
+"lines": 3,
+"box": [
+694,
+475,
+250,
+90
+],
+"kind": "fala"
+},
+{
+"text": "I'VE BEEN REBORN AS THE VILLAINESS IN A NOVEL I READ BEFORE I DIED.",
+"lines": 4,
+"box": [
+168,
+1034,
+222,
+112
+],
+"kind": "fala"
+},
+{
+"text": "THIS TIME, I WON'T LET THEM USE ME.",
+"lines": 3,
+"box": [
+712,
+1376,
+175,
+87
+],
+"kind": "fala"
+},
+{
+"text": "THE NORTHERN DUKE IS SAID TO BE A MONSTER ON THE BATTLEFIELD.",
+"lines": 3,
+"box": [
+153,
+1786,
+292,
+87
+],
+"kind": "fala"
+},
+{
+"text": "...I SEE.",
+"lines": 1,
+"box": [
+788,
+2135,
+83,
+29
+],
+"kind": "fala"
+}
+],
+"06-mao": [
+{
+"text": "manhwalivre.net/ler/cap-12",
+"lines": 1,
+"box": [
+130,
+97,
+500,
+40
+],
+"kind": "url"
+},
+{
+"text": "Wait, are you serious right now?",
+"lines": 3,
+"box": [
+204,
+336,
+231,
+168
+],
+"kind": "fala"
+},
+{
+"text": "I never said I liked him!",
+"lines": 2,
+"box": [
+656,
+742,
+246,
+116
+],
+"kind": "fala"
+},
+{
+"text": "Mother is in the hospital and we're out of money.",
+"lines": 3,
+"box": [
+142,
+1337,
+314,
+126
+],
+"kind": "fala"
+},
+{
+"text": "Leave it to me!",
+"lines": 2,
+"box": [
+711,
+1644,
+177,
+112
+],
+"kind": "fala"
+},
+{
+"text": "(he's so annoying...)",
+"lines": 1,
+"box": [
+145,
+1940,
+308,
+40
+],
+"kind": "aparte"
+},
+{
+"text": "See you tomorrow at school!",
+"lines": 2,
+"box": [
+535,
+2120,
+369,
+80
+],
+"kind": "fala"
+}
+],
+"07-colados": [
+{
+"text": "manhwalivre.net/ler/cap-12",
+"lines": 1,
+"box": [
+130,
+97,
+500,
+40
+],
+"kind": "url"
+},
+{
+"text": "THE GUILD MASTER WANTS TO SEE YOU.",
+"lines": 2,
+"box": [
+157,
+358,
+344,
+84
+],
+"kind": "fala"
+},
+{
+"text": "NOW.",
+"lines": 1,
+"box": [
+513,
+566,
+92,
+47
+],
+"kind": "fala"
+},
+{
+"text": "WHY ARE YOU CRYING?",
+"lines": 3,
+"box": [
+125,
+834,
+169,
+132
+],
+"kind": "fala"
+},
+{
+"text": "IT'S NONE OF YOUR BUSINESS.",
+"lines": 3,
+"box": [
+735,
+814,
+189,
+132
+],
+"kind": "fala"
+},
+{
+"text": "GO HOME.",
+"lines": 1,
+"box": [
+767,
+1088,
+184,
+44
+],
+"kind": "fala"
+},
+{
+"text": "YOU SAVED MY LIFE.",
+"lines": 2,
+"box": [
+178,
+1456,
+242,
+88
+],
+"kind": "fala"
+},
+{
+"text": "I OWE YOU ONE.",
+"lines": 2,
+"box": [
+364,
+1646,
+210,
+88
+],
+"kind": "fala"
+},
+{
+"text": "KNOCK IT OFF.",
+"lines": 2,
+"box": [
+753,
+1913,
+173,
+94
+],
+"kind": "fala"
+},
+{
+"text": "STAY BACK! IT'S A TRAP!",
+"lines": 2,
+"box": [
+143,
+2256,
+272,
+88
+],
+"kind": "fala"
+}
+],
+"08-manga": [
+{
+"text": "manhwalivre.net/ler/cap-12",
+"lines": 1,
+"box": [
+130,
+97,
+500,
+40
+],
+"kind": "url"
+},
+{
+"text": "DID YOU REALLY THINK YOU COULD GET AWAY WITH IT?",
+"lines": 6,
+"box": [
+796,
+295,
+167,
+210
+],
+"kind": "fala"
+},
+{
+"text": "HE TOOK THE BAIT.",
+"lines": 2,
+"box": [
+110,
+295,
+139,
+70
+],
+"kind": "fala"
+},
+{
+"text": "SORRY, I OVERSLEPT.",
+"lines": 3,
+"box": [
+110,
+1003,
+119,
+114
+],
+"kind": "fala"
+},
+{
+"text": "YOU'RE LATE.",
+"lines": 2,
+"box": [
+864,
+1052,
+111,
+76
+],
+"kind": "fala"
+},
+{
+"text": "WHAT DO YOU TAKE ME FOR?",
+"lines": 2,
+"box": [
+585,
+1415,
+208,
+70
+],
+"kind": "fala"
+},
+{
+"text": "IS THAT ALL YOU'VE GOT?",
+"lines": 2,
+"box": [
+733,
+1760,
+213,
+80
+],
+"kind": "fala"
+},
+{
+"text": "THE SWORD IS REACTING TO HIS BLOOD.",
+"lines": 3,
+"box": [
+116,
+2093,
+227,
+114
+],
+"kind": "fala"
+}
+],
+"09-posts": [
+{
+"text": "14:32",
+"lines": 1,
+"box": [
+60,
+39,
+86,
+42
+],
+"kind": "menu"
+},
+{
+"text": "In\u00edcio",
+"lines": 1,
+"box": [
+60,
+109,
+123,
+62
+],
+"kind": "menu"
+},
+{
+"text": "Pesquisar",
+"lines": 1,
+"box": [
+720,
+119,
+150,
+42
+],
+"kind": "menu"
+},
+{
+"text": "r/manhwa \u2022 h\u00e1 3 h",
+"lines": 1,
+"box": [
+116,
+258,
+259,
+40
+],
+"kind": "menu"
+},
+{
+"text": "Season 2 release date confirmed",
+"lines": 1,
+"box": [
+40,
+322,
+678,
+57
+],
+"kind": "titulo"
+},
+{
+"text": "Curtir",
+"lines": 1,
+"box": [
+60,
+441,
+84,
+42
+],
+"kind": "menu"
+},
+{
+"text": "Comentar",
+"lines": 1,
+"box": [
+330,
+441,
+149,
+42
+],
+"kind": "menu"
+},
+{
+"text": "Compartilhar",
+"lines": 1,
+"box": [
+680,
+441,
+197,
+42
+],
+"kind": "menu"
+},
+{
+"text": "r/pics \u2022 h\u00e1 5 h",
+"lines": 1,
+"box": [
+116,
+566,
+196,
+40
+],
+"kind": "menu"
+},
+{
+"text": "Homemade ramen from scratch",
+"lines": 1,
+"box": [
+40,
+630,
+655,
+57
+],
+"kind": "titulo"
+},
+{
+"text": "Took me two days, but the broth was worth it.",
+"lines": 2,
+"box": [
+40,
+709,
+511,
+91
+],
+"kind": "texto"
+},
+{
+"text": "Curtir",
+"lines": 1,
+"box": [
+60,
+849,
+84,
+42
+],
+"kind": "menu"
+},
+{
+"text": "Comentar",
+"lines": 1,
+"box": [
+330,
+849,
+149,
+42
+],
+"kind": "menu"
+},
+{
+"text": "Compartilhar",
+"lines": 1,
+"box": [
+680,
+849,
+197,
+42
+],
+"kind": "menu"
+},
+{
+"text": "r/news \u2022 h\u00e1 1 h",
+"lines": 1,
+"box": [
+116,
+974,
+212,
+40
+],
+"kind": "menu"
+},
+{
+"text": "Breaking: Strong earthquake hits northern Japan",
+"lines": 2,
+"box": [
+40,
+1040,
+680,
+116
+],
+"kind": "titulo"
+},
+{
+"text": "Curtir",
+"lines": 1,
+"box": [
+60,
+1219,
+84,
+42
+],
+"kind": "menu"
+},
+{
+"text": "Comentar",
+"lines": 1,
+"box": [
+330,
+1219,
+149,
+42
+],
+"kind": "menu"
+},
+{
+"text": "Compartilhar",
+"lines": 1,
+"box": [
+680,
+1219,
+197,
+42
+],
+"kind": "menu"
+},
+{
+"text": "r/books \u2022 h\u00e1 8 h",
+"lines": 1,
+"box": [
+116,
+1344,
+224,
+40
+],
+"kind": "menu"
+},
+{
+"text": "10 books everyone should read before turning 30",
+"lines": 2,
+"box": [
+40,
+1410,
+644,
+116
+],
+"kind": "titulo"
+},
+{
+"text": "Number four completely changed the way I see my own family.",
+"lines": 2,
+"box": [
+40,
+1549,
+665,
+91
+],
+"kind": "texto"
+},
+{
+"text": "Curtir",
+"lines": 1,
+"box": [
+60,
+1689,
+84,
+42
+],
+"kind": "menu"
+},
+{
+"text": "Comentar",
+"lines": 1,
+"box": [
+330,
+1689,
+149,
+42
+],
+"kind": "menu"
+},
+{
+"text": "Compartilhar",
+"lines": 1,
+"box": [
+680,
+1689,
+197,
+42
+],
+"kind": "menu"
+},
+{
+"text": "r/gaming \u2022 h\u00e1 2 h",
+"lines": 1,
+"box": [
+116,
+1814,
+244,
+40
+],
+"kind": "menu"
+},
+{
+"text": "Top 5 hidden gems on Steam",
+"lines": 1,
+"box": [
+40,
+1878,
+599,
+57
+],
+"kind": "titulo"
+},
+{
+"text": "Curtir",
+"lines": 1,
+"box": [
+60,
+1997,
+84,
+42
+],
+"kind": "menu"
+},
+{
+"text": "Comentar",
+"lines": 1,
+"box": [
+330,
+1997,
+149,
+42
+],
+"kind": "menu"
+},
+{
+"text": "Compartilhar",
+"lines": 1,
+"box": [
+680,
+1997,
+197,
+42
+],
+"kind": "menu"
+}
+],
+"10-imagens": [
+{
+"text": "14:32",
+"lines": 1,
+"box": [
+60,
+39,
+86,
+42
+],
+"kind": "menu"
+},
+{
+"text": "Para voc\u00ea",
+"lines": 1,
+"box": [
+60,
+101,
+203,
+57
+],
+"kind": "menu"
+},
+{
+"text": "WHEN YOU SAY ONE MORE EPISODE",
+"lines": 1,
+"box": [
+138,
+254,
+803,
+71
+],
+"kind": "meme"
+},
+{
+"text": "AND SUDDENLY IT'S 5 AM",
+"lines": 1,
+"box": [
+222,
+961,
+635,
+78
+],
+"kind": "meme"
+},
+{
+"text": "Curtido por ana e outras pessoas",
+"lines": 1,
+"box": [
+40,
+1119,
+503,
+42
+],
+"kind": "menu"
+},
+{
+"text": "maya  Story of my life",
+"lines": 1,
+"box": [
+40,
+1172,
+345,
+45
+],
+"kind": "texto"
+},
+{
+"text": "NASA reveals stunning images of Jupiter",
+"lines": 2,
+"box": [
+50,
+1813,
+952,
+154
+],
+"kind": "titulo"
+},
+{
+"text": "The photos took eleven years to arrive.",
+"lines": 1,
+"box": [
+50,
+2038,
+683,
+44
+],
+"kind": "texto"
+},
+{
+"text": "Curtir",
+"lines": 1,
+"box": [
+40,
+2199,
+84,
+42
+],
+"kind": "menu"
+},
+{
+"text": "Enviar",
+"lines": 1,
+"box": [
+330,
+2199,
+92,
+42
+],
+"kind": "menu"
+}
+],
+"11-caixas": [
+{
+"text": "manhwalivre.net/ler/cap-12",
+"lines": 1,
+"box": [
+130,
+97,
+500,
+40
+],
+"kind": "url"
+},
+{
+"text": "MEANWHILE, ON THE OTHER SIDE OF TOWN...",
+"lines": 2,
+"box": [
+140,
+264,
+379,
+72
+],
+"kind": "fala"
+},
+{
+"text": "EVERYONE, GET DOWN! THE WHOLE BUILDING IS COMING APART!",
+"lines": 4,
+"box": [
+591,
+544,
+336,
+152
+],
+"kind": "fala"
+},
+{
+"text": "MY HEAD IS KILLING ME...",
+"lines": 3,
+"box": [
+188,
+956,
+182,
+108
+],
+"kind": "fala"
+},
+{
+"text": "LONG TIME NO SEE, OLD FRIEND.",
+"lines": 3,
+"box": [
+651,
+1373,
+217,
+114
+],
+"kind": "fala"
+},
+{
+"text": "HOLD ON... SOMETHING'S NOT RIGHT.",
+"lines": 2,
+"box": [
+125,
+1744,
+408,
+72
+],
+"kind": "fala"
+},
+{
+"text": "I'LL TAKE IT FROM HERE.",
+"lines": 2,
+"box": [
+627,
+2090,
+224,
+80
+],
+"kind": "fala"
+}
+],
+"12-estilo": [
+{
+"text": "manhwalivre.net/ler/cap-12",
+"lines": 1,
+"box": [
+130,
+97,
+500,
+40
+],
+"kind": "url"
+},
+{
+"text": "I LIKE YOU. I ALWAYS HAVE.",
+"lines": 2,
+"box": [
+155,
+373,
+348,
+94
+],
+"kind": "fala"
+},
+{
+"text": "...WHAT DID YOU JUST SAY?",
+"lines": 2,
+"box": [
+611,
+756,
+317,
+88
+],
+"kind": "fala"
+},
+{
+"text": "ARE YOU PICKING A FIGHT WITH ME?!",
+"lines": 2,
+"box": [
+23,
+1120,
+552,
+120
+],
+"kind": "grito"
+},
+{
+"text": "LET GO OF ME!",
+"lines": 2,
+"box": [
+689,
+1411,
+181,
+178
+],
+"kind": "fala"
+},
+{
+"text": "THAT BASTARD IS STRONGER THAN HE LOOKS.",
+"lines": 3,
+"box": [
+172,
+1767,
+314,
+126
+],
+"kind": "fala"
+},
+{
+"text": "HOW DARE YOU LAY A HAND ON THE YOUNG MASTER!",
+"lines": 2,
+"box": [
+436,
+2101,
+567,
+98
+],
+"kind": "grito"
+}
+],
+"13-webtoon": [
+{
+"text": "...AND THAT'S WHY YOU CAN NEVER GO BACK THERE.",
+"lines": 3,
+"box": [
+245,
+-6,
+349,
+132
+],
+"kind": "fala"
+},
+{
+"text": "UNDERSTOOD.",
+"lines": 1,
+"box": [
+667,
+539,
+264,
+42
+],
+"kind": "fala"
+},
+{
+"text": "BUT WHAT ABOUT MY SISTER? SHE'S STILL INSIDE!",
+"lines": 4,
+"box": [
+5,
+766,
+328,
+168
+],
+"kind": "fala"
+},
+{
+"text": "WE'LL FIND HER. I GIVE YOU MY WORD.",
+"lines": 3,
+"box": [
+536,
+1144,
+327,
+132
+],
+"kind": "fala"
+},
+{
+"text": "SO TRUST ME, OKAY?",
+"lines": 2,
+"box": [
+706,
+1346,
+267,
+88
+],
+"kind": "fala"
+},
+{
+"text": "YOU ALWAYS SAY THAT...",
+"lines": 2,
+"box": [
+228,
+1652,
+203,
+76
+],
+"kind": "fala"
+},
+{
+"text": "BUT THIS TIME, I WANTED TO BELIEVE HIM.",
+"lines": 1,
+"box": [
+149,
+1898,
+781,
+44
+],
+"kind": "narracao"
+},
+{
+"text": "LET'S MOVE BEFORE THE SUN GOES DOWN.",
+"lines": 3,
+"box": [
+368,
+2224,
+343,
+132
+],
+"kind": "fala"
+}
+],
+"14-curtas": [
+{
+"text": "9:41",
+"lines": 1,
+"box": [
+60,
+39,
+66,
+42
+],
+"kind": "menu"
+},
+{
+"text": "Nora Bell",
+"lines": 1,
+"box": [
+164,
+169,
+166,
+45
+],
+"kind": "nome"
+},
+{
+"text": "@norabell \u00b7 2h",
+"lines": 1,
+"box": [
+346,
+171,
+228,
+42
+],
+"kind": "nome"
+},
+{
+"text": "I finally finished the book and I don't know what to do with myself now.",
+"lines": 3,
+"box": [
+164,
+234,
+521,
+153
+],
+"kind": "texto"
+},
+{
+"text": "12",
+"lines": 1,
+"box": [
+200,
+413,
+34,
+37
+],
+"kind": "menu"
+},
+{
+"text": "48",
+"lines": 1,
+"box": [
+480,
+413,
+34,
+37
+],
+"kind": "menu"
+},
+{
+"text": "302",
+"lines": 1,
+"box": [
+760,
+413,
+51,
+37
+],
+"kind": "menu"
+},
+{
+"text": "Daily Science",
+"lines": 1,
+"box": [
+164,
+531,
+234,
+45
+],
+"kind": "nome"
+},
+{
+"text": "@dailysci \u00b7 4h",
+"lines": 1,
+"box": [
+414,
+533,
+212,
+42
+],
+"kind": "nome"
+},
+{
+"text": "Octopuses have three hearts, and two of them stop beating when they swim.",
+"lines": 2,
+"box": [
+164,
+596,
+675,
+100
+],
+"kind": "texto"
+},
+{
+"text": "12",
+"lines": 1,
+"box": [
+200,
+721,
+34,
+37
+],
+"kind": "menu"
+},
+{
+"text": "48",
+"lines": 1,
+"box": [
+480,
+721,
+34,
+37
+],
+"kind": "menu"
+},
+{
+"text": "302",
+"lines": 1,
+"box": [
+760,
+721,
+51,
+37
+],
+"kind": "menu"
+},
+{
+"text": "Theo",
+"lines": 1,
+"box": [
+164,
+839,
+88,
+45
+],
+"kind": "nome"
+},
+{
+"text": "@theo_draws \u00b7 6h",
+"lines": 1,
+"box": [
+268,
+841,
+280,
+42
+],
+"kind": "nome"
+},
+{
+"text": "New comic page is up! This one took me three weeks. Link in bio.",
+"lines": 2,
+"box": [
+164,
+904,
+641,
+100
+],
+"kind": "texto"
+},
+{
+"text": "12",
+"lines": 1,
+"box": [
+200,
+1029,
+34,
+37
+],
+"kind": "menu"
+},
+{
+"text": "48",
+"lines": 1,
+"box": [
+480,
+1029,
+34,
+37
+],
+"kind": "menu"
+},
+{
+"text": "302",
+"lines": 1,
+"box": [
+760,
+1029,
+51,
+37
+],
+"kind": "menu"
+},
+{
+"text": "The Weather Desk",
+"lines": 1,
+"box": [
+164,
+1147,
+327,
+45
+],
+"kind": "nome"
+},
+{
+"text": "@weatherdesk \u00b7 7h",
+"lines": 1,
+"box": [
+507,
+1149,
+301,
+42
+],
+"kind": "nome"
+},
+{
+"text": "Heavy rain expected tomorrow. If you live near the river, please move your car tonight.",
+"lines": 3,
+"box": [
+164,
+1212,
+665,
+153
+],
+"kind": "texto"
+},
+{
+"text": "12",
+"lines": 1,
+"box": [
+200,
+1391,
+34,
+37
+],
+"kind": "menu"
+},
+{
+"text": "48",
+"lines": 1,
+"box": [
+480,
+1391,
+34,
+37
+],
+"kind": "menu"
+},
+{
+"text": "302",
+"lines": 1,
+"box": [
+760,
+1391,
+51,
+37
+],
+"kind": "menu"
+},
+{
+"text": "Mira",
+"lines": 1,
+"box": [
+164,
+1509,
+83,
+45
+],
+"kind": "nome"
+},
+{
+"text": "@mira.reads \u00b7 9h",
+"lines": 1,
+"box": [
+263,
+1511,
+268,
+42
+],
+"kind": "nome"
+},
+{
+"text": "unpopular opinion: the villain was right the whole time",
+"lines": 2,
+"box": [
+164,
+1574,
+519,
+100
+],
+"kind": "texto"
+},
+{
+"text": "12",
+"lines": 1,
+"box": [
+200,
+1699,
+34,
+37
+],
+"kind": "menu"
+},
+{
+"text": "48",
+"lines": 1,
+"box": [
+480,
+1699,
+34,
+37
+],
+"kind": "menu"
+},
+{
+"text": "302",
+"lines": 1,
+"box": [
+760,
+1699,
+51,
+37
+],
+"kind": "menu"
+},
+{
+"text": "Who to follow",
+"lines": 1,
+"box": [
+60,
+1800,
+303,
+55
+],
+"kind": "titulo"
+},
+{
+"text": "Show more",
+"lines": 1,
+"box": [
+60,
+1895,
+190,
+45
+],
+"kind": "botao"
+}
+],
+"15-videos": [
+{
+"text": "9:41",
+"lines": 1,
+"box": [
+60,
+39,
+66,
+42
+],
+"kind": "menu"
+},
+{
+"text": "18:24",
+"lines": 1,
+"box": [
+942,
+567,
+81,
+40
+],
+"kind": "menu"
+},
+{
+"text": "DAY 5",
+"lines": 1,
+"box": [
+227,
+406,
+344,
+168
+],
+"kind": "som"
+},
+{
+"text": "I Survived 7 Days in the World's Smallest House",
+"lines": 2,
+"box": [
+136,
+660,
+610,
+112
+],
+"kind": "titulo"
+},
+{
+"text": "Max Rivera \u00b7 3.2M views \u00b7 2 days ago",
+"lines": 1,
+"box": [
+136,
+786,
+520,
+40
+],
+"kind": "texto"
+},
+{
+"text": "11:07",
+"lines": 1,
+"box": [
+942,
+1323,
+81,
+40
+],
+"kind": "menu"
+},
+{
+"text": "Why Nobody Lives on This Island",
+"lines": 1,
+"box": [
+136,
+1416,
+647,
+55
+],
+"kind": "titulo"
+},
+{
+"text": "Lost Places \u00b7 890K views \u00b7 1 year ago",
+"lines": 1,
+"box": [
+136,
+1484,
+524,
+40
+],
+"kind": "texto"
+},
+{
+"text": "5:12",
+"lines": 1,
+"box": [
+942,
+2021,
+63,
+40
+],
+"kind": "menu"
+},
+{
+"text": "How to fix a leaky faucet in five minutes",
+"lines": 2,
+"box": [
+136,
+2114,
+528,
+112
+],
+"kind": "titulo"
+},
+{
+"text": "Home Basics \u00b7 45K views \u00b7 3 weeks ago",
+"lines": 1,
+"box": [
+136,
+2240,
+560,
+40
+],
+"kind": "texto"
+}
+],
+"16-livro": [
+{
+"text": "9:41",
+"lines": 1,
+"box": [
+60,
+39,
+66,
+42
+],
+"kind": "menu"
+},
+{
+"text": "CHAPTER TWELVE",
+"lines": 1,
+"box": [
+381,
+211,
+317,
+38
+],
+"kind": "titulo"
+},
+{
+"text": "The Empty Station",
+"lines": 1,
+"box": [
+253,
+295,
+572,
+69
+],
+"kind": "titulo"
+},
+{
+"text": "The last train had left an hour ago, and still she sat on the bench with the small suitcase on her knees.",
+"lines": 3,
+"box": [
+70,
+477,
+778,
+183
+],
+"kind": "texto"
+},
+{
+"text": "\"Are you waiting for someone?\" asked the stationmaster. He had already turned off half of the lights.",
+"lines": 3,
+"box": [
+70,
+721,
+881,
+183
+],
+"kind": "texto"
+},
+{
+"text": "\"I was,\" she said. \"I think I have been waiting for the wrong person all my life.\"",
+"lines": 2,
+"box": [
+70,
+965,
+882,
+117
+],
+"kind": "texto"
+},
+{
+"text": "He did not know what to say to that, so he sat down beside her and offered her the other half of his sandwich. Outside, the snow covered the tracks one by one, until nobody could have said where they led.",
+"lines": 5,
+"box": [
+70,
+1143,
+881,
+315
+],
+"kind": "texto"
+},
+{
+"text": "It was a good sandwich.",
+"lines": 1,
+"box": [
+70,
+1519,
+466,
+51
+],
+"kind": "texto"
+},
+{
+"text": "Page 143 of 310",
+"lines": 1,
+"box": [
+441,
+2254,
+196,
+31
+],
+"kind": "menu"
+}
+],
+"17-conversa": [
+{
+"text": "9:41",
+"lines": 1,
+"box": [
+60,
+29,
+66,
+42
+],
+"kind": "menu"
+},
+{
+"text": "Grandma Rose",
+"lines": 1,
+"box": [
+150,
+106,
+302,
+57
+],
+"kind": "nome"
+},
+{
+"text": "Hi sweetheart, are you coming for dinner on Sunday?",
+"lines": 2,
+"box": [
+74,
+275,
+564,
+106
+],
+"kind": "texto"
+},
+{
+"text": "18:15",
+"lines": 1,
+"box": [
+564,
+400,
+64,
+32
+],
+"kind": "menu"
+},
+{
+"text": "Of course! What should I bring?",
+"lines": 1,
+"box": [
+422,
+488,
+582,
+52
+],
+"kind": "texto"
+},
+{
+"text": "18:33",
+"lines": 1,
+"box": [
+930,
+558,
+64,
+32
+],
+"kind": "menu"
+},
+{
+"text": "Just yourself.",
+"lines": 1,
+"box": [
+74,
+646,
+252,
+52
+],
+"kind": "texto"
+},
+{
+"text": "18:44",
+"lines": 1,
+"box": [
+252,
+716,
+64,
+32
+],
+"kind": "menu"
+},
+{
+"text": "And maybe some bread, the good one from the bakery near your place",
+"lines": 2,
+"box": [
+74,
+805,
+704,
+106
+],
+"kind": "texto"
+},
+{
+"text": "18:55",
+"lines": 1,
+"box": [
+704,
+930,
+64,
+32
+],
+"kind": "menu"
+},
+{
+"text": "Got it. I'll be there around six.",
+"lines": 1,
+"box": [
+466,
+1018,
+538,
+52
+],
+"kind": "texto"
+},
+{
+"text": "18:24",
+"lines": 1,
+"box": [
+930,
+1088,
+64,
+32
+],
+"kind": "menu"
+},
+{
+"text": "Your grandfather wants to know if you still have his fishing rod",
+"lines": 2,
+"box": [
+74,
+1177,
+707,
+106
+],
+"kind": "texto"
+},
+{
+"text": "18:35",
+"lines": 1,
+"box": [
+707,
+1302,
+64,
+32
+],
+"kind": "menu"
+},
+{
+"text": "Oops... I was hoping he forgot",
+"lines": 1,
+"box": [
+447,
+1390,
+557,
+52
+],
+"kind": "texto"
+},
+{
+"text": "18:53",
+"lines": 1,
+"box": [
+930,
+1460,
+64,
+32
+],
+"kind": "menu"
+},
+{
+"text": "He never forgets anything about fishing, only birthdays!",
+"lines": 2,
+"box": [
+74,
+1549,
+596,
+106
+],
+"kind": "texto"
+},
+{
+"text": "18:15",
+"lines": 1,
+"box": [
+596,
+1674,
+64,
+32
+],
+"kind": "menu"
+}
+],
+"18-sombras": [
+{
+"text": "manhwalivre.net/ler/cap-12",
+"lines": 1,
+"box": [
+130,
+97,
+500,
+40
+],
+"kind": "url"
+},
+{
+"text": "WHO DARES TO WAKE ME FROM MY SLUMBER?",
+"lines": 3,
+"box": [
+165,
+329,
+329,
+201
+],
+"kind": "fala"
+},
+{
+"text": "MASTER, WE SHOULD LEAVE THIS PLACE AT ONCE.",
+"lines": 3,
+"box": [
+601,
+810,
+376,
+159
+],
+"kind": "fala"
+},
+{
+"text": "RUN!",
+"lines": 1,
+"box": [
+150,
+1154,
+300,
+212
+],
+"kind": "som"
+},
+{
+"text": "TOO LATE.",
+"lines": 1,
+"box": [
+629,
+1523,
+221,
+73
+],
+"kind": "fala"
+},
+{
+"text": "The door behind us had never been there.",
+"lines": 1,
+"box": [
+121,
+1872,
+837,
+56
+],
+"kind": "narracao"
+},
+{
+"text": "I'VE GOT A BAD FEELING ABOUT THIS.",
+"lines": 2,
+"box": [
+377,
+2099,
+365,
+102
+],
+"kind": "fala"
+}
+],
+"19-ruim": [
+{
+"text": "manhwalivre.net/ler/cap-12",
+"lines": 1,
+"box": [
+130,
+97,
+500,
+40
+],
+"kind": "url"
+},
+{
+"text": "THE KING IS DEAD. LONG LIVE THE QUEEN.",
+"lines": 3,
+"box": [
+122,
+319,
+374,
+141
+],
+"kind": "fala"
+},
+{
+"text": "YOU POISONED HIM, DIDN'T YOU?",
+"lines": 2,
+"box": [
+604,
+658,
+351,
+84
+],
+"kind": "fala"
+},
+{
+"text": "CAREFUL WITH YOUR WORDS.",
+"lines": 2,
+"box": [
+147,
+996,
+305,
+88
+],
+"kind": "fala"
+},
+{
+"text": "GUARDS! SEIZE HIM!",
+"lines": 2,
+"box": [
+560,
+1418,
+319,
+124
+],
+"kind": "fala"
+},
+{
+"text": "I HAVE SERVED THIS FAMILY FOR THIRTY YEARS!",
+"lines": 3,
+"box": [
+160,
+1797,
+339,
+126
+],
+"kind": "fala"
+},
+{
+"text": "AND NOT ONE DAY MORE.",
+"lines": 2,
+"box": [
+656,
+2096,
+286,
+88
+],
+"kind": "fala"
+}
+],
+"20-leve": [
+{
+"text": "manhwalivre.net/ler/cap-12",
+"lines": 1,
+"box": [
+130,
+97,
+500,
+40
+],
+"kind": "url"
+},
+{
+"text": "Do you remember the day we met?",
+"lines": 2,
+"box": [
+166,
+376,
+326,
+88
+],
+"kind": "fala"
+},
+{
+"text": "It was raining, and you lent me your umbrella.",
+"lines": 2,
+"box": [
+550,
+836,
+419,
+88
+],
+"kind": "fala"
+},
+{
+"text": "You never gave it back.",
+"lines": 2,
+"box": [
+203,
+1286,
+233,
+88
+],
+"kind": "fala"
+},
+{
+"text": "I was waiting for an excuse to see you again.",
+"lines": 3,
+"box": [
+601,
+1574,
+316,
+132
+],
+"kind": "fala"
+},
+{
+"text": "...That's so unfair.",
+"lines": 1,
+"box": [
+209,
+2038,
+341,
+44
+],
+"kind": "fala"
+}
+],
+"21-noticia": [
+{
+"text": "9:41",
+"lines": 1,
+"box": [
+60,
+39,
+66,
+42
+],
+"kind": "menu"
+},
+{
+"text": "SCIENCE",
+"lines": 1,
+"box": [
+50,
+196,
+122,
+37
+],
+"kind": "texto"
+},
+{
+"text": "Scientists Discover a River Hidden Two Miles Beneath the Antarctic Ice",
+"lines": 3,
+"box": [
+50,
+271,
+826,
+237
+],
+"kind": "titulo"
+},
+{
+"text": "The water has not seen sunlight for more than a million years.",
+"lines": 2,
+"box": [
+50,
+517,
+657,
+106
+],
+"kind": "texto"
+},
+{
+"text": "By Anna Reyes  |  5 min read",
+"lines": 1,
+"box": [
+50,
+651,
+402,
+37
+],
+"kind": "menu"
+},
+{
+"text": "The drilling camp at sunrise. Photo: Leo Marsh",
+"lines": 1,
+"box": [
+50,
+1337,
+603,
+35
+],
+"kind": "texto"
+},
+{
+"text": "For decades, researchers believed that nothing could survive under so much ice. Last winter, a small team proved them wrong.",
+"lines": 3,
+"box": [
+50,
+1427,
+876,
+178
+],
+"kind": "texto"
+},
+{
+"text": "\"We heard it before we saw it,\" said Marsh, who led the expedition. \"It sounded like rain falling inside a cathedral.\"",
+"lines": 3,
+"box": [
+50,
+1663,
+810,
+178
+],
+"kind": "texto"
+},
+{
+"text": "What else is waiting for us down there?",
+"lines": 2,
+"box": [
+90,
+1911,
+598,
+121
+],
+"kind": "texto"
+},
+{
+"text": "Subscribe to keep reading",
+"lines": 1,
+"box": [
+294,
+2128,
+490,
+47
+],
+"kind": "botao"
+}
+],
+"22-forum": [
+{
+"text": "9:41",
+"lines": 1,
+"box": [
+60,
+39,
+66,
+42
+],
+"kind": "menu"
+},
+{
+"text": "u/oldreader \u2022 5h",
+"lines": 1,
+"box": [
+40,
+130,
+229,
+40
+],
+"kind": "nome"
+},
+{
+"text": "My neighbor has been stealing my Wi-Fi, so I renamed the network",
+"lines": 2,
+"box": [
+40,
+189,
+738,
+122
+],
+"kind": "titulo"
+},
+{
+"text": "It now says \"I can see what you watch\". This morning he left a cake at my door and won't look me in the eyes. Should I tell him the truth?",
+"lines": 4,
+"box": [
+40,
+361,
+691,
+218
+],
+"kind": "texto"
+},
+{
+"text": "2.3K",
+"lines": 1,
+"box": [
+60,
+620,
+65,
+40
+],
+"kind": "menu"
+},
+{
+"text": "418 comments",
+"lines": 1,
+"box": [
+300,
+620,
+215,
+40
+],
+"kind": "texto"
+},
+{
+"text": "Share",
+"lines": 1,
+"box": [
+800,
+620,
+82,
+40
+],
+"kind": "botao"
+},
+{
+"text": "Sort by: Best",
+"lines": 1,
+"box": [
+40,
+740,
+182,
+40
+],
+"kind": "botao"
+},
+{
+"text": "u/tinyviolin \u2022 4h",
+"lines": 1,
+"box": [
+40,
+825,
+208,
+37
+],
+"kind": "nome"
+},
+{
+"text": "Never tell him. You get free cake now.",
+"lines": 1,
+"box": [
+40,
+883,
+631,
+47
+],
+"kind": "texto"
+},
+{
+"text": "Reply",
+"lines": 1,
+"box": [
+40,
+956,
+69,
+35
+],
+"kind": "botao"
+},
+{
+"text": "u/oldreader \u2022 4h",
+"lines": 1,
+"box": [
+96,
+1033,
+215,
+37
+],
+"kind": "nome"
+},
+{
+"text": "It was a really good cake, to be fair.",
+"lines": 1,
+"box": [
+96,
+1091,
+589,
+47
+],
+"kind": "texto"
+},
+{
+"text": "Reply",
+"lines": 1,
+"box": [
+96,
+1164,
+69,
+35
+],
+"kind": "botao"
+},
+{
+"text": "u/mossandstone \u2022 3h",
+"lines": 1,
+"box": [
+152,
+1241,
+286,
+37
+],
+"kind": "nome"
+},
+{
+"text": "Then rename it again and see if you get cookies.",
+"lines": 2,
+"box": [
+152,
+1300,
+529,
+100
+],
+"kind": "texto"
+},
+{
+"text": "Reply",
+"lines": 1,
+"box": [
+152,
+1426,
+69,
+35
+],
+"kind": "botao"
+},
+{
+"text": "u/kdramafan \u2022 2h",
+"lines": 1,
+"box": [
+40,
+1503,
+231,
+37
+],
+"kind": "nome"
+},
+{
+"text": "Plot twist: he bakes for everyone and has no idea what you are talking about.",
+"lines": 2,
+"box": [
+40,
+1562,
+657,
+100
+],
+"kind": "texto"
+},
+{
+"text": "Reply",
+"lines": 1,
+"box": [
+40,
+1688,
+69,
+35
+],
+"kind": "botao"
+},
+{
+"text": "u/notalawyer \u2022 1h",
+"lines": 1,
+"box": [
+96,
+1765,
+234,
+37
+],
+"kind": "nome"
+},
+{
+"text": "This is how the best friendships start. Invite him over for coffee.",
+"lines": 2,
+"box": [
+96,
+1824,
+633,
+100
+],
+"kind": "texto"
+},
+{
+"text": "Reply",
+"lines": 1,
+"box": [
+96,
+1950,
+69,
+35
+],
+"kind": "botao"
+},
+{
+"text": "u/quietstorm \u2022 12m",
+"lines": 1,
+"box": [
+40,
+2027,
+260,
+37
+],
+"kind": "nome"
+},
+{
+"text": "I tried this once. My neighbor changed his own network to \"No you can't\".",
+"lines": 2,
+"box": [
+40,
+2086,
+643,
+100
+],
+"kind": "texto"
+},
+{
+"text": "Reply",
+"lines": 1,
+"box": [
+40,
+2212,
+69,
+35
+],
+"kind": "botao"
+}
+],
+"23-jogo": [
+{
+"text": "MAIN QUEST",
+"lines": 1,
+"box": [
+590,
+149,
+165,
+42
+],
+"kind": "titulo"
+},
+{
+"text": "Find the healer before the moon rises",
+"lines": 2,
+"box": [
+590,
+201,
+351,
+87
+],
+"kind": "texto"
+},
+{
+"text": "The Whispering Forest",
+"lines": 1,
+"box": [
+165,
+523,
+748,
+73
+],
+"kind": "titulo"
+},
+{
+"text": "-248",
+"lines": 1,
+"box": [
+256,
+935,
+147,
+89
+],
+"kind": "som"
+},
+{
+"text": "CRITICAL HIT!",
+"lines": 1,
+"box": [
+492,
+1094,
+454,
+71
+],
+"kind": "grito"
+},
+{
+"text": "Hold to climb",
+"lines": 1,
+"box": [
+407,
+1426,
+265,
+44
+],
+"kind": "botao"
+},
+{
+"text": "Elder Mara",
+"lines": 1,
+"box": [
+141,
+1679,
+206,
+42
+],
+"kind": "nome"
+},
+{
+"text": "You carry your father's sword, but not his anger. Good. The forest does not open its doors to angry men.",
+"lines": 3,
+"box": [
+90,
+1789,
+757,
+182
+],
+"kind": "fala"
+},
+{
+"text": "Continue",
+"lines": 1,
+"box": [
+780,
+2054,
+154,
+42
+],
+"kind": "botao"
+},
+{
+"text": "I need your help.",
+"lines": 1,
+"box": [
+99,
+2207,
+300,
+45
+],
+"kind": "botao"
+},
+{
+"text": "Who told you that?",
+"lines": 1,
+"box": [
+599,
+2207,
+340,
+45
+],
+"kind": "botao"
+}
+],
+"24-romance": [
+{
+"text": "9:41",
+"lines": 1,
+"box": [
+60,
+39,
+66,
+42
+],
+"kind": "menu"
+},
+{
+"text": "Chapter 87: The Weakest Hero",
+"lines": 1,
+"box": [
+128,
+160,
+822,
+60
+],
+"kind": "titulo"
+},
+{
+"text": "The dungeon shook. Dust fell from the ceiling, and somewhere in the dark, a thousand eyes opened at once.",
+"lines": 3,
+"box": [
+70,
+288,
+763,
+188
+],
+"kind": "texto"
+},
+{
+"text": "Kai didn't run. He was too tired to run.",
+"lines": 1,
+"box": [
+70,
+534,
+769,
+52
+],
+"kind": "texto"
+},
+{
+"text": "[Ding! You have been noticed by the Dungeon Master.]",
+"lines": 2,
+"box": [
+90,
+654,
+603,
+115
+],
+"kind": "sistema"
+},
+{
+"text": "'Great,' he thought. 'As if my day couldn't get any worse.'",
+"lines": 2,
+"box": [
+70,
+840,
+810,
+120
+],
+"kind": "texto"
+},
+{
+"text": "[Hidden quest unlocked: Survive for ten minutes. Reward: ???]",
+"lines": 2,
+"box": [
+90,
+1028,
+666,
+115
+],
+"kind": "sistema"
+},
+{
+"text": "\"Ten minutes?\" He laughed until his ribs hurt. \"I couldn't even survive high school!\"",
+"lines": 2,
+"box": [
+70,
+1214,
+850,
+120
+],
+"kind": "texto"
+},
+{
+"text": "Then the first pair of eyes blinked, and the laughter died in his throat.",
+"lines": 2,
+"box": [
+70,
+1392,
+772,
+120
+],
+"kind": "texto"
+},
+{
+"text": "To be continued...",
+"lines": 1,
+"box": [
+70,
+1570,
+351,
+52
+],
+"kind": "texto"
+},
+{
+"text": "Previous",
+"lines": 1,
+"box": [
+209,
+2217,
+140,
+45
+],
+"kind": "botao"
+},
+{
+"text": "Next chapter",
+"lines": 1,
+"box": [
+696,
+2217,
+206,
+45
+],
+"kind": "botao"
+}
+],
+"25-historia": [
+{
+"text": "lena.travels  3h",
+"lines": 1,
+"box": [
+150,
+69,
+230,
+42
+],
+"kind": "nome"
+},
+{
+"text": "I quit my job to travel the world",
+"lines": 2,
+"box": [
+317,
+334,
+444,
+172
+],
+"kind": "titulo"
+},
+{
+"text": "Best decision ever.",
+"lines": 1,
+"box": [
+214,
+771,
+411,
+57
+],
+"kind": "texto"
+},
+{
+"text": "three months, eleven countries, and only one lost suitcase",
+"lines": 2,
+"box": [
+268,
+1176,
+703,
+127
+],
+"kind": "narracao"
+},
+{
+"text": "no regrets",
+"lines": 1,
+"box": [
+286,
+1506,
+507,
+107
+],
+"kind": "grito"
+},
+{
+"text": "Ask me anything",
+"lines": 1,
+"box": [
+367,
+1804,
+345,
+51
+],
+"kind": "titulo"
+},
+{
+"text": "Type something...",
+"lines": 1,
+"box": [
+390,
+1919,
+300,
+42
+],
+"kind": "texto"
+},
+{
+"text": "Send message",
+"lines": 1,
+"box": [
+60,
+2236,
+249,
+47
+],
+"kind": "botao"
+}
+],
+"26-tirinha": [
+{
+"text": "manhwalivre.net/ler/cap-12",
+"lines": 1,
+"box": [
+130,
+97,
+500,
+40
+],
+"kind": "url"
+},
+{
+"text": "I'm going to sleep early tonight!",
+"lines": 2,
+"box": [
+82,
+274,
+394,
+112
+],
+"kind": "fala"
+},
+{
+"text": "But first, just one quick look at my phone.",
+"lines": 3,
+"box": [
+607,
+246,
+384,
+168
+],
+"kind": "fala"
+},
+{
+"text": "Did you know that penguins have knees?",
+"lines": 3,
+"box": [
+93,
+1375,
+373,
+150
+],
+"kind": "fala"
+},
+{
+"text": "Good morning!",
+"lines": 1,
+"box": [
+618,
+1366,
+363,
+67
+],
+"kind": "fala"
+},
+{
+"text": "Why do you look like a ghost?",
+"lines": 2,
+"box": [
+628,
+1488,
+344,
+104
+],
+"kind": "fala"
+},
+{
+"text": "3:47 A.M.",
+"lines": 1,
+"box": [
+177,
+2139,
+204,
+62
+],
+"kind": "menu"
+}
+]
+}

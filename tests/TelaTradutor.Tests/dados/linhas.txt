@@ -1,0 +1,475 @@
+01-comum|125,99,476,42|manhwalivre.net/ler/cap-12
+01-comum|150,1966,362,41|THERE'S NO WAY
+01-comum|175,2052,310,38|SOMEONE LIKE
+01-comum|148,407,303,35|YOU ALL NIGHT!
+01-comum|168,1388,285,39|YOU'RE STILL
+01-comum|171,1471,276,41|AREN'T YOU?
+01-comum|197,2007,264,42|I'D LOSE TO
+01-comum|167,363,265,35|I LOOKED FOR
+01-comum|175,274,249,38|WHERE HAVE
+01-comum|185,1429,237,41|AN E-RANK
+01-comum|687,1678,206,42|SO WHAT
+01-comum|190,318,215,38|YOU BEEN?
+01-comum|693,1720,190,43|IF I AM?
+01-comum|712,664,213,38|A SCRATCH.
+01-comum|731,575,175,39|I'M FINE.
+01-comum|731,621,179,35|IT'S JUST
+01-comum|697,988,122,44|HUH?
+01-comum|803,2087,109,47|TCH.
+01-comum|275,2091,107,45|YOU.
+01-comum|36,29,95,37|14:32
+02-grito|344,417,432,77|FROM HER!!
+02-grito|365,322,391,77|GET AWAY
+02-grito|242,1805,594,38|THAT DAY, I MADE A PROMISE
+02-grito|260,1853,557,41|I COULD NEVER TAKE BACK.
+02-grito|125,99,476,42|manhwalivre.net/ler/cap-12
+02-grito|183,962,273,41|IN THE GATE,
+02-grito|182,919,276,38|HAVE STAYED
+02-grito|186,875,262,38|YOU SHOULD
+02-grito|690,1329,220,39|SPARE ME!
+02-grito|229,1005,180,42|HUMAN...
+02-grito|450,2130,177,38|DAMN IT...
+02-grito|716,1231,172,39|W-WAIT!
+02-grito|722,1278,159,42|PLEASE
+02-grito|36,29,95,37|14:32
+03-sistema|284,934,511,52|[YOU HAVE LEVELED UP!]
+03-sistema|238,1341,603,38|QUALIFICATIONS TO BE A PLAYER.
+03-sistema|243,460,595,34|DAILY QUEST: STRENGTH TRAINING
+03-sistema|126,99,475,43|manhwalivre.net/ler/cap-12
+03-sistema|280,563,520,34|FAILURE TO COMPLETE IT WILL
+03-sistema|310,1285,459,38|YOU HAVE ACQUIRED THE
+03-sistema|395,345,291,51|QUEST INFO
+03-sistema|351,614,376,37|RESULT IN A PENALTY.
+03-sistema|367,1395,346,37|WILL YOU ACCEPT?
+03-sistema|396,2023,286,35|ONLY ONE WHO
+03-sistema|399,2067,280,35|CAN SEE THIS?
+03-sistema|408,1933,264,38|COULD IT BE...
+03-sistema|412,1979,256,35|THAT I'M THE
+03-sistema|418,509,241,38|HAS ARRIVED.
+03-sistema|279,1696,100,45|YES
+03-sistema|36,29,95,37|14:32
+03-sistema|713,1695,76,47|NO
+04-narracao|590,2000,487,276|BOOM!
+04-narracao|231,366,619,52|IT'S BEEN TEN YEARS SINCE
+04-narracao|230,420,619,48|THE GATES FIRST APPEARED.
+04-narracao|166,944,328,60|NOTHING HAS
+04-narracao|125,99,475,42|manhwalivre.net/ler/cap-12
+04-narracao|499,1476,436,45|MY NAME IS SEO-JUN.
+04-narracao|207,1001,247,60|CHANGED.
+04-narracao|222,887,221,61|AND YET
+04-narracao|256,1861,285,35|ARE WE GOING
+04-narracao|268,1817,266,37|HYUNG, WHAT
+04-narracao|330,1903,137,40|TO DO?
+04-narracao|36,29,95,37|14:32
+05-miudo|123,98,478,44|manhwalivre.net/ler/cap-12
+05-miudo|151,1786,298,27|THE NORTHERN DUKE IS
+05-miudo|155,1815,288,26|SAID TO BE A MONSTER
+05-miudo|692,475,256,27|ALREADY? TELL HIM
+05-miudo|167,1844,265,27|ON THE BATTLEFIELD.
+05-miudo|145,330,251,27|MY LADY, THE DUKE
+05-miudo|709,505,222,28|I'M NOT FEELING
+05-miudo|166,1062,228,25|AS THE VILLAINESS
+05-miudo|166,1089,227,27|IN A NOVEL I READ
+05-miudo|169,1035,221,24|I'VE BEEN REBORN
+05-miudo|708,1434,181,27|THEM USE ME.
+05-miudo|182,360,174,28|HAS ARRIVED.
+05-miudo|740,535,161,28|WELL TODAY.
+05-miudo|188,1119,182,24|BEFORE I DIED.
+05-miudo|722,1405,154,28|I WON'T LET
+05-miudo|729,1376,140,28|THIS TIME,
+05-miudo|37,28,94,37|14:32
+05-miudo|782,2133,94,32|...I SEE.
+06-mao|135,1930,328,64|(he's so annoying.)
+06-mao|124,99,477,43|manhwalivre.net/ler/cap-12
+06-mao|194,396,250,63|serious right
+06-mao|196,340,248,60|Wait, are you
+06-mao|137,1377,327,47|hospital and we're
+06-mao|531,2121,378,41|see you tomorrow
+06-mao|168,1418,260,51|out of money.
+06-mao|660,801,239,46|I liked him!
+06-mao|652,745,260,45|I never said
+06-mao|156,1337,287,38|Mother is in the
+06-mao|707,1641,188,51|Leave it
+06-mao|714,1693,166,58|to me!
+06-mao|615,2161,210,36|at school!
+06-mao|272,451,97,53|now?
+06-mao|36,29,95,37|14:32
+06-mao|261,1701,15,20|R
+07-colados|125,99,476,42|manhwalivre.net/ler/cap-12
+07-colados|153,360,354,37|THE GUILD MASTER
+07-colados|155,402,348,36|WANTS TO SEE YOU.
+07-colados|140,2300,282,40|IT'S A TRAP!
+07-colados|156,2256,250,42|STAY BACK!
+07-colados|174,1457,250,42|YOU SAVED
+07-colados|359,1692,214,42|YOU ONE.
+07-colados|200,1501,195,44|MY LIFE.
+07-colados|762,1088,193,42|GO HOME.
+07-colados|746,1960,170,45|IT OFF
+07-colados|734,816,193,38|IT'S NONE
+07-colados|732,904,197,38|BUSINESS.
+07-colados|119,836,180,39|WHY ARE
+07-colados|763,1914,155,42|KNOCK
+07-colados|393,1644,152,46|I OWE
+07-colados|745,860,172,38|OF YOUR
+07-colados|125,924,167,38|CRYING?
+07-colados|510,569,101,40|NOW.
+07-colados|36,29,95,37|14:32
+07-colados|166,878,87,41|YOU
+08-manga|125,100,475,41|manhwalivre.net/ler/cap-12
+08-manga|111,2093,236,35|THE SWORD IS
+08-manga|728,1802,220,34|YOU'VE GOT?
+08-manga|736,1760,209,38|IS THAT ALL
+08-manga|582,1451,214,31|TAKE ME FOR?
+08-manga|124,2133,212,31|REACTING TO
+08-manga|583,1415,213,31|WHAT DO YOU
+08-manga|137,2170,184,34|HIS BLOOD.
+08-manga|794,400,173,32|COULD GET
+08-manga|794,365,171,32|THINK YOU
+08-manga|808,470,143,32|WITH IT?
+08-manga|105,331,148,32|THE BAIT.
+08-manga|111,293,138,35|HE TOOK
+08-manga|814,293,133,35|DID YOU
+08-manga|105,1043,126,32|I OVER-
+08-manga|860,1052,120,35|YOU'RE
+08-manga|115,1003,111,35|SORRY,
+08-manga|116,1079,107,36|SLEPT.
+08-manga|823,331,115,31|REALLY
+08-manga|36,29,95,37|14:32
+08-manga|875,1090,89,36|LATE.
+08-manga|837,435,85,32|AWAY
+09-posts|35,1044,689,51|Breaking: Strong earthquake hits
+09-posts|38,1414,652,48|10 books everyone should read
+09-posts|37,328,686,44|Season 2 release date confirmed
+09-posts|37,636,661,44|Homemade ramen from scratch
+09-posts|37,1883,607,51|Top 5 hidden gems on Steam
+09-posts|36,1553,673,40|Number four completely changed the way
+09-posts|37,713,518,40|Took me two days, but the broth
+09-posts|35,1473,368,50|before turning 30
+09-posts|35,1104,326,50|northern Japan
+09-posts|35,1599,330,41|I see my own family.
+09-posts|111,1814,253,41|r/gaming · há 2 h
+09-posts|113,260,265,35|r/manhwa·há 3 h
+09-posts|112,1344,233,38|r/books· há 8 h
+09-posts|111,565,206,42|r/pics • há 5 h
+09-posts|112,974,221,38|r/news · há 1 h
+09-posts|677,1691,206,40|Compartilhar
+09-posts|677,443,206,40|Compartilhar
+09-posts|677,850,205,42|Compartilhar
+09-posts|677,1220,205,41|Compartilhar
+09-posts|678,1999,203,40|Compartilhar
+09-posts|37,761,209,35|was worth it.
+09-posts|54,112,135,52|Início
+09-posts|716,121,160,42|Pesquisar
+09-posts|328,1223,155,35|Comentar
+09-posts|327,2000,156,36|Comentar
+09-posts|328,1693,156,35|Comentar
+09-posts|328,444,156,36|Comentar
+09-posts|328,853,155,35|Comentar
+09-posts|55,850,96,40|Curtir
+09-posts|55,1220,95,40|Curtir
+09-posts|55,1690,96,40|Curtir
+09-posts|55,1997,96,41|Curtir
+09-posts|55,442,96,40|Curtir
+09-posts|55,41,96,37|14:32
+10-imagens|129,246,825,83|WHEN YOU SAY ONE MORE EPISODE
+10-imagens|40,1819,967,74|NASA reveals stunning images
+10-imagens|210,955,658,90|AND SUDDENLY IT'S 5 AM
+10-imagens|44,2038,693,48|The photos took eleven years to arrive.
+10-imagens|44,1897,317,74|of Jupiter
+10-imagens|38,1124,510,37|Curtido por ana e outras pessoas
+10-imagens|38,1175,350,43|maya Story of my life
+10-imagens|60,108,206,47|Para você
+10-imagens|37,2201,92,37|Curtir
+10-imagens|329,2203,97,33|Enviar
+10-imagens|55,41,97,39|14:32
+11-caixas|125,100,475,41|manhwalivre.net/ler/cap-12
+11-caixas|123,1746,414,31|HOLD ON... SOMETHING'S
+11-caixas|138,302,382,31|OTHER SIDE OF TOWN...
+11-caixas|590,583,342,34|DOWN! THE WHOLE
+11-caixas|152,264,357,34|MEANWHILE, ON THE
+11-caixas|622,659,276,34|COMING APART!
+11-caixas|622,545,276,35|EVERYONE, GET
+11-caixas|627,2090,227,38|I'LL TAKE IT
+11-caixas|625,2131,228,35|FROM HERE.
+11-caixas|647,621,229,34|BUILDING IS
+11-caixas|649,1450,220,35|OLD FRIEND.
+11-caixas|659,1374,202,35|LONG TIME
+11-caixas|183,992,191,34|IS KILLING
+11-caixas|234,1780,192,34|NOT RIGHT.
+11-caixas|688,1412,141,36|NO SEE,
+11-caixas|201,957,158,32|MY HEAD
+11-caixas|36,29,95,37|14:32
+11-caixas|239,1027,81,38|ME...
+12-estilo|16,1140,578,143,-8.0|A FIGHT WITH ME?!
+12-estilo|37,1081,523,136,-8.0|ARE YOU PICKING
+12-estilo|427,2066,587,115,6.0|HOW DARE YOU LAY A HAND
+12-estilo|460,2121,518,106,6.0|ON THE YOUNG MASTER!
+12-estilo|125,99,475,42|manhwalivre.net/ler/cap-12
+12-estilo|680,1500,207,85|OF ME!
+12-estilo|153,423,352,42|I ALWAYS HAVE.
+12-estilo|683,1411,200,83|LET GO
+12-estilo|609,802,322,41|YOU JUST SAY?
+12-estilo|170,1768,322,38|THAT BASTARD IS
+12-estilo|174,1811,316,36|STRONGER THAN
+12-estilo|210,374,238,45|I LIKE YOU.
+12-estilo|644,757,253,43|...WHAT DID
+12-estilo|229,1852,202,38|HE LOOKS.
+12-estilo|36,29,95,37|14:32
+13-webtoon|146,1902,784,38|BUT THIS TIME, I WANTED TO BELIEVE HIM.
+13-webtoon|365,2269,349,37|BEFORE THE SUN
+13-webtoon|255,37,328,39|YOU CAN NEVER
+13-webtoon|533,1145,332,37|WE'LL FIND HER.
+13-webtoon|254,82,333,38|GO BACK THERE.
+13-webtoon|700,1346,278,43|SO TRUST ME,
+13-webtoon|3,765,338,39|BUT WHAT ABOUT
+13-webtoon|243,0,353,31|...AND THAT'S WHY
+13-webtoon|665,539,271,38|UNDERSTOOD.
+13-webtoon|421,2224,237,38|LET'S MOVE
+13-webtoon|589,1188,218,38|I GIVE YOU
+13-webtoon|60,809,224,35|MY SISTER?
+13-webtoon|598,1232,204,38|MY WORD.
+13-webtoon|57,851,225,35|SHE'S STILL
+13-webtoon|412,2312,246,28|GOES DOWN
+13-webtoon|224,1651,211,34|YOU ALWAYS
+13-webtoon|241,1689,177,34|SAY THAT...
+13-webtoon|97,893,148,36|INSIDE!
+13-webtoon|776,1389,129,40|OKAY?
+14-curtas|160,1217,673,45|Heavy rain expected tomorrow. If you
+14-curtas|161,653,682,45|of them stop beating when they swim.
+14-curtas|161,600,680,44|Octopuses have three hearts, and two
+14-curtas|160,909,651,42|New comic page is up! This one took
+14-curtas|159,1270,652,44|live near the river, please move your
+14-curtas|161,1152,650,38|The Weather Desk@weatherdesk·7h
+14-curtas|161,1578,527,44|unpopular opinion: the villain
+14-curtas|160,239,528,43|I finally finished the book and
+14-curtas|161,293,507,38|I don't know what to do with
+14-curtas|162,962,494,38|me three weeks. Link in bio.
+14-curtas|162,536,467,41|Daily Science@dailysci·4h
+14-curtas|160,1631,443,44|was right the whole time
+14-curtas|162,174,415,38|Nora Bell @norabell·2h
+14-curtas|160,843,393,41|Theo@theo_draws·6h
+14-curtas|162,1514,371,38|Mira @mira.reads·9h
+14-curtas|58,1809,308,42|Who to follow
+14-curtas|160,345,220,46|myself now.
+14-curtas|160,1323,209,46|car tonight.
+14-curtas|55,1900,201,39|Show more
+14-curtas|55,41,74,38|9:41
+14-curtas|754,723,63,36|302
+14-curtas|754,415,62,36|302
+14-curtas|755,1393,62,36|302
+14-curtas|754,1031,62,36|302
+14-curtas|755,1701,61,36|302
+14-curtas|195,1030,46,39|12
+14-curtas|194,412,49,42|12
+14-curtas|195,721,46,39|12
+14-curtas|195,1392,46,38|12
+14-curtas|474,1392,47,38|48
+14-curtas|474,722,47,38|48
+14-curtas|474,1700,47,38|48
+14-curtas|195,1700,46,38|12
+14-curtas|473,1030,47,38|48
+14-curtas|475,415,44,35|48
+15-videos|202,404,399,187|DAY 5
+15-videos|133,1420,654,50|Why Nobody Lives on This Island
+15-videos|132,662,619,48|I Survived 7 Days in the World's
+15-videos|132,2118,535,48|How to fix a leaky faucet in
+15-videos|132,2242,567,36|Home Basics·45K views·3 weeks ago
+15-videos|132,1486,534,37|Lost Places·890K views·1 year ago
+15-videos|132,788,528,37|Max Rivera·3.2M views·2 days ago
+15-videos|134,722,316,42|Smallest House
+15-videos|132,2176,249,42|five minutes
+15-videos|940,568,88,36|18:24
+15-videos|938,1324,88,36|11:07
+15-videos|56,42,70,35|9:41
+15-videos|940,2023,69,34|5:12
+15-videos|820,1086,25,37|MAA
+16-livro|66,963,892,56|"I was," she said. "I think I have been waiting
+16-livro|63,1340,867,55|covered the tracks one by one, until nobody
+16-livro|65,1275,892,52|other half of his sandwich. Outside, the snow
+16-livro|65,787,894,52|stationmaster. He had already turned off half
+16-livro|65,718,828,57|"Are you waiting for someone?" asked the
+16-livro|245,295,589,75|The Empty Station
+16-livro|65,1143,828,52|He did not know what to say to that, so he
+16-livro|64,476,771,54|The last train had left an hour ago, and
+16-livro|66,544,786,48|still she sat on the bench with the small
+16-livro|66,1210,785,48|sat down beside her and offered her the
+16-livro|63,1029,654,56|for the wrong person all my life."
+16-livro|64,1407,617,52|could have said where they led.
+16-livro|65,1520,474,52|It was a good sandwich.
+16-livro|66,611,440,48|suitcase on her knees.
+16-livro|63,852,258,56|of the lights.
+16-livro|378,210,324,37|CHAPTER TWELVE
+16-livro|438,2251,204,39|Page 143 of 310
+16-livro|54,40,75,39|9:41
+17-conversa|69,1180,716,48|Your grandfather wants to know if you
+17-conversa|70,808,714,48|And maybe some bread, the good one
+17-conversa|69,1553,606,46|He never forgets anything about
+17-conversa|70,862,597,48|from the bakery near your place
+17-conversa|445,1394,565,48|Oops... I was hoping he forgot
+17-conversa|418,489,591,51|Of course! What should I bring?
+17-conversa|69,278,572,48|Hi sweetheart, are you coming
+17-conversa|464,1021,542,45|Got it. I'll be there around six.
+17-conversa|70,1234,446,47|still have his fishing rod
+17-conversa|69,1606,425,48|fishing, only birthdays!
+17-conversa|69,332,413,47|for dinner on Sunday?
+17-conversa|148,111,309,48|Grandma Rose
+17-conversa|69,648,261,49|Just yourself.
+17-conversa|55,30,75,39|9:41
+17-conversa|926,556,74,34|18:33
+17-conversa|926,1086,74,34|18:24
+17-conversa|926,1458,73,34|18:53
+17-conversa|703,1300,74,33|18:35
+17-conversa|247,715,75,33|18:44
+17-conversa|560,398,74,33|18:15
+17-conversa|593,1674,72,30|18:15
+17-conversa|700,928,74,33|18:55
+18-sombras|95,1125,428,274,6.6|RUN!
+18-sombras|116,1869,847,51|The door behind us had never been there.
+18-sombras|159,400,341,59|WAKE ME FROM
+18-sombras|126,99,475,42|manhwalivre.net/ler/cap-12
+18-sombras|598,813,384,48|MASTER, WE SHOULD
+18-sombras|172,332,314,60|WHO DARES TO
+18-sombras|175,468,310,58|MY SLUMBER?
+18-sombras|374,2152,370,45|FEELING ABOUT THIS.
+18-sombras|621,1524,236,70|TOO LATE.
+18-sombras|625,866,334,48|LEAVE THIS PLACE
+18-sombras|428,2100,264,46|I'VE GOT A BAD
+18-sombras|702,917,173,51|AT ONCE.
+18-sombras|36,28,96,38|14:32
+19-ruim|125,96,476,46|manhwalivre.net/ler/cap-12
+19-ruim|557,1485,325,53|SEIZE HIM!
+19-ruim|122,369,378,42|DEAD. LONG LIVE
+19-ruim|600,700,358,43|HIM, DIDN'T YOU?
+19-ruim|594,1422,255,56|GUARDS!
+19-ruim|157,1841,345,38|THIS FAMILY FOR
+19-ruim|144,997,311,42|CAREFUL WITH
+19-ruim|654,2097,293,42|AND NOT ONE
+19-ruim|152,1040,292,42|YOUR WORDS.
+19-ruim|626,660,307,38|YOU POISONED
+19-ruim|170,322,278,42|THE KING IS
+19-ruim|179,1799,299,38|I HAVE SERVED
+19-ruim|181,1883,297,38|THIRTY YEARS!
+19-ruim|177,415,260,45|THE QUEEN.
+19-ruim|683,2141,231,42|DAY MORE.
+19-ruim|34,28,98,40|14:32
+20-leve|548,879,424,51|lent me your umbrella.
+20-leve|543,836,431,49|It was raining, and you
+20-leve|124,99,477,43|manhwalivre.net/ler/cap-12
+20-leve|590,1569,336,59|I was waiting for
+20-leve|163,376,334,49|Do you remember
+20-leve|171,420,315,49|the day we met?
+20-leve|219,2037,333,46|..That's so unfair.
+20-leve|196,1328,243,54|gave it back.
+20-leve|626,1666,264,48|see you again.
+20-leve|637,1621,243,41|an excuse to
+20-leve|223,1288,192,41|You never
+20-leve|37,29,94,37|14:32
+21-noticia|45,356,835,65|Hidden Two Miles Beneath
+21-noticia|47,275,816,65|Scientists Discover a River
+21-noticia|41,1554,887,58|Last winter, a small team proved them wrong.
+21-noticia|47,1662,816,52|"We heard it before we saw it," said Marsh,
+21-noticia|45,1728,771,50|who led the expedition. "It sounded like
+21-noticia|45,1492,796,50|nothing could survive under so much ice.
+21-noticia|46,1428,733,49|For decades, researchers believed that
+21-noticia|84,1912,609,60|What else is waiting for us
+21-noticia|46,437,508,64|the Antarctic Ice
+21-noticia|44,1791,592,52|rain falling inside a cathedral."
+21-noticia|45,522,667,46|The water has not seen sunlight for
+21-noticia|290,2131,500,48|Subscribe to keep reading
+21-noticia|45,578,494,47|more than a million years.
+21-noticia|47,1340,609,34|The drilling camp at sunrise. Photo: Leo Marsh
+21-noticia|48,653,407,38|By Anna Reyes | 5 min read
+21-noticia|85,1975,288,56|down there?
+21-noticia|45,198,132,35|SCIENCE
+21-noticia|55,41,73,38|9:41
+22-forum|36,193,748,58|My neighbor has been stealing my
+22-forum|37,255,693,52|Wi-Fi, so I renamed the network
+22-forum|35,421,690,45|This morning he left a cake at my door
+22-forum|36,365,696,45|It now says "I can see what you watch".
+22-forum|37,476,691,46|and won't look me in the eyes. Should I
+22-forum|35,2087,652,46|I tried this once. My neighbor changed
+22-forum|36,1617,663,44|has no idea what you are talking about.
+22-forum|92,1825,639,44|This is how the best friendships start.
+22-forum|36,886,638,43|Never tell him. You get free cake now.
+22-forum|36,1564,628,43|Plot twist: he bakes for everyone and
+22-forum|92,1093,596,45|It was a really good cake, to be fair.
+22-forum|36,2140,574,44|his own network to "No you can't".
+22-forum|148,1301,539,44|Then rename it again and see if
+22-forum|93,1879,435,41|Invite him over for coffee.
+22-forum|36,533,318,41|tell him the truth?
+22-forum|146,1356,283,44|you get cookies.
+22-forum|149,1242,293,35|u/mossandstone·3h
+22-forum|37,2028,267,36|u/quietstorm·12m
+22-forum|93,1765,242,38|u/notalawyer·1h
+22-forum|38,132,235,35|u/oldreader·5h
+22-forum|37,1503,237,35|u/kdramafan·2h
+22-forum|36,825,216,38|u/tinyviolin·4h
+22-forum|93,1033,222,35|u/oldreader·4h
+22-forum|297,622,222,35|418 comments
+22-forum|36,741,191,39|Sort by: Best
+22-forum|795,619,94,40|Share
+22-forum|146,1425,82,42|Reply
+22-forum|91,1163,82,42|Reply
+22-forum|34,2210,82,43|Reply
+22-forum|34,955,82,42|Reply
+22-forum|90,1948,82,42|Reply
+22-forum|34,1687,82,42|Reply
+22-forum|54,620,79,38|2.3K
+22-forum|54,40,75,39|9:41
+23-jogo|155,520,770,85|The Whispering Forest
+23-jogo|86,1791,767,52|You carry your father's sword, but not
+23-jogo|83,1854,738,53|his anger. Good. The forest does not
+23-jogo|83,1920,590,59|open its doors to angry men.
+23-jogo|489,1097,463,63|CRITICAL HIT!
+23-jogo|241,931,178,104|-248
+23-jogo|596,2210,349,45|Who told you that?
+23-jogo|94,2210,309,48|I need your help.
+23-jogo|588,205,357,37|Find the healer before
+23-jogo|404,1428,271,42|Hold to climb
+23-jogo|139,1677,213,43|Elder Mara
+23-jogo|586,251,245,35|the moon rises
+23-jogo|587,151,174,42|MAIN QUEST
+23-jogo|778,2061,160,32|Continue
+24-romance|129,164,825,59|Chapter 87: The Weakest Hero
+24-romance|65,1286,857,47|hurt. "I couldn't even survive high school!"
+24-romance|68,844,816,48|'Great,' he thought. 'As if my day couldn't
+24-romance|66,1396,780,48|Then the first pair of eyes blinked, and
+24-romance|66,1218,812,47|"Ten minutes?" He laughed until his ribs
+24-romance|67,291,768,49|The dungeon shook. Dust fell from the
+24-romance|68,360,758,47|ceiling, and somewhere in the dark, a
+24-romance|67,539,774,43|Kai didn't run. He was too tired to run.
+24-romance|64,428,621,50|thousand eyes opened at once.
+24-romance|66,1464,617,48|the laughter died in his throat.
+24-romance|87,1030,673,44|[Hidden quest unlocked: Survive for ten
+24-romance|87,656,609,45|[Ding! You have been noticed by the
+24-romance|67,1574,355,45|To be continued...
+24-romance|86,1098,376,42|minutes. Reward: ???]
+24-romance|66,915,304,47|get any worse.'
+24-romance|87,724,305,45|Dungeon Master.]
+24-romance|693,2220,215,43|Next chapter
+24-romance|205,2220,150,40|Previous
+24-romance|55,40,74,39|9:41
+25-historia|270,1493,548,151,-5.7|NO REGRETS
+25-historia|256,1169,726,76|three months, eleven countries,
+25-historia|321,1236,603,66|and only one lost suitcase
+25-historia|319,339,441,77|I quit my job to
+25-historia|311,434,457,63|travel the world
+25-historia|212,777,416,49|Best decision ever.
+25-historia|361,1805,355,53|Ask me anything
+25-historia|383,1917,310,52|Type something...
+25-historia|54,2239,260,44|Send message
+25-historia|150,71,234,35|lena.travels 3h
+26-tirinha|77,273,406,59|I'm going to sleep
+26-tirinha|601,242,399,60|But first, just one
+26-tirinha|613,1367,373,63|6ood morning!
+26-tirinha|125,100,475,42|manhwalivre.net/ler/cap-12
+26-tirinha|623,1486,359,54|Why do you look
+26-tirinha|116,328,323,60|early tonight!
+26-tirinha|86,1374,387,49|Did you know that
+26-tirinha|653,299,298,58|quick look at
+26-tirinha|166,2136,226,73|3:47 A.M.
+26-tirinha|660,1538,279,53|like a ghost?
+26-tirinha|132,1426,296,52|penguins have
+26-tirinha|678,361,242,55|my phone.
+26-tirinha|206,1473,145,47|knees?
+26-tirinha|36,29,94,37|14:32

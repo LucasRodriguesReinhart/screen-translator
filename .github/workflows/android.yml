@@ -1,0 +1,124 @@
+name: Android
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['android/**', 'src/TelaTradutor.App/Fonts*/**', 'dados/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: android
+
+jobs:
+  # Sem aparelho: o nucleo com o motor e o idioma de verdade, e cada tela desenhada no claro e no escuro.
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Testes do nucleo e das telas
+        run: ./gradlew :nucleo:test :app:testDebugUnitTest --continue
+      - name: Conferir com o analisador do Android
+        if: ${{ !cancelled() }}
+        run: |
+          ./gradlew :app:lintDebug
+          cat app/build/reports/lint-results-debug.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: telas-android
+          path: android/app/build/telas
+
+  aplicativo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      # A mesma chave de testes entre as versoes de experimentar: assim uma instala por cima da outra.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: chave-de-testes-v1
+      - name: Gerar o aplicativo
+        run: ./gradlew :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Tamanho
+        run: |
+          ls -l app/build/outputs/apk/release/*.apk
+          unzip -lv app/build/outputs/apk/release/app-arm64-v8a-release.apk | sort -k3 -n -r | head -25
+      - name: Arrumar para baixar
+        run: |
+          mkdir -p saida
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk saida/TelaTradutor-celular.apk
+          cp app/build/outputs/apk/release/app-universal-release.apk saida/TelaTradutor-qualquer-aparelho.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          path: android/saida/TelaTradutor-celular.apk
+          archive: false
+      - uses: actions/upload-artifact@v7
+        with:
+          path: android/saida/TelaTradutor-qualquer-aparelho.apk
+          archive: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: para-o-aparelho-virtual
+          path: |
+            android/app/build/outputs/apk/debug/app-x86_64-debug.apk
+            android/app/build/outputs/apk/androidTest/debug/*.apk
+            android/app/build/outputs/apk/release/app-x86_64-release.apk
+          retention-days: 3
+
+  # Do Android mais antigo que o aplicativo aceita ao mais novo; o 12 e onde o limite de opacidade das janelas comecou.
+  aparelho:
+    needs: aplicativo
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 31, 36]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: para-o-aparelho-virtual
+          path: android/apks
+      - name: Ligar a virtualizacao
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          python3 -m pip install --quiet --break-system-packages pillow
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: false
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 android/prova/aparelho.py android/apks fotos
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: aparelho-${{ matrix.api }}
+          path: fotos

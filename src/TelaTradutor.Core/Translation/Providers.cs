@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using TelaTradutor.Core.Translation.Local;
 
 namespace TelaTradutor.Core.Translation;
 
@@ -17,6 +18,8 @@ public sealed record TranslationResult(string Text, string? DetectedLanguage)
     public bool Pinned { get; init; }
     /// <summary>Veio do outro servico, a pedido da pessoa ("traduzir de novo"): vale so nesta sessao.</summary>
     public bool OtherEngine { get; init; }
+    /// <summary>A lingua deste texto ainda esta chegando: ele voltou como foi, e vale perguntar de novo depois.</summary>
+    public bool Later { get; init; }
 }
 
 public sealed class TranslationException : Exception
@@ -28,6 +31,8 @@ public sealed class TranslationException : Exception
     /// pergunta (ver TermTranslation), e jogar fora a primeira resposta gastaria a reserva a toa.
     /// </summary>
     public IReadOnlyList<TranslationResult>? Partial { get; init; }
+    /// <summary>A falha e so destes textos (falta o idioma deles): os outros da fila nao precisam esperar.</summary>
+    public bool JustThese { get; init; }
     public TranslationException(string message, bool rateLimited = false, bool badCredentials = false, Exception? inner = null)
         : base(message, inner)
     {
@@ -55,6 +60,8 @@ public interface ITranslationProvider
     /// para o texto inteiro e para consertar a grafia da resposta.
     /// </summary>
     bool AppliesTerms => false;
+    /// <summary>O idioma que esta sendo baixado para traduzir, se ha um.</summary>
+    PackProgress? Downloading => null;
     /// <summary>Ha outro servico na cadeia, para "traduzir de novo".</summary>
     bool HasAlternative => false;
     /// <summary>Pergunta ao servico que nao esta respondendo agora.</summary>
@@ -82,13 +89,25 @@ public static class ProviderCall
 }
 
 /// <summary>
-/// Somente servicos gratuitos. Azure e GoogleCloud ficaram so para ler preferencias
-/// antigas: viram GoogleWeb.
+/// Quem traduz: este computador (o padrao, sem internet) ou um servico gratuito. Azure e GoogleCloud ficaram so para ler
+/// preferencias antigas: viram Local.
 /// </summary>
-public enum ProviderKind { GoogleWeb, DeepL, Azure, GoogleCloud }
+public enum ProviderKind { Local, GoogleWeb, DeepL, Azure, GoogleCloud }
 
 public static class ProviderFactory
 {
+    /// <summary>O tradutor destas preferencias.</summary>
+    public static ITranslationProvider Create(AppSettings s, HttpClient http, LocalEngine engine) => s.Provider == ProviderKind.Local
+        ? new LocalProvider(engine, s.SourceLanguage == "auto" ? null : s.SourceLanguage, s.TargetLanguage)
+        : Create(s.Provider, http, s.GetKey(s.Provider), s.AzureRegion);
+
+    /// <summary>
+    /// Com o tradutor deste computador e a permissao da pessoa, o Google da a segunda opiniao: sozinho (OnlineRefine) ou em
+    /// "Traduzir de novo". Sem reserva: a traducao do MyMemory nao e melhor que a deste computador.
+    /// </summary>
+    public static ITranslationProvider? Second(AppSettings s, HttpClient http) =>
+        s is { Provider: ProviderKind.Local, OnlineConsent: true } ? new GoogleWebProvider(http) : null;
+
     public static ITranslationProvider Create(ProviderKind kind, HttpClient http, string? key, string? region) => kind switch
     {
         ProviderKind.DeepL => new FallbackProvider(new DeepLProvider(http, RequireFree(key)), new GoogleWebProvider(http)),

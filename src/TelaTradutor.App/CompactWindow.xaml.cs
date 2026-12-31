@@ -10,7 +10,7 @@ using BrandIcon = TelaTradutor.App.Icon;
 namespace TelaTradutor.App;
 
 /// <summary>
-/// Barra pequena, sempre visivel, para usar durante o jogo. Nao rouba o foco ao ser
+/// Barra pequena, sempre visivel, para usar por cima do que se le ou joga. Nao rouba o foco ao ser
 /// clicada, lembra onde foi deixada e fica translucida quando ninguem mexe nela.
 /// </summary>
 public partial class CompactWindow : Window
@@ -34,7 +34,7 @@ public partial class CompactWindow : Window
         InitializeComponent();
         if (busy != null) (PowerTip.Works, HideTip.Works, ExpandTip.Works) =
             (!busy.Contains(MainWindow.PowerKeys), !busy.Contains(MainWindow.CaptionKeys), !busy.Contains(MainWindow.CompactKeys));
-        ThemeManager.Dress(Root, plate: true);
+        ThemeManager.Dress(Root);
 
         var area = SystemParameters.WorkArea;
         Left = position?[0] ?? area.Right - 350;
@@ -42,7 +42,7 @@ public partial class CompactWindow : Window
         Loaded += (_, _) => KeepInside();
         SourceInitialized += (_, _) =>
         {
-            // Clicar na barra nao tira o foco do jogo; mesmo assim ela aparece na barra de tarefas.
+            // Clicar na barra nao tira o foco do programa de baixo; mesmo assim ela aparece na barra de tarefas.
             var handle = new WindowInteropHelper(this).Handle;
             SetWindowLongPtr(handle, -20, (IntPtr)((long)GetWindowLongPtr(handle, -20) | Win32.WS_EX_NOACTIVATE | 0x40000));
         };

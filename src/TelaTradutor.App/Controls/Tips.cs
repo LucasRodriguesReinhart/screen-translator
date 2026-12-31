@@ -9,19 +9,13 @@ namespace TelaTradutor.App;
 
 /// <summary>
 /// Onde as dicas abrem: coladas no controle, nunca na ponta do mouse. A distancia e o
-/// VerticalOffset da dica (4 px no tema). Abrem meio segundo depois de o mouse parar.
+/// VerticalOffset da dica (6 px no tema). Abrem meio segundo depois de o mouse parar.
 /// </summary>
 public static class Tips
 {
     static Tips()
     {
         ToolTipService.InitialShowDelayProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(500));
-        // A dica fica fora da arvore do dono: a cor do contorno, que muda na moldura, e buscada onde ela esta pendurada.
-        EventManager.RegisterClassHandler(typeof(ToolTip), ToolTip.OpenedEvent, new RoutedEventHandler((sender, _) =>
-        {
-            var tip = (ToolTip)sender;
-            if (tip.PlacementTarget is FrameworkElement owner) tip.Resources["DicaContorno"] = owner.TryFindResource("DicaContorno");
-        }));
     }
 
     /// <summary>Embaixo do controle, as bordas esquerdas no mesmo prumo; sem lugar embaixo, em cima.</summary>

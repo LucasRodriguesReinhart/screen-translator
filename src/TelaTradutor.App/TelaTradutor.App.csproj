@@ -12,6 +12,10 @@
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <DebugType>embedded</DebugType>
+    <!-- Ja compilado para o processador: sem isto, a abertura e a primeira traducao esperam o .NET compilar cada pedaco. So o que
+         e nosso e das bibliotecas (4 MB): o .NET ja vem assim. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
     <ModelsDir>..\..\models</ModelsDir>
   </PropertyGroup>
   <ItemGroup>
@@ -21,9 +25,14 @@
     <!-- Modelos de OCR embutidos no executavel (Apache-2.0, PaddlePaddle). -->
     <EmbeddedResource Include="$(ModelsDir)\PP-OCRv6_small_det\inference.*;$(ModelsDir)\PP-OCRv6_medium_det\inference.*;$(ModelsDir)\PP-OCRv6_small_rec\inference.*;$(ModelsDir)\PP-OCRv6_medium_rec\inference.*;$(ModelsDir)\korean_*\inference.*;$(ModelsDir)\eslav_*\inference.*;$(ModelsDir)\arabic_*\inference.*"
                       LogicalName="models/$([System.IO.Directory]::GetParent('%(FullPath)').Name)/%(Filename)%(Extension)" />
+    <!-- O tradutor do ingles ja vai junto (nosso, a partir do da Mozilla, MPL 2.0): o programa traduz assim que abre, sem internet. -->
+    <EmbeddedResource Include="..\..\dados\idiomas\*\*"
+                      LogicalName="idiomas/$([System.IO.Directory]::GetParent('%(FullPath)').Name)/%(Filename)%(Extension)" />
     <Resource Include="app.ico" />
-    <!-- Letras da marca (LN Caminho e Archivo, com a licenca OFL) embutidas no executavel. -->
+    <!-- A letra do programa (Inter, com a licenca OFL) embutidas no executavel. -->
     <Resource Include="Fonts\*" />
+    <!-- A pasta Fonts vai tambem no aplicativo de celular, que usa a letra de livro do proprio Android. -->
+    <Resource Include="FontsLivro\*" />
     <InternalsVisibleTo Include="TelaTradutor.Tests" />
   </ItemGroup>
   <ItemGroup>

@@ -21,11 +21,11 @@ public sealed class SpeakerLabels
     public SpeakerLabels(Func<string, bool>? isKnownName = null) => _isKnownName = isKnownName ?? (_ => false);
 
     /// <summary>Agrupa as linhas em trechos, com os rotulos separados e as falas com quem fala.</summary>
-    public List<TextBlock> Group(IReadOnlyList<OcrLine> lines)
+    public List<TextBlock> Group(IReadOnlyList<OcrLine> lines, Func<OcrLine, OcrLine, bool>? apart = null)
     {
-        var blocks = TextGrouper.Group(lines, this);
+        var blocks = TextGrouper.Group(lines, this, apart);
         // O rotulo aprendido agora ja vale para esta mesma leitura.
-        if (Learn(blocks)) blocks = TextGrouper.Group(lines, this);
+        if (Learn(blocks)) blocks = TextGrouper.Group(lines, this, apart);
         Attach(blocks);
         return blocks;
     }

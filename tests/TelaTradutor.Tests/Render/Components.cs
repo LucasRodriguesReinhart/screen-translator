@@ -8,7 +8,7 @@ using TelaTradutor.Core;
 
 namespace TelaTradutor.Tests.Render;
 
-/// <summary>As folhas de componentes: cada peca em cada estado, no vazio e na moldura.</summary>
+/// <summary>As folhas de componentes: cada peca em cada estado, no fundo e sobre a placa escura.</summary>
 internal static class ComponentRender
 {
     private static readonly DependencyPropertyKey Over = Key(typeof(UIElement), "IsMouseOverPropertyKey"), Down = Key(typeof(ButtonBase), "IsPressedPropertyKey"),
@@ -89,11 +89,11 @@ internal static class ComponentRender
             States("Seção", () => Styled(new ToggleButton { Content = "Como funciona" }, "Section")),
         };
         var frame = Page(1090, Buttons());
-        frame.Background = (Brush)Application.Current.FindResource("Moldura");
+        frame.Background = (Brush)Application.Current.FindResource("Placa");
         ThemeManager.Dress(frame);
         frame.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Tinta");
         Shot(sheet, "pecas-botoes", 500, Page(1090, Buttons()));
-        Shot(sheet, "pecas-botoes-moldura", 500, frame);
+        Shot(sheet, "pecas-botoes-placa", 500, frame);
 
         TextBox Text(string value = "", string? glyph = null, bool clear = false)
         {
@@ -138,16 +138,16 @@ internal static class ComponentRender
         var marks = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 14) };
         foreach (double size in new[] { 12.0, 8 })
             foreach (var kind in Enum.GetValues<MarkKind>()) marks.Children.Add(new StateMark { Kind = kind, Width = size, Height = size, Margin = new Thickness(0, 0, 14, 0) });
-        var strip = new Trilha { Short = true, Walking = true, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 14) };
-        var pattern = new Trilha { Walking = true, Width = 276, Height = 172, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 14) };
+        var strip = new Spinner { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 14) };
+        var pattern = new Sketch { Width = 276, Height = 172, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 14) };
         var icons = new WrapPanel();
         foreach (var name in Icons.Names) icons.Children.Add(new App.Icon { Kind = name, Margin = new Thickness(0, 0, 8, 8) });
         Shot(sheet, "pecas-controles", 760,
             Page(380, Text(), Text("floresta", "buscar", clear: true), ringed, wrong, off, password, List(0), over, List(-1), List(0, enabled: false),
                 Entry("Detectar idioma"), Entry("Japonês", selected: true), Entry("Inglês", highlighted: true)),
-            Page(420, Choice("tela:Tela|janela:Janela|regiao:Região"), Choice("tela:Tela|janela:Janela|regiao:Região", enabled: false), Choice("Dia|Noite|Igual ao Windows", fit: true), Choice("—|ele|ela", small: true),
+            Page(420, Choice("tela:Tela|janela:Janela|regiao:Região"), Choice("tela:Tela|janela:Janela|regiao:Região", enabled: false), Choice("Claro|Escuro|Igual ao Windows", fit: true), Choice("—|ele|ela", small: true),
                 Choice("Aparência|Legendas|Tradução", tabs: true), Rail(), Rail(enabled: false), Check(null, false), Check(null, true, ring: true), Check(null, true, enabled: false), Check("Switch", true, ring: true), Check("Switch", false, enabled: false)),
-            Page(360, marks, strip, pattern, new Levels { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 14) }, new ProgressBar { Value = 40, Margin = new Thickness(0, 0, 0, 14) },
+            Page(360, marks, strip, pattern, new ProgressBar { Value = 40, Margin = new Thickness(0, 0, 0, 14) },
                 new Keys { Combo = "Ctrl+Alt+T", Margin = new Thickness(0, 0, 0, 14) }, icons));
     }
 }

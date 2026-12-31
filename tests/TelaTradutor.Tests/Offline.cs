@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
+using System.Runtime.InteropServices;
 using OcrBench;
 using TelaTradutor.App.Overlay;
 using TelaTradutor.Core;
@@ -9,6 +10,7 @@ using TelaTradutor.Core.Capture;
 using TelaTradutor.Core.Context;
 using TelaTradutor.Core.Context.Ai;
 using TelaTradutor.Core.Pipeline;
+using TelaTradutor.Core.Reading;
 using TelaTradutor.Core.Translation;
 using static TelaTradutor.Tests.Program;
 
@@ -53,6 +55,7 @@ public static partial class Offline
             ("rapida-tempo", "Legenda rapida: tempo ate a primeira legenda e ate a que fica, ligada e desligada", FastTimes),
             ("parado", "Tela parada: custo de ficar ligado", Idle),
             ("animado", "Fundo animado com textos fixos", Animated),
+            ("pagina", "Leitor: a foto de uma pagina de livro vira texto corrido", BookPage),
             ("quieta", "Tela parada, e uma fala nova aparece", QuietThenSpeech),
             ("cursor", "Cursor e janelas alheias com a tela de leitura parada", PointerOnly),
             ("pronta", "Traducao que chega com o fundo em movimento", ReadyWhileMoving),
@@ -306,15 +309,33 @@ public static partial class Offline
         Equal(0, halves.Skip(1).Sum(), "pedidos e legendas pela metade a partir da segunda fala");
     }
 
+    /// <summary>
+    /// Os ciclos gastos pelo processo. O tempo de CPU do Windows anda de 15,6 em 15,6 ms, conforme quem estava rodando
+    /// naquele instante: com o programa quase parado, a conta dele e sorte.
+    /// </summary>
     private static double CpuPercent(int milliseconds, Action? during = null)
     {
-        using var p = Process.GetCurrentProcess();
-        var before = p.TotalProcessorTime;
+        double rate = CyclesPerMs.Value;
+        QueryProcessCycleTime(-1, out ulong before);
         var watch = Stopwatch.StartNew();
         if (during != null) during(); else Thread.Sleep(milliseconds);
-        p.Refresh();
-        return (p.TotalProcessorTime - before).TotalMilliseconds / watch.Elapsed.TotalMilliseconds * 100;
+        QueryProcessCycleTime(-1, out ulong after);
+        return (after - before) / rate / watch.Elapsed.TotalMilliseconds * 100;
     }
+
+    /// <summary>Quantos ciclos cabem num milissegundo desta maquina. O maior de varios: quem foi interrompido conta menos.</summary>
+    private static readonly Lazy<double> CyclesPerMs = new(() => Enumerable.Range(0, 12).Max(_ =>
+    {
+        QueryThreadCycleTime(-2, out ulong before);
+        var watch = Stopwatch.StartNew();
+        while (watch.Elapsed.TotalMilliseconds < 5) { }
+        double passed = watch.Elapsed.TotalMilliseconds;
+        QueryThreadCycleTime(-2, out ulong after);
+        return (after - before) / passed;
+    }));
+
+    [DllImport("kernel32.dll")] private static extern bool QueryProcessCycleTime(nint process, out ulong cycles);
+    [DllImport("kernel32.dll")] private static extern bool QueryThreadCycleTime(nint thread, out ulong cycles);
 
     private static PixelBuffer Wide(int offset) => Draw(1920, 1080, g =>
     {
@@ -334,10 +355,39 @@ public static partial class Offline
         // Logo que a tela para, o motor prepara sessoes em segundo plano, uma vez so; depois disso, nada.
         var windows = Enumerable.Range(0, 6).Select(_ => CpuPercent(5000)).ToList();
         Console.WriteLine($"   CPU com a tela parada, a cada 5 s: {string.Join("  ", windows.Select(w => w.ToString("F1")))} (% de um nucleo)");
-        // A media dos ultimos 15 s, e nao a janela do meio: uma sessao sendo recriada de tempos em tempos gastaria so numa
-        // delas. O Windows conta a CPU de 15,6 em 15,6 ms: um unico passo desses numa janela de 5 s ja da 0,31%.
+        // A media dos ultimos 15 s, e nao a janela do meio: uma sessao sendo recriada de tempos em tempos gastaria so numa delas.
         double rest = windows.Skip(3).Average();
         Assert(rest <= 0.30, $"com a tela parada o programa devia ficar perto de 0: {rest:F2}%");
+    }
+
+    /// <summary>O caminho inteiro da foto no Leitor: linhas lidas de verdade, paragrafos refeitos e o nome do capitulo separado.</summary>
+    private static void BookPage()
+    {
+        string[] first = { "Alice was beginning to get very tired of sitting", "by her sister on the bank, and of having nothing", "to do: once or twice she had peeped into the book", "her sister was reading." };
+        string[] second = { "There was nothing so very remarkable in that;", "nor did Alice think it so very much out of the", "way to hear the Rabbit say to itself." };
+        var page = Draw(1100, 1000, g =>
+        {
+            g.Clear(Color.FromArgb(250, 247, 240));
+            using var title = new Font("Georgia", 44, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var body = new Font("Georgia", 34, FontStyle.Regular, GraphicsUnit.Pixel);
+            using var ink = new SolidBrush(Color.FromArgb(40, 36, 32));
+            g.DrawString("Down the Rabbit-Hole", title, ink, 120, 90);
+            for (int i = 0; i < first.Length; i++) g.DrawString(first[i], body, ink, i == 0 ? 160 : 110, 230 + i * 52);
+            for (int i = 0; i < second.Length; i++) g.DrawString(second[i], body, ink, i == 0 ? 160 : 110, 230 + (i + first.Length) * 52);
+        });
+        var settings = new AppSettings { SourceLanguage = "en" };
+        var monitor = new MonitorInfo("TESTE", new RectI(0, 0, page.Width, page.Height), true, 1.0);
+        foreach (bool busy in new[] { false, true })
+        {
+            var watch = Stopwatch.StartNew();
+            var book = PageText.Read(_ocr.ReadImage(page, settings, monitor, busy, default), "pagina");
+            Console.WriteLine($"   {(busy ? "com a tela sendo traduzida" : "com o motor livre")}: {watch.ElapsedMilliseconds} ms");
+            foreach (var piece in book.Pieces) Console.WriteLine($"   [{piece.Kind}] {piece.Text}");
+            Equal("Title Body Body", string.Join(' ', book.Pieces.Select(p => p.Kind)), "partes da pagina");
+            Equal("Down the Rabbit-Hole", book.Pieces[0].Text);
+            Equal(string.Join(' ', first), book.Pieces[1].Text);
+            Equal(string.Join(' ', second), book.Pieces[2].Text);
+        }
     }
 
     private static void Animated()

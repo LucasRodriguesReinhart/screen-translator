@@ -1,101 +1,54 @@
-using System.Windows;
 using System.Windows.Media;
 
 namespace TelaTradutor.App;
 
 /// <summary>
-/// Os icones da marca LN STUDIOS: caixa de 24, traco de 3, so retas, diagonais com a
-/// inclinacao do N. Cada um tem a base (cor do texto) e a parte de luz, a unica que acende.
-/// Os nomes sao os do pacote da marca.
+/// Os icones do programa, numa caixa de 24: tracos finos de ponta redonda, no espirito dos simbolos do iOS, e
+/// partes cheias onde o simbolo pede (tocar, pausar). Todos na cor do texto de quem os contem.
 /// </summary>
 public static class Icons
 {
-    public sealed record Drawing(Geometry Base, Geometry? Light)
-    {
-        private readonly Dictionary<double, GuidelineSet> _guides = new();
+    /// <summary>O traco e a parte cheia; qualquer um dos dois pode faltar.</summary>
+    public sealed record Drawing(Geometry? Stroke, Geometry? Fill);
 
-        /// <summary>
-        /// As retas verticais e horizontais do desenho, na escala pedida: com elas o WPF encosta cada borda
-        /// num pixel inteiro (sem isso os icones de 20 e de 16 saem borrados).
-        /// </summary>
-        public GuidelineSet Guides(double scale)
-        {
-            if (_guides.TryGetValue(scale, out var guides)) return guides;
-            var (xs, ys) = (new SortedSet<double>(), new SortedSet<double>());
-            foreach (var shape in Light == null ? new[] { Base } : new[] { Base, Light })
-                foreach (var figure in PathGeometry.CreateFromGeometry(shape).Figures)
-                {
-                    var points = new List<Point> { figure.StartPoint };
-                    foreach (var segment in figure.Segments)
-                        if (segment is PolyLineSegment many) points.AddRange(many.Points);
-                        else if (segment is LineSegment one) points.Add(one.Point);
-                    for (int i = 0; i < points.Count; i++)
-                    {
-                        var (a, b) = (points[i], points[(i + 1) % points.Count]);
-                        if (Math.Abs(a.X - b.X) < .001 && a.Y != b.Y) xs.Add(a.X * scale);
-                        if (Math.Abs(a.Y - b.Y) < .001 && a.X != b.X) ys.Add(a.Y * scale);
-                    }
-                }
-            guides = new GuidelineSet(xs.ToArray(), ys.ToArray());
-            guides.Freeze();
-            return _guides[scale] = guides;
-        }
-    }
-
-    private static readonly Dictionary<string, (string Base, string Light)> Paths = new()
+    private static readonly Dictionary<string, (string Stroke, string Fill)> Paths = new()
     {
-        ["ajustes"] = ("M2 5.5h9.5v3h-9.5zM18.5 5.5h3.5v3h-3.5zM2 15.5h3.5v3h-3.5zM12.5 15.5h9.5v3h-9.5z", "M12.5 2.5h5v9h-5zM6.5 12.5h5v9h-5z"),
-        ["amigos"] = ("M4 2.5h6.5v6.5h-6.5zM2 11.5h10.5v10.5h-10.5z", "M15.5 6h5v5h-5zM15 13.5h7v8.5h-7z"),
-        ["ampliar"] = ("M2 11L2 22L13 22L13 19L5 19L5 11Z", "M11 5L19 5L19 13L22 13L22 2L11 2Z"),
-        ["aviso"] = ("M8.6 2L15.4 2L19 6.6L19 13.6L22 17.5L2 17.5L5 13.6L5 6.6Z", "M8.8 19.4h6.4v3h-6.4z"),
-        ["baixar"] = ("M2 14.5L2 22L22 22L22 14.5L19 14.5L19 19L5 19L5 14.5Z", "M10.5 1.5h3v6.5h-3zM5.8 8L18.2 8L12 16Z"),
-        ["controle"] = ("M4.4 4.5L19.6 4.5L23.2 19.5L18.6 19.5L15.1 15L8.9 15L5.4 19.5L0.8 19.5ZM7 6.8v1.9h-1.9v2.1h1.9v1.9h2.1v-1.9h1.9v-2.1h-1.9v-1.9zM14 7.2v5h5v-5z", "M14.9 8.1h3.2v3.2h-3.2z"),
-        ["conversa"] = ("M2 2L22 2L22 17L9 17L9 14L19 14L19 5L5 5L5 17.3L9 12.2L9 17L5.1 22L2 22Z", "M8 8h8v3h-8z"),
-        ["convidar"] = ("M4 2.5h6.5v6.5h-6.5zM2 11.5h10.5v10.5h-10.5z", "M17 5L20 5L20 8L23 8L23 11L20 11L20 14L17 14L17 11L14 11L14 8L17 8Z"),
-        ["evento"] = ("M2 4h20v18h-20zM5 7v12h14v-12zM6.4 1.2h3v2.8h-3zM14.6 1.2h3v2.8h-3z", "M11 11h5.8v5.8h-5.8z"),
-        ["itens"] = ("M2 2h8.6v8.6h-8.6zM2 13.4h8.6v8.6h-8.6zM13.4 13.4h8.6v8.6h-8.6z", "M13.4 2h8.6v8.6h-8.6z"),
-        ["jogar"] = ("M2 2L2 22L22 22L22 19L5 19L5 2Z", "M8.6 2L17.9 9L8.6 16Z"),
-        ["local"] = ("M2 2L2 22L22 22L22 19L5 19L5 2Z", "M8.6 2L19.4 2L19.4 9L14 16L8.6 9ZM12.2 4.8v3.6h3.6v-3.6z"),
-        ["loja"] = ("M3 13.6L3 22L21 22L21 13.6L18 13.6L18 19L6 19L6 13.6ZM10.5 13.6h3v5.4h-3z", "M5.1 2L18.9 2L22.4 6.5L22.4 11.2L1.6 11.2L1.6 6.5Z"),
-        ["missao"] = ("M3 2L3 22L13 22L13 19L6 19L6 2Z", "M9 2L22 2L17.4 8L22 14L9 14Z"),
-        ["pausar"] = ("M2 2L2 22L22 22L22 19L5 19L5 2Z", "M8.6 2h4v14h-4zM15.6 2h4v14h-4z"),
-        ["ranking"] = ("M2 2L2 22L22 22L22 19L5 19L5 2Z", "M8 11h3.6v5h-3.6zM13.2 6.5h3.6v9.5h-3.6zM18.4 2h3.6v14h-3.6z"),
-        ["sair"] = ("M12 2L2 2L2 22L12 22L12 19L5 19L5 5L12 5Z", "M8 10.5h6.5v3h-6.5zM14.5 5.8L22.5 12L14.5 18.2Z"),
-        ["som"] = ("M2 8.4L6.2 8.4L11.6 1.5L11.6 22.5L6.2 15.6L2 15.6Z", "M14.4 8h3v8h-3zM19 4.2h3v15.6h-3z"),
-        ["tempo"] = ("M2 2h20v20h-20zM5 5v14h14v-14z", "M9 7L9 15L17 15L17 12L12 12L12 7Z"),
-        ["vitoria"] = ("M2 18.6h20v3.2h-20z", "M2 3.6L7 10L12 3.6L17 10L22 3.6L22 15.6L2 15.6Z"),
-        ["tela"] = ("M2 2L22 2L22 16L2 16ZM5 5L5 13L19 13L19 5ZM6 19L18 19L18 22L6 22Z", "M8 7.5L16 7.5L16 10.5L8 10.5Z"),
-        ["janela"] = ("M2 6L5 6L5 19L19 19L19 6L22 6L22 22L2 22Z", "M2 2L22 2L22 7.5L2 7.5Z"),
-        ["regiao"] = ("M2 2L9 2L9 5L5 5L5 9L2 9ZM15 2L22 2L22 9L19 9L19 5L15 5ZM2 15L5 15L5 19L9 19L9 22L2 22ZM19 15L22 15L22 22L15 22L15 19L19 19Z", "M9 9L15 9L15 15L9 15Z"),
-        ["fechar"] = ("M16.25 4L20.04 4L7.75 20L3.96 20Z", "M3.96 4L7.75 4L20.04 20L16.25 20Z"),
-        ["minimizar"] = ("M4 17L20 17L20 20L4 20Z", ""),
-        ["reduzir"] = ("M2 13L11 13L11 22L8 22L8 16L2 16Z", "M13 2L16 2L16 8L22 8L22 11L13 11Z"),
-        ["seta-direita"] = ("M3 10.5L15 10.5L15 13.5L3 13.5Z", "M14 5.8L22 12L14 18.2Z"),
-        ["seta-esquerda"] = ("M9 10.5L21 10.5L21 13.5L9 13.5Z", "M10 5.8L2 12L10 18.2Z"),
-        ["seta-baixo"] = ("M10.5 3L13.5 3L13.5 15L10.5 15Z", "M5.8 14L18.2 14L12 22Z"),
-        ["seta-cima"] = ("M10.5 9L13.5 9L13.5 21L10.5 21Z", "M5.8 10L18.2 10L12 2Z"),
-        ["v-baixo"] = ("M4.01 6.8L7.8 6.8L12 12.27L16.2 6.8L19.99 6.8L12 17.2Z", ""),
-        ["v-cima"] = ("M4.01 17.2L7.8 17.2L12 11.73L16.2 17.2L19.99 17.2L12 6.8Z", ""),
-        ["v-direita"] = ("M6.8 4.01L6.8 7.8L12.27 12L6.8 16.2L6.8 19.99L17.2 12Z", ""),
-        ["v-esquerda"] = ("M17.2 4.01L17.2 7.8L11.73 12L17.2 16.2L17.2 19.99L6.8 12Z", ""),
-        ["olho"] = ("M9.81 18L14.19 18L22 12L14.19 6L9.81 6L2 12ZM15 15L9 15L9 9L15 9Z", "M10.4 10.4L13.6 10.4L13.6 13.6L10.4 13.6Z"),
-        ["olho-cortado"] = ("M22 12L14.19 6L10.68 6L12.99 9L15 9L15 11.62L17.78 15.24ZM13.32 18L11.01 15L9 15L9 12.38L6.22 8.76L2 12L9.81 18Z", "M2.43 2L6.21 2L21.57 22L17.79 22Z"),
-        ["copiar"] = ("M2 2L15.4 2L15.4 5L5 5L5 15.4L2 15.4Z", "M8.6 8.6L22 8.6L22 22L8.6 22Z"),
-        ["buscar"] = ("M2 14L12.11 14L12.88 15L15 15L15 12.84L14 11.54L14 2L2 2ZM5 11L5 5L11 5L11 11Z", "M18.25 22L22.04 22L14 11.54L14 14L12.11 14Z"),
-        ["lixeira"] = ("M4.5 10.3L7.5 10.3L7.5 19L16.5 19L16.5 10.3L19.5 10.3L19.5 22L4.5 22ZM10.5 10.3L13.5 10.3L13.5 16.2L10.5 16.2Z", "M2 4.5L9 4.5L9 2L15 2L15 4.5L22 4.5L22 7.5L2 7.5Z"),
-        ["adicionar"] = ("M2 2L2 22L22 22L22 19L5 19L5 2Z", "M13.8 2.3L16.8 2.3L16.8 7.5L22 7.5L22 10.5L16.8 10.5L16.8 15.7L13.8 15.7L13.8 10.5L8.6 10.5L8.6 7.5L13.8 7.5Z"),
-        ["editar"] = ("M10.11 2L3.17 2L13.3 15.19L20.23 15.19Z", "M22 17.49L15.07 17.49L18.53 22L22 22Z"),
-        ["confirmar"] = ("M2.1 11L5.89 11L9.4 15.57L18.29 4L22.07 4L9.4 20.5Z", "M9.4 15.57L18.29 4L22.07 4L9.4 20.5Z"),
-        ["mais"] = ("M2 9.6L6.8 9.6L6.8 14.4L2 14.4ZM9.6 9.6L14.4 9.6L14.4 14.4L9.6 14.4Z", "M17.2 9.6L22 9.6L22 14.4L17.2 14.4Z"),
-        ["teclado"] = ("M2 2.9L6.8 2.9L6.8 7.7L2 7.7ZM9.6 2.9L14.4 2.9L14.4 7.7L9.6 7.7ZM17.2 2.9L22 2.9L22 7.7L17.2 7.7ZM2 10.5L6.8 10.5L6.8 15.3L2 15.3ZM9.6 10.5L14.4 10.5L14.4 15.3L9.6 15.3ZM17.2 10.5L22 10.5L22 15.3L17.2 15.3Z", "M2 18.1L22 18.1L22 21.1L2 21.1Z"),
-        ["tema"] = ("M2 2L2.82 2L18.18 22L2 22ZM5 9.76L12.09 19L5 19Z", "M5.82 2L22 2L22 22L21.18 22Z"),
-        ["pasta"] = ("M2 9.3L22 9.3L22 21.5L2 21.5Z", "M2 3L8.5 3L11.19 6.5L2 6.5Z"),
-        ["congelar"] = ("M4.07 4.02L12 10.11L19.93 4.02L19.93 7.8L14.46 12L19.93 16.2L19.93 19.98L12 13.89L4.07 19.98L4.07 16.2L9.54 12L4.07 7.8Z", "M10.5 2L13.5 2L13.5 22L10.5 22Z"),
-        ["contexto"] = ("M2 2L8 2L8 5L5 5L5 19L8 19L8 22L2 22ZM10.8 2L22 2L22 5L10.8 5ZM10.8 19L18 19L18 22L10.8 22Z", "M10.8 10.5L22 10.5L22 13.5L10.8 13.5Z"),
-        ["nomes"] = ("M2 12L7.38 5L22 5L22 19L7.38 19ZM5.78 12L8.85 8L19 8L19 16L8.85 16Z", "M10 10.5L16.2 10.5L16.2 13.5L10 13.5Z"),
-        ["chave-api"] = ("M2 7L12 7L12 17L2 17ZM5 10L5 14L9 14L9 10ZM12 10.5L13 10.5L13 13.5L12 13.5Z", "M12 10.5L22 10.5L22 17.5L19.2 17.5L19.2 13.5L17.2 13.5L17.2 17.5L14.4 17.5L14.4 13.5L12 13.5Z"),
-        ["idioma"] = ("M2 5L10.5 5L10.5 2L13.5 2L13.5 5L22 5L22 8L2 8Z", "M5.81 10.8L9.59 10.8L12 13.94L14.41 10.8L18.19 10.8L13.89 16.4L18.19 22L14.41 22L12 18.86L9.59 22L5.81 22L10.11 16.4Z"),
-        ["cadeado"] = ("M4 11L20 11L20 22L4 22Z", "M6.5 8.2L6.5 2L17.5 2L17.5 8.2L14.5 8.2L14.5 5L9.5 5L9.5 8.2Z"),
+        ["conversa"] = ("M5.5 4H18.5A3 3 0 0 1 21.5 7V14A3 3 0 0 1 18.5 17H12L7.6 20.4V17H5.5A3 3 0 0 1 2.5 14V7A3 3 0 0 1 5.5 4ZM7 8.6H17M7 12.4H13", ""),
+        ["livro"] = ("M12 6.6C10.2 5.1 7.5 4.5 3 4.5V17.7C7.5 17.7 10.2 18.3 12 19.8C13.8 18.3 16.5 17.7 21 17.7V4.5C16.5 4.5 13.8 5.1 12 6.6ZM12 6.6V19.8", ""),
+        ["tempo"] = ("M2.8 12A9.2 9.2 0 1 1 21.2 12A9.2 9.2 0 1 1 2.8 12ZM12 6.8V12L15.6 14.2", ""),
+        ["amigos"] = ("M5.6 7.8A3.4 3.4 0 1 1 12.4 7.8A3.4 3.4 0 1 1 5.6 7.8ZM2.6 19.4C2.6 16 5.3 13.9 9 13.9S15.4 16 15.4 19.4ZM15.4 4.7A3.2 3.2 0 0 1 16.4 10.9M17.6 14.2C20 14.8 21.5 16.6 21.5 19.4H18.6", ""),
+        ["ajustes"] = ("M9.20 5.23Q9.78 4.99 9.96 4.11L10.10 3.44Q10.28 2.56 11.18 2.56L12.82 2.56Q13.72 2.56 13.90 3.44L14.04 4.11Q14.22 4.99 14.80 5.23L14.80 5.23Q15.39 5.48 16.14 4.98L16.71 4.60Q17.46 4.10 18.09 4.74L19.26 5.91Q19.90 6.54 19.40 7.29L19.02 7.86Q18.52 8.61 18.77 9.20L18.77 9.20Q19.01 9.78 19.89 9.96L20.56 10.10Q21.44 10.28 21.44 11.18L21.44 12.82Q21.44 13.72 20.56 13.90L19.89 14.04Q19.01 14.22 18.77 14.80L18.77 14.80Q18.52 15.39 19.02 16.14L19.40 16.71Q19.90 17.46 19.26 18.09L18.09 19.26Q17.46 19.90 16.71 19.40L16.14 19.02Q15.39 18.52 14.80 18.77L14.80 18.77Q14.22 19.01 14.04 19.89L13.90 20.56Q13.72 21.44 12.82 21.44L11.18 21.44Q10.28 21.44 10.10 20.56L9.96 19.89Q9.78 19.01 9.20 18.77L9.20 18.77Q8.61 18.52 7.86 19.02L7.29 19.40Q6.54 19.90 5.91 19.26L4.74 18.09Q4.10 17.46 4.60 16.71L4.98 16.14Q5.48 15.39 5.23 14.80L5.23 14.80Q4.99 14.22 4.11 14.04L3.44 13.90Q2.56 13.72 2.56 12.82L2.56 11.18Q2.56 10.28 3.44 10.10L4.11 9.96Q4.99 9.78 5.23 9.20L5.23 9.20Q5.48 8.61 4.98 7.86L4.60 7.29Q4.10 6.54 4.74 5.91L5.91 4.74Q6.54 4.10 7.29 4.60L7.86 4.98Q8.61 5.48 9.20 5.23ZM8.9 12A3.1 3.1 0 1 1 15.1 12A3.1 3.1 0 1 1 8.9 12Z", ""),
+        ["diagnostico"] = ("M2.5 12.4H6.6L9.2 5.4L14 18.8L16.6 12.4H21.5", ""),
+        ["buscar"] = ("M3.7 10.6A6.9 6.9 0 1 1 17.5 10.6A6.9 6.9 0 1 1 3.7 10.6ZM15.7 15.7L21 21", ""),
+        ["chave-api"] = ("M3.6 16.2A4.2 4.2 0 1 1 12 16.2A4.2 4.2 0 1 1 3.6 16.2ZM10.8 13.2L20 4M16.2 7.8L19.4 11M13.4 10.6L15.6 12.8", ""),
+        ["copiar"] = ("M11.2 8.6H18A2.6 2.6 0 0 1 20.6 11.2V18A2.6 2.6 0 0 1 18 20.6H11.2A2.6 2.6 0 0 1 8.6 18V11.2A2.6 2.6 0 0 1 11.2 8.6ZM5.6 15.4H5.4A2 2 0 0 1 3.4 13.4V5.4A2 2 0 0 1 5.4 3.4H13.4A2 2 0 0 1 15.4 5.4V5.6", ""),
+        ["colar"] = ("M8.4 4.8H7A2.4 2.4 0 0 0 4.6 7.2V18.6A2.4 2.4 0 0 0 7 21H17A2.4 2.4 0 0 0 19.4 18.6V7.2A2.4 2.4 0 0 0 17 4.8H15.6M9.7 2.9H14.3A1.3 1.3 0 0 1 15.6 4.2V5.5A1.3 1.3 0 0 1 14.3 6.8H9.7A1.3 1.3 0 0 1 8.4 5.5V4.2A1.3 1.3 0 0 1 9.7 2.9ZM8.4 11.6H15.6M8.4 15.6H13", ""),
+        ["lixeira"] = ("M3.8 6.4H20.2M9 6.2V4.6A1.4 1.4 0 0 1 10.4 3.2H13.6A1.4 1.4 0 0 1 15 4.6V6.2M5.8 6.6L6.6 18.8A2.2 2.2 0 0 0 8.8 20.8H15.2A2.2 2.2 0 0 0 17.4 18.8L18.2 6.6M10.1 10.4V16.8M13.9 10.4V16.8", ""),
+        ["fechar"] = ("M6 6L18 18M18 6L6 18", ""),
+        ["minimizar"] = ("M5.4 12H18.6", ""),
+        ["ampliar"] = ("M13.6 10.4L20 4M14.4 4H20V9.6M10.4 13.6L4 20M9.6 20H4V14.4", ""),
+        ["reduzir"] = ("M20.4 3.6L14 10M14 4.6V10H19.4M3.6 20.4L10 14M10 19.4V14H4.6", ""),
+        ["olho"] = ("M2.5 12C4.7 8 8.1 5.9 12 5.9S19.3 8 21.5 12C19.3 16 15.9 18.1 12 18.1S4.7 16 2.5 12ZM8.9 12A3.1 3.1 0 1 1 15.1 12A3.1 3.1 0 1 1 8.9 12Z", ""),
+        ["olho-cortado"] = ("M9.2 6.3C10.1 6 11 5.9 12 5.9C15.9 5.9 19.3 8 21.5 12C20.8 13.3 19.9 14.4 18.9 15.3M15.4 17.5C14.3 17.9 13.2 18.1 12 18.1C8.1 18.1 4.7 16 2.5 12C3.5 10.2 4.7 8.8 6.2 7.8M14.1 14.3A3.1 3.1 0 0 1 9.8 9.8M4 4L20 20", ""),
+        ["jogar"] = ("", "M7.4 5.1V18.9A1.3 1.3 0 0 0 9.4 20L20 13.1A1.3 1.3 0 0 0 20 10.9L9.4 4A1.3 1.3 0 0 0 7.4 5.1Z"),
+        ["pausar"] = ("", "M7.5 4.4H8.9A1.3 1.3 0 0 1 10.2 5.7V18.3A1.3 1.3 0 0 1 8.9 19.6H7.5A1.3 1.3 0 0 1 6.2 18.3V5.7A1.3 1.3 0 0 1 7.5 4.4ZM15.1 4.4H16.5A1.3 1.3 0 0 1 17.8 5.7V18.3A1.3 1.3 0 0 1 16.5 19.6H15.1A1.3 1.3 0 0 1 13.8 18.3V5.7A1.3 1.3 0 0 1 15.1 4.4Z"),
+        ["parar"] = ("", "M8.2 5.6H15.8A2.6 2.6 0 0 1 18.4 8.2V15.8A2.6 2.6 0 0 1 15.8 18.4H8.2A2.6 2.6 0 0 1 5.6 15.8V8.2A2.6 2.6 0 0 1 8.2 5.6Z"),
+        ["tela"] = ("M5.1 3.8H18.9A2.6 2.6 0 0 1 21.5 6.4V14.2A2.6 2.6 0 0 1 18.9 16.8H5.1A2.6 2.6 0 0 1 2.5 14.2V6.4A2.6 2.6 0 0 1 5.1 3.8ZM8.4 20.4H15.6M12 17V20.4", ""),
+        ["janela"] = ("M5.3 4H18.7A2.8 2.8 0 0 1 21.5 6.8V17.2A2.8 2.8 0 0 1 18.7 20H5.3A2.8 2.8 0 0 1 2.5 17.2V6.8A2.8 2.8 0 0 1 5.3 4ZM2.5 9H21.5", "M4.95 6.5A0.95 0.95 0 1 1 6.85 6.5A0.95 0.95 0 1 1 4.95 6.5ZM7.95 6.5A0.95 0.95 0 1 1 9.85 6.5A0.95 0.95 0 1 1 7.95 6.5Z"),
+        ["regiao"] = ("M3.4 8V6A2.6 2.6 0 0 1 6 3.4H8M16 3.4H18A2.6 2.6 0 0 1 20.6 6V8M20.6 16V18A2.6 2.6 0 0 1 18 20.6H16M8 20.6H6A2.6 2.6 0 0 1 3.4 18V16M8 9.8H16M8 14.2H13", ""),
+        ["imagem"] = ("M5.3 4H18.7A2.8 2.8 0 0 1 21.5 6.8V17.2A2.8 2.8 0 0 1 18.7 20H5.3A2.8 2.8 0 0 1 2.5 17.2V6.8A2.8 2.8 0 0 1 5.3 4ZM3 17.2L8.4 11.8L13 16.4L15.8 13.6L21 18.4M14.1 8.8A1.5 1.5 0 1 1 17.1 8.8A1.5 1.5 0 1 1 14.1 8.8Z", ""),
+        ["som"] = ("M3.4 9.6V14.4H6.6L11.4 18.4V5.6L6.6 9.6ZM15 9A4.3 4.3 0 0 1 15 15M17.8 6.2A8.2 8.2 0 0 1 17.8 17.8", ""),
+        ["letras"] = ("M2.6 18.4L6.4 8.8L10.2 18.4M3.9 15.2H8.9M11.6 18.4L16.6 5.4L21.6 18.4M13.3 14.2H19.9", ""),
+        ["lista"] = ("M9 6.2H20.4M9 12H20.4M9 17.8H20.4", "M3.4 6.2A1.3 1.3 0 1 1 6 6.2A1.3 1.3 0 1 1 3.4 6.2ZM3.4 12A1.3 1.3 0 1 1 6 12A1.3 1.3 0 1 1 3.4 12ZM3.4 17.8A1.3 1.3 0 1 1 6 17.8A1.3 1.3 0 1 1 3.4 17.8Z"),
+        ["seta-direita"] = ("M4 12H20M13.6 5.6L20 12L13.6 18.4", ""),
+        ["v-baixo"] = ("M6.2 9.2L12 15L17.8 9.2", ""),
+        ["v-esquerda"] = ("M14.8 6.2L9 12L14.8 17.8", ""),
+        ["v-direita"] = ("M9.2 6.2L15 12L9.2 17.8", ""),
+        ["v-cima"] = ("M6.2 14.8L12 9L17.8 14.8", ""),
+        ["v-duplo"] = ("M7.6 9.4L12 5L16.4 9.4M7.6 14.6L12 19L16.4 14.6", ""),
+        ["adicionar"] = ("M12 5V19M5 12H19", ""),
+        ["aprender"] = ("M2.6 9.2L12 4.8L21.4 9.2L12 13.6ZM6.4 11.2V16C6.4 17.6 9 19 12 19S17.6 17.6 17.6 16V11.2M21.4 9.4V15", ""),
+        ["confirmar"] = ("M4.8 12.8L9.8 17.8L19.4 6.6", ""),
     };
 
     private static readonly Dictionary<string, Drawing> Parsed = new();
@@ -105,12 +58,13 @@ public static class Icons
     public static Drawing Get(string name)
     {
         if (Parsed.TryGetValue(name, out var drawing)) return drawing;
-        var (b, light) = Paths[name];
-        return Parsed[name] = new Drawing(Frozen(b), light.Length == 0 ? null : Frozen(light));
+        var (stroke, fill) = Paths[name];
+        return Parsed[name] = new Drawing(Frozen(stroke), Frozen(fill));
     }
 
-    private static Geometry Frozen(string path)
+    private static Geometry? Frozen(string path)
     {
+        if (path.Length == 0) return null;
         var geometry = Geometry.Parse(path);
         geometry.Freeze();
         return geometry;

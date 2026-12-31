@@ -15,9 +15,16 @@ public sealed class OcrLine
     public required float Confidence { get; init; }
     public required float DetectionScore { get; init; }
     public bool Vertical { get; init; }
+    /// <summary>Escrita inclinada, como um grito de quadrinho: a caixa reta em volta dela e bem mais alta que a linha.</summary>
+    public bool Leans => !Vertical && Math.Abs(Box.Angle) > 0.05f;
+    /// <summary>A altura da linha, sem o que a inclinacao soma.</summary>
+    public int Tall => Leans ? Math.Min(Bounds.H, (int)MathF.Round(Box.Height)) : Bounds.H;
     /// <summary>Uma casa de grade de letras (tela de digitar nome).</summary>
     public bool GridCell { get; init; }
     public OcrScript Script { get; init; } = OcrScript.Universal;
+    /// <summary>O balao em que a linha esta, e o tamanho da nossa letra que parece igual a dela (0 = nao se mediu). Ver TextGrouper.Look.</summary>
+    public Layout.Balloon? Balloon { get; set; }
+    public float Letter { get; set; }
 }
 
 public sealed record OcrOptions

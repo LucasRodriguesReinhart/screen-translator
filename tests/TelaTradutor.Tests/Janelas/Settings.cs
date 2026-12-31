@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation.Peers;
@@ -10,6 +11,7 @@ using TelaTradutor.Core.Layout;
 using TelaTradutor.Core.Ocr;
 using TelaTradutor.Core.Pipeline;
 using TelaTradutor.Core.Translation;
+using TelaTradutor.Core.Translation.Local;
 using static TelaTradutor.Tests.HiddenWindows;
 using static TelaTradutor.Tests.Program;
 
@@ -144,8 +146,8 @@ internal static class SettingsScenarios
                 var excluded = Named<TextBox>(page, "Excluded");
                 void Change()
                 {
-                    // Como a pessoa faria: escolhe Noite, a luz violeta, solta a abertura, mexe na letra e na lista.
-                    Find<RadioButton>(theme).First(b => b.Content as string == "Noite").IsChecked = true;
+                    // Como a pessoa faria: escolhe Escuro, a cor roxa, solta a abertura, mexe na letra e na lista.
+                    Find<RadioButton>(theme).First(b => b.Content as string == "Escuro").IsChecked = true;
                     ((RadioButton)lights.Children[(int)AccentColor.Violet]).IsChecked = true;
                     intro.IsChecked = false;
                     scale.Value = 1.4;
@@ -158,7 +160,7 @@ internal static class SettingsScenarios
                 Assert(page.Dirty, "o rascunho mudou");
                 Equal(Visibility.Visible, Bar(page), "descartar e salvar aparecem");
                 Equal(1, pending, "avisa uma vez que ha mudanca por salvar");
-                Equal("Violeta", Named<System.Windows.Documents.Run>(page, "LightName").Text, "o nome da luz escolhida");
+                Equal("Roxo", Named<System.Windows.Documents.Run>(page, "LightName").Text, "o nome da luz escolhida");
                 Assert(ThemeManager.IsDark, "o tema muda na hora, antes de salvar");
                 Equal(ThemeManager.Light(AccentColor.Violet), ((SolidColorBrush)Application.Current.FindResource("Luz")).Color, "a luz muda na hora");
                 Equal(AppTheme.Light, service.Current.Theme, "nada vale ate salvar");
@@ -308,9 +310,53 @@ internal static class SettingsScenarios
                 Equal(before, Top(), "rolar nao leva a previa");
                 Window.GetWindow(page)!.Width = 588;
                 Pump(60);
-                Equal(72.0, preview.ActualHeight, "na janela estreita, 72 px");
-                Equal(Visibility.Collapsed, text.Visibility, "e o texto da barra nao cabe");
+                remember.IsChecked = false;
+                Pump(60);
+                Assert(preview.ActualHeight == 96 && preview.ActualWidth <= 588 && text.IsVisible && !Tips.IsCut(text), "na janela estreita a previa e o texto da barra cabem");
             });
+            bench.NoErrors();
+        });
+
+        Test("ajustes: os idiomas deste computador baixam, mostram o andamento e podem ser apagados", () =>
+        {
+            var folder = Path.Combine(bench.Temp, "idiomas");
+            using var http = new HttpClient(new Refusing(System.Net.HttpStatusCode.ServiceUnavailable));
+            var store = new LanguagePackStore(folder, http, LocalTranslationTests.RealLanguages) { RetryWaits = [] };
+            var list = new LanguageList();
+            (int Ready, int All) counted = (0, 0);
+            list.Counted += (ready, all) => counted = (ready, all);
+            list.Show(store, "pt-BR");
+            var window = Host(list);
+            window.Show();
+            Pump(60);
+            var rows = list.Children.OfType<Border>().ToList();
+            Assert(rows.Count > 10 && counted == (1, rows.Count), $"{rows.Count} linguas, {counted}");
+            int Row(string code) => LangOption.Sources.Where(l => l.Code is not ("auto" or "pt" or "pt-BR")).Select(l => l.Code).ToList().IndexOf(code);
+            int english = Row("en"), spanish = Row("es");
+            string Said(int row) => string.Join("|", Find<TextBlock>(rows[row]).Where(t => t.IsVisible).Select(t => t.Text));
+            Button Of(int row, string text) => Find<Button>(rows[row]).Single(b => (string)b.Content == text);
+            Assert(Said(english).Contains("Já vem com o programa") && !Of(english, "Apagar").IsVisible, Said(english));
+            Assert(Said(spanish).Contains(" MB") && Of(spanish, "Baixar").IsVisible, Said(spanish));
+            // Sem internet: diz na linha e deixa tentar de novo, sem derrubar nada.
+            Click(Of(spanish, "Baixar"));
+            for (int i = 0; i < 40 && !Find<Button>(rows[spanish]).Any(b => (string)b.Content == "Tentar de novo"); i++) Pump(50);
+            Assert(Of(spanish, "Tentar de novo").IsVisible, Said(spanish));
+            // O idioma chega (aqui, posto na pasta) e a linha acompanha.
+            foreach (var file in LanguagePack.Route("es", "en")!.Single().Files)
+            {
+                Directory.CreateDirectory(Path.Combine(folder, "es-en"));
+                using var made = File.Create(Path.Combine(folder, "es-en", file.FileName));
+                made.SetLength(file.Bytes);
+            }
+            list.Show(store, "fr");
+            list.Show(store, "pt-BR");
+            Pump(60);
+            rows = list.Children.OfType<Border>().ToList();
+            Assert(Said(spanish).Contains("Pronto") && counted.Ready == 2, Said(spanish));
+            Click(Of(spanish, "Apagar"));
+            Pump(60);
+            Assert(counted.Ready == 1 && Of(spanish, "Baixar").IsVisible, "apagado");
+            window.Close();
             bench.NoErrors();
         });
 
@@ -318,6 +364,7 @@ internal static class SettingsScenarios
         {
             var file = Path.Combine(bench.Temp, "servico.json");
             var service = new SettingsService(file);
+            service.Current.Provider = ProviderKind.GoogleWeb;
             service.Current.OnlineConsent = true;
             service.Save();
             With(service, page =>
@@ -328,7 +375,7 @@ internal static class SettingsScenarios
                 var note = Named<FrameworkElement>(page, "ProviderNote");
                 Equal(Visibility.Collapsed, Named<FrameworkElement>(page, "KeyPanel").Visibility, "o Google gratuito nao pede chave");
                 Equal(Visibility.Collapsed, note.Visibility, "sem trocar de servico, nenhum aviso");
-                provider.SelectedIndex = 1;
+                provider.SelectedIndex = 2;
                 Equal(Visibility.Visible, Named<FrameworkElement>(page, "KeyPanel").Visibility, "o DeepL pede a chave");
                 Equal(Visibility.Visible, note.Visibility, "trocar de servico avisa que a permissao sera pedida de novo");
                 Named<PasswordBox>(page, "ApiKey").Password = "chave-de-teste:fx";
@@ -339,8 +386,8 @@ internal static class SettingsScenarios
                 Equal(Visibility.Collapsed, note.Visibility, "gravado, o aviso some");
                 Assert(Named<CheckBox>(page, "Consent").IsChecked == false, "a chave da permissao mostra o que ficou gravado");
                 // Voltar ao Google e ao DeepL de novo: a chave digitada continua la.
-                provider.SelectedIndex = 0;
                 provider.SelectedIndex = 1;
+                provider.SelectedIndex = 2;
                 Equal("chave-de-teste:fx", Named<PasswordBox>(page, "ApiKey").Password, "a chave fica guardada por servico");
                 Assert(!page.Dirty, "ir e voltar nao muda nada");
             });
@@ -349,6 +396,45 @@ internal static class SettingsScenarios
             Equal(false, stored.OnlineConsent, "servico novo, permissao nova");
             Equal("chave-de-teste:fx", stored.GetKey(ProviderKind.DeepL), "chave gravada");
             Assert(!File.ReadAllText(file).Contains("chave-de-teste"), "chave em texto puro no disco");
+            bench.NoErrors();
+        });
+
+        Test("ajustes: a permissao de treino mostra o caderno, e retira-la apaga tudo", () =>
+        {
+            var service = new SettingsService(Path.Combine(bench.Temp, "treino.json"));
+            var book = new TrainingNotebook(Path.Combine(bench.Temp, "caderno.txt"));
+            var page = new SettingsPage(service) { Notebook = () => book };
+            var window = Host(page);
+            window.Show();
+            page.OpenPage(5);
+            page.Enter();
+            Pump(80);
+            var training = Named<CheckBox>(page, "Training");
+            var panel = Named<FrameworkElement>(page, "NotebookPanel");
+            Assert(training.IsChecked == false && panel.Visibility == Visibility.Collapsed, "de fabrica nao ha caderno");
+            Click(training);
+            training.IsChecked = true;
+            Assert(page.Dirty && panel.Visibility == Visibility.Collapsed, "so vale depois de salvar");
+            Click(Named<Button>(page, "Save"));
+            Pump(60);
+            Assert(service.Current.Training && panel.Visibility == Visibility.Visible, "salvo, o caderno aparece");
+            Equal("Caderno vazio", Named<System.Windows.Controls.TextBlock>(page, "NotebookCount").Text);
+            Assert(!Named<Button>(page, "NotebookSend").IsVisible, "vazio, nao ha o que enviar");
+            book.Correct(new Lesson("I overslept", "Esquentei demais", "Perdi a hora", "en", "pt-BR"));
+            page.Enter();
+            Pump(60);
+            Equal("Caderno com 1 trecho", Named<System.Windows.Controls.TextBlock>(page, "NotebookCount").Text);
+            Assert(Named<Button>(page, "NotebookSend").IsVisible && File.Exists(book.Path), "da para ver, enviar e apagar");
+            training.IsChecked = false;
+            Click(Named<Button>(page, "Save"));
+            Pump(60);
+            Assert(!service.Current.Training && !File.Exists(book.Path) && panel.Visibility == Visibility.Collapsed, "retirada a permissao, o arquivo nao existe mais");
+            Equal("O caderno de treino foi apagado.", Named<Notice>(page, "NotebookNotice").Text);
+            Legal.Document? asked = null;
+            page.ReadRequested += which => asked = which;
+            Click(Find<Button>(page).Single(b => b.Content as string == "Termos de uso"));
+            Equal(Legal.Document.Terms, asked);
+            window.Close();
             bench.NoErrors();
         });
 
@@ -431,7 +517,7 @@ internal static class SettingsScenarios
                 page.ShowShortcuts(new[] { "Ctrl+Alt+M" });
                 Equal(3, shortcuts.Children.Count, "atalhos");
                 Equal("Ctrl+Alt+M: Trocar entre a janela e a barra compacta, em uso por outro programa", Said(2));
-                Assert(Find<TextBlock>(shortcuts).Any(block => block.Text == "Em uso por outro programa. Feche-o e abra o TelaTradutor de novo."), "o aviso diz o que fazer");
+                Assert(Find<TextBlock>(shortcuts).Any(block => block.Text == "Em uso por outro programa. Feche-o e abra o Tela Tradutor de novo."), "o aviso diz o que fazer");
                 Assert(!Said(0).Contains("em uso"), "so o atalho ocupado muda: " + Said(0));
             });
             Assert(!File.Exists(file), "nada foi gravado");

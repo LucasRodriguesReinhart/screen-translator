@@ -14,13 +14,13 @@ namespace TelaTradutor.App;
 
 /// <summary>
 /// Tudo o que foi traduzido nesta sessao, com busca e copia. Na linha escolhida da para corrigir a traducao
-/// (vale neste jogo daqui em diante), pedir outra ou tirar a correcao.
+/// (vale para a mesma obra daqui em diante), pedir outra ou tirar a correcao.
 /// </summary>
 public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChanged
 {
     private readonly HistoryLog _history;
     private readonly ListCollectionView _view;
-    // A troca de pagina leva 0,28 s: o cursor so aparece com a busca parada e inteira a vista.
+    // A troca de pagina leva 0,28 s ate parar: o cursor so aparece com a busca parada e inteira a vista.
     private readonly DispatcherTimer _entrance = new() { Interval = TimeSpan.FromMilliseconds(280) };
 
     private readonly GameContext? _game;
@@ -36,7 +36,6 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
         (_history, _game, _translate) = (history, game, translate);
         _view = new ListCollectionView(history.Entries);
         List.ItemsSource = _view;
-        Widest.Limit(List);
         ((INotifyCollectionChanged)history.Entries).CollectionChanged += (_, e) => { Follow(e); Dispatcher.BeginInvoke(Refresh); };
         if (game != null) game.Changed += ShowChosen;
         _entrance.Tick += (_, _) =>
@@ -76,10 +75,15 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
 
     public bool CanCorrect => _game != null;
     public bool Editing => _editing;
-    public bool CanTranslateAgain => _on && !_working;
-    public string? AgainTip => !_on ? "Ligue a tradução para traduzir de novo." : Reserve == null ? null : $"Pode enviar o texto ao {Reserve()}, o serviço de reserva.";
+    public bool CanTranslateAgain => _on && !_working && !Alone;
+    /// <summary>So ha o tradutor deste computador, que da sempre a mesma resposta.</summary>
+    private bool Alone => Reserve != null && Reserve() == null;
+    public string? AgainTip => Alone ? "Pede a tradução ao Google. Para usar, permita o envio dos textos em Ajustes > Privacidade."
+        : !_on ? "Ligue a tradução para traduzir de novo." : Reserve == null ? null : $"Pode enviar o texto ao {Reserve()}.";
     /// <summary>O nome do outro servico, que "Traduzir de novo" tambem procura.</summary>
-    internal Func<string>? Reserve { get; init; }
+    internal Func<string?>? Reserve { get; init; }
+    /// <summary>Uma correcao foi guardada (o texto certo) ou desfeita (null).</summary>
+    internal Action<HistoryEntry, string?>? Learned { get; init; }
     public Visibility AgainVisibility => _corrected ? Visibility.Collapsed : Visibility.Visible;
     public Visibility UncorrectVisibility => _corrected ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>A correcao em andamento. Fica aqui, e nao no campo: a linha pode ser redesenhada enquanto a pessoa escreve.</summary>
@@ -187,6 +191,7 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
             return;
         }
         _editing = false;
+        Learned?.Invoke(entry, text);
         _history.Rewrite(entry, text, entry.Before ?? entry.Translation);
         ShowChosen();
         Notice.Say("Correção guardada.");
@@ -200,6 +205,7 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
             Notice.Say(problem, problem: true);
             return;
         }
+        Learned?.Invoke(entry, null);
         if (entry.Before is { } before) _history.Rewrite(entry, before, null);
         ShowChosen();
         // De uma sessao anterior nao se sabe a traducao que havia: pede outra, se der.
@@ -252,8 +258,8 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
     {
         int count = _view.Count, total = _history.Entries.Count;
         bool filtered = _view.Filter != null;
-        CountLabel.Text = total == 0 ? "A lista some quando você fecha o programa."
-            : filtered ? $"{count} de {total}" : $"{total} {(total == 1 ? "texto" : "textos")} nesta sessão";
+        CountLabel.Text = total == 0 ? ""
+            : filtered ? $"{count} de {total}" : $"{total} {(total == 1 ? "texto" : "textos")} · a lista some ao fechar o programa";
         // Limpar apaga tudo mesmo com a busca, e copiar leva so o que ela mostra: os rotulos dizem quantos.
         ClearAll.Content = filtered && total > 1 ? $"Limpar os {total}" : "Limpar";
         CopyAll.Content = !filtered || count == 0 ? "Copiar tudo" : count == 1 ? "Copiar 1 texto" : $"Copiar os {count}";
@@ -261,9 +267,9 @@ public partial class HistoryPage : UserControl, IShellPage, INotifyPropertyChang
         ClearAll.IsEnabled = total > 0;
         Rows.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
         Empty.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Pattern.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyTitle.Text = total == 0 ? "NADA POR AQUI AINDA" : "NENHUM TEXTO ENCONTRADO";
-        EmptyText.Text = total == 0 ? "Ligue a tradução e os textos da tela aparecem nesta lista." : "Tente outra palavra, no original ou na tradução.";
+        EmptyIcon.Kind = total == 0 ? "tempo" : "buscar";
+        EmptyTitle.Text = total == 0 ? "Nada por aqui ainda" : "Nenhum texto encontrado";
+        EmptyText.Text = total == 0 ? "O que você traduzir aparece nesta lista, para reler, copiar ou corrigir." : "Tente outra palavra, no original ou na tradução.";
     }
 
     private void CopyRow(HistoryEntry entry) => Notice.Copy(entry.Original + Environment.NewLine + entry.Translation);

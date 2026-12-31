@@ -144,31 +144,44 @@ public sealed class LayeredWindow : IDisposable
     }
 
     /// <summary>Copia um bloco ja composto (0x00RRGGBB por pixel) para o quadro.</summary>
-    public void Copy(int[] pixels, RectI area)
+    /// <param name="through">O que e transparente nele deixa como esta o que ja havia ali: a caixa de um balao pode passar por cima da de outro.</param>
+    public void Copy(int[] pixels, RectI area, bool through = false)
     {
-        for (int y = 0; y < area.H; y++) CopyRow(pixels, area, y, 0, area.W);
+        for (int y = 0; y < area.H; y++)
+            if (through) CopyParts(pixels, area, y);
+            else CopyRow(pixels, area, y, 0, area.W);
     }
 
-    /// <summary>
-    /// Copia a faixa que o corte do N descobre ao andar de um ponto a outro (0 = nada, 1 = tudo)
-    /// e devolve a area que mudou. A borda desce para a direita, como a diagonal do N.
-    /// </summary>
-    public RectI CopyCut(int[] pixels, RectI area, double from, double to, bool rightToLeft)
+    /// <summary>So os pedacos da linha que tem cor.</summary>
+    private void CopyParts(int[] pixels, RectI area, int row)
     {
-        double lean = Cut.Slope * area.H, sweep = area.W + lean;
-        int left = area.W, right = 0;
+        var line = pixels.AsSpan(row * area.W, area.W);
+        for (int start = 0; start < line.Length;)
+        {
+            int length = line[start..].IndexOf(KeyColor);
+            if (length < 0) length = line.Length - start;
+            if (length > 0) CopyRow(pixels, area, row, start, start + length);
+            start += length;
+            int skip = start < line.Length ? line[start..].IndexOfAnyExcept(KeyColor) : 0;
+            start = skip < 0 ? line.Length : start + skip;
+        }
+    }
+
+    /// <summary>Copia a mistura de dois desenhos do mesmo tamanho (0 = o primeiro, 1 = o segundo). O que e transparente no segundo ja comeca assim.</summary>
+    public void CopyMix(int[] from, int[] to, RectI area, double amount, bool through = false)
+    {
+        uint part = (uint)Math.Clamp(Math.Round(amount * 256), 0, 256), rest = 256 - part;
+        var row = new int[area.W];
         for (int y = 0; y < area.H; y++)
         {
-            int Edge(double at) => Math.Clamp((int)Math.Round(rightToLeft ? area.W - sweep * at + Cut.Slope * y : sweep * at - lean + Cut.Slope * y), 0, area.W);
-            int start = Edge(rightToLeft ? to : from), end = Edge(rightToLeft ? from : to);
-            // No fim, a linha inteira: o arredondamento nao pode deixar um pixel do original a vista.
-            if (to >= 1) (start, end) = rightToLeft ? (0, end) : (start, area.W);
-            if (start >= end) continue;
-            CopyRow(pixels, area, y, start, end);
-            left = Math.Min(left, start);
-            right = Math.Max(right, end);
+            for (int x = 0; x < row.Length; x++)
+            {
+                uint a = (uint)from[y * area.W + x], b = (uint)to[y * area.W + x];
+                uint mixed = ((a & 0xFF00FF) * rest + (b & 0xFF00FF) * part >> 8 & 0xFF00FF) | ((a & 0xFF00) * rest + (b & 0xFF00) * part >> 8 & 0xFF00);
+                row[x] = b == KeyColor ? KeyColor : mixed == KeyColor ? 0 : (int)mixed;
+            }
+            Copy(row, area with { Y = area.Y + y, H = 1 }, through);
         }
-        return right > left ? new RectI(area.X + left, area.Y, right - left, area.H) : default;
     }
 
     private unsafe void CopyRow(int[] pixels, RectI area, int row, int start, int end)

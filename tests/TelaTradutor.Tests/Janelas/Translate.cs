@@ -38,13 +38,13 @@ internal static class TranslateScenarios
         {
             var service = new SettingsService(Path.Combine(bench.Temp, "medidas.json"));
             var (page, window) = Open(bench, service);
-            // Sem a borda de redimensionar, a pagina tem o tamanho pedido.
-            window.ResizeMode = ResizeMode.NoResize;
+            // O tamanho e da pagina, e nao da janela: o Windows nao deixa uma janela passar do monitor.
+            (page.HorizontalAlignment, page.VerticalAlignment) = (HorizontalAlignment.Left, VerticalAlignment.Top);
             window.Show();
-            // Largura e altura da janela inteira; coluna esquerda, onde comeca a direita, previa e titulo.
-            foreach (var (width, height, expected) in new[] { (940.0, 600.0, "348|420|276x172|40"), (800, 540, "332|388|168x105|34"), (1280, 800, "348|420|480x300|40") })
+            // Largura e altura da janela inteira; escolha do modo, onde comeca a previa, tamanho dela e titulo.
+            foreach (var (width, height, expected) in new[] { (980.0, 660.0, "343|383|347x184|33"), (800, 540, "310|350|200x106|28"), (1280, 800, "400|440|590x313|33") })
             {
-                (window.Width, window.Height) = (width - 212, height - 104);
+                (page.Width, page.Height) = (width - MainWindow.Side, height - 92);
                 Pump(60);
                 var preview = Named<FrameworkElement>(page, "Frame");
                 Equal(expected, FormattableString.Invariant($"{Named<FrameworkElement>(page, "ModeBox").ActualWidth}|{preview.TranslatePoint(new Point(0, 0), page).X}|{preview.ActualWidth}x{preview.ActualHeight}|{Named<TextBlock>(page, "TitleText").FontSize}"), "janela de " + width);
@@ -59,7 +59,7 @@ internal static class TranslateScenarios
                 }
                 Equal(places[0], places[1], "nada anda, janela de " + width);
                 var (source, target) = (Named<ComboBox>(page, "SourceBox"), Named<ComboBox>(page, "TargetBox"));
-                Equal("0,52", FormattableString.Invariant($"{target.TranslatePoint(new Point(0, 0), source).X},{target.TranslatePoint(new Point(0, 0), source).Y}"), "um idioma embaixo do outro, 8 px");
+                Equal(51.0, target.TranslatePoint(new Point(0, 0), source).Y, "um idioma embaixo do outro, com a divisoria no meio");
             }
             service.Current.CaptureMode = CaptureMode.Monitor;
             window.Close();
@@ -75,7 +75,7 @@ internal static class TranslateScenarios
             Pump(40);
             Equal(CaptureMode.Region, service.Current.CaptureMode, "o modo fica gravado");
             Equal("Nenhuma área|Marcar a área|Marque a área para começar.", Named<TextBlock>(page, "RegionText").Text + "|" + Named<Button>(page, "RegionButton").Content + "|" + Named<TextBlock>(page, "PreviewText").Text);
-            Equal("TRADUZIR\nA REGIÃO", Named<TextBlock>(page, "TitleText").Text);
+            Equal("Traduzir a região", Named<TextBlock>(page, "TitleText").Text);
             Assert(Accent(), "o botao que resolve e o que acende");
             service.Current.Region = new[] { 10, 20, 640, 360 };
             page.Enter();
@@ -101,9 +101,9 @@ internal static class TranslateScenarios
                 Find<RadioButton>(Named<Segmented>(page, "ModeBox")).ElementAt((int)CaptureMode.Window).IsChecked = true;
                 Equal("Jogo de teste [jogodeteste]|Jogo antigo [jogoantigo] (fechada)", string.Join("|", list.Items.Cast<object>()));
                 Assert(list.SelectedItem == null, "de outro modo, nenhuma esta escolhida");
-                Equal("TRADUZIR\nA JANELA", Named<TextBlock>(page, "TitleText").Text, "o titulo acompanha o que se escolhe");
+                Equal("Traduzir a janela", Named<TextBlock>(page, "TitleText").Text, "o titulo acompanha o que se escolhe");
                 page.OnWindowsClosed(null, EventArgs.Empty);
-                Equal("TRADUZIR\nA TELA", Named<TextBlock>(page, "TitleText").Text, "fechou sem escolher");
+                Equal("Traduzir a tela", Named<TextBlock>(page, "TitleText").Text, "fechou sem escolher");
                 service.Current.CaptureMode = CaptureMode.Window;
                 page.Enter();
                 Equal("Jogo antigo [jogoantigo] (fechada)", list.SelectedItem!.ToString(), "no modo janela, ela e a escolhida");
@@ -149,11 +149,15 @@ internal static class TranslateScenarios
             string Sentence() => Named<TextBlock>(page, "Sentence").Text;
             var found = RenderPreview.Live(4);
             var nothing = found with { Regions = Array.Empty<RegionReport>(), Blocks = 0, Displayed = 0 };
-            const string usual = "Cada texto que aparecer ganha uma legenda.";
+            const string usual = "Cada texto que aparecer é trocado pela tradução.";
             page.Update(nothing);
             Equal(usual + "|Nenhum texto agora", Sentence() + "|" + Named<TextBlock>(page, "PreviewText").Text, "acabou de comecar");
             Pump(5300);
-            Equal("Nenhum texto achado ainda. Se o jogo está em tela cheia, use o modo janela sem bordas.", Sentence());
+            Equal("Nenhum texto achado ainda. Confira se ele está à vista. Se é um jogo em tela cheia, use o modo janela sem bordas.", Sentence());
+            TranslatePage.Protected = _ => true;
+            page.Update(nothing with { });
+            Equal("Este programa não deixa a tela dele ser lida. Se der, abra a mesma página no navegador.", Sentence(), "a janela que cobre a area proibe a captura");
+            TranslatePage.Protected = DesktopInfo.Protected;
             page.Update(found);
             Equal(usual, Sentence(), "achou");
             page.Update(nothing);
@@ -171,17 +175,18 @@ internal static class TranslateScenarios
             Equal("Não foi possível iniciar: GPU ocupada.", TranslatePage.Failure("GPU ocupada."), "a sigla fica como e");
         });
 
-        Test("traduzir: as ultimas falas aparecem inteiras, duas na janela padrao e mais numa alta", () =>
+        Test("traduzir: as ultimas falas aparecem inteiras, ao menos duas na janela padrao e mais numa alta", () =>
         {
             var service = new SettingsService(Path.Combine(bench.Temp, "falas.json"));
             var history = new HistoryLog();
             for (int i = 0; i < 6; i++) history.Add(new[] { new RegionReport(i, new RectI(0, 0, 10, 10), "台詞" + i, "Fala número " + i, "Exibido", null, 1, "ja") }, DateTime.Now);
             var (page, window) = Open(bench, service, history);
+            (window.Width, window.Height) = (980 - MainWindow.Side, 660 - 92);
             window.Show();
             var lines = Named<FitPanel>(page, "Lines");
             int Whole() => lines.Children.Cast<FrameworkElement>().Count(line => LayoutInformation.GetLayoutSlot(line).Height > 0);
             Pump(60);
-            Equal(2, Whole(), "940 x 600");
+            Assert(Whole() >= 2, "na janela padrao: " + Whole());
             window.Height = 900;
             Pump(60);
             Assert(Whole() >= 4, "numa janela alta cabem mais");
@@ -216,7 +221,7 @@ internal static class TranslateScenarios
             bench.NoErrors();
         });
 
-        Test("traduzir: o mapa desenha um retangulo por texto e contorna os que tem legenda", () =>
+        Test("traduzir: o mapa desenha um retangulo por texto e da cor aos que tem legenda", () =>
         {
             var service = new SettingsService(Path.Combine(bench.Temp, "mapa.json"));
             var session = new SessionController(bench.App.Dispatcher, service, bench.Diagnostics);
@@ -228,13 +233,15 @@ internal static class TranslateScenarios
                 page.UpdateLayout();
                 return VisualTreeHelper.GetDrawing(map) is { } drawing ? Count(drawing) : 0;
             }
+            int Lit() => VisualTreeHelper.GetDrawing(map) is { } drawing ? Count(drawing, (Brush)Application.Current.FindResource("Luz")) : 0;
             page.Update(RenderPreview.Live(4));
-            Equal(7 + 4, Shapes(), "sete textos, quatro com legenda na tela");
-            Equal("Onde há texto|11 de 12 na tela", Named<TextBlock>(page, "PreviewTitle").Text + "|" + Named<TextBlock>(page, "PreviewText").Text);
+            Equal(7, Shapes(), "sete textos");
+            Equal(4, Lit(), "quatro com legenda na tela");
+            Equal("11 de 12 textos na tela", Named<TextBlock>(page, "PreviewText").Text);
             session.CaptionsHidden = true;
             page.Update(RenderPreview.Live(4));
-            Equal(7, Shapes(), "escondidas, nenhuma legenda esta na tela");
-            Equal("0 de 12 na tela", Named<TextBlock>(page, "PreviewText").Text);
+            Equal("7 0", $"{Shapes()} {Lit()}", "escondidas, nenhuma legenda esta na tela");
+            Equal("0 de 12 textos na tela", Named<TextBlock>(page, "PreviewText").Text);
             session.CaptionsHidden = false;
             page.Update(RenderPreview.Live(4) with { State = EngineState.Paused });
             Equal(0, Shapes(), "em pausa nada e lido");
@@ -258,5 +265,7 @@ internal static class TranslateScenarios
         return (page, window);
     }
 
-    private static int Count(Drawing drawing) => drawing is DrawingGroup group ? group.Children.Sum(Count) : 1;
+    /// <summary>Quantas formas o desenho tem; com fill, so as dessa cor.</summary>
+    private static int Count(Drawing drawing, Brush? fill = null) => drawing is DrawingGroup group ? group.Children.Sum(child => Count(child, fill))
+        : fill == null || ReferenceEquals((drawing as GeometryDrawing)?.Brush, fill) ? 1 : 0;
 }

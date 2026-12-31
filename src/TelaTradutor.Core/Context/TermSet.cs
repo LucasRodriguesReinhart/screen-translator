@@ -14,7 +14,8 @@ public sealed class TermSet
 
     /// <summary>Por primeira letra, o mais longo primeiro: "ユウタロウ" antes de "ユウタ".</summary>
     private readonly Dictionary<char, List<Term>> _byStart = new();
-    private readonly Dictionary<(string Target, string Text), string> _corrections = new();
+    /// <summary>Pelo que a fala diz (Corrected.Key): o leitor pode trocar um ponto ou a quebra de linha de uma vez para outra.</summary>
+    private readonly Dictionary<(string Target, string Key), Correction> _corrections = new();
     private readonly List<Term> _all;
 
     public TermSet(IEnumerable<Term> terms, IEnumerable<Correction> corrections)
@@ -28,7 +29,7 @@ public sealed class TermSet
         }
         foreach (var c in corrections)
         {
-            _corrections[(c.Target, c.Original)] = c.Translation;
+            _corrections[(c.Target, TelaTradutor.Core.Corrected.Key(c.Original))] = c;
             ShowsJapanese |= WordEdges.HasKana(c.Original);
         }
         ShowsJapanese |= _byStart.Values.Any(list => list.Any(t => WordEdges.HasKana(t.Source)));
@@ -37,7 +38,10 @@ public sealed class TermSet
     /// <summary>Ha kana na lista: o jogo e japones, e texto so de kanji nele tambem.</summary>
     public bool ShowsJapanese { get; }
 
-    public string? Corrected(string text, string target) => _corrections.GetValueOrDefault((target, text));
+    /// <summary>A traducao que a pessoa escreveu para este texto: do jeito dela, ou em maiusculas onde a mesma fala aparece assim.</summary>
+    public string? Corrected(string text, string target) =>
+        _corrections.Count == 0 || _corrections.GetValueOrDefault((target, TelaTradutor.Core.Corrected.Key(text))) is not { } found ? null
+        : found.Original == text ? found.Translation : TelaTradutor.Core.Corrected.Fit(found.Translation, text);
 
     /// <summary>
     /// O texto e so nome e pontuacao ("ティファ!", "クラウド、ティファ"): a traducao sai daqui, sem

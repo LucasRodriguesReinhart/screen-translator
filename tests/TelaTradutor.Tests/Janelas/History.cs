@@ -34,8 +34,8 @@ internal static class HistoryScenarios
             var clear = (Button)page.FindName("ClearAll");
             var copy = (Button)page.FindName("CopyAll");
             Equal(Visibility.Visible, empty.Visibility, "comeca vazio");
-            Equal("NADA POR AQUI AINDA", title.Text);
-            Equal("A lista some quando você fecha o programa.", count.Text, "vazio: a faixa diz ate quando a lista dura");
+            Equal("Nada por aqui ainda", title.Text);
+            Equal("", count.Text, "vazio: nada para contar");
             Assert(!clear.IsEnabled && !copy.IsEnabled, "vazio: nada para limpar nem copiar");
 
             log.Add(Seen(1, "はじめから", "Novo jogo"), DateTime.Now);
@@ -43,13 +43,13 @@ internal static class HistoryScenarios
             Pump(80);
             Equal(2, list.Items.Count);
             Equal(Visibility.Collapsed, empty.Visibility, "com textos, a lista aparece");
-            Equal("2 textos nesta sessão", count.Text);
+            Equal("2 textos · a lista some ao fechar o programa", count.Text);
             Assert(clear.IsEnabled && copy.IsEnabled, "com textos, limpar e copiar ligam");
 
             // A linha escolhida mostra tudo, inclusive a hora.
             string Row() => string.Join("|", Find<TextBlock>((ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(0)).Select(block => new TextRange(block.ContentStart, block.ContentEnd).Text));
             string before = Row();
-            Assert(before.StartsWith(DateTime.Now.ToString("HH")) && before.Contains("つづきから|Continuar"), "linha: " + before);
+            Assert(before.Contains("つづきから") && before.Contains("Continuar") && before.Contains(DateTime.Now.ToString("HH")), "linha: " + before);
             list.SelectedIndex = 0;
             Pump(40);
             Equal(before, Row(), "escolher a linha nao apaga nada dela");
@@ -73,11 +73,11 @@ internal static class HistoryScenarios
             search.Text = "nada disso";
             Pump(40);
             Equal(Visibility.Visible, empty.Visibility, "busca sem resultado");
-            Equal("NENHUM TEXTO ENCONTRADO", title.Text);
+            Equal("Nenhum texto encontrado", title.Text);
             Assert(clear.IsEnabled && !copy.IsEnabled, "sem resultado: nada para copiar, mas ainda da para limpar");
             Equal("0 de 3|Limpar os 3|Copiar tudo", $"{count.Text}|{clear.Content}|{copy.Content}", "sem resultado");
-            var pattern = (FrameworkElement)page.FindName("Pattern");
-            Equal(Visibility.Collapsed, pattern.Visibility, "o desenho e so do historico vazio");
+            var icon = (App.Icon)page.FindName("EmptyIcon");
+            Equal("buscar", icon.Kind, "sem resultado, o desenho e o da busca");
 
             search.Text = "";
             Pump(40);
@@ -85,8 +85,8 @@ internal static class HistoryScenarios
             Click(clear);
             Pump(40);
             Equal(Visibility.Visible, empty.Visibility, "estado vazio");
-            Equal("NADA POR AQUI AINDA", title.Text);
-            Equal(Visibility.Visible, pattern.Visibility, "vazio, o desenho aparece");
+            Equal("Nada por aqui ainda", title.Text);
+            Equal("tempo", icon.Kind, "vazio, o do historico");
             window.Close();
             log.Add(Seen(4, "もういちど", "De novo"), DateTime.Now);
             Pump(40);
@@ -141,7 +141,7 @@ internal static class HistoryScenarios
             bench.NoErrors();
         });
 
-        Test("historico: cada idioma tem a sua letra e a lista para em 1100 px", () =>
+        Test("historico: cada idioma tem a sua letra, com a traducao embaixo do original", () =>
         {
             var log = new HistoryLog();
             foreach (var (id, text, language) in new[] { (1, "骨と海", "ja"), (2, "骨头和海", "zh"), (3, "바다와 뼈", "ko"), (4, "Bone and sea", "en") })
@@ -155,7 +155,10 @@ internal static class HistoryScenarios
             string Font(string language) => Find<TextBlock>(list).First(block => Letters.GetLanguage(block) == language).FontFamily.Source;
             Assert(Font("ja").Contains("Yu Gothic UI") && Font("zh").Contains("YaHei") && Font("ko").Contains("Malgun"), $"{Font("ja")} / {Font("zh")} / {Font("ko")}");
             Equal(((System.Windows.Media.FontFamily)page.FindResource("LetraTexto")).Source, Font("en"), "o resto fica com a letra do tema");
-            Equal(1100.0, Math.Round(((ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(0)).ActualWidth), "largura da linha");
+            var row = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(0);
+            Point At(string text) => Find<TextBlock>(row).First(block => new System.Windows.Documents.TextRange(block.ContentStart, block.ContentEnd).Text == text).TranslatePoint(default, row);
+            var (above, below) = (At("Bone and sea"), At("Osso e mar"));
+            Assert(above.X == below.X && above.Y < below.Y, $"original em {above}, traducao em {below}");
             window.Close();
             bench.NoErrors();
         });

@@ -27,7 +27,7 @@ public static class FreshLetters
     {
         area = area.Intersect(before.Bounds);
         if (area.W < h / 3 || area.H < h / 3) return false;
-        var (back, ink) = LiveTranslator.SampleColors(before, block.Bounds, true);
+        var (back, ink) = LiveTranslator.SampleColors(before, block.Bounds);
         int least = (int)(h * h * Ink), had = 0, has = 0;
         for (int y = area.Y; y < area.Bottom; y++)
             for (int x = area.X; x < area.Right; x++)

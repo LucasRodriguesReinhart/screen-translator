@@ -1,5 +1,5 @@
-# Baixa os modelos de OCR (PaddleOCR, licenca Apache-2.0) do Hugging Face para models\.
-# Cerca de 200 MB. Necessario antes de compilar.
+# Baixa para models\ os modelos de OCR (PaddleOCR, licenca Apache-2.0, do Hugging Face). Cerca de 190 MB. Necessario antes de
+# compilar. O tradutor do ingles para o portugues ja esta no repositorio, em dados\idiomas.
 # So aceita os arquivos com que esta versao foi testada: a soma SHA-256 de cada um esta na tabela.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -23,7 +23,7 @@ $models = [ordered]@{
         '21368419e6c016c31db55d316d59e11c128e1913e6e6fe10287084710043d3a6'
 }
 $files = 'inference.onnx', 'inference.yml'
-foreach ($name in $models.Keys) {
+foreach ($name in @($models.Keys)) {
     $dir = Join-Path $root "models\$name"
     New-Item -ItemType Directory -Force $dir | Out-Null
     for ($i = 0; $i -lt $files.Count; $i++) {
