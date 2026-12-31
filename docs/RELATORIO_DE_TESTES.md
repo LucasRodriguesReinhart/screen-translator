@@ -65,6 +65,8 @@ Muitas frases comuns já saíam iguais na 9.0 e continuam iguais. A nota do text
 | "Melhor decisão de todos os tempos" e "Enviar / mensagem" não cabiam no lugar do original | "Melhor decisão da vida", e duas palavras curtas ficam numa linha só |
 | Numa tirinha sem balão, a fala saía encostada de um lado | Fica no meio, como a original |
 | O leitor via só parte das reticências, e "...I see." virava ".Entendi." | Voltam a ser três pontos |
+| No celular, o leitor pulou a última palavra de uma linha ("…the window, and"), e um pedaço dela ficou solto na tela ao lado da tradução | Se sobra escrita na ponta de uma linha, o app olha de novo só para ela, no máximo quatro por tela |
+| Uma palavra de outra cor no meio de um título, por cima de um desenho, deixava restos em alguns tamanhos de letra | A cor dela é reconhecida, e ela sai inteira. Conferido em 60 tamanhos, de 14 a 44 px |
 | Num Android lento, a tradução podia piscar logo depois de aparecer | O último passo dela não conta mais como a página mudando |
 | Tradução mais comprida que o original invadia a margem da página | A letra diminui um pouco antes de sair da margem |
 
@@ -74,7 +76,7 @@ Muitas frases comuns já saíam iguais na 9.0 e continuam iguais. A nota do text
 |---|---|
 | Computador, lógica | 432 de 432 |
 | Computador, janelas | 126 de 126 |
-| Celular, sem aparelho | 143 de 143 |
+| Celular, sem aparelho | 145 de 145 |
 | Celular, nos três aparelhos virtuais | 4 de 4 em cada um |
 | Tamanho do aplicativo de celular | 45 MB |
 

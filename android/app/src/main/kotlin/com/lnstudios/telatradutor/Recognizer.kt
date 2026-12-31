@@ -28,8 +28,32 @@ interface Reader : Closeable {
     fun read(picture: Bitmap, language: String?): List<Line>
 }
 
-/** Le, e acerta as caixas nos pontos da mesma imagem. */
-fun Reader.read(picture: Bitmap, pixels: Pixels, language: String?): List<Line> = Eye.balloons(pixels, Ink.fit(pixels, read(picture, language)))
+/**
+ * Le, e acerta as caixas nos pontos da mesma imagem. Se sobrou escrita na ponta de uma linha, olha de novo so para ela.
+ * [counts]: se a linha interessa. As outras, como as nossas proprias legendas, ficam de fora.
+ */
+fun Reader.read(picture: Bitmap, pixels: Pixels, language: String?, counts: (Line) -> Boolean = { true }): List<Line> {
+    var looks = 0
+    return Eye.balloons(pixels, Ink.fit(pixels, read(picture, language)).map { line ->
+        val more = line.more
+        if (more == null || !counts(line) || looks++ >= AGAIN) line else again(picture, pixels, line, more, language) ?: line
+    }).filter(counts)
+}
+
+private fun Reader.again(picture: Bitmap, pixels: Pixels, line: Line, more: Box, language: String?): Line? {
+    val area = more.inflate(line.box.h / 2, line.box.h / 3).intersect(Box(0, 0, picture.width, picture.height))
+    // A escrita dela ja se sabe: um pedaco tao pequeno nao deve mudar a que foi escolhida para a tela toda.
+    val tongue = language ?: if (line.text.any { it in '\uAC00'..'\uD7AF' }) "ko" else "en"
+    val found = read(Bitmap.createBitmap(picture, area.x, area.y, area.w, area.h), tongue).map { it.copy(box = it.box.offset(area.x, area.y)) }
+        .filter { it.tight && it.box.centerY in line.box.y until line.box.bottom }.sortedBy { it.box.x }
+    val text = found.joinToString(" ") { it.text }
+    if (!Ink.fuller(line.text, text)) return null
+    val whole = Line(found.map { it.box }.reduce(Box::union), text, found.minOf { it.confidence }, group = line.group, tight = true)
+    return Ink.fit(pixels, listOf(whole)).single()
+}
+
+/** Quantas linhas de uma tela podem ser olhadas de novo: cada uma custa um pouco de tempo. */
+private const val AGAIN = 4
 
 /**
  * O leitor de texto do ML Kit, dentro do aparelho. Ha um por escrita: o de letras latinas e o mais rapido; os de japones, chines e

@@ -174,6 +174,33 @@ class EyeTest {
             assertTrue(where, off * 14 < box.w * box.h && same * 5 > box.w * box.h * 2)
         }
         println("um titulo: ${times.sorted()[times.size / 2] / 1000} us")
+
+        // Uma palavra de outra cor no meio da frase sai inteira, tambem nas hastes muito juntas de um "h".
+        for (size in listOf(18f, 18.5f, 20.5f, 21.5f, 28f, 44f)) for ((ink, other) in listOf(0xFFFFFF to 0x7CE040, 0xFFF0A0 to 0xE04040)) {
+            val block = page(Color.WHITE, Color(ink), size, 700, extra = ::scene).block
+            val page = page(Color.WHITE, Color(ink), size, 700, " ") { g ->
+                scene(g)
+                val line = (size / LETTERS_IN_LINE).roundToInt()
+                val glyphs = Inter.of(700, size).createGlyphVector(g.fontRenderContext, phrase)
+                for (i in phrase.indices) {
+                    g.color = Color(if (i in 12..17) other else ink)
+                    g.fill(glyphs.getGlyphOutline(i, 100f, 100 + line / 2f + size * .36f))
+                }
+            }
+            val empty = page(Color.WHITE, Color(ink), size, 700, " ", extra = ::scene).image
+            block.look = Eye.look(page.image, block)
+            val box = block.box.inflate(6, 4)
+            val mesh = Eye.behind(page.image, box, block)
+            assertEquals("um no para cada ponto", box.w to box.h, mesh.columns to mesh.rows)
+            // Resto dela: um ponto que esta como na tela, e nao como a cena sem o texto.
+            var left = 0
+            for (y in 0 until box.h) for (x in 0 until box.w) {
+                fun of(image: Pixels) = ((box.y + y) * image.stride + (box.x + x) * 4).let { at -> (image.data[at].toInt() and 255 shl 16) or (image.data[at + 1].toInt() and 255 shl 8) or (image.data[at + 2].toInt() and 255) }
+                val now = mesh.colors[y * box.w + x] and 0xFFFFFF
+                if (now == of(page.image) && apart(now, of(empty)) > 20) left++
+            }
+            assertTrue("letra $size, %06X com uma palavra %06X: $left pontos dela".format(ink, other), left * 300 < box.w * box.h)
+        }
     }
 
     @Test fun `com o desenho quase da cor do contorno, tambem so as letras somem`() {
@@ -270,6 +297,28 @@ class EyeTest {
                 assertTrue("$size $what: ${found.letter}", abs(found.letter / size - 1) < .05f)
             }
         }
+    }
+
+    @Test fun `uma linha com palavras que o leitor pulou pede outra olhada`() {
+        for (size in listOf(24f, 40f, 64f)) {
+            val font = Inter.of(400, size)
+            fun wide(text: String) = font.createGlyphVector(java.awt.font.FontRenderContext(null, true, true), text).logicalBounds.width.toInt()
+            val (image, box) = written("the wind broke the window, and", font)
+            assertEquals("lida inteira", null, fit(image, box, "the wind broke the window, and").more)
+            val end = fit(image, Box.edges(box.x, box.y, box.right - wide(" and"), box.bottom), "the wind broke the window,").more
+            assertTrue("$size: $end em vez de $box", end != null && abs(end.right - box.right) <= 1 && abs(end.x - box.x) <= 1)
+            val start = fit(image, Box.edges(box.x + wide("the wind "), box.y, box.right, box.bottom), "broke the window, and").more
+            assertTrue("$size: $start em vez de $box", start != null && abs(start.x - box.x) <= 1 && abs(start.right - box.right) <= 1)
+        }
+        // O que esta longe, ou e mais alto que a letra, nao e palavra da linha; e a que outra linha ja leu, tambem nao.
+        val font = Inter.of(400, 40f)
+        val (plain, box) = written("Save the page", font)
+        for (draw in listOf<(Graphics2D) -> Unit>({ g -> g.fillRect(box.right + 60, box.y, 30, 30) }, { g -> g.fillRect(box.right + 14, 100, 3, 100) }, { g -> g.fillOval(box.right + 14, box.centerY - 5, 10, 10) }))
+            assertEquals(null, fit(written("Save the page", font, extra = draw).first, box, "Save the page").more)
+        val half = Box.edges(box.x, box.y, box.x + box.w / 2, box.bottom)
+        assertTrue(Ink.fit(plain, listOf(Line(half, "Save t", tight = true), Line(Box.edges(half.right + 4, box.y, box.right, box.bottom), "he page", tight = true))).all { it.more == null })
+        assertTrue(Ink.fuller("One night the wind broke the window,", "One night the wind broke the windovv, and"))
+        assertTrue(!Ink.fuller("Save the page", "Save the page") && !Ink.fuller("Save the page", "Other words are here now"))
     }
 
     @Test fun `uma letra lida como maiuscula por engano nao encolhe a linha`() {

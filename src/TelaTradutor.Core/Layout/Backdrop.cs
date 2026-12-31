@@ -417,8 +417,9 @@ public sealed class Backdrop : IEquatable<Backdrop>
                 if (letter && !own && !dark && from > reaches[2]) stray.Add(y * w + x);
                 far[y * w + x] = letter ? (byte)0 : (byte)255;
             }
-        // Longe das letras, uma palavra de outra cor tem uma cor so; os riscos do desenho tem muitas.
-        if (stray.Count > 0)
+        // Longe das letras, uma palavra de outra cor tem uma cor so, que quase nao aparece fora dos tracos dela. Os riscos do desenho tem
+        // muitas cores, e a do fundo, visto por um vao entre duas letras, aparece em todo lugar.
+        for (int all = stray.Count; stray.Count > 0;)
         {
             var bins = new int[4096];
             foreach (int i in stray)
@@ -427,9 +428,25 @@ public sealed class Backdrop : IEquatable<Backdrop>
                 bins[data[at + 2] >> 4 << 8 | data[at + 1] >> 4 << 4 | data[at] >> 4]++;
             }
             int top = bins.AsSpan().IndexOf(bins.Max()), usual = (top >> 8) * 17 << 16 | (top >> 4 & 15) * 17 << 8 | (top & 15) * 17;
-            bool none = stray.Count(i => Near(data, At(i), usual)) * 4 < stray.Count;
-            foreach (int i in stray) if (none || !Near(data, At(i), usual)) far[i] = 255;
+            var word = stray.FindAll(i => Near(data, At(i), usual));
+            if (word.Count * 4 < all) break;
+            stray.RemoveAll(i => Near(data, At(i), usual));
+            var more = new List<int>();
+            for (int i = 0; i < count && more.Count <= word.Count * 6; i++) if (far[i] != 0 && Within(text, i) && Near(data, At(i), usual)) more.Add(i);
+            if (more.Count > word.Count * 6)
+            {
+                foreach (int i in word) far[i] = 255;
+                continue;
+            }
+            // Hastes muito juntas, como as de um "h", nao mostram o fundo dos dois lados: o que tem a cor da palavra, ao lado dela, tambem e letra.
+            var beside = new byte[count];
+            Array.Fill(beside, (byte)255);
+            foreach (int i in word) beside[i] = 0;
+            Measure(beside, w, h);
+            foreach (int i in more) if (beside[i] <= lineHeight * 2 / 5) far[i] = 0;
+            break;
         }
+        foreach (int i in stray) far[i] = 255;
         Measure(far, w, h);
 
         // A borda suave e a sombra das letras tambem saem: o alcance cresce enquanto o tom em volta delas muda quase sempre para o mesmo lado.

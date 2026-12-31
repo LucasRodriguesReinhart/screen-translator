@@ -205,7 +205,7 @@ O núcleo fica fora do Android para os testes dele rodarem em segundos, com o mo
 2. `Eye.sign` resume o quadro em quadradinhos de 24 pontos: claridade e aspereza de cada um.
 3. `Watcher` decide pelos resumos: ler quando a tela para, tirar as legendas quando ela muda, ler só em volta delas quando aparece algo longe.
 4. O nosso botão é apagado da cópia (`Pixels.erase`), e o ML Kit lê.
-5. `Ink.fit` confere a caixa de cada linha nos pontos da imagem, porque a do ML Kit às vezes corta a perna de um "p" ou deixa de fora o "I" do começo, e tira dela o tamanho da letra: a caixa é justa na tinta, e "come" sairia mais baixa que "boy".
+5. `Ink.fit` confere a caixa de cada linha nos pontos da imagem, porque a do ML Kit às vezes corta a perna de um "p" ou deixa de fora o "I" do começo, e tira dela o tamanho da letra: a caixa é justa na tinta, e "come" sairia mais baixa que "boy". Se sobra tinta de letra na ponta de uma linha, ele pulou uma palavra: o app recorta a linha e a lê de novo (`Reader.read`, no máximo quatro por tela).
 6. Daí em diante, as mesmas regras do computador: frases, tradução, aparência, encaixe.
 
 As legendas aparecem na própria captura. O `Watcher` guarda como a tela ficou com elas e compara com isso. Em um aparelho lento a janela demora a aparecer, então ele só guarda depois que ela avisou que terminou e que a captura já a mostra. Sem essa espera, o próprio aparecer das legendas parecia a página mudando, e elas piscavam sem parar. Foi assim na primeira prova em aparelho virtual.

@@ -572,7 +572,24 @@ Ink ink(const Image& image, Rect line, const Said& said) {
             small = (float)(foot - edge) + cover(edge - 1) + cover(foot);
         }
     }
-    return {tight, small};
+    // As palavras que ele pulou: tinta na mesma altura, a um espaco de distancia.
+    auto rest = [&](int from, int step) {
+        int edge = from, gap = 0;
+        for (int x = from + step; x >= 0 && x < image.width && gap <= part(.6f); ) {
+            int high = floor, low = roof - 1, wide = 0;
+            for (; x >= 0 && x < image.width && wide <= part(1.6f); x += step, wide++) {
+                int count = 0;
+                for (int y = roof; y < floor; y++) if (inked(x, y)) { high = std::min(high, y); low = std::max(low, y); count++; }
+                if (count == 0) break;
+            }
+            if (wide == 0) { gap++; x += step; continue; }
+            if (high == roof || low == floor - 1 || low - high + 1 > part(1.1f) || wide > part(1.6f)) break;
+            if (low - high + 1 >= part(.35f)) edge = x - step;
+            gap = 0;
+        }
+        return abs(edge - from);
+    };
+    return {tight, small, rest(left, -1), rest(right - 1, 1)};
 }
 
 // ---- o fundo sem as letras ----
@@ -718,17 +735,31 @@ static std::vector<int32_t> drawing(const Image& image, Rect box, Rect text, int
         if (is && !own && !dark && from > reaches[2]) stray.push_back(y * w + x);
         off[(size_t)y * (size_t)w + (size_t)x] = is ? 0 : 255;
     }
-    // Longe das letras, uma palavra de outra cor tem uma cor so; os riscos do desenho tem muitas.
-    if (!stray.empty()) {
+    // Longe das letras, uma palavra de outra cor tem uma cor so, que quase nao aparece fora dos tracos dela. Os riscos do desenho tem
+    // muitas cores, e a do fundo, visto por um vao entre duas letras, aparece em todo lugar.
+    auto point = [&](int i) { return image.at(box.x + i % w, box.y + i / w); };
+    for (const size_t all = stray.size(); !stray.empty();) {
         std::vector<int> bins(4096);
-        auto point = [&](int i) { return image.at(box.x + i % w, box.y + i / w); };
-        auto bin = [](const uint8_t* p) { return p[0] >> 4 << 8 | p[1] >> 4 << 4 | p[2] >> 4; };
-        for (int i : stray) bins[(size_t)bin(point(i))]++;
+        for (int i : stray) { const uint8_t* p = point(i); bins[(size_t)(p[0] >> 4 << 8 | p[1] >> 4 << 4 | p[2] >> 4)]++; }
         const int top = (int)(std::max_element(bins.begin(), bins.end()) - bins.begin()), usual = (top >> 8) * 17 << 16 | (top >> 4 & 15) * 17 << 8 | (top & 15) * 17;
-        size_t same = 0;
-        for (int i : stray) same += near(point(i), usual);
-        for (int i : stray) if (same * 4 < stray.size() || !near(point(i), usual)) off[(size_t)i] = 255;
+        const auto cut = std::stable_partition(stray.begin(), stray.end(), [&](int i) { return !near(point(i), usual); });
+        const std::vector<int> word(cut, stray.end());
+        if (word.size() * 4 < all) break;
+        stray.erase(cut, stray.end());
+        std::vector<int> more;
+        for (int i = 0; i < w * h && more.size() <= word.size() * 6; i++) if (off[(size_t)i] && within(text, i) && near(point(i), usual)) more.push_back(i);
+        if (more.size() > word.size() * 6) {
+            for (int i : word) off[(size_t)i] = 255;
+            continue;
+        }
+        // Hastes muito juntas, como as de um "h", nao mostram o fundo dos dois lados: o que tem a cor da palavra, ao lado dela, tambem e letra.
+        std::vector<uint8_t> beside(count, 255);
+        for (int i : word) beside[(size_t)i] = 0;
+        measure(beside, w, h);
+        for (int i : more) if (beside[(size_t)i] <= lineHeight * 2 / 5) off[(size_t)i] = 0;
+        break;
     }
+    for (int i : stray) off[(size_t)i] = 255;
     measure(off, w, h);
 
     // A borda suave e a sombra das letras tambem saem: o alcance cresce enquanto o tom em volta delas muda quase sempre para o mesmo lado.

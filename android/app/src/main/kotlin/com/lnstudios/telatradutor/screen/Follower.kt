@@ -292,7 +292,7 @@ class Follower(private val context: Context, private val reader: Reader, private
         }
 
         private fun read() {
-            val lines = reader.read(page.picture, page.pixels, choice.source).filter(::counts)
+            val lines = reader.read(page.picture, page.pixels, choice.source, ::counts)
             val read = now()
             stop.check()
             if (what == Wish.Text) {

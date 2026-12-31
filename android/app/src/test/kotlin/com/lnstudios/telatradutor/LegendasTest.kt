@@ -233,6 +233,35 @@ class LegendasTest {
         } finally { app.packs.remove(pack) }
     }
 
+    @Test fun `a palavra que o leitor pulou no fim da linha e lida na segunda olhada`() {
+        val paper = Palco.article(dark = true)
+        val whole = paper.lines.first { it.text.count { c -> c == ' ' } > 4 }
+        val last = whole.text.substringAfterLast(' ')
+        val pen = android.graphics.Paint().apply { textSize = 44f; typeface = android.graphics.Typeface.SERIF }
+        val short = whole.copy(text = whole.text.substringBeforeLast(' '), box = whole.box.copy(w = whole.box.w - pen.measureText(" $last").toInt()))
+        val asked = ArrayList<Pair<Int, Int>>()
+        // De perto o leitor ve a linha toda, contada do canto do pedaco.
+        val reader = object : Reader {
+            override fun read(picture: Bitmap, language: String?): List<Line> {
+                asked += picture.width to picture.height
+                if (picture.width == paper.picture.width) return paper.lines.map { if (it === whole) short else it }
+                return listOf(whole.copy(box = Box(whole.box.h / 2, whole.box.h / 3, whole.box.w, whole.box.h)))
+            }
+            override fun close() {}
+        }
+        val lines = reader.read(paper.picture, pixelsOf(paper.picture), "en")
+        assertEquals("so um pedaco foi olhado de novo: $asked", 2, asked.size)
+        assertTrue("$asked", asked[1].second < whole.box.h * 3)
+        val found = lines.single { it.text == whole.text }
+        assertTrue("${found.box} em vez de ${whole.box}", kotlin.math.abs(found.box.right - whole.box.right) <= 2 && kotlin.math.abs(found.box.x - whole.box.x) <= 2)
+        // Se de perto ele tambem nao le mais nada, a linha fica como estava.
+        val blind = object : Reader {
+            override fun read(picture: Bitmap, language: String?) = if (picture.width == paper.picture.width) paper.lines.map { if (it === whole) short else it } else emptyList()
+            override fun close() {}
+        }
+        assertEquals(1, blind.read(paper.picture, pixelsOf(paper.picture), "en").count { it.text == short.text })
+    }
+
     @Test fun `ler como texto junta a tela num livro`() {
         val screen = follow("texto", Palco.article(), .8f)
         screen.follower.ask(Follower.Wish.Text, false)

@@ -111,6 +111,7 @@ OLHO(void, ink)(JNIEnv* env, jclass, jobject data, jint width, jint height, jint
         auto found = olho::ink(image, {n[0], n[1], n[2], n[3]}, {(float)n[4] / 1000, (float)n[5] / 1000, (n[6] & 1) != 0, (n[6] & 2) != 0, (n[6] & 4) != 0});
         n[0] = found.box.x; n[1] = found.box.y; n[2] = found.box.w; n[3] = found.box.h;
         n[4] = (int32_t)lroundf(found.small * 100);
+        n[5] = found.before; n[6] = found.after;
     }
     env->SetIntArrayRegion(lines, 0, (jsize)numbers.size(), (const jint*)numbers.data());
 }

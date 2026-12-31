@@ -193,9 +193,11 @@ internal static class LookTests
             }
             var bad = new List<string>();
             var times = new List<double>();
-            foreach (double size in new[] { 18.0, 28, 44 })
+            foreach (double size in new[] { 18.0, 18.5, 25.5, 28, 44 })
                 foreach (var (ink, edge, shadow, other) in new[] { (0xFFFFFF, 0x101820, 0, -1), (0xFFFFFF, -1, 0, -1), (0xFFF0A0, -1, 3, -1), (0xFFFFFF, -1, 7, -1), (0x101010, -1, 0, -1), (0xFFFFFF, -1, 0, 0x7CE040) })
                 {
+                    // Nestes tamanhos as hastes de um "h" caem tao juntas que a palavra de outra cor ja deixou restos.
+                    if (size % 1 != 0 && other < 0) continue;
                     // Com sombra que se afasta das letras, e com uma palavra de outra cor no meio.
                     void Extra(DrawingContext dc)
                     {

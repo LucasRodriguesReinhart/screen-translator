@@ -19,6 +19,7 @@ data class Box(val x: Int, val y: Int, val w: Int, val h: Int) {
     fun intersect(o: Box) = edges(max(x, o.x), max(y, o.y), min(right, o.right), min(bottom, o.bottom))
     fun union(o: Box) = if (isEmpty) o else if (o.isEmpty) this else edges(min(x, o.x), min(y, o.y), max(right, o.right), max(bottom, o.bottom))
     fun inflate(dx: Int, dy: Int) = Box(x - dx, y - dy, w + 2 * dx, h + 2 * dy)
+    fun offset(dx: Int, dy: Int) = Box(x + dx, y + dy, w, h)
     fun inside(screen: Box): Box {
         val width = min(w, screen.w)
         val height = min(h, screen.h)
@@ -52,9 +53,9 @@ class Balloon(val top: Int, val step: Int, val fill: Float, private val spans: I
  * Uma linha lida na imagem. [group]: o paragrafo em que o leitor de texto a pos (-1 = nao disse). [tight]: a caixa ainda e a do leitor,
  * justa na tinta, e falta passar por [Ink.fit]. [letter]: o tamanho da nossa letra que parece igual a dela (0 = nao se mediu).
  * [balloon]: o balao em que ela esta. [whole]: de uma linha inclinada, tudo o que ela ocupa na tela, com as duas
- * pontas. [turn]: quantos graus ela se inclina.
+ * pontas. [turn]: quantos graus ela se inclina. [more]: ela com a ponta que o leitor pulou, se parece haver mais palavras ali.
  */
-data class Line(val box: Box, val text: String, val confidence: Float = 1f, val vertical: Boolean = false, val group: Int = -1, val tight: Boolean = false, val letter: Float = 0f, val balloon: Balloon? = null, val whole: Box? = null, val turn: Float = 0f)
+data class Line(val box: Box, val text: String, val confidence: Float = 1f, val vertical: Boolean = false, val group: Int = -1, val tight: Boolean = false, val letter: Float = 0f, val balloon: Balloon? = null, val whole: Box? = null, val turn: Float = 0f, val more: Box? = null)
 
 /** Frase ou paragrafo na tela. */
 class Block(val lines: List<Line>, val vertical: Boolean) {

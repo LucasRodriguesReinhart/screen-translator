@@ -36,9 +36,10 @@ Look look(const Image& image, const std::vector<Rect>& lines, int lineHeight, fl
 // delas, se ha minusculas bastantes para medir, e se comeca ou acaba com um traco fino ("I", "!"), que o leitor de texto as vezes
 // deixa fora da caixa.
 struct Said { float up, down; bool small, thinStart, thinEnd; };
-struct Ink { Rect box; float small; };
+struct Ink { Rect box; float small; int before = 0, after = 0; };
 // A caixa justa na tinta de verdade, e a altura das minusculas em pixels (0 = nao se sabe). A do leitor de texto e quase isso: corta
-// a perna de um "p" ou esquece o "I" do comeco.
+// a perna de um "p" ou esquece o "I" do comeco. "before", "after": ate onde vai, antes e depois dela, o que parece ser mais palavras da
+// mesma linha, que o leitor pulou.
 Ink ink(const Image& image, Rect line, const Said& said);
 // Um balao, um quadro de texto, uma placa: papel liso com um fim. "spans": a cada "step" pontos desde "top", de onde a onde ele vai em
 // volta do texto. "fill": quanto do retangulo em volta ele ocupa (1 = e um retangulo).

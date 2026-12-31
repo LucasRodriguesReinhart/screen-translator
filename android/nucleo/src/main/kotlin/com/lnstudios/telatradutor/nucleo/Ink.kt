@@ -63,8 +63,18 @@ object Ink {
             val size = if (up > 0) box.h / (up + down) else 0f
             // A nossa letra parece igual a do original quando as minusculas tem a mesma altura.
             val like = if (small > 0) (small / SMALL).coerceIn(size * .78f, size * 1.08f) else size
-            line.copy(box = fit(box, text), text = text, tight = false, letter = like)
+            // Em japones e chines nao ha espaco entre as palavras: nao da para saber se faltou uma.
+            val more = Box.edges(box.x - numbers[at + 5], box.y, box.right + numbers[at + 6], box.bottom)
+                .takeIf { all -> !lost && all.w > box.w && text.none(Script::isCjk) && lines.none { it !== line && it.box.intersects(all) } }
+            line.copy(box = fit(box, text), text = text, tight = false, letter = like, more = more)
         }
+    }
+
+    /** Lida de novo, [now] e a mesma linha com mais palavras? Uma ou outra palavra pode ter saido diferente. */
+    fun fuller(was: String, now: String): Boolean {
+        fun words(text: String) = text.lowercase().split(' ').map { word -> word.filter(Char::isLetterOrDigit) }.filter(String::isNotEmpty)
+        val (old, new) = words(was) to words(now)
+        return new.size > old.size && old.count(new::contains) * 10 >= old.size * 6
     }
 
     private fun reach(text: String): Pair<Float, Float> {
