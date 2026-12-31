@@ -46,7 +46,7 @@ public sealed class OcrEngine : IDisposable
         // Achar o texto rende mais na placa de video; ler, com o modelo pequeno, no processador: 40 linhas saem em uns 370 ms com
         // 4 nucleos, sem compilar formato nenhum nem disputar a placa com o jogo. Quem escolheu a placa a mao fica com ela nos dois.
         _readsOnCpu = profile == OcrProfile.Fast && device == ComputeDevice.Auto;
-        _detector = new TextDetector(Path.Combine(modelsDir, det), device, sessions, freeMb, spare: _readsOnCpu);
+        _detector = new TextDetector(Path.Combine(modelsDir, det), device, sessions, freeMb, spare: _readsOnCpu, grain: profile == OcrProfile.Fast);
         // O ultimo numero diz quantas larguras de linha podem ter sessao propria na placa de video. Medido (RX 6600):
         // cada uma segura de 90 a 150 MB. Duas cobrem as larguras de quase toda leitura; quem escolhe Precisao aceita
         // pagar por tres. O detector nao tem nenhuma: uma so custaria de 330 MB (faixa) a 1,1 GB (tela cheia).

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Drawing;
 using TelaTradutor.Core;
 using TelaTradutor.Core.Layout;
+using TelaTradutor.Core.Ocr;
 using TelaTradutor.Core.Pipeline;
 using TelaTradutor.Core.Translation.Local;
 using static TelaTradutor.Tests.Program;
@@ -50,6 +51,33 @@ public static partial class Offline
                 Buffer.BlockCopy(_pages.Data, (top + y - PageTop) * _pages.Width * 4, view.Data, (y * 1920 + PageLeft) * 4, _pages.Width * 4);
             return view;
         }
+    }
+
+    /// <summary>
+    /// Uma palavra sozinha numa tela lisa: um menu, um nome, um grito. O leitor leve deixava um terco delas passar, porque aprendeu com fotos.
+    /// </summary>
+    private static void Alone()
+    {
+        using var engine = new OcrEngine(Path.Combine(_root, "models"), OcrProfile.Fast, ComputeDevice.Auto);
+        var options = new OcrOptions();
+        string[] words = ["Play", "On", "What?", "HP", "Settings", "OK", "Yes", "え？", "はい", "ミカ", "武器", "ユウタ", "セーブ", "三人", "うん", "カラ", "え", "元"];
+        (Color Back, Color Ink)[] looks = [(Color.FromArgb(36, 44, 64), Color.White), (Color.FromArgb(120, 120, 120), Color.White), (Color.FromArgb(30, 90, 160), Color.White), (Color.FromArgb(200, 180, 150), Color.FromArgb(40, 30, 20))];
+        var (missed, wrong) = (new List<string>(), new List<string>());
+        foreach (var (back, ink) in looks)
+            for (int i = 0; i < words.Length; i++)
+            {
+                int size = i % 2 == 0 ? 22 : 34;
+                var frame = Draw(1280, 720, g => { g.Clear(back); Text(g, words[i], size, ink, 70, 560, words[i][0] < 128 ? "Segoe UI" : "Yu Gothic UI"); });
+                var lines = engine.Read(frame, options);
+                string text = string.Concat(lines.Select(l => l.Text)).Replace('?', '？'), name = $"{words[i]} ({size} px, fundo {back.R},{back.G},{back.B})";
+                if (lines.Count == 0) missed.Add(name);
+                else if (text != words[i].Replace('?', '？') || lines.Min(l => l.Confidence) < new AppSettings().MinConfidence) wrong.Add($"{name}: {text} {lines.Min(l => l.Confidence):P0}");
+            }
+        int all = words.Length * looks.Length;
+        Console.WriteLine($"   {all} palavras sozinhas: {missed.Count} nao vistas, {wrong.Count} lidas errado ou com pouca certeza");
+        foreach (var line in missed.Concat(wrong)) Console.WriteLine("   " + line);
+        Assert(missed.Count == 0, "palavras nao vistas: " + string.Join(", ", missed));
+        Assert(wrong.Count <= all / 10, "palavras lidas errado: " + string.Join(", ", wrong));
     }
 
     private static LocalProvider RealTranslator(out IDisposable owner)

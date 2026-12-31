@@ -276,8 +276,8 @@ public static partial class TextGrouper
     {
         var last = a[^1].Bounds;
         var first = b[0].Bounds;
-        int h = Math.Min(last.H, first.H);
-        if (Math.Max(last.H, first.H) > h * 1.3 || Parted(a[^1], b[0]) || Ratio(a[^1], b[0]) > (Math.Abs(last.X - first.X) <= h * 0.3 && !LeansOn(a[^1].Text) ? 1.18f : 1.3f)) return false;
+        int h = Math.Min(a[^1].Tall, b[0].Tall);
+        if (Math.Max(a[^1].Tall, b[0].Tall) > h * 1.3 || Parted(a[^1], b[0]) || Ratio(a[^1], b[0]) > (Math.Abs(last.X - first.X) <= h * 0.3 && !LeansOn(a[^1].Text) ? 1.18f : 1.3f)) return false;
         int gap = first.Y - last.Bottom;
         if (gap > h * 0.7 || gap < -h * 0.3) return false;
         bool left = Math.Abs(last.X - first.X) <= h * 1.2;
@@ -300,7 +300,8 @@ public static partial class TextGrouper
         if (above.Leans && line.Leans) return Follows(above, line);
         // O numero de curtidas embaixo de uma postagem, ao lado do desenho dele.
         if (Tally().IsMatch(line.Text) && Math.Abs(last.X - b.X) > b.H * 0.3 && Math.Abs(last.CenterX - b.CenterX) > b.H) return false;
-        int h = Math.Min(last.H, b.H), tall = Math.Max(last.H, b.H), gap = b.Y - last.Bottom;
+        // Uma linha curta torta em 2 graus ja tem a caixa reta bem mais alta que a letra.
+        int h = Math.Min(above.Tall, line.Tall), tall = Math.Max(above.Tall, line.Tall), gap = b.Y - last.Bottom;
         float sizes = Ratio(above, line);
         bool starts = Math.Abs(last.X - b.X) <= h * 0.3, capital = line.Text.FirstOrDefault(c => !char.IsWhiteSpace(c)) is var first && char.IsUpper(first) && !LeansOn(above.Text);
         // No mesmo balao, uma linha no meio da outra: e uma fala so, com quantas frases tiver.

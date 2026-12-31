@@ -18,7 +18,7 @@ public sealed class OcrLine
     /// <summary>Escrita inclinada, como um grito de quadrinho: a caixa reta em volta dela e bem mais alta que a linha.</summary>
     public bool Leans => !Vertical && Math.Abs(Box.Angle) > 0.05f;
     /// <summary>A altura da linha, sem o que a inclinacao soma.</summary>
-    public int Tall => Leans ? Math.Min(Bounds.H, (int)MathF.Round(Box.Height)) : Bounds.H;
+    public int Tall => Vertical || Box.Angle == 0 ? Bounds.H : Math.Min(Bounds.H, (int)MathF.Ceiling(Box.Height));
     /// <summary>Uma casa de grade de letras (tela de digitar nome).</summary>
     public bool GridCell { get; init; }
     public OcrScript Script { get; init; } = OcrScript.Universal;

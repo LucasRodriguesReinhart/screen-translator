@@ -89,6 +89,24 @@ public static class PageTests
             var box = Balloon.Find(Draw(dc => { dc.DrawRectangle(Brushes.SteelBlue, null, new(0, 0, 600, 400)); dc.DrawRectangle(Brushes.White, ink, new(150, 120, 300, 160)); }), [line])[0];
             Assert(box is { Round: false }, "uma caixa de narracao: " + box?.Fill);
             Assert(Balloon.Find(Draw(dc => dc.DrawRectangle(Brushes.White, null, new(0, 0, 600, 400))), [line])[0] == null, "numa pagina lisa nao ha balao");
+            // Cortado pela barra do site, logo em cima da primeira linha: as tres linhas seguem no mesmo.
+            var cut = Balloon.Find(Draw(dc =>
+            {
+                dc.DrawRectangle(Brushes.SteelBlue, null, new(0, 0, 600, 400));
+                dc.DrawEllipse(Brushes.White, ink, new(300, 160), 250, 130);
+                dc.DrawRectangle(Brushes.Black, null, new(0, 0, 600, 90));
+            }), [new(180, 92, 240, 41), new(126, 137, 348, 38), new(175, 180, 250, 34)]);
+            // Cortado no meio das letras, com um texto na barra: a tinta preta delas encosta na barra, e o papel do balao nao.
+            var letters = Balloon.Find(Draw(dc =>
+            {
+                dc.DrawRectangle(Brushes.SteelBlue, null, new(0, 0, 600, 400));
+                dc.DrawEllipse(Brushes.White, ink, new(300, 160), 250, 130);
+                for (int x = 200; x < 400; x += 24) dc.DrawRectangle(Brushes.Black, null, new(x, 70, 12, 52));
+                dc.DrawRectangle(Brushes.Black, null, new(0, 0, 600, 90));
+                for (int x = 30; x < 200; x += 24) dc.DrawRectangle(Brushes.White, null, new(x, 30, 8, 30));
+            }), [new(26, 26, 180, 38), new(196, 88, 208, 38), new(175, 140, 250, 38)]);
+            Assert(letters[0] == null && letters[1] != null && letters[1] == letters[2], "balao cortado no meio das letras: " + string.Join(", ", letters.Select(b => b == null ? "nenhum" : $"{b.Top} a {b.Bottom}")));
+            Assert(cut[0] != null && cut[0] == cut[1] && cut[1] == cut[2], "balao cortado em cima: " + string.Join(", ", cut.Select(b => b == null ? "nenhum" : $"{b.Top} a {b.Bottom}")));
             Assert(Balloon.Find(Draw(dc => { dc.DrawRectangle(Brushes.White, null, new(0, 0, 600, 400)); dc.DrawEllipse(null, ink, new(300, 200), 150, 80); }), [line])[0] is { Round: true }, "o contorno sozinho ja e um balao");
         });
     }

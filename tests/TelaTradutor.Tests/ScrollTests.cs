@@ -179,6 +179,15 @@ public static class ScrollTests
             }) Equal(right, Tidy.Line(read), read);
         });
 
+        Test("trechos: uma linha curta lida um pouco torta segue sendo da mesma fala", () =>
+        {
+            var first = Line("もちろん行くよ。でも危ないから、先生には内緒にし", 70, 560, 790, 44);
+            var box = new RotatedBox(146, 636, 158, 46, 0.09f);
+            Assert(box.Bounds.H > 44 * 1.3, "a caixa reta em volta dela e bem mais alta");
+            var second = new OcrLine { Bounds = box.Bounds, Box = box, Text = "ておこう。", Confidence = 0.95f, DetectionScore = 0.9f };
+            Equal(1, TextGrouper.Group([first, second]).Count, "uma fala so");
+        });
+
         Test("trechos: a contagem embaixo de uma postagem nao e o fim da frase", () =>
         {
             List<string> Texts(params OcrLine[] lines) => TextGrouper.Group(lines).Select(b => b.Text).ToList();

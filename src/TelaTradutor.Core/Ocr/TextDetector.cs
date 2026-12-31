@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Numerics.Tensors;
 
 namespace TelaTradutor.Core.Ocr;
 
@@ -14,6 +15,7 @@ public sealed class TextDetector : IDisposable
     /// <summary>A execucao que a placa de video nao entregou a tempo, ainda em andamento.</summary>
     private Task _late = Task.CompletedTask;
     private readonly Inputs _inputs = new();
+    private readonly bool _grain;
     private double _prepareMs;
 
     public bool UsingGpu => _model.UsingGpu;
@@ -38,8 +40,10 @@ public sealed class TextDetector : IDisposable
     }
 
     /// <param name="spare">Mantem tambem uma copia no processador, que assume quando a placa de video demora.</param>
-    public TextDetector(string modelDir, ComputeDevice device, Func<SessionFactory, SessionFactory>? sessions = null, Func<long>? freeMb = null, bool spare = false)
+    /// <param name="grain">Poe um granulado leve na copia que o modelo le. Ver <see cref="Speckle"/>.</param>
+    public TextDetector(string modelDir, ComputeDevice device, Func<SessionFactory, SessionFactory>? sessions = null, Func<long>? freeMb = null, bool spare = false, bool grain = false)
     {
+        _grain = grain;
         var path = Path.Combine(modelDir, "inference.onnx");
         _model = new OnnxModel(path, device, sessions: sessions, freeMb: freeMb);
         if (spare && _model.UsingGpu) _spare = new OnnxModel(path, ComputeDevice.Cpu, sessions: sessions);
@@ -169,6 +173,7 @@ public sealed class TextDetector : IDisposable
                     input[c * w * h + y * w + x] = (image.Sample(srcX, srcY, c) / 255f - Mean[c]) / Std[c];
             }
         });
+        if (_grain) Speckle(input, w, h, Math.Min(w, sw), Math.Min(h, sh));
         return (input, new[] { 1, 3, h, w }, inv);
     }
 
@@ -192,6 +197,74 @@ public sealed class TextDetector : IDisposable
                 g[x] = green[row[x * 4 + 1]];
                 r[x] = red[row[x * 4 + 2]];
             }
+        }
+    }
+
+    private const int Tile = 64;
+    /// <summary>O granulado: 64 linhas de 64 pontos para cada canal, com desvio de 3 niveis em 255. Sempre o mesmo, para a mesma tela dar sempre a mesma leitura.</summary>
+    private static readonly float[][] Grain = MakeGrain();
+
+    private static float[][] MakeGrain()
+    {
+        var random = new Random(7);
+        var levels = Enumerable.Range(0, Tile * Tile).Select(_ => 3 * Math.Sqrt(-2 * Math.Log(1 - random.NextDouble())) * Math.Cos(2 * Math.PI * random.NextDouble())).ToArray();
+        return Std.Select(s => levels.Select(v => (float)(v / 255 / s)).ToArray()).ToArray();
+    }
+
+    /// <summary>Lado dos quadrados em que a tela e olhada, em pontos da entrada, e quanto um quadrado liso pode variar, em niveis.</summary>
+    private const int Cell = 32, Even = 6;
+    /// <summary>Fundo que o modelo leve conhece: quase preto (ate aqui em todos os canais) ou quase branco (daqui para cima em todos).</summary>
+    private const int Dark = 28, Light = 232;
+
+    /// <summary>
+    /// O modelo leve aprendeu com fotos e com papel, e nelas um fundo colorido ou cinza nunca e liso de verdade. Numa tela quase vazia dessas ele nao
+    /// via uma palavra sozinha: 154 perdidas em 432 (16 pares de cores, 3 letras, 3 tamanhos). Com um granulado que o olho nao percebe, 2. So leva o
+    /// granulado o que e liso e colorido, e os quadrados em volta, onde esta a palavra: pagina branca ou preta, foto e desenho ficam como sao.
+    /// </summary>
+    private static void Speckle(float[] input, int w, int h, int width, int height)
+    {
+        int columns = (width + Cell - 1) / Cell, rows = (height + Cell - 1) / Cell, plane = w * h;
+        var plain = new bool[columns * rows];
+        Parallel.For(0, rows, row => { for (int column = 0; column < columns; column++) plain[row * columns + column] = Plain(column * Cell, row * Cell); });
+        Parallel.For(0, rows, row =>
+        {
+            for (int column = 0; column < columns; column++)
+            {
+                bool near = false;
+                for (int y = Math.Max(0, row - 1); y <= Math.Min(rows - 1, row + 1); y++)
+                    for (int x = Math.Max(0, column - 1); x <= Math.Min(columns - 1, column + 1); x++) near |= plain[y * columns + x];
+                if (!near) continue;
+                int left = column * Cell, length = Math.Min(Cell, width - left);
+                for (int c = 0; c < 3; c++)
+                    for (int y = row * Cell; y < Math.Min(height, (row + 1) * Cell); y++)
+                    {
+                        var part = input.AsSpan(c * plane + y * w + left, length);
+                        TensorPrimitives.Add(part, Grain[c].AsSpan(y % Tile * Tile + left % Tile, length), part);
+                    }
+            }
+        });
+
+        bool Plain(int left, int top)
+        {
+            var (low, high) = (255f, 0f);
+            for (int c = 0; c < 3; c++)
+            {
+                float level = (input[c * plane + top * w + left] * Std[c] + Mean[c]) * 255;
+                (low, high) = (Math.Min(low, level), Math.Max(high, level));
+            }
+            if (high <= Dark || low >= Light) return false;
+            int length = Math.Min(Cell, width - left), bottom = Math.Min(height, top + Cell);
+            for (int c = 0; c < 3; c++)
+            {
+                var (least, most) = (float.MaxValue, float.MinValue);
+                for (int y = top; y < bottom; y++)
+                {
+                    var part = input.AsSpan(c * plane + y * w + left, length);
+                    (least, most) = (Math.Min(least, TensorPrimitives.Min(part)), Math.Max(most, TensorPrimitives.Max(part)));
+                    if ((most - least) * Std[c] * 255 > Even + 0.5f) return false;
+                }
+            }
+            return true;
         }
     }
 

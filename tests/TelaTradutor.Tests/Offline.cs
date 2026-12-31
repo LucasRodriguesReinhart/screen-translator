@@ -56,6 +56,7 @@ public static partial class Offline
             ("parado", "Tela parada: custo de ficar ligado", Idle),
             ("animado", "Fundo animado com textos fixos", Animated),
             ("pagina", "Leitor: a foto de uma pagina de livro vira texto corrido", BookPage),
+            ("sozinha", "Uma palavra sozinha numa tela lisa", Alone),
             ("rolagem", "Ler um site: abrir a pagina e rolar", ReadingAlong),
             ("quieta", "Tela parada, e uma fala nova aparece", QuietThenSpeech),
             ("cursor", "Cursor e janelas alheias com a tela de leitura parada", PointerOnly),
@@ -128,7 +129,7 @@ public static partial class Offline
             }
             var last = Latest;
             throw new Exception($"tempo esgotado esperando {what}; trechos={last.Blocks} exibidos={last.Displayed}: " +
-                string.Join(" | ", last.Regions.Select(r => $"{r.Original} [{r.Status}{(r.Reason == null ? "" : ", " + r.Reason)}]")));
+                string.Join(" | ", last.Regions.Select(r => $"{r.Original} {r.Bounds} [{r.Status}{(r.Reason == null ? "" : ", " + r.Reason)}]")));
         }
 
         /// <summary>"Traduzir de novo", como o Historico pede.</summary>

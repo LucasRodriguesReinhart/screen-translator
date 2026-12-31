@@ -33,6 +33,8 @@ public static class SpeedTests
         public Action<string> Creating = _ => { }, Closing = _ => { };
         /// <summary>Chamado no comeco de cada execucao, na thread dela.</summary>
         public Action<string> Running = _ => { };
+        /// <summary>O que o modelo recebeu.</summary>
+        public Action<float[], int[]> Fed = (_, _) => { };
         public int Alive;
         /// <summary>Quao certa e a leitura da primeira letra; 0 = nao le nada.</summary>
         public float Sure;
@@ -57,6 +59,7 @@ public static class SpeedTests
             public T Run<T>(float[] input, int[] shape, OnnxModel.Reader<T> read)
             {
                 owner.Running(name);
+                owner.Fed(input, shape);
                 if (owner.FailRun(name)) throw RuntimeFailure();
                 if (name == "propria") Equal(Name(_only ??= shape), Name(shape), "a sessao propria so roda um formato");
                 lock (owner.Ran) owner.Ran.Add(name);
@@ -309,8 +312,52 @@ public static class SpeedTests
         Directory.Delete(folder, true);
     }
 
+    /// <summary>O leitor leve nao via uma palavra sozinha numa tela lisa: a copia que ele le leva um granulado leve, sempre o mesmo.</summary>
+    private static void Grained()
+    {
+        var folder = Directory.CreateTempSubdirectory("tt-teste-grao-").FullName;
+        File.WriteAllText(Path.Combine(folder, "inference.onnx"), "");
+        var screen = new PixelBuffer(400, 300);
+        screen.Data.AsSpan().Fill(120);
+        float[] Fed(bool grain, RectI roi, float scale = 1)
+        {
+            float[] seen = [];
+            using var detector = new TextDetector(folder, ComputeDevice.Cpu, _ => new FakeSessions { Fed = (input, _) => seen = (float[])input.Clone() }.Create, grain: grain);
+            detector.Detect(screen, roi, new OcrOptions { DetectScale = scale });
+            return seen;
+        }
+        var plain = Fed(false, screen.Bounds);
+        // Papel branco, tela preta e desenho o modelo conhece: ficam como sao.
+        foreach (byte level in new byte[] { 0, 18, 240, 255 })
+        {
+            screen.Data.AsSpan().Fill(level);
+            Assert(Fed(true, screen.Bounds).AsSpan().SequenceEqual(Fed(false, screen.Bounds)), $"fundo {level} fica como e");
+        }
+        for (int i = 0; i < screen.Data.Length; i++) screen.Data[i] = (byte)(100 + i / 4 % 400 * 40 / 32);
+        Assert(Fed(true, screen.Bounds).AsSpan().SequenceEqual(Fed(false, screen.Bounds)), "um desenho fica como e");
+        // Metade branca: so a metade cinza, e o quadrado do lado dela, levam.
+        for (int i = 0; i < screen.Data.Length; i++) screen.Data[i] = (byte)(i / 4 % 400 < 192 ? 120 : 255);
+        var (halfGrained, half) = (Fed(true, screen.Bounds), Fed(false, screen.Bounds));
+        Assert(halfGrained[10] != half[10] && halfGrained[200] != half[200] && halfGrained.AsSpan(224, 176).SequenceEqual(half.AsSpan(224, 176)), "so em volta do que e liso e cinza");
+        screen.Data.AsSpan().Fill(120);
+        foreach (float scale in new[] { 1f, 0.5f })
+        {
+            var grained = Fed(true, screen.Bounds, scale);
+            int w = (int)(400 * scale + 31) / 32 * 32, h = (int)(300 * scale + 31) / 32 * 32;
+            Equal(3 * w * h, grained.Length, "tamanho da entrada");
+            // No primeiro canal, em niveis de 0 a 255: o mesmo tom de antes, com uns 3 niveis de desvio.
+            var levels = Enumerable.Range(0, (int)(300 * scale)).SelectMany(y => Enumerable.Range(0, (int)(400 * scale)).Select(x => (grained[y * w + x] - plain[0]) * 0.229 * 255)).ToList();
+            double mean = levels.Average(), spread = Math.Sqrt(levels.Average(v => (v - mean) * (v - mean)));
+            Assert(Math.Abs(mean) < 0.3 && spread is > 2.7 and < 3.3, $"granulado de {spread:F2} niveis, media {mean:F2}");
+            Assert(grained.AsSpan((h - 1) * w, w).IndexOfAnyExcept(0f) < 0, "o preenchimento continua neutro");
+            Assert(grained.AsSpan().SequenceEqual(Fed(true, screen.Bounds, scale)), "a mesma tela da sempre a mesma entrada");
+        }
+        Directory.Delete(folder, true);
+    }
+
     public static void Run()
     {
+        Test("motor: o leitor leve recebe a tela com um granulado leve", Grained);
         Test("motor: uma caixa de meia tela nao e uma linha de texto", HugeBoxes);
         Test("motor: a placa de video ocupada nao segura a leitura", BusyCard);
         Test("motor: os modelos das outras escritas so abrem quando uma linha pede", LateScripts);

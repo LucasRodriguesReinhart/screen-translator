@@ -79,7 +79,8 @@ public sealed class Balloon(int top, int step, float fill, int[] spans)
     /// <summary>
     /// O balao em que cada linha esta (null = nenhum). Enche o fundo liso a partir da volta de cada linha de texto, como tinta num
     /// desenho: num balao ela para no contorno, e o que ficou cheio e o balao, com a forma dele. Numa pagina lisa ela chega na beira da
-    /// tela, e ali nao ha balao nenhum. As mesmas contas do app de celular (android/motor/balao.cpp).
+    /// tela, e ali nao ha balao nenhum. As mesmas contas do app de celular (android/motor/balao.cpp), que ainda
+    /// nao separam a barra que corta um balao.
     /// </summary>
     public static Balloon?[] Find(PixelBuffer image, IReadOnlyList<RectI> lines)
     {
@@ -100,6 +101,7 @@ public sealed class Balloon(int top, int step, float fill, int[] spans)
         }
         // O que ja se encheu; sem fim (null), continua marcado: as outras linhas da mesma pagina nao precisam encher tudo de novo.
         var found = new List<Balloon?>();
+        var papers = new List<Cell>();
         var of = new int[lines.Count];
         var queue = new List<(int C, int R)>();
         var ring = new List<(int C, int R)>();
@@ -143,23 +145,43 @@ public sealed class Balloon(int top, int step, float fill, int[] spans)
             {
                 foreach (var (c, r) in queue) grid.Owner[r * columns + c] = -1;
                 queue.Clear();
-                balloon = Pour(grid, ring, paper, line, window, (short)found.Count, Slope >> attempt, Drift >> attempt, attempt == 2, found, queue);
+                balloon = Pour(grid, ring, paper, line, window, (short)found.Count, Slope >> attempt, Drift >> attempt, attempt == 2, found, papers, queue);
             }
             of[i] = found.Count;
             found.Add(balloon);
+            papers.Add(paper);
         }
         for (int i = 0; i < lines.Count; i++)
         {
             // Um que mal cabe a linha nao e um balao, e o vao entre as letras.
-            if (of[i] < 0 || found[of[i]] is not { } balloon) continue;
             int middle = lines[i].CenterY, slack = lines[i].H / 3;
-            if (balloon.Span(middle, middle + 1) is { } span && span.Left <= lines[i].X + slack && span.Right >= lines[i].Right - slack) result[i] = balloon;
+            bool Holds(Balloon balloon) => balloon.Span(middle, middle + 1) is { } span && span.Left <= lines[i].X + slack && span.Right >= lines[i].Right - slack;
+            if (of[i] >= 0 && found[of[i]] is { } own)
+            {
+                if (Holds(own)) result[i] = own;
+                continue;
+            }
+            // Um balao cortado pela barra do site: em volta da linha de cima ha mais barra que papel, e so as outras linhas o acharam. Vale se o
+            // que se ve dos dois lados dela e o papel dele.
+            for (int k = 0; k < found.Count && result[i] == null; k++)
+                if (found[k] is { } other && other.Top <= lines[i].Y + slack && other.Bottom >= lines[i].Bottom - slack && Holds(other) && Beside(grid, Cut(lines[i]), papers[k])) result[i] = other;
         }
         return result;
     }
 
+    /// <summary>Se este papel esta dos dois lados da linha, de cima a baixo.</summary>
+    private static bool Beside(Grid grid, RectI line, in Cell paper)
+    {
+        if (line.X == 0 || line.Right >= grid.Columns) return false;
+        int seen = 0;
+        for (int r = line.Y; r < line.Bottom; r++)
+            for (int side = 0; side < 2; side++)
+                if (grid.At(side == 0 ? line.X - 1 : line.Right, r) is { State: 1 } cell && Apart(cell, paper) <= 24) seen++;
+        return seen * 5 >= line.H * 2 * 4;
+    }
+
     /// <summary>Enche a partir de <paramref name="ring"/>. null se o papel nao tem um fim; a fila fica com tudo o que encheu.</summary>
-    private static Balloon? Pour(Grid grid, List<(int C, int R)> ring, in Cell paper, RectI line, RectI window, short me, int slope, int drift, bool shapely, List<Balloon?> all, List<(int C, int R)> queue)
+    private static Balloon? Pour(Grid grid, List<(int C, int R)> ring, in Cell paper, RectI line, RectI window, short me, int slope, int drift, bool shapely, List<Balloon?> all, List<Cell> papers, List<(int C, int R)> queue)
     {
         int columns = grid.Columns, rows = grid.Rows, s = grid.Step;
         foreach (var (c, r) in ring)
@@ -169,7 +191,7 @@ public sealed class Balloon(int top, int step, float fill, int[] spans)
             grid.Owner[r * columns + c] = me;
             queue.Add((c, r));
         }
-        bool left = false, right = false, top = false, bottom = false;
+        bool left = false, right = false, top = false, bottom = false, crossed = false;
         for (int next = 0; next < queue.Count; next++)
         {
             var (c, r) = queue[next];
@@ -187,8 +209,22 @@ public sealed class Balloon(int top, int step, float fill, int[] spans)
                 int at = y * columns + x;
                 if (grid.Owner[at] is >= 0 and var o)
                 {
+                    // Uma barra que corta o balao no meio das letras: a tinta dela passa por dentro das letras em que encosta, que nao sao dela, e
+                    // a tinta das letras pode ter a cor dela. Numa foto acontece igual, e ai so vale com a forma de um balao, e com papel em volta das letras.
+                    bool bar = o != me && all[o] == null && Apart(papers[o], paper) > 40;
+                    if (bar && grid.Text[at] >= 0)
+                    {
+                        shapely = crossed = true;
+                        grid.Owner[at] = me;
+                        queue.Add((x, y));
+                        continue;
+                    }
                     // Encostou no papel sem fim que outra linha ja encheu ate a beira: e o mesmo.
-                    if (o != me && all[o] == null && grid.Cells[at].State == 1 && Apart(grid.Cells[at], here) <= slope) return null;
+                    if (o != me && all[o] == null && grid.Cells[at].State == 1 && Apart(grid.Cells[at], here) <= slope)
+                    {
+                        if (!bar || !written) return null;
+                        shapely = crossed = true;
+                    }
                     continue;
                 }
                 // As letras nao param a tinta: o papel continua do outro lado delas.
@@ -201,7 +237,7 @@ public sealed class Balloon(int top, int step, float fill, int[] spans)
                 queue.Add((x, y));
             }
         }
-        if (queue.Count == 0) return null;
+        if (queue.Count == 0 || crossed && queue.Count(q => grid.Text[q.R * columns + q.C] < 0) * 4 < queue.Count) return null;
         int from = rows, to = -1, first = columns, last = -1;
         foreach (var (c, r) in queue) (from, to, first, last) = (Math.Min(from, r), Math.Max(to, r), Math.Min(first, c), Math.Max(last, c));
         // Em cada altura, de onde a onde vai o papel em volta do meio do texto. Uma letra que o leitor nao viu nao o interrompe.

@@ -80,6 +80,7 @@ Uma versão de velocidade. O tradutor é o mesmo da 9.1.
 - **A tradução aparece aos poucos,** do meio da tela para fora, em vez de esperar a página inteira ser lida.
 - **Um leitor de texto mais leve** no modo **Automático**, cerca de quatro vezes mais rápido no processador. O anterior continua em **Ajustes**, no modo **Precisão**, para imagem borrada e letra muito miúda.
 - **Não espera a placa de vídeo.** Quando ela está ocupada com o navegador ou com um jogo, o processador faz a leitura.
+- **Lê melhor o que é curto:** uma palavra sozinha numa tela de cor lisa, um nome japonês de duas letras, um balão cortado na beira da página.
 
 ### O que há de novo na 9.1
 
