@@ -6,8 +6,6 @@ on:
   push:
     branches: [main, 'claude/**']
     paths: ['site/**', 'dados/termos.md', 'dados/privacidade.md', '.github/workflows/site.yml']
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -45,7 +43,7 @@ jobs:
 
   no-ar:
     needs: montar
-    if: ${{ needs.montar.outputs.publica == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'release') }}
+    if: ${{ needs.montar.outputs.publica == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
