@@ -15,6 +15,9 @@ public sealed class Balloon(int top, int step, float fill, int[] spans)
     /// <summary>Redondo, ou de outro jeito que nao um retangulo: e assim que os quadrinhos mostram quem fala.</summary>
     public bool Round => fill < .88f;
 
+    /// <summary>O mesmo balao, "down" pontos mais embaixo: a pagina rolou.</summary>
+    public Balloon Moved(int down) => new(top + down, step, fill, spans);
+
     /// <summary>De onde a onde da para escrever entre estas duas alturas; null fora dele.</summary>
     public (int Left, int Right)? Span(int from, int to)
     {

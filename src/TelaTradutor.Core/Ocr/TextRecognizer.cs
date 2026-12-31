@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Text;
 
 namespace TelaTradutor.Core.Ocr;
@@ -204,7 +206,7 @@ public sealed class TextRecognizer : IDisposable
     public TextRecognizer(string modelDir, ComputeDevice device, int ownSlots = 0, Func<SessionFactory, SessionFactory>? sessions = null,
         Func<long>? freeMb = null)
     {
-        _model = new OnnxModel(Path.Combine(modelDir, "inference.onnx"), device, ownSlots, sessions, freeMb);
+        _model = new OnnxModel(Path.Combine(modelDir, "inference.onnx"), device, ownSlots, sessions, freeMb, many: true);
         _chars = CharDictionary.Load(Path.Combine(modelDir, "inference.yml"));
         _notJapanese = NotJapanese(_chars);
         _japanese = MaskFor(s => !(s.Length == 1 && _notJapanese.Contains(s[0])));
@@ -277,9 +279,17 @@ public sealed class TextRecognizer : IDisposable
     /// </summary>
     private const int OwnMaxWidth = 960;
 
+    /// <summary>No processador: o vazio depois da ultima letra, e de quanto em quanto a largura cresce.</summary>
+    private const int Tail = 24, Grain = 32;
+
     public RecognizedText[] Recognize(IReadOnlyList<LineImage> lines, CancellationToken ct = default, bool[]? allowed = null)
     {
         var results = new RecognizedText[lines.Count];
+        if (!_model.UsingGpu)
+        {
+            ReadApart(lines, results, allowed, ct);
+            return results;
+        }
         // Lotes por faixa de largura. Testado e descartado: misturar larguras para encher
         // lotes (mais lento e lia pior) e faixas mais finas (mais execucoes).
         foreach (var group in Enumerable.Range(0, lines.Count).GroupBy(i => Bucket(lines[i].Width)))
@@ -292,6 +302,33 @@ public sealed class TextRecognizer : IDisposable
             }
         }
         return results;
+    }
+
+    /// <summary>
+    /// No processador nao ha formato a compilar: cada linha vai sozinha, na largura dela, e varias ao mesmo tempo, uma por nucleo.
+    /// Medido (40 linhas, 4 nucleos): 368 ms, contra 630 em lotes por faixa de largura, que gastam com o vazio do fim das linhas.
+    /// </summary>
+    private void ReadApart(IReadOnlyList<LineImage> lines, RecognizedText[] results, bool[]? allowed, CancellationToken ct)
+    {
+        if (lines.Count == 0) return;
+        int cores = Math.Min(OrtSession.Cores, lines.Count);
+        void One(int i)
+        {
+            int width = (lines[i].Width + Tail + Grain - 1) / Grain * Grain;
+            Run(lines, new[] { i }, 1, width, new float[3 * LineImage.Height * width], results, allowed, 1.0 / cores);
+        }
+        // As compridas primeiro: nenhuma sobra para o fim, com os outros nucleos parados.
+        var order = Enumerable.Range(0, lines.Count).OrderByDescending(i => lines[i].Width).ToList();
+        if (cores == 1)
+        {
+            foreach (int i in order) { ct.ThrowIfCancellationRequested(); One(i); }
+            return;
+        }
+        try
+        {
+            Parallel.ForEach(Partitioner.Create(order, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = cores, CancellationToken = ct }, One);
+        }
+        catch (AggregateException ex) { ExceptionDispatchInfo.Throw(ex.InnerExceptions[0]); }
     }
 
     private void RunBatch(IReadOnlyList<LineImage> lines, int[] indexes, int width, int batchSize, RecognizedText[] results, bool[]? allowed)
@@ -316,7 +353,7 @@ public sealed class TextRecognizer : IDisposable
         Run(lines, indexes, n, width, new float[n * 3 * h * width], results, allowed);
     }
 
-    private void Run(IReadOnlyList<LineImage> lines, int[] indexes, int n, int width, float[] input, RecognizedText[] results, bool[]? allowed)
+    private void Run(IReadOnlyList<LineImage> lines, int[] indexes, int n, int width, float[] input, RecognizedText[] results, bool[]? allowed, double share = 1)
     {
         const int h = LineImage.Height;
         long start = Stopwatch.GetTimestamp();
@@ -328,7 +365,7 @@ public sealed class TextRecognizer : IDisposable
                 for (int y = 0; y < h; y++)
                     Array.Copy(line.Data, (c * h + y) * line.Width, input, ((b * 3 + c) * h + y) * width, copy);
         }
-        _prepareMs += Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        lock (_single) _prepareMs += Stopwatch.GetElapsedTime(start).TotalMilliseconds * share;
 
         _model.Run(input, new[] { n, 3, h, width }, (data, shape) =>
         {
@@ -343,7 +380,7 @@ public sealed class TextRecognizer : IDisposable
                 results[indexes[b]] = read;
             }
             return indexes.Length;
-        });
+        }, share);
     }
 
     private RecognizedText Decode(ReadOnlySpan<float> data, int offset, int steps, int classes, bool[]? allowed = null)

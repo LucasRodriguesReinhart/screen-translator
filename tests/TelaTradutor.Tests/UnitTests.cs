@@ -235,6 +235,10 @@ public static class UnitTests
             Equal("カード", Kana.FixKatakanaLookalikes("力ード"));
             Equal("三月", Kana.FixKatakanaLookalikes("三月"));
             Equal("力を", Kana.FixKatakanaLookalikes("力を"));
+            // Um nome inteiro de letras iguais a kanji: nenhuma palavra se escreve assim.
+            Equal("ミカ", Kana.FixKatakanaLookalikes("三力"));
+            Equal("チエ", Kana.FixKatakanaLookalikes("千工"));
+            foreach (var word in new[] { "三千", "二口", "八才", "一力", "人力", "力" }) Equal(word, Kana.FixKatakanaLookalikes(word));
             Equal('っ', Kana.ToSmall('つ'));
             Equal('ゃ', Kana.ToSmall('や'));
             Equal('か', Kana.ToSmall('か') == 'ゕ' ? 'か' : 'か');
@@ -1086,6 +1090,7 @@ public static class UnitTests
             Equal(95.0, DiagnosticsService.Percentile(sorted, 0.95));
         });
         SpeedTests.Run();
+        ScrollTests.Run();
         CaptureTests.Run();
     }
 }

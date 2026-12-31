@@ -18,7 +18,7 @@ Há duas versões: para **computador** (Windows) e para **celular** (Android).
 
 As páginas destas imagens foram feitas para testar o programa, com textos inventados.
 
-**O que ainda não foi testado:** a versão de celular só rodou em aparelhos virtuais (Android 8, 12 e 16), nunca em um celular de verdade. A de computador foi usada em um Windows de verdade, sem placa de vídeo, com um livro, um quadrinho, uma página da internet e um vídeo; nada foi medido em um jogo. Detalhes no [relatório de testes](docs/RELATORIO_DE_TESTES.md).
+**O que ainda não foi testado:** a versão de celular foi usada em um celular de verdade, por uma pessoa, e aprovada; as outras provas dela são em aparelhos virtuais (Android 8, 12 e 16). A de computador foi usada em um PC com placa de vídeo na 9.1, e estava lenta: a 9.2 foi feita para isso, mas ainda não foi medida em um PC assim. Nada foi medido em um jogo. Detalhes no [relatório de testes](docs/RELATORIO_DE_TESTES.md).
 
 ## O que as duas versões fazem
 
@@ -71,6 +71,15 @@ A barra compacta fica por cima e não tira o foco do que você está usando. Em 
 O **Leitor** tem uma página própria:
 
 ![Um livro aberto no Leitor](docs/evidencias/interface-leitor.png)
+
+### O que há de novo na 9.2
+
+Uma versão de velocidade. O tradutor é o mesmo da 9.1.
+
+- **Rolar a página não começa tudo de novo.** A tradução anda junto com o texto, e o programa lê só a parte que acabou de entrar na tela.
+- **A tradução aparece aos poucos,** do meio da tela para fora, em vez de esperar a página inteira ser lida.
+- **Um leitor de texto mais leve** no modo **Automático**, cerca de quatro vezes mais rápido no processador. O anterior continua em **Ajustes**, no modo **Precisão**, para imagem borrada e letra muito miúda.
+- **Não espera a placa de vídeo.** Quando ela está ocupada com o navegador ou com um jogo, o processador faz a leitura.
 
 ### O que há de novo na 9.1
 

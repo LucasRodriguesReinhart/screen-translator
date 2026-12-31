@@ -73,23 +73,8 @@ public sealed class OcrHost : IDisposable
         _engine = null;
         _warm = default;
 
-        var wanted = profile switch
-        {
-            PerformanceProfile.Performance => OcrProfile.Fast,
-            PerformanceProfile.Precision => OcrProfile.Accurate,
-            _ => OcrProfile.Balanced,
-        };
-        var engine = new OcrEngine(_modelsDir.Value, wanted, device, sessions: _sessions, freeMb: _freeMb);
-        if (!engine.UsingGpu)
-        {
-            if (engine.GpuFailure != null) _diagnostics.Log("GPU indisponível para OCR: " + engine.GpuFailure);
-            // Sem GPU, o modelo grande e lento demais para acompanhar a tela.
-            if (profile == PerformanceProfile.Automatic)
-            {
-                engine.Dispose();
-                engine = OnCpu();
-            }
-        }
+        var engine = new OcrEngine(_modelsDir.Value, profile == PerformanceProfile.Precision ? OcrProfile.Accurate : OcrProfile.Fast, device, sessions: _sessions, freeMb: _freeMb);
+        if (!engine.UsingGpu && engine.GpuFailure != null) _diagnostics.Log("GPU indisponível para OCR: " + engine.GpuFailure);
         _key = (profile, device);
         _onGpu = engine.UsingGpu;
         _gpuSince = _clock();
@@ -109,12 +94,8 @@ public sealed class OcrHost : IDisposable
         if (Fell) NoteFall();
         Get(settings.Profile, settings.Device);
         var options = LiveTranslator.BuildOptions(settings, monitor);
-        if (_onGpu) Warmup(monitor.Bounds.W, monitor.Bounds.H, options, ct);
-        if (Fell)
-        {
-            NoteFall();
-            StayOnCpu(settings.Profile);
-        }
+        Warmup(monitor.Bounds.W, monitor.Bounds.H, options, ct);
+        if (Fell) NoteFall();
         else if (_onGpu)
         {
             if (recovering) _diagnostics.Log("A leitura voltou para a placa de vídeo.");
@@ -151,8 +132,7 @@ public sealed class OcrHost : IDisposable
     /// <summary>
     /// Chamado pelo ciclo a cada passo, com o Gate: depois de uma falha da placa de video devolve o motor que vale dali
     /// em diante; null = continua o mesmo. Primeiro tenta a placa na hora; se ela cair de novo, le no processador
-    /// (com o modelo rapido, no perfil automatico) e tenta outra vez de tempos em tempos,
-    /// so com a tela calma: carregar os modelos para a leitura por uns segundos.
+    /// e tenta outra vez de tempos em tempos, so com a tela calma: carregar os modelos para a leitura por uns segundos.
     /// </summary>
     public (OcrEngine Engine, OcrOptions Options)? Recover(AppSettings settings, MonitorInfo monitor, bool calm, CancellationToken ct)
     {
@@ -161,11 +141,7 @@ public sealed class OcrHost : IDisposable
         if (Fell)
         {
             NoteFall();
-            if (_clock() < _retryAt)
-            {
-                StayOnCpu(settings.Profile);
-                return (_engine, LiveTranslator.BuildOptions(settings, monitor) with { DenoiseDetect = false });
-            }
+            if (_clock() < _retryAt) return (_engine, LiveTranslator.BuildOptions(settings, monitor) with { DenoiseDetect = false });
         }
         else if (!calm || _retryAt == null || _clock() < _retryAt) return null;
         return Ready(settings, monitor, ct);
@@ -230,14 +206,6 @@ public sealed class OcrHost : IDisposable
         _falls++;
     }
 
-    /// <summary>O modelo grande, no processador, nao acompanha a tela: no perfil automatico entra o rapido. Nos outros fica o que a pessoa escolheu.</summary>
-    private void StayOnCpu(PerformanceProfile profile)
-    {
-        if (profile != PerformanceProfile.Automatic || _engine!.Profile == OcrProfile.Fast) return;
-        _engine.Dispose();
-        _engine = OnCpu();
-    }
-
     /// <summary>
     /// Carrega e aquece em segundo plano ao abrir o programa: ao ligar, o reconhecimento
     /// ja esta pronto. Se o usuario ligar antes, a sessao espera esta carga terminar.
@@ -252,7 +220,7 @@ public sealed class OcrHost : IDisposable
     private void Warmup(int width, int height, OcrOptions options, CancellationToken ct)
     {
         var key = (width, height, options.ForcedScript is { } forced ? (int)forced : -1);
-        if (_engine == null || !_engine.UsingGpu || _warm == key) return;
+        if (_engine == null || _warm == key) return;
         _engine.Warmup(width, height, options, ct);
         _warm = key;
     }

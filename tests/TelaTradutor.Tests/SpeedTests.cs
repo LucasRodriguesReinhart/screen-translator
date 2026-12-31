@@ -31,9 +31,13 @@ public static class SpeedTests
         public Func<string, bool> FailCreate = _ => false, FailRun = _ => false;
         /// <summary>Chamados na thread que cria ou descarta, antes de a sessao existir ou deixar de existir: param quem o teste quiser parar.</summary>
         public Action<string> Creating = _ => { }, Closing = _ => { };
+        /// <summary>Chamado no comeco de cada execucao, na thread dela.</summary>
+        public Action<string> Running = _ => { };
         public int Alive;
         /// <summary>Quao certa e a leitura da primeira letra; 0 = nao le nada.</summary>
         public float Sure;
+        /// <summary>Onde o detector ve texto, na entrada dele.</summary>
+        public RectI Text;
         private int _created;
 
         /// <summary>A primeira sessao da placa de video e a geral; as outras, proprias de um formato.</summary>
@@ -52,14 +56,17 @@ public static class SpeedTests
 
             public T Run<T>(float[] input, int[] shape, OnnxModel.Reader<T> read)
             {
+                owner.Running(name);
                 if (owner.FailRun(name)) throw RuntimeFailure();
                 if (name == "propria") Equal(Name(_only ??= shape), Name(shape), "a sessao propria so roda um formato");
                 lock (owner.Ran) owner.Ran.Add(name);
                 // Saida em branco do tamanho que o leitor (24 passos, o vazio e 3 letras) ou o detector dariam.
                 var letters = new float[shape[0] * 24 * 5];
                 for (int line = 0; line < shape[0]; line++) letters[line * 24 * 5 + 1] = owner.Sure;
-                return shape[2] == LineImage.Height ? read(letters, new long[] { shape[0], 24, 5 })
-                    : read(new float[shape[2] * shape[3]], new long[] { 1, 1, shape[2], shape[3] });
+                if (shape[2] == LineImage.Height) return read(letters, new long[] { shape[0], 24, 5 });
+                var map = new float[shape[2] * shape[3]];
+                for (int y = owner.Text.Y; y < owner.Text.Bottom; y++) map.AsSpan(y * shape[3] + owner.Text.X, owner.Text.W).Fill(1);
+                return read(map, new long[] { 1, 1, shape[2], shape[3] });
             }
 
             public void Dispose()
@@ -102,7 +109,7 @@ public static class SpeedTests
     private static void IdleHost()
     {
         var folder = Path.Combine(Path.GetTempPath(), "tt-teste-motor-" + Environment.ProcessId);
-        foreach (var name in new[] { "PP-OCRv6_small_det", "PP-OCRv6_medium_rec" })
+        foreach (var name in new[] { "PP-OCRv6_medium_det", "PP-OCRv6_medium_rec" })
         {
             Directory.CreateDirectory(Path.Combine(folder, name));
             File.WriteAllText(Path.Combine(folder, name, "inference.onnx"), "");
@@ -115,7 +122,7 @@ public static class SpeedTests
             var fakes = new List<FakeSessions>();
             SessionFactory Fake(SessionFactory _) { var fake = new FakeSessions(); fakes.Add(fake); return fake.Create; }
             using var host = new OcrHost(() => folder, new DiagnosticsService(Path.Combine(folder, "log")), Fake, () => Volatile.Read(ref now), () => Volatile.Read(ref free));
-            var settings = new AppSettings { SourceLanguage = "en", IntervalMs = 100, PauseOnSensitive = true };
+            var settings = new AppSettings { SourceLanguage = "en", IntervalMs = 100, PauseOnSensitive = true, Profile = PerformanceProfile.Precision };
             var monitor = new MonitorInfo("TESTE", new RectI(0, 0, 640, 480), true, 1.0);
             host.Gate.Wait();
             var (engine, options) = host.Ready(settings, monitor, CancellationToken.None);
@@ -192,7 +199,7 @@ public static class SpeedTests
     private static void LateScripts()
     {
         var folder = Path.Combine(Path.GetTempPath(), "tt-teste-escritas-" + Environment.ProcessId);
-        foreach (var name in new[] { "PP-OCRv6_small_det", "PP-OCRv6_medium_rec", "korean_PP-OCRv5_mobile_rec", "eslav_PP-OCRv5_mobile_rec", "arabic_PP-OCRv5_mobile_rec" })
+        foreach (var name in new[] { "PP-OCRv6_small_det", "PP-OCRv6_small_rec", "korean_PP-OCRv5_mobile_rec", "eslav_PP-OCRv5_mobile_rec", "arabic_PP-OCRv5_mobile_rec" })
         {
             Directory.CreateDirectory(Path.Combine(folder, name));
             File.WriteAllText(Path.Combine(folder, name, "inference.onnx"), "");
@@ -209,17 +216,19 @@ public static class SpeedTests
                 lock (fakes) fakes.Add(fake);
                 return fake.Create;
             }
-            using var engine = new OcrEngine(folder, OcrProfile.Balanced, ComputeDevice.Cpu, sessions: Fake);
+            using var engine = new OcrEngine(folder, OcrProfile.Fast, ComputeDevice.Cpu, sessions: Fake);
             var options = LiveTranslator.BuildOptions(new AppSettings(), null);
             engine.Warmup(640, 480, options);
             Equal(2, fakes.Count, "ao abrir, so os de sempre");
             var image = new PixelBuffer(640, 480);
             var boxes = new[] { new DetectedBox(new RotatedBox(200, 100, 140, 48, 0), 1) };
-            var first = engine.Recognize(image, boxes, options).Single();
-            Equal(("a", true), (first.Text, engine.ExtrasDeferred), "a leitura segue com o que tem");
+            OcrLine Read() => engine.Consult(image, engine.Recognize(image, boxes, options), options).Single();
+            var first = Read();
+            Equal(("a", true, true), (first.Text, first.Owes, engine.ExtrasDeferred), "a leitura segue com o que tem, e diz o que ficou devendo");
             gate.Set();
             OcrLine line = first;
-            Assert(SpinWait.SpinUntil(() => (line = engine.Recognize(image, boxes, options).Single()).Text == "가", 5000), "depois, o coreano responde: " + line.Text);
+            Assert(SpinWait.SpinUntil(() => (line = Read()).Text == "가", 5000), "depois, o coreano responde: " + line.Text);
+            Assert(!engine.Recognize(image, boxes, options).Single().Owes, "e a resposta dele fica guardada");
             Assert(!engine.ExtrasDeferred && line.Script == OcrScript.Korean && fakes.Count == 5, "e nada fica devendo");
             engine.Rest().Wait();
             Equal(0, fakes.Skip(2).Sum(f => f.Alive), "desligado ha um tempo, eles saem");
@@ -227,14 +236,83 @@ public static class SpeedTests
             // Arquivo de modelo faltando: a leitura segue sem ele, sem insistir.
             Directory.Delete(Path.Combine(folder, "arabic_PP-OCRv5_mobile_rec"), true);
             engine.ClearCache();
-            Assert(SpinWait.SpinUntil(() => engine.Recognize(image, boxes, options).Count == 1 && !engine.ExtrasDeferred, 5000), "nao fica devendo para sempre");
-            Equal("가", engine.Recognize(image, boxes, options).Single().Text, "e os outros continuam valendo");
+            Assert(SpinWait.SpinUntil(() => Read().Text.Length > 0 && !engine.ExtrasDeferred, 5000), "nao fica devendo para sempre");
+            Equal("가", Read().Text, "e os outros continuam valendo");
         }
         finally { Directory.Delete(folder, true); }
     }
 
+    /// <summary>Um jogo ou o navegador ocupa a placa de video: o processador acha o texto, e a leitura nao espera por ela.</summary>
+    private static void BusyCard()
+    {
+        using var free = new ManualResetEventSlim(true);
+        var ran = new List<string>();
+        SessionFactory Fake(SessionFactory _) => new FakeSessions
+        {
+            Running = name =>
+            {
+                lock (ran) ran.Add(name);
+                if (name != "cpu") free.Wait(20_000); else Thread.Sleep(40);
+            },
+        }.Create;
+        var folder = Directory.CreateTempSubdirectory("tt-teste-placa-").FullName;
+        File.WriteAllText(Path.Combine(folder, "inference.onnx"), "");
+        using var detector = new TextDetector(folder, ComputeDevice.Auto, Fake, () => Room, spare: true);
+        var (screen, options) = (new PixelBuffer(640, 480), new OcrOptions());
+        string Ran(Action act) { lock (ran) ran.Clear(); act(); lock (ran) return string.Join(" ", ran); }
+        void Look() => detector.Detect(screen, screen.Bounds, options);
+        detector.Warmup(screen, screen.Bounds, options);
+        Equal("geral", Ran(Look), "placa livre: so ela");
+        Assert(!detector.AnyShape, "faixas de formato fixo, que ficam compilados");
+
+        free.Reset();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Equal("geral cpu", Ran(Look), "ocupada: tem um prazo, e o processador assume");
+        Equal("cpu", Ran(Look), "enquanto ela nao volta, so ele");
+        Assert(watch.ElapsedMilliseconds < 5000, "sem esperar por ela: " + watch.ElapsedMilliseconds);
+        Assert(detector.AnyShape && detector.Tend().IsCompleted && detector.Rest().IsCompleted, "nada mais espera por ela");
+        Assert(detector.Work.Runs > 0 && watch.ElapsedMilliseconds < 5000, "nem o diagnostico");
+
+        Thread.Sleep(200);
+        free.Set();
+        Assert(SpinWait.SpinUntil(() => { Look(); return !detector.AnyShape; }, SparePace.ProbeMs * 3), "livre de novo, ela volta a ser a preferida");
+        Equal("geral", Ran(Look), "so ela");
+        Directory.Delete(folder, true);
+    }
+
+    /// <summary>A caixa de fala vazia de um jogo ja saiu do detector como uma linha de texto enorme, e a fala que vinha depois nela nunca era lida.</summary>
+    private static void HugeBoxes()
+    {
+        var folder = Directory.CreateTempSubdirectory("tt-teste-caixas-").FullName;
+        foreach (var name in new[] { "PP-OCRv6_small_det", "PP-OCRv6_small_rec" })
+        {
+            Directory.CreateDirectory(Path.Combine(folder, name));
+            File.WriteAllText(Path.Combine(folder, name, "inference.onnx"), "");
+            File.WriteAllText(Path.Combine(folder, name, "inference.yml"), "character_dict:\n- a\n- b\n- c\n");
+        }
+        var fakes = new List<FakeSessions>();
+        SessionFactory Fake(SessionFactory _) { var fake = new FakeSessions(); fakes.Add(fake); return fake.Create; }
+        using (var engine = new OcrEngine(folder, OcrProfile.Fast, ComputeDevice.Cpu, sessions: Fake))
+        {
+            int Found(PixelBuffer screen, RectI text)
+            {
+                fakes[0].Text = text;
+                return engine.Detect(screen, screen.Bounds, new OcrOptions()).Count;
+            }
+            var game = new PixelBuffer(1280, 704);
+            Equal(0, Found(game, new RectI(40, 440, 1200, 210)), "a caixa da fala");
+            Equal(1, Found(game, new RectI(70, 560, 600, 34)), "uma fala");
+            Equal(1, Found(game, new RectI(100, 200, 1000, 90)), "um grito");
+            Equal(1, Found(game, new RectI(600, 40, 40, 600)), "uma coluna em pe");
+            Equal(1, Found(new PixelBuffer(640, 128), new RectI(20, 20, 600, 80)), "a foto de uma linha so");
+        }
+        Directory.Delete(folder, true);
+    }
+
     public static void Run()
     {
+        Test("motor: uma caixa de meia tela nao e uma linha de texto", HugeBoxes);
+        Test("motor: a placa de video ocupada nao segura a leitura", BusyCard);
         Test("motor: os modelos das outras escritas so abrem quando uma linha pede", LateScripts);
 
         Test("sessoes: largura pedida varias vezes ganha sessao propria; uma vez so, nao", () =>

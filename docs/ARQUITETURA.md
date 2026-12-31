@@ -13,7 +13,8 @@ As regras que valem para os dois (juntar linhas em frases, português do Brasil,
 src/TelaTradutor.Core   motor, sem interface
   Capture/              DxgiCapturer, GdiCapturer, ScreenCaptureService, monitores e janelas
   ChangeDetector.cs     blocos de 48 px; devolve as faixas que mudaram
-  Ocr/                  detector, reconhecedor, grades de kana e as sessões na placa (OnnxModel, ShapePlan)
+  ScrollMap.cs          percebe que a página rolou, quanto, e o que falta ler dela
+  Ocr/                  detector, reconhecedor, grades de kana, as sessões na placa (OnnxModel, ShapePlan) e a escolha entre placa e processador (SparePace)
   Text/                 agrupamento em frases, filtros com motivo, palpite de idioma
   Translation/          serviços, fila com lotes, cache, moldes de número, termos do jogo, traduções guardadas
   Translation/Local/    o tradutor deste computador: modelos da Mozilla, idiomas baixados, português do Brasil
@@ -21,7 +22,7 @@ src/TelaTradutor.Core   motor, sem interface
   Context/              perfil do jogo, nomes aprendidos, quem fala, últimas falas
   Context/Ai/           a segunda etapa com IA: instalar, servidor local, pedidos, travas, servidor próprio
   Layout/               a aparência do original (TextLook), o fundo sem as letras (Backdrop), posição e colisões
-  Pipeline/             LiveTranslator (ciclo ao vivo), OcrHost, espera de fala digitada, Snapshot
+  Pipeline/             LiveTranslator (ciclo ao vivo), a leitura de cada quadro (LiveTranslator.Reading, ReadingPlan), OcrHost, espera de fala digitada, Snapshot
   VideoMemory.cs        quanto sobra na placa de vídeo
   Settings.cs, UserFolders.cs, Diagnostics.cs
 src/TelaTradutor.App    MainWindow, barra compacta, seletor de região, SessionController
@@ -40,13 +41,14 @@ licencas/               textos das licenças de terceiros
 
 1. Captura o monitor. Com a tela quieta, espera o próximo quadro do Windows em vez de olhar de tempos em tempos.
 2. Compara com o quadro anterior. Sem mudança, não faz OCR.
-3. Retira as legendas cujo original mudou.
-4. Detecta texto nas faixas alteradas (ou no quadro todo) e reconhece. Recorte idêntico sai do cache.
-5. Captura de novo e descarta o que mudou enquanto lia.
-6. Agrupa linhas em frases; frase igual no mesmo lugar mantém o identificador e a tradução.
-7. Envia à tradução só o que não está no cache; o que saiu da tela é cancelado antes do envio.
-8. Posiciona e desenha. Tradução que chega entre uma leitura e outra aparece logo, se os pixels do trecho não mudaram.
-9. Com a IA ligada, pede a fala também a ela: a legenda pode nascer da IA ou ser trocada pela dela uma vez (ver "IA com contexto").
+3. Se a página rolou, as linhas, as frases e as legendas andam junto com ela, e só o pedaço que entrou na tela fica por ler (`ScrollMap`).
+4. Retira as legendas cujo original mudou.
+5. Detecta texto no que mudou (ou no quadro todo) e reconhece em levas, do meio da tela para fora (`ReadingPlan`). Recorte idêntico sai do cache.
+6. Depois de cada leva, captura de novo, descarta o que mudou enquanto lia, e as frases prontas seguem para os passos 7 a 9 sem esperar o resto. Se a página rolou no meio da leitura, o que já foi lido vai para o lugar novo e a leitura para ali.
+7. Agrupa linhas em frases; frase igual no mesmo lugar mantém o identificador e a tradução.
+8. Envia à tradução só o que não está no cache; o que saiu da tela é cancelado antes do envio.
+9. Posiciona e desenha. Tradução que chega durante uma leitura ou entre duas aparece logo, se os pixels do trecho não mudaram.
+10. Com a IA ligada, pede a fala também a ela: a legenda pode nascer da IA ou ser trocada pela dela uma vez (ver "IA com contexto").
 
 Todo o estado das regiões pertence a uma única thread, o que evita condições de corrida.
 
@@ -55,7 +57,7 @@ Todo o estado das regiões pertence a uma única thread, o que evita condições
 | Tema | Escolha | Motivo |
 |---|---|---|
 | Linguagem | C#/.NET + WPF | Acesso direto às APIs do Windows e um único `.exe` sem Python. |
-| OCR | PaddleOCR PP-OCRv6 medium (detecção e leitura) na GPU, com segunda detecção numa cópia suavizada só quando a imagem tem granulado; small na CPU | Medido em páginas degradadas: 73,4% com o detector small, 80,1% com medium + suavização. Apache-2.0. |
+| OCR | PaddleOCR PP-OCRv6 small: detecção na GPU, com o processador de reserva, e leitura no processador. No modo **Precisão**, medium na GPU. Segunda detecção numa cópia suavizada só quando a imagem tem granulado | Num PC de verdade, o medium na GPU deixava a tradução para 1,5 s depois da mudança. O small lê igual nas páginas limpas e perde nas degradadas (ver [Velocidade](#velocidade-92)). Apache-2.0. |
 | Outras escritas | PP-OCRv5 coreano, eslavo e árabe, na CPU | O v6 não lê essas escritas; os extras só rodam em linhas duvidosas. |
 | Captura | DXGI Desktop Duplication, com retorno para GDI | No Windows 10, a Windows Graphics Capture desenha uma borda amarela que não pode ser desligada. |
 | Camada | Janela Win32 com cor-chave | Ver abaixo. |
@@ -122,6 +124,17 @@ A legenda precisa parecer o texto da página, não uma etiqueta colada nela.
 - **Quem escreveu.** Em "Nora Bell @norabell · 2h", o nome e o endereço ficam como estão. "45K views · 3 weeks ago" é traduzido por regra, sem passar pelo modelo.
 - **Legível em qualquer fundo.** Se o desenho atrás tem, em algum ponto, o tom da letra, ela ganha um contorno, mesmo que o original não tivesse (`Backdrop.Rim`, `Mesh.rim`).
 - **Provas.** `android/app/src/androidTest/assets/paginas` tem 26 páginas inventadas com o texto, o lugar e o tipo de cada fala. No GitHub, os dois leitores de verdade leem todas; fora dele, os testes usam o que eles leram da última vez (`linhas.txt`, `leituras.txt`).
+
+### Velocidade (9.2)
+
+A 9.1 foi usada em um PC com placa de vídeo, e estava lenta. O relatório de diagnóstico mostrou 1,5 s em média da mudança na tela até a tradução, com picos de 3 a 4 s para uma única detecção: a placa estava ocupada com outra coisa, e o DirectML espera a vez dele. Mostrou também a leitura recomeçando do zero a cada rolagem, e nada na tela até a última linha ser lida.
+
+- **Rolagem.** `ScrollMap` resume a tela em tiras de 32 pontos, linha por linha, e procura o deslocamento em que a maioria delas combina com o quadro anterior. Um menu parado do lado ou um cabeçalho fixo não atrapalham. O que rolou muda de lugar com a tradução; o que apareceu fica anotado como falta ler (`Owed`), e continua anotado se a página rolar de novo antes de ser lido.
+- **Leituras em levas.** `ReadingPlan` junta as linhas que podem ser o mesmo parágrafo ou balão, para nenhum aparecer pela metade, e lê primeiro o texto do meio da tela. A primeira leva é a menor: é a que a pessoa está esperando. Um texto que mudou, ou que ganhou letras ao lado, não recebe tradução nova até ser relido (`TextBlock.Rereading`): ela seria a de um pedaço da fala.
+- **Placa ocupada.** O detector existe na placa e no processador. `SparePace` mede os dois: a placa tem um prazo, e, se passa dele, o processador lê no lugar. Quando ela fica mais lenta que ele, só é testada de novo a cada 4 s. O reconhecedor roda só no processador, com várias linhas ao mesmo tempo: cada linha tem uma largura, e o DirectML recompila a cada formato novo.
+- **O modelo leve.** Em páginas limpas o small lê tão bem quanto o medium. Nas degradadas ele erra mais: em 29 textos japoneses de letra pequena, acertou 16, e o medium, 22. Por isso o medium continua no modo **Precisão**.
+- **Tropeços do modelo leve.** `Tidy` desfaz os que se repetem: reticências misturadas com outros pontos, o ponto do meio grudado nas palavras, "Che's" onde está escrito "(he's". `Kana` devolve ao katakana um nome curto lido como ideogramas ("三力", que é "ミカ"). Uma caixa de texto com altura de mais de dois quintos da tela não é uma linha, e é descartada: uma caixa de fala vazia era tida como uma linha gigante, e a fala dentro dela nunca era lida.
+- **A primeira legenda.** As letras e o compositor de texto do WPF abrem junto com os modelos, antes de ligar (`OverlayText.WarmUp`).
 
 ### Leitor (9.0)
 
@@ -230,7 +243,7 @@ Páginas sintéticas com gabarito (57 textos), Ryzen 5 5500 e Radeon RX 6600. Te
 | PP-OCRv5 mobile | 57/57 | 97 a 100% | 99% | 37 / 221 ms | 268 / 472 ms |
 | Windows OCR (pt-BR) | 26/57 | 0 a 5% | 97% | — | — |
 
-- Combinação adotada na GPU, detector small com reconhecedor medium: 57/57 detectados, 98 a 100% por categoria, detecção em 38 ms por página.
+- Combinação adotada na GPU até a 6.0, detector small com reconhecedor medium: 57/57 detectados, 98 a 100% por categoria, detecção em 38 ms por página.
 - Memória do OCR em tela cheia: com detector medium, cerca de 2,5 GB comprometidos; com o detector small e aquecimento reduzido, cerca de 1,35 GB.
 - Com o motor completo (modelos extras), chinês, coreano, russo e árabe foram lidos sem erro.
 - Vertical: girar a coluna 90° foi tão bom ou melhor que remontar os caracteres; o motor testa os dois e fica com o mais confiável.
@@ -246,7 +259,7 @@ As páginas de teste foram pioradas de quatro formas: borradas, JPEG forte, ruí
 |---|---|---|---|---|---|---|
 | Detector small (6.0) | 73,4% | 68% | 36% | 66% | 98% | 100% |
 | Detector medium | 79,3% | 87% | 41% | 70% | 98% | 100% |
-| Medium + cópia suavizada (adotado) | 80,1% | 87% | 42% | 73% | 98% | 100% |
+| Medium + cópia suavizada (adotado até a 9.1; hoje, modo Precisão) | 80,1% | 87% | 42% | 73% | 98% | 100% |
 
 Testados e descartados por não melhorarem: segunda detecção ampliada 2x para letras pequenas, releitura das linhas duvidosas com variações da imagem, segundo modelo de leitura e limiares de detecção menores. O custo da escolha: a detecção passou de cerca de 55 ms para 200 ms e a memória reservada para cerca de 1,8 GB.
 
@@ -259,7 +272,7 @@ JPEG muito forte continua difícil (42%): a compressão destrói os traços dos 
 | 6.1 | 80,2% | 87% | 42% | 73% | 98% | 100% | 880 ms |
 | Lotes por largura + suavização só com granulado + japonês sem chinês | 80,0% | 88% | 41% | 73% | 98% | 100% | **608 ms** |
 
-Na tela limpa a detecção caiu de 484 ms para 200 ms (a passada suavizada não roda mais) e ler 45 linhas, de 1,72 s para cerca de 0,9 s. Também testados e descartados: modelo de leitura small (77,3%, só 25 ms mais rápido por página), reler linhas fracas de uma cópia suavizada (igual, +34 ms) e votar com a imagem invertida.
+Na tela limpa a detecção caiu de 484 ms para 200 ms (a passada suavizada não roda mais) e ler 45 linhas, de 1,72 s para cerca de 0,9 s. Também testados e descartados: modelo de leitura small (77,3%, só 25 ms mais rápido por página com a placa de vídeo livre; na 9.2 ele voltou, no processador, porque a placa nem sempre está livre), reler linhas fracas de uma cópia suavizada (igual, +34 ms) e votar com a imagem invertida.
 
 ## Problemas da V5 e o que mudou
 

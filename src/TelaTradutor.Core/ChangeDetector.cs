@@ -12,10 +12,18 @@ public sealed class ChangeDetector
     private ulong[]? _previous;
     private int _width, _height;
 
-    public void Reset() => _previous = null;
+    /// <summary>Um quadro que vai ser a referencia e ainda nao foi olhado.</summary>
+    private (PixelBuffer Frame, RectI Area, IReadOnlyList<RectI>? Holes)? _next;
+
+    public void Reset() => (_previous, _next) = (null, null);
 
     /// <summary>Ja existe um quadro de referencia?</summary>
-    public bool HasReference => _previous != null;
+    public bool HasReference => _previous != null || _next != null;
+
+    /// <summary>
+    /// Este quadro passa a ser a referencia. A conta fica para a proxima comparacao: rolando a pagina ha um quadro destes atras do outro.
+    /// </summary>
+    public void See(PixelBuffer frame, RectI area, IReadOnlyList<RectI>? holes) => _next = (frame, area, holes);
     public static readonly FrameChange None = new(0, new());
 
     /// <summary>
@@ -25,6 +33,11 @@ public sealed class ChangeDetector
     /// <param name="holes">Retangulos que nao contam (janelas do proprio programa).</param>
     public FrameChange Compare(PixelBuffer frame, RectI area, IReadOnlyList<RectI>? holes = null)
     {
+        if (_next is { } next)
+        {
+            _next = null;
+            Compare(next.Frame, next.Area, next.Holes);
+        }
         area = area.Intersect(frame.Bounds);
         int cols = (area.W + Tile - 1) / Tile, rows = (area.H + Tile - 1) / Tile;
         var hashes = new ulong[cols * rows];

@@ -64,10 +64,9 @@ jobs:
         run: |
           $exe = '.\tests\TelaTradutor.Tests\bin\Release\net10.0-windows\TelaTradutor.Tests.exe'
           & $exe --memory cpu fast
-          & $exe --memory cpu balanced
           & $exe --memory cpu
       - name: Ciclo ao vivo com telas simuladas
-        run: .\tests\TelaTradutor.Tests\bin\Release\net10.0-windows\TelaTradutor.Tests.exe --offline legenda,paginas,precarga,pagina,parado,quieta,cursor
+        run: .\tests\TelaTradutor.Tests\bin\Release\net10.0-windows\TelaTradutor.Tests.exe --offline legenda,paginas,precarga,pagina,parado,quieta,cursor,rolagem,digitado,rapida-cenas,pronta
       # Quadrinhos e posts como os que se le de verdade, do leitor de texto ao desenho.
       - name: Paginas de quadrinhos e de posts
         if: ${{ !cancelled() }}

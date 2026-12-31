@@ -56,6 +56,7 @@ public static partial class Offline
             ("parado", "Tela parada: custo de ficar ligado", Idle),
             ("animado", "Fundo animado com textos fixos", Animated),
             ("pagina", "Leitor: a foto de uma pagina de livro vira texto corrido", BookPage),
+            ("rolagem", "Ler um site: abrir a pagina e rolar", ReadingAlong),
             ("quieta", "Tela parada, e uma fala nova aparece", QuietThenSpeech),
             ("cursor", "Cursor e janelas alheias com a tela de leitura parada", PointerOnly),
             ("pronta", "Traducao que chega com o fundo em movimento", ReadyWhileMoving),
@@ -126,7 +127,8 @@ public static partial class Offline
                 Thread.Sleep(10);
             }
             var last = Latest;
-            throw new Exception($"tempo esgotado esperando {what}; trechos={last.Blocks} exibidos={last.Displayed}");
+            throw new Exception($"tempo esgotado esperando {what}; trechos={last.Blocks} exibidos={last.Displayed}: " +
+                string.Join(" | ", last.Regions.Select(r => $"{r.Original} [{r.Status}{(r.Reason == null ? "" : ", " + r.Reason)}]")));
         }
 
         /// <summary>"Traduzir de novo", como o Historico pede.</summary>
@@ -238,6 +240,8 @@ public static partial class Offline
         var frame = GameFrame(0);
         var monitor = new MonitorInfo("TESTE", new RectI(0, 0, frame.Width, frame.Height), true, 1.0);
         var watch = Stopwatch.StartNew();
+        OverlayText.WarmUp("pt-BR");
+        Console.WriteLine($"   letras abertas: {watch.ElapsedMilliseconds} ms");
         host.Preload(new AppSettings { PauseOnSensitive = false, IntervalMs = 150 }, monitor, CancellationToken.None);
         Console.WriteLine($"   carga ao abrir: {watch.ElapsedMilliseconds} ms");
         watch.Restart();

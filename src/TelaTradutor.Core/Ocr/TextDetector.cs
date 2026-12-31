@@ -8,21 +8,56 @@ public sealed class TextDetector : IDisposable
     private static readonly float[] Mean = { 0.485f, 0.456f, 0.406f };
     private static readonly float[] Std = { 0.229f, 0.224f, 0.225f };
     private readonly OnnxModel _model;
+    /// <summary>O mesmo modelo no processador, para quando a placa de video demora. Ver <see cref="SparePace"/>.</summary>
+    private readonly OnnxModel? _spare;
+    private readonly SparePace _pace = new();
+    /// <summary>A execucao que a placa de video nao entregou a tempo, ainda em andamento.</summary>
+    private Task _late = Task.CompletedTask;
+    private readonly Inputs _inputs = new();
     private double _prepareMs;
 
     public bool UsingGpu => _model.UsingGpu;
     public string? GpuFailure => _model.GpuFailure;
-    public ModelWork Work => _model.Work with { PrepareMs = _prepareMs };
-    public string Sessions => _model.Sessions;
+    public ModelWork Work => _model.Work + (_spare?.Work ?? default) with { PrepareMs = _prepareMs };
+    public string Sessions => _model.Sessions + (_spare == null || !UsingGpu ? "" : $"; reserva na CPU: {_pace}");
+
+    /// <summary>A placa de video esta presa numa execucao: mexer no modelo agora faria esperar por ela.</summary>
+    private bool Stuck => !_late.IsCompleted;
+
+    /// <summary>A proxima leitura deve sair no processador, que nao compila formatos: quanto menor a area, menos ela demora.</summary>
+    public bool AnyShape => !UsingGpu || _spare != null && (Stuck || _pace.Behind);
 
     /// <summary>Ver <see cref="OnnxModel.Tend"/>.</summary>
-    public Task Tend() => _model.Tend();
+    public Task Tend() => Stuck ? Task.CompletedTask : _model.Tend();
 
     /// <summary>Ver <see cref="OnnxModel.Rest"/>.</summary>
-    public Task Rest() => _model.Rest();
+    public Task Rest()
+    {
+        _inputs.Clear();
+        return Stuck ? Task.CompletedTask : _model.Rest();
+    }
 
-    public TextDetector(string modelDir, ComputeDevice device, Func<SessionFactory, SessionFactory>? sessions = null, Func<long>? freeMb = null) =>
-        _model = new OnnxModel(Path.Combine(modelDir, "inference.onnx"), device, sessions: sessions, freeMb: freeMb);
+    /// <param name="spare">Mantem tambem uma copia no processador, que assume quando a placa de video demora.</param>
+    public TextDetector(string modelDir, ComputeDevice device, Func<SessionFactory, SessionFactory>? sessions = null, Func<long>? freeMb = null, bool spare = false)
+    {
+        var path = Path.Combine(modelDir, "inference.onnx");
+        _model = new OnnxModel(path, device, sessions: sessions, freeMb: freeMb);
+        if (spare && _model.UsingGpu) _spare = new OnnxModel(path, ComputeDevice.Cpu, sessions: sessions);
+    }
+
+    /// <summary>Mede o processador, para saber quanto vale a pena esperar pela placa de video.</summary>
+    public void Warmup(PixelBuffer image, RectI roi, OcrOptions options)
+    {
+        if (_spare == null) return;
+        // A primeira execucao e sempre mais lenta: nao serve de medida.
+        for (int i = 0; i < 2; i++)
+        {
+            var (input, shape, _) = Prepare(image, roi, options);
+            double took = Time(() => Extract(_spare, input, shape, options));
+            if (i > 0) _pace.Spare(took, shape);
+            _inputs.Return(input);
+        }
+    }
 
     /// <summary>Detecta texto dentro de <paramref name="roi"/>; devolve caixas em coordenadas da imagem.</summary>
     public List<DetectedBox> Detect(PixelBuffer image, RectI roi, OcrOptions options)
@@ -30,6 +65,82 @@ public sealed class TextDetector : IDisposable
         roi = roi.Intersect(image.Bounds);
         if (roi.W < 4 || roi.H < 4) return new();
 
+        long start = Stopwatch.GetTimestamp();
+        var (input, shape, inv) = Prepare(image, roi, options);
+        _prepareMs += Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+
+        var (boxes, pw, ph) = RunFastest(input, shape, options);
+        float kx = (float)shape[3] / pw * inv, ky = (float)shape[2] / ph * inv;
+        var result = new List<DetectedBox>(boxes.Count);
+        foreach (var b in boxes)
+        {
+            var r = b.Box;
+            var mapped = new RotatedBox(roi.X + r.Cx * kx, roi.Y + r.Cy * ky, r.Width * kx, r.Height * ky, r.Angle);
+            if (mapped.Bounds.Intersect(roi).IsEmpty) continue;
+            result.Add(b with { Box = mapped });
+        }
+        return result;
+    }
+
+    private readonly record struct Found(List<DetectedBox> Boxes, int Width, int Height);
+
+    private static Found Extract(OnnxModel model, float[] input, int[] shape, OcrOptions options) => model.Run(input, shape, (prob, dims) =>
+    {
+        int h = (int)dims[^2], w = (int)dims[^1];
+        return new Found(DbPostProcessor.Extract(prob, w, h, options.DetThreshold, options.DetBoxThreshold, options.DetUnclipRatio), w, h);
+    });
+
+    private static double Time(Action run)
+    {
+        long start = Stopwatch.GetTimestamp();
+        run();
+        return Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+    }
+
+    /// <summary>
+    /// A placa de video le a tela inteira em 44 ms quando esta livre (medido numa RX 6600), mas com um jogo ou um navegador
+    /// pesado a mesma leitura ja levou 3 segundos no computador de quem usa. Ela tem um prazo: passou dele, o processador faz a mesma conta.
+    /// </summary>
+    private Found RunFastest(float[] input, int[] shape, OcrOptions options)
+    {
+        if (_spare == null || !_model.UsingGpu)
+        {
+            try { return Extract(_model, input, shape, options); }
+            finally { _inputs.Return(input); }
+        }
+        Found? found = null;
+        bool shared = false;
+        if (!Stuck && _pace.Ask(shape, Environment.TickCount64, out int wait))
+        {
+            var run = Task.Run(() =>
+            {
+                Found own = default;
+                double took = Time(() => own = Extract(_model, input, shape, options));
+                _pace.Card(took, shape);
+                return own;
+            });
+            if (wait != 0 && Task.WaitAny(new Task[] { run }, wait) == 0) found = run.GetAwaiter().GetResult();
+            else
+            {
+                shared = true;
+                _late = run.ContinueWith(late => _ = late.Exception, TaskScheduler.Default);
+            }
+        }
+        if (found is { } ready)
+        {
+            _inputs.Return(input);
+            return ready;
+        }
+        double spent = Time(() => found = Extract(_spare, input, shape, options));
+        _pace.Spare(spent, shape);
+        // A placa ainda pode estar lendo esta entrada: so volta a ser usada se ela nem comecou.
+        if (!shared) _inputs.Return(input);
+        return found!.Value;
+    }
+
+    /// <summary>A entrada do modelo, o formato dela e quantos pontos da tela cabem em cada ponto dela.</summary>
+    private (float[] Input, int[] Shape, float Inverse) Prepare(PixelBuffer image, RectI roi, OcrOptions options)
+    {
         float scale = options.DetectScale;
         float longSide = Math.Max(roi.W, roi.H) * scale;
         if (longSide > options.MaxDetectSide) scale *= options.MaxDetectSide / longSide;
@@ -41,43 +152,24 @@ public sealed class TextDetector : IDisposable
         int w = (sw + 31) / 32 * 32, h = (sh + 31) / 32 * 32;
         w = Math.Max(w, 64); h = Math.Max(h, 64);
 
-        long start = Stopwatch.GetTimestamp();
-        var input = new float[3 * w * h];
+        var input = _inputs.Rent(3 * w * h);
+        // O preenchimento e neutro: zero apos normalizar.
+        if (sw < w || sh < h) Array.Clear(input);
         float inv = 1f / scale;
         // Sem reducao (monitores ate 2560 px) cada pixel da entrada e um pixel da tela: a
         // conversao vira uma consulta a tabela, com o mesmo resultado da interpolacao.
         if (scale == 1f) CopyExact(image, roi, input, w, h);
-        else Parallel.For(0, h, y =>
+        else Parallel.For(0, Math.Min(h, sh), y =>
         {
             float srcY = roi.Y + Math.Min((y + 0.5f) * inv - 0.5f, roi.H - 1);
-            for (int x = 0; x < w; x++)
+            for (int x = 0; x < Math.Min(w, sw); x++)
             {
-                if (x >= sw || y >= sh) continue; // preenchimento neutro (zero apos normalizar)
                 float srcX = roi.X + Math.Min((x + 0.5f) * inv - 0.5f, roi.W - 1);
                 for (int c = 0; c < 3; c++)
                     input[c * w * h + y * w + x] = (image.Sample(srcX, srcY, c) / 255f - Mean[c]) / Std[c];
             }
         });
-
-        _prepareMs += Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-
-        int ph = 0, pw = 0;
-        var boxes = _model.Run(input, new[] { 1, 3, h, w }, (prob, shape) =>
-        {
-            (ph, pw) = ((int)shape[^2], (int)shape[^1]);
-            return DbPostProcessor.Extract(prob, pw, ph, options.DetThreshold, options.DetBoxThreshold, options.DetUnclipRatio);
-        });
-
-        float kx = (float)w / pw * inv, ky = (float)h / ph * inv;
-        var result = new List<DetectedBox>(boxes.Count);
-        foreach (var b in boxes)
-        {
-            var r = b.Box;
-            var mapped = new RotatedBox(roi.X + r.Cx * kx, roi.Y + r.Cy * ky, r.Width * kx, r.Height * ky, r.Angle);
-            if (mapped.Bounds.Intersect(roi).IsEmpty) continue;
-            result.Add(b with { Box = mapped });
-        }
-        return result;
+        return (input, new[] { 1, 3, h, w }, inv);
     }
 
     /// <summary>Valor normalizado de cada nivel (0..255) em cada canal.</summary>
@@ -103,5 +195,42 @@ public sealed class TextDetector : IDisposable
         }
     }
 
-    public void Dispose() => _model.Dispose();
+    public void Dispose()
+    {
+        _model.Dispose();
+        _spare?.Dispose();
+    }
+
+    /// <summary>
+    /// Vetores de entrada usados de novo. O da tela inteira tem 25 MB: um novo a cada leitura fazia o programa parar para
+    /// limpar a memoria (medido no computador de quem usa: 262 limpezas, 2,8 s parado).
+    /// </summary>
+    private sealed class Inputs
+    {
+        private const int Most = 2;
+        private readonly List<float[]> _free = new();
+
+        public float[] Rent(int length)
+        {
+            lock (_free)
+            {
+                int at = _free.FindIndex(f => f.Length == length);
+                if (at < 0) return new float[length];
+                var found = _free[at];
+                _free.RemoveAt(at);
+                return found;
+            }
+        }
+
+        public void Return(float[] input)
+        {
+            lock (_free)
+            {
+                _free.Add(input);
+                if (_free.Count > Most) _free.RemoveAt(0);
+            }
+        }
+
+        public void Clear() { lock (_free) _free.Clear(); }
+    }
 }

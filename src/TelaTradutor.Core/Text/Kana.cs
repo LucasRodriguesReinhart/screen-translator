@@ -216,7 +216,11 @@ public static class Kana
 
     public static string FixKatakanaLookalikes(string text)
     {
-        if (text.Length < 2 || !text.Any(IsKatakana)) return text;
+        if (text.Length < 2) return text;
+        if (!text.Any(IsKatakana))
+            // "三力": nenhum vizinho diz que e katakana, mas palavra nenhuma se escreve so com kanji destes. E ミカ.
+            return text.Length <= 4 && text[0] != '一' && text.All(Lookalikes.ContainsKey) && text.Any(c => c is '力' or '工' or '卜' or '匕')
+                ? string.Concat(text.Select(c => Lookalikes[c])) : text;
         var chars = text.ToCharArray();
         for (int i = 0; i < chars.Length; i++)
         {
