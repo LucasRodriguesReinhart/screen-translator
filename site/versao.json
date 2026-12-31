@@ -1,0 +1,5 @@
+{
+  "computador": { "versao": "9.1.0", "arquivo": "TelaTradutor-computador.zip", "bytes": 268580794 },
+  "celular": { "versao": "1.1.0", "arquivo": "TelaTradutor-celular.apk", "bytes": 45025448 },
+  "celularOutro": { "arquivo": "TelaTradutor-qualquer-aparelho.apk", "bytes": 75905383 }
+}

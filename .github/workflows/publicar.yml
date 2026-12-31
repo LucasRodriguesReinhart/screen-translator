@@ -1,0 +1,97 @@
+name: Publicar versao
+
+# Junta o programa do Windows e o aplicativo do Android ja aprovados numa publicacao do GitHub, com nomes de arquivo que nunca mudam:
+# os botoes do site apontam para releases/latest/download/NOME.
+# Num ramo de trabalho e so ensaio: a publicacao fica como rascunho, que ninguem de fora ve.
+on:
+  workflow_dispatch:
+    inputs:
+      publica:
+        description: Deixar visivel para todo mundo (sem marcar, fica como rascunho)
+        type: boolean
+        default: false
+  push:
+    branches: ['claude/**']
+    paths: ['.github/workflows/publicar.yml']
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: publicar
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      # No ensaio vale a ultima execucao aprovada de qualquer ramo; de verdade, so a do ramo escolhido.
+      RAMO: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || '' }}
+      PUBLICA: ${{ inputs.publica || false }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Buscar os dois aplicativos
+        run: |
+          set -euo pipefail
+          mkdir -p saida
+          # So execucoes de push: elas vem sempre deste repositorio, nunca da copia de outra pessoa.
+          pega() { # fluxo, artefato, arquivo
+            local run id
+            run=$(gh api "repos/$REPO/actions/workflows/$1/runs?status=success&event=push&per_page=1${RAMO:+&branch=$RAMO}" --jq '.workflow_runs[0].id // empty')
+            [ -n "$run" ] || { echo "::error::Nenhuma execucao aprovada de $1"; exit 1; }
+            id=$(gh api "repos/$REPO/actions/runs/$run/artifacts?per_page=100" --jq ".artifacts[] | select(.name == \"$2\" and .expired == false) | .id")
+            [ -n "$id" ] || { echo "::error::A execucao $run nao tem $2"; exit 1; }
+            gh api "repos/$REPO/actions/artifacts/$id/zip" > "saida/$3"
+            echo "$3: execucao $run, $(stat -c %s "saida/$3") bytes"
+            gh api "repos/$REPO/actions/runs/$run" --jq .head_sha > "$1.commit"
+          }
+          pega windows.yml TelaTradutor-computador TelaTradutor-computador.zip
+          pega android.yml TelaTradutor-celular.apk TelaTradutor-celular.apk
+          pega android.yml TelaTradutor-qualquer-aparelho.apk TelaTradutor-qualquer-aparelho.apk
+      - name: Conferir os arquivos
+        id: confere
+        run: |
+          set -euo pipefail
+          unzip -l saida/TelaTradutor-computador.zip > lista.txt
+          grep -q ' TelaTradutor.exe$' lista.txt || { echo '::error::O zip do computador veio sem o TelaTradutor.exe'; exit 1; }
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for apk in saida/*.apk; do
+            "$tools/aapt2" dump badging "$apk" | grep -E "^package|^sdkVersion|^minSdkVersion"
+            "$tools/apksigner" verify --print-certs "$apk" > certificado.txt
+            cat certificado.txt
+          done
+          grep -q 'CN=Android Debug' certificado.txt && echo '::warning::O aplicativo do celular esta com a chave de testes. Com a chave definitiva, quem instalou este vai precisar desinstalar antes de atualizar.'
+          # A versao e a do commit que gerou cada um, e nao a do ramo onde isto roda.
+          pc=$(gh api "repos/$REPO/contents/Directory.Build.props?ref=$(cat windows.yml.commit)" -H 'Accept: application/vnd.github.raw' | grep -oP '(?<=<Version>)[^<]+')
+          celular=$("$tools/aapt2" dump badging saida/TelaTradutor-celular.apk | grep -oP "versionName='\K[^']+")
+          ficha() { jq -n --arg f "$1" --arg v "$2" --arg s "$(sha256sum "saida/$1" | cut -d' ' -f1)" --argjson b "$(stat -c %s "saida/$1")" '{versao: $v, arquivo: $f, bytes: $b, sha256: $s}'; }
+          jq -n --argjson a "$(ficha TelaTradutor-computador.zip "$pc")" --argjson b "$(ficha TelaTradutor-celular.apk "$celular")" --argjson c "$(ficha TelaTradutor-qualquer-aparelho.apk "$celular")" \
+            '{computador: $a, celular: $b, celularOutro: $c}' | tee saida/versao.json
+          echo "versao=$pc" >> "$GITHUB_OUTPUT"
+          echo "celular=$celular" >> "$GITHUB_OUTPUT"
+      - name: Criar a publicacao
+        env:
+          VERSAO: ${{ steps.confere.outputs.versao }}
+          CELULAR: ${{ steps.confere.outputs.celular }}
+        run: |
+          set -euo pipefail
+          marca="v$VERSAO"
+          # Um rascunho antigo da mesma versao sai; uma publicacao que as pessoas ja baixam, nunca.
+          estado=$(gh release view "$marca" --json isDraft --jq .isDraft 2>/dev/null || echo nenhuma)
+          if [ "$estado" = false ]; then echo "::error::A versao $marca ja foi publicada. Aumente o numero em Directory.Build.props."; exit 1; fi
+          if [ "$estado" = true ]; then gh release delete "$marca" --yes; fi
+          {
+            echo "Computador $VERSAO (Windows 10 ou 11, 64 bits) e celular $CELULAR (Android 8 ou mais novo)."
+            echo
+            gh api "repos/$REPO/contents/README.md?ref=$(cat windows.yml.commit)" -H 'Accept: application/vnd.github.raw' | awk -v v="${VERSAO%.*}" '/^###? /{ligado = ($0 == "### O que há de novo na " v)} ligado'
+          } > notas.md
+          [ "$PUBLICA" = true ] && modo=--latest || modo=--draft
+          gh release create "$marca" saida/* --title "Tela Tradutor $VERSAO" --notes-file notas.md --target "$(cat windows.yml.commit)" $modo
+          cat notas.md
+      # Uma publicacao feita pelo proprio GitHub Actions nao acorda outros fluxos: o site e chamado aqui.
+      - name: Atualizar o site
+        if: ${{ inputs.publica }}
+        run: gh api -X POST "repos/$REPO/actions/workflows/site.yml/dispatches" -f ref="$GITHUB_REF_NAME"

@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tela Tradutor</title>
+<meta name="claude:search" content="Página do Tela Tradutor, um aplicativo grátis que traduz o texto da tela no lugar do original, para Android e Windows. Mostra comparações de arrastar entre o original e a tradução, as telas do aplicativo, os downloads e as perguntas frequentes. Visual limpo em branco, azul e laranja, com tema claro e escuro.">
+<meta name="description" content="Leia quadrinhos, livros e notícias em português. O Tela Tradutor põe a tradução no lugar do texto original, no seu aparelho. Grátis, para Android e Windows.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="{{ENDERECO}}">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:title" content="Tela Tradutor">
+<meta property="og:description" content="Leia o mundo em português. A tradução entra no lugar do texto original.">
+<meta property="og:url" content="{{ENDERECO}}">
+<meta property="og:image" content="{{ENDERECO}}img/cartao.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/icone-180.png">
+<link rel="preload" href="fontes/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+<header class="barra" id="topo">
+  <nav aria-label="Principal">
+    <a class="marca" href="#topo"><img src="img/icone.svg" alt="" width="28" height="28">Tela Tradutor</a>
+    <ul id="menu">
+      <li><a href="#diferenca">A diferença</a></li>
+      <li><a href="#computador">Computador</a></li>
+      <li><a href="#celular">Celular</a></li>
+      <li><a href="#leitor">Leitor</a></li>
+      <li><a href="#privacidade">Privacidade</a></li>
+      <li><a href="#perguntas">Perguntas</a></li>
+    </ul>
+    <a class="botao pequeno" href="#baixar">Baixar</a>
+    <button class="abre" id="abre" type="button" aria-expanded="false" aria-controls="menu" aria-label="Menu"><i></i><i></i></button>
+  </nav>
+</header>
+
+<main id="conteudo">
+
+<section class="abertura">
+  <div class="texto">
+    <h1>Leia o mundo em português.</h1>
+    <p class="chamada">O Tela Tradutor lê o que está na sua tela e põe a tradução no lugar do texto original.</p>
+    <p class="acoes" id="acoes">
+      <a class="botao" data-para="celular" href="{{CELULAR_LINK}}">Baixar para celular</a>
+      <a class="botao vazado" data-para="computador" href="{{COMPUTADOR_LINK}}">Baixar para computador</a>
+    </p>
+    <p class="miudo">Grátis, sem cadastro. Para Android e Windows.</p>
+  </div>
+
+  <div class="palco" id="palco">
+    <div class="note">
+      <div class="telao" data-arrasta>
+        <img src="img/quadrinho-pc-portugues.webp" width="1920" height="1200" alt="Página de quadrinho com um farol aceso no mar. Os balões estão em português: Olha! A luz voltou! Ninguém mora lá há trinta anos. Então quem acendeu a luz?">
+        <img class="antes" src="img/quadrinho-pc-original.webp" width="1920" height="1200" alt="">
+        <span class="linha" aria-hidden="true"></span>
+      </div>
+      <span class="base" aria-hidden="true"></span>
+    </div>
+    <div class="fone">
+      <div class="visor">
+        <img src="img/quadrinho-celular-portugues.webp" width="810" height="1755" alt="No celular, outra página do mesmo quadrinho, também em português.">
+        <img class="antes" src="img/quadrinho-celular-original.webp" width="810" height="1755" alt="">
+        <span class="linha" aria-hidden="true"></span>
+        <span class="hora" aria-hidden="true">9:41</span>
+        <button class="flutua" id="flutua" type="button" aria-pressed="false" aria-label="Mostrar o original"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 4H18.5A3 3 0 0 1 21.5 7V14A3 3 0 0 1 18.5 17H12L7.6 20.4V17H5.5A3 3 0 0 1 2.5 14V7A3 3 0 0 1 5.5 4ZM7 8.6H17M7 12.4H13"/></svg></button>
+      </div>
+    </div>
+  </div>
+  <p class="miudo dica">Toque no botão azul do celular para ver o original, como no aplicativo.</p>
+</section>
+
+<section class="frase">
+  <p id="frase">Quadrinho, livro, notícia, post. A tradução ocupa o lugar do original, com o mesmo tipo de letra, a mesma cor e o mesmo fundo. Parece que a página já nasceu em português.</p>
+</section>
+
+<section class="cinza" id="diferenca">
+  <div class="titulo">
+    <h2>A mesma página. Agora você entende.</h2>
+    <p class="chamada">Arraste a linha para comparar.</p>
+  </div>
+  <div class="abas" role="tablist" aria-label="Tipo de página">
+    <button role="tab" type="button" id="aba-livro" aria-controls="p-livro" aria-selected="true">Livro</button>
+    <button role="tab" type="button" id="aba-noticia" aria-controls="p-noticia" aria-selected="false" tabindex="-1">Notícia</button>
+    <button role="tab" type="button" id="aba-posts" aria-controls="p-posts" aria-selected="false" tabindex="-1">Posts</button>
+  </div>
+  <div class="painel" role="tabpanel" id="p-livro" aria-labelledby="aba-livro">
+    <div class="compara" data-arrasta>
+      <img src="img/livro-portugues.webp" width="1600" height="960" loading="lazy" alt="Página de livro traduzida para o português, com letra de livro e o mesmo papel creme.">
+      <img class="antes" src="img/livro-original.webp" width="1600" height="960" loading="lazy" alt="">
+      <span class="linha" aria-hidden="true"></span><b class="selo pt" aria-hidden="true">Português</b><b class="selo en" aria-hidden="true">Original</b>
+      <input type="range" id="r-livro" min="0" max="100" value="50" aria-label="Quanto da página mostrar em português">
+    </div>
+    <p>Livro continua com letra de livro, e os parágrafos ficam onde estavam.</p>
+  </div>
+  <div class="painel" role="tabpanel" id="p-noticia" aria-labelledby="aba-noticia" hidden>
+    <div class="compara" data-arrasta>
+      <img src="img/noticia-portugues.webp" width="1600" height="960" loading="lazy" alt="Notícia traduzida: O farol que se tornou uma biblioteca.">
+      <img class="antes" src="img/noticia-original.webp" width="1600" height="960" loading="lazy" alt="">
+      <span class="linha" aria-hidden="true"></span><b class="selo pt" aria-hidden="true">Português</b><b class="selo en" aria-hidden="true">Original</b>
+      <input type="range" id="r-noticia" min="0" max="100" value="25" aria-label="Quanto da página mostrar em português">
+    </div>
+    <p>Manchete, resumo e legenda da foto: cada um no seu tamanho e na sua cor.</p>
+  </div>
+  <div class="painel" role="tabpanel" id="p-posts" aria-labelledby="aba-posts" hidden>
+    <div class="compara" data-arrasta>
+      <img src="img/posts-portugues.webp" width="1600" height="960" loading="lazy" alt="Lista de posts traduzida: 10 livros que todo mundo deveria ler antes de completar 30 anos.">
+      <img class="antes" src="img/posts-original.webp" width="1600" height="960" loading="lazy" alt="">
+      <span class="linha" aria-hidden="true"></span><b class="selo pt" aria-hidden="true">Português</b><b class="selo en" aria-hidden="true">Original</b>
+      <input type="range" id="r-posts" min="0" max="100" value="45" aria-label="Quanto da página mostrar em português">
+    </div>
+    <p>Até título curto de post é traduzido, no meio da lista.</p>
+  </div>
+</section>
+
+<section class="recursos">
+  <div class="titulo"><h2>Feito para ler, não para configurar.</h2></div>
+  <div class="grade">
+    <article class="azul largo">
+      <h3>Traduz sem internet.</h3>
+      <p>O tradutor do inglês já vem dentro do aplicativo e trabalha no seu aparelho. Funciona no ônibus, no avião e sem plano de dados.<sup><a href="#n1" aria-label="Nota 1">1</a></sup></p>
+      <svg class="sinal" viewBox="0 0 200 140" aria-hidden="true"><path d="M20 58C66 14 134 14 180 58M48 86C78 58 122 58 152 86M76 113C90 101 110 101 124 113"/><circle cx="100" cy="130" r="8"/><path class="corte" d="M34 134L166 10"/></svg>
+    </article>
+    <article class="laranja">
+      <h3>Grátis.</h3>
+      <p>Sem cadastro, sem anúncio e sem limite de páginas.</p>
+      <strong aria-hidden="true">R$ 0</strong>
+    </article>
+    <article>
+      <h3>Português do Brasil.</h3>
+      <p>Com as palavras que a gente usa.</p>
+      <dl class="troca"><div><dt>ecrã</dt><dd>tela</dd></div><div><dt>tu estás</dt><dd>você está</dd></div><div><dt>autocarro</dt><dd>ônibus</dd></div></dl>
+    </article>
+    <article class="largo">
+      <h3>18 idiomas.</h3>
+      <p>O aplicativo reconhece o idioma e traduz.<sup><a href="#n2" aria-label="Nota 2">2</a></sup></p>
+      <p class="linguas" translate="no"><span lang="en">English</span> <span lang="ja">日本語</span> <span lang="ko">한국어</span> <span lang="zh">中文</span> <span lang="es">Español</span> <span lang="fr">Français</span> <span lang="de">Deutsch</span> <span lang="it">Italiano</span> <span lang="ru">Русский</span> <span lang="uk">Українська</span> <span lang="ar">العربية</span> <span lang="hi">हिन्दी</span> <span lang="tr">Türkçe</span> <span lang="pl">Polski</span> <span lang="nl">Nederlands</span> <span lang="vi">Tiếng Việt</span> <span lang="id">Bahasa Indonesia</span> <span lang="pt">Português</span></p>
+    </article>
+    <article class="largo temas">
+      <h3>Claro de dia. Escuro à noite.</h3>
+      <p>O aplicativo tem os dois temas. Arraste para ver.</p>
+      <div class="compara" data-arrasta>
+        <img src="img/app-claro.webp" width="1876" height="1196" loading="lazy" alt="Janela do Tela Tradutor no tema claro.">
+        <img class="antes" src="img/app-escuro.webp" width="1876" height="1196" loading="lazy" alt="A mesma janela no tema escuro.">
+        <span class="linha" aria-hidden="true"></span>
+        <input type="range" id="r-tema" min="0" max="100" value="50" aria-label="Quanto mostrar do tema claro">
+      </div>
+    </article>
+    <article>
+      <h3>Aprende com você.</h3>
+      <p>Corrija uma tradução, e o mesmo texto passa a sair do seu jeito.</p>
+      <div class="corrige" aria-hidden="true"><span lang="en">Hang in there!</span><s>Pendure-se aí!</s><b>Aguenta firme!</b></div>
+    </article>
+  </div>
+</section>
+
+<section class="cinza" id="computador">
+  <div class="titulo">
+    <h2>No computador, um atalho resolve.</h2>
+    <p class="chamada">Aperte as três teclas, e a tela aparece em português. Pode testar aqui.</p>
+    <button class="teclas" id="teclas" type="button" aria-pressed="true" aria-label="Control, Alt e T: ligar e desligar a tradução na tela abaixo"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>T</kbd></button>
+  </div>
+  <div class="note mostra" id="mostra">
+    <div class="telao">
+      <img src="img/receita-portugues.webp" width="1600" height="1000" loading="lazy" alt="Receita aberta no computador, traduzida: O bolo favorito da minha avó, com 3 ovos, 2 xícaras de açúcar e 1 xícara de suco de laranja.">
+      <img class="antes" src="img/receita-original.webp" width="1600" height="1000" loading="lazy" alt="">
+      <span class="linha" aria-hidden="true"></span>
+      <img class="compacta" src="img/barra.webp" width="672" height="88" loading="lazy" alt=""><img class="compacta desligada" src="img/barra-desligada.webp" width="672" height="88" loading="lazy" alt="">
+    </div>
+    <span class="base" aria-hidden="true"></span>
+  </div>
+  <ul class="tres">
+    <li><h3>Tela, janela ou região</h3><p>Traduza o monitor inteiro, só um programa ou só o pedaço que você marcar com o mouse.</p></li>
+    <li><h3>Barra que não atrapalha</h3><p>A janela do programa vira uma barra pequena, por cima do que você está lendo. Dela você pausa e vê o original.</p></li>
+    <li><h3>Pausa na hora certa</h3><p>Se a janela da frente fala de senha ou de banco, a tradução para sozinha. Você também escolhe programas que nunca são lidos.</p></li>
+  </ul>
+  <p class="acoes"><a class="botao" href="{{COMPUTADOR_LINK}}">Baixar para computador</a></p>
+</section>
+
+<section id="celular">
+  <div class="titulo">
+    <h2>No celular, por cima de tudo.</h2>
+    <p class="chamada">Abra o site, a rede social ou o leitor de sempre. A tradução entra na própria página.<sup><a href="#n3" aria-label="Nota 3">3</a></sup></p>
+  </div>
+  <div class="fones">
+    <figure><div class="fone"><div class="visor"><img src="img/celular-traduzir.webp" width="460" height="999" loading="lazy" alt="Página Traduzir do aplicativo, com o botão Ligar."><span class="hora" aria-hidden="true">9:41</span></div></div><figcaption><h3>Ligue uma vez.</h3><p>Quando a tela para de rolar, ela traduz sozinha. Ou só quando você tocar, se preferir.</p></figcaption></figure>
+    <figure><div class="fone"><div class="visor"><img src="img/celular-menu.webp" width="460" height="999" loading="lazy" alt="Menu do botão flutuante, por cima de uma página em inglês."></div></div><figcaption><h3>Um botão, e só.</h3><p>Toque para ver o original. Segure para trocar o idioma ou abrir a página como texto.</p></figcaption></figure>
+    <figure><div class="fone"><div class="visor"><img src="img/celular-leitor.webp" width="460" height="999" loading="lazy" alt="Página Leitor do aplicativo, com livros abertos e a opção de fotografar uma página."><span class="hora" aria-hidden="true">9:41</span></div></div><figcaption><h3>Papel também vale.</h3><p>Fotografe a página de um livro ou de uma revista e leia em português.</p></figcaption></figure>
+  </div>
+  <p class="acoes"><a class="botao" href="{{CELULAR_LINK}}">Baixar para celular</a></p>
+</section>
+
+<section class="noite" id="leitor">
+  <div class="titulo">
+    <h2>O livro inteiro, do seu jeito.</h2>
+    <p class="chamada">Abra um EPUB, um texto ou uma página salva. O Leitor traduz tudo e guarda onde você parou.</p>
+  </div>
+  <div class="dupla">
+    <img class="janela" src="img/leitor-escuro.webp" width="1876" height="1196" loading="lazy" alt="Leitor no computador, no tema escuro, com o primeiro capítulo de Alice no País das Maravilhas em português.">
+    <div class="fone"><div class="visor"><img src="img/celular-letra.webp" width="460" height="999" loading="lazy" alt="Leitor no celular, com os ajustes de tamanho da letra, serifa e cor da folha."></div></div>
+  </div>
+  <ul class="tres">
+    <li><h3>Letra e folha</h3><p>Aumente a letra, escolha com ou sem serifa e troque a cor do papel.</p></li>
+    <li><h3>Ouça</h3><p>O aparelho lê em voz alta enquanto você acompanha.</p></li>
+    <li><h3>O original por perto</h3><p>Toque em um parágrafo para ver como o autor escreveu.</p></li>
+  </ul>
+</section>
+
+<section id="privacidade">
+  <div class="titulo">
+    <h2>O que você lê fica com você.</h2>
+    <p class="chamada">A tela é lida e traduzida no seu aparelho. A imagem nunca é guardada nem enviada, e o texto também não sai, a não ser que você escolha um tradutor da internet.<sup><a href="#n1" aria-label="Nota 1">1</a>, <a href="#n4" aria-label="Nota 4">4</a></sup></p>
+  </div>
+  <div class="caminho">
+    <ol>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.1 3.8H18.9A2.6 2.6 0 0 1 21.5 6.4V14.2A2.6 2.6 0 0 1 18.9 16.8H5.1A2.6 2.6 0 0 1 2.5 14.2V6.4A2.6 2.6 0 0 1 5.1 3.8ZM8.4 20.4H15.6M12 17V20.4"/></svg><h3>A tela</h3><p>O aplicativo olha a imagem por um instante. Ela some logo depois.</p></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 8V6A2.6 2.6 0 0 1 6 3.4H8M16 3.4H18A2.6 2.6 0 0 1 20.6 6V8M20.6 16V18A2.6 2.6 0 0 1 18 20.6H16M8 20.6H6A2.6 2.6 0 0 1 3.4 18V16M8 9.8H16M8 14.2H13"/></svg><h3>O texto</h3><p>As palavras são encontradas e lidas ali mesmo.</p></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 4H18.5A3 3 0 0 1 21.5 7V14A3 3 0 0 1 18.5 17H12L7.6 20.4V17H5.5A3 3 0 0 1 2.5 14V7A3 3 0 0 1 5.5 4ZM7 8.6H17M7 12.4H13"/></svg><h3>A tradução</h3><p>Entra no lugar do original, sem passar pela internet.</p></li>
+    </ol>
+    <p>Tudo isso acontece dentro do seu aparelho.</p>
+  </div>
+  <ul class="tres">
+    <li><h3>Sem cadastro</h3><p>Não pedimos nome, e-mail nem telefone. Baixe, abra e use.</p></li>
+    <li><h3>Sem anúncio</h3><p>E sem contador de uso nosso.</p></li>
+    <li><h3>Treino só com permissão</h3><p>Suas correções podem ajudar a melhorar o tradutor, se você quiser. Vem desligado.</p></li>
+  </ul>
+  <p class="acoes"><a class="seta" href="privacidade.html">Ler a política de privacidade</a></p>
+</section>
+
+<section class="cinza" id="baixar">
+  <div class="titulo">
+    <h2>Comece agora.</h2>
+    <p class="chamada">A versão mais nova, para os dois.</p>
+  </div>
+  <div class="baixar" id="cartoes">
+    <article data-para="celular">
+      <img src="img/icone.svg" alt="" width="84" height="84" loading="lazy">
+      <h3>Para celular</h3>
+      <p>Android 8 ou mais novo</p>
+      <a class="botao" href="{{CELULAR_LINK}}">Baixar para celular</a>
+      <p class="miudo">Versão {{CELULAR_VERSAO}}, {{CELULAR_TAMANHO}}</p>
+      <h4>Como instalar</h4>
+      <ol>
+        <li>Abra o arquivo baixado.</li>
+        <li>O Android avisa que ele não veio da Play Store. Toque em <b>Configurações</b> e permita a instalação.</li>
+        <li>Abra o Tela Tradutor e toque em <b>Ligar</b>.</li>
+      </ol>
+      <p class="miudo">O aparelho recusou? Use a <a href="{{CELULAR_OUTRO_LINK}}">versão para qualquer aparelho</a> ({{CELULAR_OUTRO_TAMANHO}}).</p>
+    </article>
+    <article data-para="computador">
+      <img src="img/icone.svg" alt="" width="84" height="84" loading="lazy">
+      <h3>Para computador</h3>
+      <p>Windows 10 (2004) ou Windows 11, 64 bits</p>
+      <a class="botao" href="{{COMPUTADOR_LINK}}">Baixar para computador</a>
+      <p class="miudo">Versão {{COMPUTADOR_VERSAO}}, {{COMPUTADOR_TAMANHO}}</p>
+      <h4>Como abrir</h4>
+      <ol>
+        <li>Clique com o botão direito no arquivo baixado e em <b>Extrair tudo</b>.</li>
+        <li>Abra <b>TelaTradutor.exe</b>. Não precisa instalar.</li>
+        <li>O Windows avisa que não conhece o programa. Clique em <b>Mais informações</b> e em <b>Executar assim mesmo</b>.</li>
+      </ol>
+      <p class="miudo">Uma placa de vídeo com DirectX 12 deixa a leitura mais rápida.</p>
+    </article>
+  </div>
+  <p class="miudo centro">Ao usar, você concorda com os <a href="termos.html">termos de uso</a>.</p>
+</section>
+
+<section class="perguntas" id="perguntas">
+  <div class="titulo"><h2>Perguntas</h2></div>
+  <div>
+    <details><summary>Por que o Windows e o Android mostram um aviso?</summary><p>Porque o aplicativo é novo: ainda não tem assinatura digital no Windows nem está na Play Store. Baixe sempre por esta página. {{SOMAS}}</p></details>
+    <details><summary>Tem para iPhone?</summary><p>Não. O iPhone não deixa um aplicativo desenhar por cima dos outros, e é assim que a tradução entra no lugar do texto.</p></details>
+    <details><summary>A tradução é sempre certa?</summary><p>Não. Ela ajuda a entender, mas erra. Vai melhor entre o inglês, o português e as outras línguas europeias. Em japonês, chinês e coreano erra mais. Letra muito enfeitada, borrada ou pequena também atrapalha. Se algo sair errado, corrija, e o aplicativo aprende.</p></details>
+    <details><summary>Por que um aplicativo aparece preto ou sem tradução?</summary><p>Aplicativos de banco, de vídeo e alguns dos oficiais de quadrinhos proíbem que a tela deles seja lida. O Tela Tradutor avisa quando é o caso. Abrir a mesma página no navegador costuma resolver.</p></details>
+    <details><summary>Funciona em jogos?</summary><p>No computador, sim, com o jogo em janela sem bordas. Mas o foco é leitura, e ainda não medimos o efeito no desempenho de jogos pesados.</p></details>
+    <details><summary>Posso publicar o que eu traduzi?</summary><p>A tradução é para o seu uso. Para publicar ou vender a tradução de uma obra, você precisa da autorização de quem tem os direitos dela.</p></details>
+    <details><summary>Encontrei um problema. Onde aviso?</summary><p>Na <a href="{{REPOSITORIO}}/issues">página de problemas do projeto</a>. O que você escreve ali é público, então não coloque dados pessoais.</p></details>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="notas">
+    <ol>
+      <li id="n1">O tradutor do inglês para o português já vem junto. Cada um dos outros idiomas é baixado uma vez, na primeira vez que aparece (de 13 a 60 MB). No computador, você pode escolher um tradutor da internet, como o Google ou o DeepL. Aí o texto lido vai para ele, e o programa pergunta antes.</li>
+      <li id="n2">Na tela, o celular lê letras latinas, japonês, chinês e coreano. O computador lê também russo, ucraniano e árabe. O híndi funciona no Leitor.</li>
+      <li id="n3">Alguns aplicativos proíbem que a tela deles seja lida, como os de banco e os de vídeo. Do Android 12 em diante, a página escurece um pouco durante a tradução. A opção Cores exatas, nos Ajustes, evita isso.</li>
+      <li id="n4">No celular, a leitura de imagens usa uma peça do Google (ML Kit), que informa ao Google o modelo do aparelho, os tempos e os erros da leitura. Nunca a imagem nem o texto.</li>
+    </ol>
+    <p>O quadrinho, o livro, a notícia e os posts desta página foram criados para ela. As traduções deles foram feitas pelo Tela Tradutor para computador e aparecem como saíram do programa. As telas do aplicativo são da versão 9.1 para computador e 1.1 para celular.</p>
+  </div>
+  <div class="colunas">
+    <div><h3>Aplicativo</h3><a href="{{CELULAR_LINK}}">Baixar para celular</a><a href="{{COMPUTADOR_LINK}}">Baixar para computador</a><a href="{{REPOSITORIO}}/releases">Todas as versões</a></div>
+    <div><h3>Ajuda</h3><a href="#perguntas">Perguntas</a><a href="{{REPOSITORIO}}/issues">Avisar um problema</a></div>
+    <div><h3>Regras</h3><a href="termos.html">Termos de uso</a><a href="privacidade.html">Política de privacidade</a></div>
+  </div>
+  <div class="fim">
+    <svg viewBox="0 0 590.44 60.9" role="img" aria-label="LN STUDIOS"><path d="{{LN}}"/></svg>
+    <p>© {{ANO}} LN STUDIOS. Android e Google Play são marcas da Google LLC. Windows é marca da Microsoft Corporation.</p>
+  </div>
+</footer>
+<script src="site.js"></script>
+</body>
+</html>

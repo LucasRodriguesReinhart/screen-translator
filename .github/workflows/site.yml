@@ -1,0 +1,59 @@
+name: Site
+
+# Monta o site e, na main, poe no ar pelo GitHub Pages. So vai ao ar quando ja existe uma versao publicada, para nenhum botao
+# de baixar levar a uma pagina de erro. Precisa de Settings > Pages > Source: GitHub Actions.
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['site/**', 'dados/termos.md', 'dados/privacidade.md', '.github/workflows/site.yml']
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  montar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      publica: ${{ steps.pode.outputs.publica }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versao publicada
+        id: pode
+        run: |
+          publica=true
+          gh release download --pattern versao.json --output versao.json || { publica=false; echo '::notice::Ainda nao ha versao publicada: o site e montado, mas nao vai ao ar.'; }
+          gh api "repos/$GITHUB_REPOSITORY/pages" > /dev/null 2>&1 || { publica=false; echo '::notice::O GitHub Pages esta desligado: o site e montado, mas nao vai ao ar.'; }
+          echo "publica=$publica" >> "$GITHUB_OUTPUT"
+      - name: Montar
+        run: node site/ferramentas/montar.mjs _site versao.json
+      - name: Conferir as ligacoes
+        run: node site/ferramentas/conferir.mjs _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  no-ar:
+    needs: montar
+    if: ${{ needs.montar.outputs.publica == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'release') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.vai.outputs.page_url }}
+    steps:
+      - id: vai
+        uses: actions/deploy-pages@v4
