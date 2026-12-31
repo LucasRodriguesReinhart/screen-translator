@@ -199,7 +199,7 @@ public static class PageTests
         ["HOW DARE YOU LAY A HAND ON THE YOUNG MASTER!"] = (0xF63636, 0xFCFAF9), ["ARE YOU PICKING A FIGHT WITH ME?!"] = (0xFCFAFA, 0xB5001C),
     };
 
-    private static bool Alike(int a, int b) => Math.Abs((a >> 16 & 255) - (b >> 16 & 255)) + Math.Abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.Abs((a & 255) - (b & 255)) < 60;
+    private static bool Alike(int a, int b) => Math.Abs((a >> 16 & 255) - (b >> 16 & 255)) + Math.Abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.Abs((a & 255) - (b & 255)) < 40;
 
     /// <summary>O que falta ou saiu errado numa das paginas conhecidas (verdade.json).</summary>
     internal static List<string> Check(string name, Page page)

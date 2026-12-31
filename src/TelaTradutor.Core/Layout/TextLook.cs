@@ -181,9 +181,8 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
                 if (before && after) side.Inside++;
                 for (int x = from; x < to; x++)
                 {
-                    if (Math.Abs((int)far[x]) < side.Top * 0.9f) continue;
                     int i = (y * frame.Width + box.X + x) * 4;
-                    side.Solid.Add(frame.Data[i + 2] << 16 | frame.Data[i + 1] << 8 | frame.Data[i]);
+                    (Math.Abs((int)far[x]) < side.Top * 0.9f ? side.Rest : side.Solid).Add(frame.Data[i + 2] << 16 | frame.Data[i + 1] << 8 | frame.Data[i]);
                 }
             }
             ArrayPool<short>.Shared.Return(far);
@@ -338,6 +337,8 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
         public int First = int.MaxValue;
         /// <summary>As cores dos pontos de tinta cheia.</summary>
         public readonly List<int> Solid = [];
+        /// <summary>As dos outros pontos dos tracos.</summary>
+        public readonly List<int> Rest = [];
         private int _color = -1;
         /// <summary>A distancia da tinta cheia, sem contar meia duzia de pontos fora da curva.</summary>
         public int Top;
@@ -360,7 +361,8 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
 
         /// <summary>
         /// A cor da tinta. Entre as letras de um titulo em cima de uma foto aparecem pontos claros dela, tao longe do papel quanto as letras:
-        /// a media das duas coisas nao e a cor de nenhuma. Vale entao a cor mais comum.
+        /// a media das duas coisas nao e a cor de nenhuma. Vale entao a cor mais comum. E o miolo das letras pode estar mais perto do papel que a
+        /// borda delas, como o amarelo em cima do laranja: o que tem a mesma cor conta tambem.
         /// </summary>
         private int Usual()
         {
@@ -373,7 +375,7 @@ public readonly record struct TextLook(int Background, int Foreground, int Outli
                 for (int n = 0; n < Solid.Count; n += step) if (Backdrop.Alike(Solid[i], Solid[n])) count++;
                 if (count > most) (most, usual) = (count, Solid[i]);
             }
-            return Mean(Solid.FindAll(rgb => Backdrop.Alike(rgb, usual)));
+            return Mean([.. Solid.Concat(Rest).Where(rgb => Backdrop.Alike(rgb, usual))]);
         }
 
         private static int Mean(List<int> colors)
